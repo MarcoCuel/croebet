@@ -527,7 +527,20 @@ test("host expulsa durante a vez da outra conta e um bot mantém a partida",asyn
   try{
     await page.getByRole("button",{name:"Parar",exact:true}).click();
     await expect(peer.page.getByRole("button",{name:"Comprar",exact:true})).toBeVisible();
-    await page.getByRole("button",{name:"Expulsar Beto",exact:true}).click();
+    const kick = page.getByRole("button", { name: "Expulsar Beto", exact: true });
+    const overlay = kick.locator("..");
+    await expect(kick).toBeEnabled();
+    if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
+      await page.mouse.move(0, 0);
+      await expect(overlay).toHaveCSS("opacity", "0");
+      await kick.focus();
+      await expect(overlay).toHaveCSS("opacity", "1");
+      await kick.blur();
+      await expect(overlay).toHaveCSS("opacity", "0");
+      await overlay.locator("..").locator('[data-slot="avatar"]').hover();
+    }
+    await expect(overlay).toHaveCSS("opacity", "1");
+    await kick.click();
     await page.getByRole("button",{name:"Confirmar expulsão",exact:true}).click();
     await expect(peer.page.getByText("Espectador",{exact:true})).toBeVisible();
     await expect(page.getByText("Bot",{exact:true})).toBeVisible();

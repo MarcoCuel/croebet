@@ -704,12 +704,23 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
           return <li key={i} data-player-seat={i}
             {...(canChooseSeat(i) ? { onClick: () => chooseSeat(i) } : {})}
             className={cn("flex min-w-0 items-center gap-2 rounded-panel px-1 py-1 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", canChooseSeat(i) && "cursor-pointer hover:shadow-[0_0_0_2px_var(--color-brand)] focus-within:shadow-[0_0_0_2px_var(--color-brand)]")}>
-            <Avatar className={cn("size-10 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", visibleGame.phase === "playing" && activeSeat === i && "shadow-[0_0_0_2px_var(--color-brand)]")} aria-hidden="true">
-              <AvatarImage src={tableParticipants.find(person => person.seat === i)?.avatarUrl ?? undefined} />
-              <AvatarFallback className="text-xs">
-                {Array.from(player.name)[0]?.toLocaleUpperCase("pt-BR")}
-              </AvatarFallback>
-            </Avatar>
+            <div className="group/avatar relative shrink-0">
+              <Avatar className={cn("size-10 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", visibleGame.phase === "playing" && activeSeat === i && "shadow-[0_0_0_2px_var(--color-brand)]")} aria-hidden="true">
+                <AvatarImage src={tableParticipants.find(person => person.seat === i)?.avatarUrl ?? undefined} />
+                <AvatarFallback className="text-xs">
+                  {Array.from(player.name)[0]?.toLocaleUpperCase("pt-BR")}
+                </AvatarFallback>
+              </Avatar>
+              {!replay && matchInfo?.hostId === userId && i !== ownSeat && player.kind === "human" && game.phase === "playing" && (
+                <span
+                  className="pointer-events-none absolute -top-1 -right-1 opacity-0 transition-opacity group-hover/avatar:pointer-events-auto group-hover/avatar:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 motion-reduce:transition-none [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
+                  onClick={event => event.stopPropagation()}
+                  onKeyDown={event => event.stopPropagation()}
+                >
+                  <KickPlayer code={matchInfo.code} version={matchInfo.version} userId={matchInfo.participants.find(person => person.seat === i)!.userId} name={player.name} duringGame withCroins={!!matchInfo.entryAmount} disabled={!connected || busy || frames.length > 0 || !!flight || !!movingCards}/>
+                </span>
+              )}
+            </div>
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <p
@@ -729,7 +740,6 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                 >{player.name}</p>
                 <Badge variant={player.status === "playing" ? "default" : "secondary"} className="shrink-0 px-2 py-0.5 text-[0.625rem] font-medium">{playerStatus[player.status]}</Badge>
                 {player.kind !== "human" && <Badge variant="secondary" className="shrink-0 px-2 py-0.5 text-[0.625rem]">Bot</Badge>}
-                {!replay && matchInfo?.hostId === userId && i !== ownSeat && player.kind === "human" && game.phase === "playing" && <span className="min-w-0 shrink-0" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}><KickPlayer code={matchInfo.code} version={matchInfo.version} userId={matchInfo.participants.find(person => person.seat === i)!.userId} name={player.name} duringGame withCroins={!!matchInfo.entryAmount} disabled={!connected || busy || frames.length > 0 || !!flight || !!movingCards}/></span>}
               </div>
               <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs text-muted">
                 <span className="text-lg font-semibold text-foreground tabular-nums" title="Pontos garantidos">{player.total}</span>
