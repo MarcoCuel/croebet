@@ -23,7 +23,7 @@ export function GameRanking({ gameName, category, data, className }: { gameName:
   const shown = data?.items.slice(0, 5) ?? [];
   const own = data?.own ?? null;
   const ownOutside = own && !shown.some(item => item.userId === own.userId) ? own : null;
-  const amount = (value: number) => <>{format.format(value)}</>;
+  const amount = (value: number) => <>{format.format(value)}x</>;
   return <Card asChild className={cn("space-y-3 p-0", className)}>
     <section aria-labelledby={titleId}>
       <div className="flex items-start justify-between gap-3 p-4 pb-0">
