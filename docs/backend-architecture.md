@@ -203,7 +203,7 @@ Admin pode remover mensagens ou silenciar por 10 minutos, uma hora ou 24 horas e
 
 ## Base compartilhada dos jogos
 
-Os jogos são módulos revisados no repositório. O registro público em `packages/shared/src/game-registry.ts` declara configurações, limites e capacidades; `modules/games/registry.ts` liga cada identificador ao seu driver na API. Flip 7, Love Letter e Solo usam o mesmo executor, autorização, recibos, locks, persistência e transporte. O catálogo administrativo não instala código: um cadastro sem módulo registrado continua em desenvolvimento.
+Os jogos são módulos revisados no repositório. O registro público em `packages/shared/src/game-registry.ts` declara configurações, limites e capacidades; `modules/games/registry.ts` liga cada identificador ao seu driver na API. Flip 7, Love Letter, Solo e Spyfall usam o mesmo executor, autorização, recibos, locks, persistência e transporte. O catálogo administrativo não instala código: um cadastro sem módulo registrado continua em desenvolvimento.
 
 | Responsabilidade | Contrato e limites |
 | --- | --- |
@@ -237,7 +237,7 @@ Jogos com intervenções podem implementar `authorize(state, seat, action)` no d
 
 Para informação oculta, `snapshotOnly` recupera sempre a projeção atual por destinatário, sem reproduzir frames públicos como se fossem privados. `eventAction` deve remover escolhas sigilosas; os frames persistidos usam sempre a projeção de espectador. No Love Letter, ações nos eventos são marcadas como `step`, sem cartas privadas do Chanceler; recibos devolvem apenas confirmação. O Flip 7 mantém seus frames de apresentação e replay. Reconectar não executa motores nem reproduz ações no banco.
 
-O contrato atual atende jogos de mesa/turnos, com 2–12 vagas e distribuição de pote entre vencedores. Solo é multiplayer e está restrito ao desenvolvimento; suas regras estão em [solo.md](solo.md). Jogos de um jogador, sem turnos, em tempo real contínuo ou com financiamento/distribuição distintos ainda exigem ampliar esses contratos a partir de um caso concreto. A pontuação do resumo é específica de cada jogo. Histórico/replay HTTP aceita projeções registradas; a apresentação administrativa de replay seleciona as mesas de Flip 7, Love Letter e Solo pelo estado registrado; um novo jogo com replay precisa integrar seu apresentador antes da liberação. Instalação/upload de código de usuários pelo site, isolamento de módulos externos e SDK publicado permanecem pendentes.
+O contrato atual atende jogos de mesa/turnos, com 2–12 vagas e distribuição de pote entre vencedores. Solo e Spyfall são multiplayer e estão disponíveis em modo Desenvolvimento. As regras estão em [solo.md](solo.md) e [spyfall.md](spyfall.md). Jogos de um jogador, sem turnos, em tempo real contínuo ou com financiamento/distribuição distintos ainda exigem ampliar esses contratos a partir de um caso concreto. A pontuação do resumo é específica de cada jogo. Histórico/replay HTTP aceita projeções registradas; a apresentação administrativa de replay seleciona as mesas de Flip 7, Love Letter, Solo e Spyfall pelo estado registrado; um novo jogo com replay precisa integrar seu apresentador antes da liberação. Instalação/upload de código de usuários pelo site, isolamento de módulos externos e SDK publicado permanecem pendentes.
 
 ## Partidas integradas
 

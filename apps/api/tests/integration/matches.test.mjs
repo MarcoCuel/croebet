@@ -1063,3 +1063,118 @@ test('PostgreSQL: inspeção do Padre persiste, reconecta, protege valores e con
  const events=(await pool.query('select event from game_match_events where match_id=$1',[room.id])).rows;
  for(const {event} of events)if(event.state.inspection)assert.ok(event.state.inspection.cards.every(c=>c.value===null));
 });
+
+test("Spyfall: HTTP e Socket.IO isolam cartas, palpites e reconexão entre participantes e espectadores", async t => {
+ const {pool,actors,sessions,tokens,lobby,cleanup}=await environment(t);
+ const {inviteLobbyPlayer,advanceDeferredMatches}=await import("../../dist/modules/matches/service.js");
+ await pool.query("update users set role='admin' where id=$1",[actors[0]]);
+ const setup={game:"spyfall",capacity:3,options:{mode:"spyfall2",spyCount:"two",rounds:"1",knownSpies:false},requestId:randomUUID()};
+ await assert.rejects(createMatch(pool,actors[0],sessions[0],setup),{code:"DEVELOPMENT_ONLY"});
+ await assert.rejects(createMatch(pool,actors[1],sessions[1],{...setup,development:true}),{code:"ADMIN_ONLY"});
+ const room=await createMatch(pool,actors[0],sessions[0],{...setup,development:true});
+ await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')",[randomUUID(),room.id,actors[0]]);
+ await inviteLobbyPlayer(pool,actors[0],sessions[0],room.code,actors[1]);
+ const second=await lobby(room.code,1,"join");
+ await assert.rejects(lobby(room.code,0,"start",{expectedVersion:second.version}),{code:"NOT_ENOUGH_PLAYERS"});
+ await assert.rejects(lobby(room.code,2,"join"),{code:"NOT_FOUND"});
+ await inviteLobbyPlayer(pool,actors[0],sessions[0],room.code,actors[2]);
+ const joined=await lobby(room.code,2,"join");
+ const started=await lobby(room.code,0,"start",{expectedVersion:joined.version});
+ assert.equal(started.state.card,null);
+ assert.equal((await listMatches(pool,null)).items.some(item=>item.code===room.code),false);
+ const privateState=(await pool.query("select state from game_matches where id=$1",[room.id])).rows[0].state;
+ const [firstSpy,secondSpy]=privateState.spies;
+ const civilian=[0,1,2].find(seat=>!privateState.spies.includes(seat));
+ const actor=seat=>actors.indexOf(started.participants.find(p=>p.seat===seat).userId);
+
+ const config={APP_ENV:"test",WEB_ORIGIN:"http://localhost:3000",CSRF_SECRET:"test-secret-spyfall-32-characters"};
+ const apps=[createApp(async()=>{}),createApp(async()=>{})],origins=[],connections=[];
+ cleanup.push(async()=>{for(const socket of connections)socket.disconnect();await Promise.all(apps.map(app=>app.close()));});
+ for(const app of apps){await app.register(authRoutes,{pool,config});origins.push(await app.listen({host:"127.0.0.1",port:0}));}
+ const connect=async(index,server=0)=>{
+  const nonce=newToken();
+  const socket=io(origins[server],{path:"/api/v1/realtime",addTrailingSlash:false,transports:["websocket"],reconnection:false,autoConnect:false,
+   extraHeaders:{origin:config.WEB_ORIGIN,cookie:"croebet-session="+tokens[index]+"; croebet-csrf="+nonce},
+   auth:{csrf:csrfToken(config.CSRF_SECRET,nonce,tokens[index])}});
+  connections.push(socket);
+  socket.snapshots=[];
+  socket.on("room",snapshot=>socket.snapshots.push(snapshot));
+  await new Promise((resolve,reject)=>{socket.once("connect",resolve);socket.once("connect_error",reject);socket.connect();});
+  return socket;
+ };
+ const watch=async(socket,version=0)=>socket.timeout(5_000).emitWithAck("watch",{code:room.code,afterVersion:version});
+ const request=async(socket,input)=>socket.timeout(5_000).emitWithAck("request",{type:"command",code:room.code,input});
+ const latest=async(socket,version)=>{
+  const until=Date.now()+5_000;
+  while(Date.now()<until){
+   const value=socket.snapshots.findLast(snapshot=>snapshot.room.version>=version);
+   if(value){assert.equal(value.reset,true);assert.deepEqual(value.frames,[]);return value.room;}
+   await delay(10);
+  }
+  throw Error("Snapshot Spyfall não recebido");
+ };
+ const get=(app,index,path="/api/v1/matches/"+room.code)=>app.inject({method:"GET",url:path,headers:index===null?{}:{cookie:"croebet-session="+tokens[index]}});
+ const audiences=await Promise.all([connect(actor(firstSpy)),connect(actor(secondSpy),1),connect(actor(civilian),1)]);
+ const [spy,peer,observer]=audiences;
+ for(const socket of audiences) assert.equal((await watch(socket)).ok,true);
+ assert.deepEqual((await latest(spy,started.version)).state.card,{kind:"spy",partner:null});
+ assert.deepEqual((await latest(peer,started.version)).state.card,{kind:"spy",partner:null});
+ const civilians=(await latest(observer,started.version)).state;
+ assert.equal(civilians.card.location.id,privateState.locationId);
+ assert.equal(civilians.card.role,privateState.roles[civilian]);
+ assert.ok(civilians.players.every(player=>!("role" in player)));
+ const outsider=await connect(3);
+ assert.equal((await watch(outsider)).error.code,"NOT_FOUND");
+ assert.equal((await get(apps[0],3)).statusCode,404);
+ assert.equal((await get(apps[0],null)).statusCode,404);
+
+ const command={commandId:randomUUID(),expectedVersion:started.version,action:{type:"spyfall-reveal",seat:firstSpy}};
+ assert.equal((await request(peer,command)).error.code,"NOT_YOUR_TURN");
+ assert.deepEqual(await request(spy,command),{ok:true,data:{ok:true}});
+ const guess={commandId:randomUUID(),expectedVersion:started.version+1,action:{type:"spyfall-guess",seat:firstSpy,locationId:privateState.locationId}};
+ assert.deepEqual(await request(spy,guess),{ok:true,data:{ok:true}});
+ assert.deepEqual(await request(spy,guess),{ok:true,data:{ok:true}});
+ assert.equal((await latest(peer,started.version+2)).state.previousGuess.id,privateState.locationId);
+
+ await commandMatch(pool,actors[actor(civilian)],sessions[actor(civilian)],room.code,{commandId:randomUUID(),expectedVersion:started.version+2},true);
+ const spectator=(await latest(observer,started.version+3)).state;
+ assert.equal(spectator.card,null);
+ assert.equal(spectator.previousGuess,null);
+ assert.equal(spectator.guesser,null);
+ assert.deepEqual(spectator.legalActions,[]);
+ const http=await get(apps[0],actor(civilian));
+ assert.equal(http.statusCode,200);
+ assert.equal(http.headers["cache-control"],"no-store");
+ assert.equal(http.json().state.card,null);
+
+ peer.disconnect();
+ const rejoined=await connect(actor(secondSpy),1);
+ assert.equal((await watch(rejoined,started.version)).ok,true);
+ const returned=await latest(rejoined,started.version+3);
+ assert.deepEqual(returned.state.card,{kind:"spy",partner:null});
+ assert.equal(returned.state.previousGuess.id,privateState.locationId);
+ assert.deepEqual(returned.state.legalActions,["spyfall-guess"]);
+ // Expire a persisted deadline and race both executors to ensure it scores once.
+ await pool.query("update game_matches set state=jsonb_set(state,'{deadline}','1'),updated_at=now()-interval '1 second' where id=$1",[room.id]);
+ await Promise.all([advanceDeferredMatches(pool),advanceDeferredMatches(pool)]);
+ const final=await latest(rejoined,returned.version+1);
+ assert.equal(final.status,"finished");
+ assert.equal(final.version,returned.version+1);
+ assert.equal(final.state.players[firstSpy].points,4);
+ assert.equal(final.state.players[secondSpy].points,2);
+ assert.equal(final.state.recap.reveal.location.id,privateState.locationId);
+ assert.equal((await latest(observer,final.version)).state.recap.reveal,null);
+
+ const replay=await get(apps[1],actor(secondSpy),"/api/v1/me/matches/"+room.code);
+ assert.equal(replay.statusCode,200);
+ const events=(await pool.query("select event from game_match_events where match_id=$1",[room.id])).rows;
+ for(const frame of [...events.map(row=>row.event),...replay.json().frames]){
+  assert.equal(frame.state.card,null);
+  assert.equal(frame.state.previousGuess,null);
+  assert.equal(frame.state.guesser,null);
+  assert.deepEqual(frame.state.legalActions,[]);
+  if(frame.state.recap)assert.equal(frame.state.recap.reveal,null);
+  assert.equal("locationId" in frame.action,false);
+ }
+ assert.equal((await pool.query("select count(*)::int total from game_match_archives where id=$1",[room.id])).rows[0].total,0);
+});

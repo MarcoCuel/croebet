@@ -10,9 +10,9 @@ import {legalLove} from '../dist/modules/games/love-letter/engine.js';
 import {botAction} from '../dist/modules/games/flip7/engine.js';
 
 function fixture(game){
- const driver=gameDriver(game),ids=[randomUUID(),randomUUID()];
- const initial=driver.create({setup:[{name:'Ana',kind:'human'},{name:'Beto',kind:'human'}],options:gameDefinitions[game].defaults},'Ana');
- const row={id:randomUUID(),game_id:randomUUID(),code:'ABCDEF123456',game_slug:game,rules_version:1,version:1,status:'playing',state:execute(driver,initial,1).state,owner_id:ids[0],capacity:2,options:gameDefinitions[game].defaults,development:true,bots:0,only_bots:false,entry_amount:'0'};
+ const definition=gameDefinitions[game],driver=gameDriver(game),ids=Array.from({length:definition.minPlayers},()=>randomUUID());
+ const initial=driver.create({setup:ids.map((_,seat)=>({name:['Ana','Beto','Clara'][seat],kind:'human'})),options:definition.defaults},'Ana');
+ const row={id:randomUUID(),game_id:randomUUID(),code:'ABCDEF123456',game_slug:game,rules_version:1,version:1,status:'playing',state:execute(driver,initial,1).state,owner_id:ids[0],capacity:definition.minPlayers,options:definition.defaults,development:true,bots:0,only_bots:false,entry_amount:'0'};
  const receipts=new Map(),events=[];
  const client={release(){},async query(sql,values=[]){
   if(sql.includes('select u.username from users'))return {rows:[{username:'Ana'}]};
@@ -29,11 +29,12 @@ function fixture(game){
 }
 for(const game of Object.keys(gameDefinitions)){
  test(`${game}: mesmo executor cria, automatiza e conclui bots sem alterar o estado inicial`,()=>{
-  const driver=gameDriver(game),initial=driver.create({setup:[{name:'A',kind:'normal'},{name:'B',kind:'normal'}],options:gameDefinitions[game].defaults,onlyBots:true},'Observador');
+  const definition=gameDefinitions[game],driver=gameDriver(game),initial=driver.create({setup:Array.from({length:definition.minPlayers},(_,seat)=>({name:'Bot '+seat,kind:'normal'})),options:definition.defaults,onlyBots:true},'Observador');
   const before=structuredClone(initial);let result=execute(driver,initial,1);
   if(driver.deferredAutomaticMs){
    for(let steps=0;result.status!=="finished";steps++){
-    assert.ok(steps<10000,"bots devem concluir a partida");const action=driver.automatic(result.state);assert.ok(action);
+    assert.ok(steps<10000,"bots devem concluir a partida");
+    const action=driver.automatic(result.state);assert.ok(action);
     const next=execute(driver,result.state,result.version,action);result={...next,frames:[...result.frames,...next.frames]};
    }
   }
@@ -43,10 +44,10 @@ for(const game of Object.keys(gameDefinitions)){
  });
  test(`${game}: comandos comuns autorizam o turno, deduplicam e recusam versão obsoleta`,async()=>{
   const f=fixture(game),seat=f.driver.decision(f.row.state).seat;
-  const action=game==='flip7'?botAction(f.row.state):game==='solo'?legalSolo(f.row.state,seat).find(a=>a.type==='solo-draw'):legalLove(f.row.state)[0];
+  const action=game==='spyfall'?{type:'spyfall-ask',seat,target:(seat+1)%f.ids.length,text:'O que se faz aqui?'}:game==='flip7'?botAction(f.row.state):game==='solo'?legalSolo(f.row.state,seat).find(a=>a.type==='solo-draw'):legalLove(f.row.state)[0];
   const input={commandId:randomUUID(),expectedVersion:f.row.version,action};
   assert.equal(realtimeRequestSchema.safeParse({type:'command',code:f.row.code,input}).success,true);
-  await assert.rejects(commandMatch(f.pool,f.ids[1-seat],'session',f.row.code,input),{code:'NOT_YOUR_TURN'});
+  await assert.rejects(commandMatch(f.pool,f.ids[(seat+1)%f.ids.length],'session',f.row.code,input),{code:'NOT_YOUR_TURN'});
   const reply=await commandMatch(f.pool,f.ids[seat],'session',f.row.code,input);
   const count=f.events.length;
   assert.deepEqual(await commandMatch(f.pool,f.ids[seat],'session',f.row.code,input),reply);

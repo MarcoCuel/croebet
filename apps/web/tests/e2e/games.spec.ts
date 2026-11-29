@@ -1,6 +1,7 @@
+import { createSpyfall, projectSpyfall } from "../../../api/src/modules/games/spyfall/engine";
 import { flip7Driver } from "../../../api/src/modules/games/flip7/driver";
 import { Server as SocketServer } from "socket.io";
-import { gameRoomSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
+import { gameRoomSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, spyfallOptionsSchema, type PersonalMatches } from "@croebet/shared";
 import { createServer, type Server } from "node:http";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import type { GameRecord, LoveView } from "@croebet/shared";
@@ -63,6 +64,7 @@ let sockets: SocketServer;
 let developmentHistory=false;
 let validForStats = true;
 let expandedRankings = false;
+let spyfallRoom: ReturnType<typeof gameRoomSchema.parse> | null = null;
 let loveRoom: ReturnType<typeof gameRoomSchema.parse> | null = null;
 let personalMatches: PersonalMatches = {items:[]};
 let gameCommands:unknown[]=[];
@@ -71,6 +73,7 @@ let roomWatches: { code: string; afterVersion: number }[] = [];
 function respond(path: string, method: string, body: Record<string, unknown> = {}): { status: number; data: unknown } {
   const url=new URL(path,"http://fixture");
   path=url.pathname;
+  if(spyfallRoom && path===`/api/v1/matches/${spyfallRoom.code}`)return {status:200,data:spyfallRoom};
   if(loveRoom && path===`/api/v1/matches/${loveRoom.code}`)return {status:200,data:loveRoom};
   if(path===`/api/v1/admin/games/${id}/matches`) {
     const development=url.searchParams.get("source")==="development";
@@ -165,6 +168,7 @@ test.beforeAll(async () => {
     });
     socket.on("watch",(request,ack)=>{
       ack?.({ok:true,data:{}});
+      if(spyfallRoom && request.active!==false && request.code===spyfallRoom.code)socket.emit("room",{room:spyfallRoom,frames:[],reset:true});
       if(loveRoom && request.active!==false && request.code===loveRoom.code){
         roomWatches.push({code:request.code,afterVersion:request.afterVersion});
         // Bound a regression loop so the test fails without flooding its server.
@@ -197,7 +201,7 @@ test.beforeEach(async ({ page, context }) => {
   developmentHistory=false;
   validForStats = true;
   expandedRankings = false;
-  loveRoom = null;createRequest=undefined;roomWatches=[];gameCommands=[];personalMatches={items:[]};
+  spyfallRoom = null;loveRoom = null;createRequest=undefined;roomWatches=[];gameCommands=[];personalMatches={items:[]};
   game = { id, seo: seoFieldsSchema.parse({}), slug: "flip7", name: "Flip 7", description: "", enabled: true, imageUrl: null, version: 1 }; failure = false; upcoming = null; sessionRole = "admin";
   await context.addCookies([{ name: "croebet-session", value: "games-test", url: "http://127.0.0.1:3100" }]);
   await page.route("**/api/v1/**", async route => {
@@ -1256,4 +1260,45 @@ test("Solo continua em breve para contas comuns e o lobby dev limita a dez pesso
  await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).toBeDisabled();
  await page.getByRole("button",{name:"Jogar",exact:true}).click();
  await expect(page.getByRole("dialog").getByLabel("Duração",{exact:true})).toBeVisible();
+});
+
+test("Spyfall de desenvolvimento mostra carta privada, envia perguntas e limpa ações no modo espectador", async ({ page }) => {
+  upcoming={...game,id:matchId,slug:"spyfall",moduleId:"spyfall",name:"Spyfall"};
+  const options=spyfallOptionsSchema.parse({mode:"spyfall2",spyCount:"two"});
+  const state=createSpyfall(["Beto","Clara","Admin"].map(name=>({name,kind:"human"})),options,{random:length=>length-1});
+  const room={
+    id:matchId,code:"AB12CD34EF56",version:2,rulesVersion:1,game:"spyfall",status:"playing",hostId:id,
+    capacity:3,options,development:true,
+    participants:[{userId:id,username:"Admin",displayName:"Admin",avatarUrl:null,seat:2}],
+  };
+  spyfallRoom=gameRoomSchema.parse({...room,state:projectSpyfall(state,2)});
+  const path="/jogos/spyfall?partida="+room.code;
+  await page.goto(path);
+  const table=page.getByRole("region",{name:"Mesa do Spyfall"});
+  await expect(table.getByRole("heading",{name:"Sua vez de perguntar"})).toBeVisible();
+  await expect(table.getByText(state.roles[2]!,{exact:true})).toHaveCount(0);
+  await table.getByRole("button",{name:/Revelar carta/}).click();
+  await expect(table.getByText(state.roles[2]!,{exact:true})).toBeVisible();
+  await expect(table.getByRole("button",{name:"Adivinhar o local"})).toHaveCount(0);
+  await table.getByRole("combobox",{name:"Para quem perguntar"}).selectOption("0");
+  await table.getByRole("textbox",{name:"Sua pergunta"}).fill("O que chama mais atenção aqui?");
+  await table.getByRole("button",{name:"Enviar",exact:true}).click();
+  await expect.poll(()=>gameCommands.at(-1)).toEqual({type:"spyfall-ask",seat:2,target:0,text:"O que chama mais atenção aqui?"});
+
+  spyfallRoom=gameRoomSchema.parse({...room,version:3,state:projectSpyfall(state,null)});
+  sockets.emit("room",{room:spyfallRoom,frames:[],reset:true});
+  await expect(table.getByText("Espectador",{exact:true})).toBeVisible();
+  await expect(table.getByText(state.roles[2]!,{exact:true})).toHaveCount(0);
+  await expect(table.getByRole("button",{name:/Revelar carta/})).toHaveCount(0);
+  await expect(table.getByRole("textbox",{name:"Sua pergunta"})).toHaveCount(0);
+  await page.reload();
+  await expect(table.getByText("Espectador",{exact:true})).toBeVisible();
+});
+
+test("Spyfall fica em breve para quem está fora do modo Desenvolvimento", async ({ page }) => {
+  upcoming={...game,id:matchId,slug:"spyfall",moduleId:"spyfall",name:"Spyfall"};
+  sessionRole="user";
+  await page.goto("/jogos/spyfall");
+  await expect(page.getByText("Em breve",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Jogar",exact:true})).toHaveCount(0);
 });

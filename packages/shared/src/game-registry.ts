@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { flip7OptionsSchema, flip7ActionSchema, flip7EventActionSchema, flip7ViewSchema } from "./flip7.js";
 import { soloOptionsSchema, soloActionSchema, soloViewSchema } from "./solo.js";
+import { spyfallOptionsSchema, spyfallActionSchema, spyfallViewSchema, spyfallRounds, spyfallTimers } from "./spyfall.js";
 import { loveOptionsSchema, loveActionSchema, loveViewSchema } from "./love-letter.js";
 
 export type SettingField = {
@@ -8,7 +9,7 @@ export type SettingField = {
   type: "select" | "switch";
   choices?: {value:string;label:string;shortLabel?:string}[];
   visibleWhen?: {key:string;value:string};
-  reset?: Record<string,boolean>;
+  reset?: Record<string,string|boolean>;
 };
 export type GameMedia = {
   /** Efeito padrão de movimento de carta (compra, troca, roubo). */
@@ -49,17 +50,47 @@ export const gameDefinitions = {
     minPlayers:2,maxPlayers:()=>10,
     settings:[{key:"mode",label:"Duração",type:"select",choices:[{value:"single",label:"Uma rodada"},{value:"rounds3",label:"3 rodadas"},{value:"rounds4",label:"4 rodadas"},{value:"points100",label:"100 pontos"},{value:"points250",label:"250 pontos"},{value:"points500",label:"500 pontos"}]}],
   },
+  spyfall: {
+    options: spyfallOptionsSchema, action: spyfallActionSchema, view: spyfallViewSchema,
+    defaults: { mode: "spyfall1", spyCount: "auto", knownSpies: false, roleplay: false, pack: "standard", rounds: "5", minutes: "auto" },
+    developmentOnly: true, croins: false, replay: true, kickDuringPlay: false,
+    media: { card: false, turn: true, reason: "O Spyfall distribui uma carta reservada por rodada, sem compra ou movimento durante as jogadas." },
+    minPlayers: 3, maxPlayers: (options: unknown) => spyfallOptionsSchema.parse(options).mode === "spyfall1" ? 8 : 12,
+    settings: [
+      { key: "mode", label: "Modo", type: "select", reset: { spyCount: "auto", knownSpies: false, pack: "standard" }, choices: [
+        { value: "spyfall1", label: "Clássico (Spyfall 1)", shortLabel: "Clássico" },
+        { value: "spyfall2", label: "Expandido (Spyfall 2)", shortLabel: "Expandido" },
+      ] },
+      { key: "spyCount", label: "Espiões", type: "select", visibleWhen: { key: "mode", value: "spyfall2" }, choices: [
+        { value: "auto", label: "Automático por tamanho da mesa", shortLabel: "Espiões automáticos" },
+        { value: "one", label: "1 (2 com 12 jogadores)", shortLabel: "1 espião até 11 jogadores" },
+        { value: "two", label: "2", shortLabel: "2 espiões" },
+      ] },
+      { key: "knownSpies", label: "Espiões se conhecem se houver dois", badgeLabel: "Velhos conhecidos", type: "switch", visibleWhen: { key: "mode", value: "spyfall2" } },
+      { key: "pack", label: "Locais", type: "select", visibleWhen: { key: "mode", value: "spyfall1" }, choices: [
+        { value: "standard", label: "Baralho Clássico" },
+        { value: "combined", label: "Combinar os dois baralhos" },
+      ] },
+      { key: "pack", label: "Locais", type: "select", visibleWhen: { key: "mode", value: "spyfall2" }, choices: [
+        { value: "standard", label: "Baralho Expandido" },
+        { value: "classic", label: "Usar o baralho Clássico" },
+      ] },
+      { key: "roleplay", label: "Interpretar papéis", type: "switch" },
+      { key: "rounds", label: "Rodadas", type: "select", choices: spyfallRounds.map(value => ({ value, label: value === "1" ? "1 rodada" : value + " rodadas" })) },
+      { key: "minutes", label: "Tempo por rodada", type: "select", choices: spyfallTimers.map(value => ({ value, label: value === "auto" ? "Tempo recomendado" : value + " min" })) },
+    ],
+  },
 } satisfies Record<string,GameDefinition>;
 export const gameIdSchema=z.enum(Object.keys(gameDefinitions) as [keyof typeof gameDefinitions,...(keyof typeof gameDefinitions)[]]);
 export type GameId=z.infer<typeof gameIdSchema>;
-export const gameOptionsSchema=z.union([flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema]);
-export const gameActionSchema=z.union([flip7ActionSchema,loveActionSchema,soloActionSchema]);
+export const gameOptionsSchema=z.union([flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,spyfallOptionsSchema]);
+export const gameActionSchema=z.union([flip7ActionSchema,loveActionSchema,soloActionSchema,spyfallActionSchema]);
 export type GameOptions=z.infer<typeof gameOptionsSchema>;
 export type GameAction=z.infer<typeof gameActionSchema>;
 export type GameEngineAction=GameAction|{type:"step"|"draw"|"stay"|"next"};
-export const gameViewSchema=z.union([flip7ViewSchema,loveViewSchema,soloViewSchema]);
+export const gameViewSchema=z.union([flip7ViewSchema,loveViewSchema,soloViewSchema,spyfallViewSchema]);
 export const gameEventActionSchema=z.union([flip7EventActionSchema,loveActionSchema,soloActionSchema]);
-export type GameView=z.infer<typeof flip7ViewSchema>|z.infer<typeof loveViewSchema>|z.infer<typeof soloViewSchema>;
+export type GameView=z.infer<typeof flip7ViewSchema>|z.infer<typeof loveViewSchema>|z.infer<typeof soloViewSchema>|z.infer<typeof spyfallViewSchema>;
 export function getGameDefinition(slug:string):GameDefinition|null {
   return Object.hasOwn(gameDefinitions,slug)?gameDefinitions[slug as GameId]:null;
 }

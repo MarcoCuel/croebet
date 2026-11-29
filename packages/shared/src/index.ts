@@ -159,6 +159,7 @@ export * from "./achievements.js";
 
 export * from "./love-letter.js";
 export * from "./solo.js";
+export * from "./spyfall.js";
 
 export * from "./game-registry.js";
 

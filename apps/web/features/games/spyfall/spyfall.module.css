@@ -1,0 +1,44 @@
+.secret {
+  --ink: #351440;
+  --light: #a44883;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  isolation: isolate;
+  min-height: 12rem;
+  overflow: hidden;
+  padding: 1rem;
+  border-radius: var(--radius-panel);
+  background: radial-gradient(ellipse at 90% 0, var(--light), transparent 65%), var(--ink);
+  color: white;
+}
+
+.secret[data-scene="city"] { --ink: #17244c; --light: #565fd2; }
+.secret[data-scene="nature"] { --ink: #102f31; --light: #438b69; }
+.secret[data-scene="stage"] { --ink: #420f28; --light: #c6546c; }
+.secret[data-scene="workshop"] { --ink: #47261a; --light: #b5633c; }
+.secret[data-scene="journey"] { --ink: #182f4f; --light: #32879d; }
+.secret[data-scene="night"] { --ink: #1d1949; --light: #715cc8; }
+
+button.secret { cursor: pointer; }
+button.secret:focus-visible { outline: 2px solid var(--color-foreground); outline-offset: 3px; }
+
+.art {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to top, var(--ink), transparent 72%),
+    repeating-linear-gradient(0deg, transparent 0 17px, #ffffff12 17px 18px),
+    repeating-linear-gradient(90deg, transparent 0 17px, #ffffff12 17px 18px);
+}
+
+.art svg {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  width: 6.5rem;
+  height: 6.5rem;
+  color: #ffffffbf;
+  transform: rotate(-12deg);
+}

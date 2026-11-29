@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { gameReplaySchema, matchValiditySchema } from "@croebet/shared";
+import { SpyfallStatus } from "@/features/games/spyfall/module";
 import { SoloTable } from "@/features/games/solo/solo-table";
 import { LoveTable } from "@/features/games/love-letter/love-table";
 import { resultDuration } from "@/features/games/game-result";
@@ -79,7 +80,11 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
           <ReplayControls index={index} count={match.frameCount} playing={playing && index < match.frameCount - 1} delay={delay} loading={loading} error={error} seek={seek} toggle={() => setPlaying(value => !value)} setDelay={setDelay} />
         </Card>
         {error ? <Card role="alert" className="grid justify-items-start gap-4 text-sm">{error}<Button variant="secondary" size="sm" onClick={() => { setError(""); setRetry(value => value + 1); }}>Tentar novamente</Button></Card> : loading || !frame ? <Card role="status" className="text-sm text-muted">Carregando jogadas…</Card> : <>
-          {"game" in frame.state && frame.state.game==="solo" ? <SoloTable state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={[]}/> : !("brutal" in frame.state) && !("game" in frame.state) ? <LoveTable state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={match.players.flatMap(p=>p.userId?[{userId:p.userId,seat:p.seat,username:p.name,displayName:p.name,avatarUrl:p.avatarUrl}]:[])} /> : "brutal" in frame.state ? <Card className="min-w-0">
+          {"game" in frame.state && frame.state.game === "spyfall" ? <Card className="grid gap-4">
+            <p className="text-xs text-muted">Rodada {frame.state.round}/{frame.state.rounds}</p>
+            <SpyfallStatus state={frame.state} />
+            <ul className="grid gap-2 sm:grid-cols-2">{frame.state.players.map((player, seat) => <li key={seat} className="flex items-center justify-between gap-2 text-sm"><span>{player.name}</span><span className="shrink-0 tabular-nums">{player.points} pts</span></li>)}</ul>
+          </Card> : "game" in frame.state && frame.state.game==="solo" ? <SoloTable state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={[]}/> : !("brutal" in frame.state) && !("game" in frame.state) ? <LoveTable state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={match.players.flatMap(p=>p.userId?[{userId:p.userId,seat:p.seat,username:p.name,displayName:p.name,avatarUrl:p.avatarUrl}]:[])} /> : "brutal" in frame.state ? <Card className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Rodada {frame.state.round}</h2><Badge variant="secondary">{frame.state.phase === "over" ? "Fim da partida" : frame.state.phase === "summary" ? "Fim da rodada" : `Vez de ${match.players.find(player => player.seat === frame.state.turn)?.name ?? frame.state.players[frame.state.turn].name}`}</Badge></div>
             <div className="divide-y divide-contrast/6">{frame.state.players.map((player, seat) => {
               const identity = match.players.find(person => person.seat === seat) ?? { name: player.name, avatarUrl: null };
@@ -92,7 +97,7 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
               </div>;
             })}</div>
           </Card> : null}
-          <Card><h2 className="font-semibold">Histórico da jogada</h2><ul className="mt-3 divide-y divide-contrast/6 text-sm text-muted">{frame.state.log.slice(0, 8).map((entry, index) => <li className="py-2 first:pt-0 last:pb-0" key={index}>{typeof entry === "string" ? entry : entry.message}</li>)}</ul></Card>
+          <Card><h2 className="font-semibold">Histórico da jogada</h2><ul className="mt-3 divide-y divide-contrast/6 text-sm text-muted">{("game" in frame.state && frame.state.game === "spyfall" ? frame.state.log.slice(-8).reverse() : frame.state.log.slice(0, 8)).map((entry, index) => <li className="py-2 first:pt-0 last:pb-0" key={index}>{typeof entry === "string" ? entry : "message" in entry ? entry.message : entry.text}</li>)}</ul></Card>
         </>}
       </div>
       <aside className="grid min-w-0 gap-4 xl:sticky xl:top-[var(--header-height)]" aria-label="Resumo da partida">
