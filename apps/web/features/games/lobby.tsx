@@ -29,7 +29,6 @@ import type {
   LobbyList,
   GameRoomSync,
   UpdateLobby,
-  Ranking,
 } from "@croebet/shared";
 import { useSession } from "@/features/auth/session-context";
 import { CroinIcon } from "@/components/shared/croin-icon";
@@ -61,7 +60,7 @@ import {
   readGamePreferences,
   saveGamePreferences,
 } from "./setup-storage";
-import { GameRanking } from "./game-ranking";
+import { GameRanking, type GameRankings } from "./game-ranking";
 
 type LobbyInitial = {
   lobby: Lobby | null;
@@ -110,7 +109,7 @@ export function LobbyScreen({
   development = false,
   onTestOpen,
   onTestStarted,
-  ranking = null,
+  rankings,
 }: {
   development?: boolean;
   onTestOpen?: (lobby: Lobby) => void;
@@ -119,7 +118,7 @@ export function LobbyScreen({
   game: GameRecord;
   onStarted?: (sync: GameRoomSync) => void;
   rules?: (options: Lobby["options"]) => ReactNode;
-  ranking?: Ranking | null;
+  rankings?: GameRankings;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -1452,11 +1451,10 @@ export function LobbyScreen({
           {matchesSection}
         </div>
 
-        <GameRanking
-          gameName={game.name}
-          data={ranking ?? null}
-          className="xl:sticky xl:top-(--header-height) xl:h-[var(--column-height)] xl:overflow-y-auto"
-        />
+        <div className="space-y-4 xl:sticky xl:top-(--header-height) xl:max-h-[var(--column-height)] xl:overflow-y-auto" data-lenis-prevent>
+          <GameRanking gameName={game.name} category="wins" data={rankings?.wins ?? null} className={rankings?.flip7s === undefined ? "xl:min-h-[var(--column-height)]" : undefined} />
+          {rankings?.flip7s !== undefined && <GameRanking gameName={game.name} category="flip7s" data={rankings.flip7s} />}
+        </div>
       </div>
 
       <LobbyCreateDialog

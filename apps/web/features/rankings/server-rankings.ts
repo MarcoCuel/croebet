@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { rankingSchema, type RankingQuery } from "@croebet/shared";
+import { rankingSchema, type GameRecord, type RankingQuery } from "@croebet/shared";
+import type { GameRankings } from "@/features/games/game-ranking";
 
 export async function getRanking(query: RankingQuery) {
   const jar = await cookies();
@@ -14,4 +15,13 @@ export async function getRanking(query: RankingQuery) {
     });
     return response.ok ? rankingSchema.parse(await response.json()) : null;
   } catch { return null; }
+}
+
+export async function getGameRankings(game: GameRecord): Promise<GameRankings> {
+  const query = { period: "all", page: 1, game: game.slug } as const;
+  const [wins, flip7s] = await Promise.all([
+    getRanking({ ...query, category: "wins" }),
+    (game.moduleId ?? game.slug) === "flip7" ? getRanking({ ...query, category: "flip7s" }) : undefined,
+  ]);
+  return { wins, flip7s };
 }

@@ -14,6 +14,21 @@ export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery
   ), metrics as (${query.category === "richest" ? `
     select user_id::text as user_id, balance::numeric as value, 0::bigint as games
     from wallet_accounts where kind='user' and user_id is not null
+  ` : query.category === "flip7s" ? `
+    select person->>'userId' as user_id, count(flip.state) as value, count(distinct a.id) as games
+    from game_match_archives a cross join bounds
+    cross join lateral jsonb_array_elements(a.participants) person
+    left join lateral (
+      -- The first frame with Flip 7 credits the round once, using control at that moment.
+      select distinct on (f.event->'state'->'round') f.event->'state' as state
+      from game_match_archive_frames f
+      where f.match_id=a.id and jsonb_typeof(f.event->'state'->'flip7')='number'
+      order by f.event->'state'->'round', f.version
+    ) flip on flip.state->'flip7'=person->'seat'
+      and flip.state->'players'->((person->>'seat')::int)->>'kind'='human'
+    where a.status='finished' and a.state->>'phase'='over' and a.ended_at>=bounds.since and a.ended_at<=now()
+      and a.game_id=(select id from games where module_id='flip7') ${gameFilter}
+    group by person->>'userId'
   ` : query.category === "wins" ? `
     select person->>'userId' as user_id,
       sum(case when player->>'kind'='human' and (

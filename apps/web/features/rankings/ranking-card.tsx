@@ -11,16 +11,17 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { cn } from "@/lib/utils";
 
 export const rankingTitles = { wins: "Mais vitoriosos", richest: "Mais ricos", losers: "Maiores perdedores" } as const;
+type GlobalRankingCategory = keyof typeof rankingTitles;
 const empty = {
   wins: ["O trono está vago.", "Todo mundo tem potencial. Falta alguém ganhar uma partida."],
   richest: ["A elite financeira ainda não chegou.", "Por enquanto, o patrimônio da comunidade é a amizade."],
   losers: ["Ninguém perdeu ainda. Suspeito.", "Por enquanto, todo mundo pode dizer que sabe o que está fazendo."],
 };
 const format = new Intl.NumberFormat("pt-BR");
-function Amount({ item, category }: { item: Ranking["items"][number]; category: Ranking["category"] }) {
+function Amount({ item, category }: { item: Ranking["items"][number]; category: GlobalRankingCategory }) {
   return <>{format.format(item.value)}<span className="ml-1 text-sm font-normal">{category === "wins" ? item.value === 1 ? "vitória" : "vitórias" : category === "losers" ? item.value === 1 ? "derrota" : "derrotas" : "Croins"}</span></>;
 }
-export function RankingCard({ data, category, page, previous, next, retry, period, monthHref, allHref }: { data: Ranking | null; category: Ranking["category"]; page: number; previous: string; next: string; retry: string; period: "month" | "all"; monthHref: string; allHref: string }) {
+export function RankingCard({ data, category, page, previous, next, retry, period, monthHref, allHref }: { data: Ranking | null; category: GlobalRankingCategory; page: number; previous: string; next: string; retry: string; period: "month" | "all"; monthHref: string; allHref: string }) {
   const title = rankingTitles[category];
   const listItems = data?.items.slice(page === 1 ? 3 : 0) ?? [];
   return <Card asChild className="@container bg-contrast/6 p-0 pb-4 rounded-xl"><section aria-labelledby={`ranking-${category}`}>

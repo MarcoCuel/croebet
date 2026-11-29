@@ -2,7 +2,7 @@ import { z } from "zod";
 import { gameSlugSchema } from "./games.js";
 
 export const rankingQuerySchema = z.object({
-  category: z.enum(["wins", "richest", "losers"]).default("wins"),
+  category: z.enum(["wins", "richest", "losers", "flip7s"]).default("wins"),
   period: z.enum(["month", "all"]).default("month"),
   page: z.coerce.number().int().min(1).max(10000).default(1),
   game: gameSlugSchema.optional(),

@@ -118,10 +118,16 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
   }
   if (path === "/api/v1/games") return { status: 200, data: { items: [...(game.enabled ? [game] : []), ...(upcoming?.enabled ? [upcoming] : [])] } };
   if ((path === `/api/v1/games/${game.slug}` || path === "/api/v1/games/flip7") && game.enabled) return { status: 200, data: game };
-  if (path === "/api/v1/rankings") return { status: 200, data: { category: url.searchParams.get("category") ?? "wins", period: url.searchParams.get("period") ?? "month", page: Number(url.searchParams.get("page") ?? 1), hasMore: false, own: null, items: [
-    { userId: id, username: "Admin", displayName: "Admin", avatarUrl: null, position: 1, value: 3, games: 4 },
-    { userId: matchId, username: "Beto", displayName: "Beto", avatarUrl: null, position: 2, value: 1, games: 2 },
-  ] } };
+  if (path === "/api/v1/rankings") {
+    const category = url.searchParams.get("category") ?? "wins";
+    const items = category === "flip7s" ? [
+      { userId: matchId, username: "Beto", displayName: "Beto", avatarUrl: null, position: 1, value: 5, games: 2 },
+    ] : [
+      { userId: id, username: "Admin", displayName: "Admin", avatarUrl: null, position: 1, value: 3, games: 4 },
+      { userId: matchId, username: "Beto", displayName: "Beto", avatarUrl: null, position: 2, value: 1, games: 2 },
+    ];
+    return { status: 200, data: { category, period: url.searchParams.get("period") ?? "month", page: Number(url.searchParams.get("page") ?? 1), hasMore: false, own: null, items } };
+  }
   return { status: 404, data: {} };
 }
 test.beforeAll(async () => {
@@ -1075,7 +1081,7 @@ test("resultado de teste Love Letter mostra tempo ativo e reproduz na barra comp
  await expect(result).toBeVisible();
 });
 
-test("hero do jogo usa a capa quadrada e o ranking por jogo fica abaixo das informações", async ({page}) => {
+test("hero do Flip 7 usa a capa quadrada e o lobby mostra os dois rankings", async ({page}) => {
  await page.route("**/cover-fixture.svg",route=>route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="purple"/></svg>'}));
  game={...game,imageUrl:"/cover-fixture.svg"};
  await page.goto("/jogos/flip7");
@@ -1087,12 +1093,17 @@ test("hero do jogo usa a capa quadrada e o ranking por jogo fica abaixo das info
  expect(Math.abs(heroBox!.width-heroBox!.height)).toBeLessThan(2);
  expect(coverBox!.width).toBeCloseTo(heroBox!.width,0);
  expect(coverBox!.height).toBeCloseTo(heroBox!.height,0);
- const ranking=aside.getByRole("region",{name:"Mais vitoriosos",exact:true});
+ const ranking=page.getByRole("region",{name:"Mais vitoriosos",exact:true});
  await expect(ranking).toBeVisible();
- await expect(ranking.getByText("Flip 7 · Geral",{exact:true})).toBeVisible();
  await expect(ranking.getByRole("list",{name:"Ranking de vitórias em Flip 7"}).getByRole("listitem")).toHaveCount(2);
- await expect(ranking.getByText("3vitórias",{exact:true})).toBeVisible();
+ await expect(ranking.getByText("3 vitórias",{exact:true})).toBeVisible();
  await expect(ranking.getByRole("link",{name:"Admin",exact:true})).toHaveAttribute("href","/perfil/Admin");
+ const flipRanking=page.getByRole("region",{name:"Mais Flip 7",exact:true});
+ const flipLeader=flipRanking.getByRole("list",{name:"Ranking de Flip 7 completados"}).getByRole("listitem");
+ await expect(flipLeader.getByText("5 Flip 7",{exact:true})).toBeVisible();
+ await expect(flipLeader.getByRole("link",{name:"Beto",exact:true})).toHaveAttribute("href","/perfil/Beto");
+ const [winsBox,flipBox]=await Promise.all([ranking.boundingBox(),flipRanking.boundingBox()]);
+ expect(flipBox!.y).toBeGreaterThanOrEqual(winsBox!.y+winsBox!.height);
 });
 
 test("sidebar do jogo mostra jogadores e duração", async ({page}) => {
@@ -1102,6 +1113,8 @@ test("sidebar do jogo mostra jogadores e duração", async ({page}) => {
  const info=aside.getByLabel("Sobre o jogo");
  await expect(info.getByText("2 / 6",{exact:true})).toBeVisible();
  await expect(info.getByText("21 min.",{exact:true})).toBeVisible();
+ await expect(page.getByRole("region",{name:"Mais vitoriosos",exact:true})).toBeVisible();
+ await expect(page.getByRole("region",{name:"Mais Flip 7",exact:true})).toHaveCount(0);
  const title=await aside.getByRole("heading",{name:"Love Letter",exact:true}).boundingBox();
  const tags=await info.getByLabel("Informações do jogo").boundingBox();
  expect(tags!.y).toBeGreaterThan(title!.y);

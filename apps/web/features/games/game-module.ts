@@ -1,5 +1,6 @@
 import type {ReactNode,ComponentType} from "react";
-import type {GameAction,GameRecord,GameRoom,Ranking} from "@croebet/shared";
+import type {GameAction,GameRecord,GameRoom} from "@croebet/shared";
+import type {GameRankings} from "./game-ranking";
 import type {GameResultSummary} from "./game-result";
 import type {InitialMatches} from "./server-matches";
 import type {useGameAudio} from "./use-game-audio";
@@ -16,5 +17,5 @@ export type GamePresentation = {
   managesLive:boolean;
   result:(room:Exclude<GameRoom,{status:"lobby"}>)=>GameResultSummary;
   Table:ComponentType<GameTableProps>;
-  Entry?:ComponentType<{game:GameRecord|null;initial:InitialMatches;ranking?:Ranking|null}>;
+  Entry?:ComponentType<{game:GameRecord|null;initial:InitialMatches;rankings?:GameRankings}>;
 };

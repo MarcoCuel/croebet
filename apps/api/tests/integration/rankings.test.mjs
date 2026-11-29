@@ -13,23 +13,24 @@ test('PostgreSQL: rankings agregam empates, bots, saldo e derrotas sem depender 
     await client.query('begin');
     await client.query(`create temporary table users (id uuid,username text,display_name text,avatar_key text,status text,deletion_scheduled_at timestamptz) on commit drop;
       create temporary table wallet_accounts (user_id uuid,kind text,balance bigint) on commit drop;
-      create temporary table games (id uuid,slug text) on commit drop;
-      create temporary table game_match_archives (game_id uuid,status text,ended_at timestamptz,participants jsonb,state jsonb) on commit drop;
+      create temporary table games (id uuid,slug text,module_id text) on commit drop;
+      create temporary table game_match_archives (id uuid default gen_random_uuid(),game_id uuid,status text,ended_at timestamptz,participants jsonb,state jsonb) on commit drop;
+      create temporary table game_match_archive_frames (match_id uuid,version int,event jsonb) on commit drop;
       create temporary table game_match_stakes (entry_amount bigint,payouts jsonb,contributions jsonb,status text,settled_at timestamptz) on commit drop;`);
     const ids = Array.from({length:13},(_,i)=>`93089d02-0b34-4b78-9d3e-f2679c190b${String(i).padStart(2,'0')}`);
     const flip7Game='93089d02-0b34-4b78-9d3e-f2679c190b70',loveGame='93089d02-0b34-4b78-9d3e-f2679c190b71';
-    await client.query("insert into games values($1,'flip7'),($2,'love-letter')",[flip7Game,loveGame]);
+    await client.query("insert into games values($1,'flip7','flip7'),($2,'love-letter','love-letter')",[flip7Game,loveGame]);
     for (let i=0;i<ids.length;i++) {
       await client.query("insert into users values($1,$2,$2,null,$3,null)",[ids[i],`Player${String(i).padStart(2,'0')}`,i===12?'suspended':'active']);
       await client.query("insert into wallet_accounts values($1,'user',$2)",[ids[i],100-i]);
     }
     const people = ids.slice(0,3).map((userId,seat)=>({userId,seat}));
-    const archive = async (gameId,players,status='finished',old=false) => client.query(`insert into game_match_archives values($1,$2,case when $5 then date_trunc('month',now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo' - interval '1 second' else now() end,$3,$4)`,[gameId,status,JSON.stringify(people),JSON.stringify(Array.isArray(players)?{phase:'over',players}:players),old]);
+    const archive = async (gameId,players,status='finished',old=false) => (await client.query(`insert into game_match_archives (game_id,status,ended_at,participants,state) values($1,$2,case when $5 then date_trunc('month',now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo' - interval '1 second' else now() end,$3,$4) returning id`,[gameId,status,JSON.stringify(people),JSON.stringify(Array.isArray(players)?{phase:'over',players}:players),old])).rows[0].id;
     const tied = [{kind:'human',total:200},{kind:'human',total:200},{kind:'human',total:100}];
-    await archive(flip7Game,tied);
-    await archive(flip7Game,[{kind:'bot',total:250},{kind:'human',total:200},{kind:'human',total:100}]);
-    await archive(flip7Game,tied,'abandoned');
-    await archive(flip7Game,tied,'finished',true);
+    const finished = await archive(flip7Game,tied);
+    const replaced = await archive(flip7Game,[{kind:'normal',total:250},{kind:'human',total:200},{kind:'human',total:100}]);
+    const abandoned = await archive(flip7Game,tied,'abandoned');
+    const older = await archive(flip7Game,tied,'finished',true);
     let result = await readRanking(client,{category:'wins',period:'month',page:1},ids[2]);
     assert.deepEqual(result.items.map(x=>[x.userId,x.value,x.position]),[[ids[0],1,1],[ids[1],1,1]]);
     assert.equal(result.own,null);
@@ -42,7 +43,7 @@ test('PostgreSQL: rankings agregam empates, bots, saldo e derrotas sem depender 
     result=await readRanking(client,{category:'losers',period:'all',page:1});
     assert.equal(result.items[0].value,3);
     // Love Letter uses final winner seats, including shared victories.
-    await archive(loveGame,{phase:'over',winners:[0,1],players:people.map(()=>({kind:'human',tokens:4}))});
+    const love = await archive(loveGame,{phase:'over',winners:[0,1],players:people.map(()=>({kind:'human',tokens:4}))});
     await archive(loveGame,{phase:'over',winners:[2],players:[{kind:'bot',tokens:0},{kind:'human',tokens:0},{kind:'human',tokens:4}]});
     await archive(flip7Game,tied,'playing');
     await archive(flip7Game,{phase:'playing',players:tied});
@@ -64,7 +65,36 @@ test('PostgreSQL: rankings agregam empates, bots, saldo e derrotas sem depender 
     assert.equal(result.own.position,12); assert.equal(result.own.value,89);
     result=await readRanking(client,{category:'richest',period:'all',page:2},ids[0]);
     assert.equal(result.items.length,2); assert.equal(result.hasMore,false); assert.equal(result.own.position,1);
+
+    const writeFrames = async (match, states) => {
+      for (const [index, state] of states.entries()) {
+        await client.query('insert into game_match_archive_frames values ($1,$2,$3)', [match, index + 1, JSON.stringify({ state })]);
+      }
+    };
+    const bot = [{kind:'normal'},...tied.slice(1)];
+    await writeFrames(finished, [
+      {round:1,flip7:null,players:tied},
+      {round:1,flip7:0,players:tied,phase:'playing'}, // Brutal, antes da escolha do bônus.
+      {round:1,flip7:0,players:tied,phase:'summary'},
+      {round:2,flip7:0,players:tied,phase:'summary'},
+      {round:3,flip7:1,players:tied,phase:'over'},
+    ]);
+    await writeFrames(replaced, [
+      {round:1,flip7:0,players:tied,phase:'playing'},
+      {round:1,flip7:0,players:bot,phase:'summary'},
+      {round:2,flip7:0,players:bot,phase:'over'},
+    ]);
+    for (const match of [abandoned, older, love]) {
+      await writeFrames(match, [{round:1,flip7:1,players:tied,phase:'summary'}]);
+    }
+    result = await readRanking(client, {category:'flip7s',period:'month',page:1,game:'flip7'}, ids[1]);
+    assert.deepEqual(result.items.map(x=>[x.userId,x.value,x.games]), [[ids[0],3,2],[ids[1],1,2]]);
+    assert.equal(result.own.value,1);
+    await client.query("update games set slug='flip-sete' where module_id='flip7'");
+    result = await readRanking(client, {category:'flip7s',period:'all',page:1,game:'flip-sete'});
+    assert.deepEqual(result.items.map(x=>[x.userId,x.value]), [[ids[0],3],[ids[1],2]]);
+    assert.deepEqual((await readRanking(client,{category:'flip7s',period:'all',page:1,game:'love-letter'})).items,[]);
     await client.query('delete from users');
-    for(const category of ['wins','richest','losers']) assert.deepEqual((await readRanking(client,{category,period:'all',page:1})).items,[]);
+    for(const category of ['wins','richest','losers','flip7s']) assert.deepEqual((await readRanking(client,{category,period:'all',page:1})).items,[]);
   } finally { await client.query('rollback'); client.release(); }
 });

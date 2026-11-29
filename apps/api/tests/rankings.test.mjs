@@ -6,6 +6,7 @@ import { readRanking } from '../dist/modules/rankings/service.js';
 test('ranking valida categorias, períodos, paginação e jogo do catálogo', () => {
   assert.deepEqual(rankingQuerySchema.parse({}),{category:'wins',period:'month',page:1});
   assert.equal(rankingQuerySchema.parse({game:'flip7'}).game,'flip7');
+  assert.equal(rankingQuerySchema.parse({category:'flip7s',game:'flip7'}).category,'flip7s');
   for (const input of [{category:'sql'},{period:'week'},{page:-1},{page:10001},{page:1.5},{game:'Flip 7'},{game:''},{game:'a/b'}]) assert.equal(rankingQuerySchema.safeParse(input).success,false);
 });
 test('ranking mantém a própria posição fora da página e não confunde falha com vazio', async () => {
