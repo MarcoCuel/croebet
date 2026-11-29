@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { type GameRecord } from "@croebet/shared";
+import { getGameDefinition, type GameRecord } from "@croebet/shared";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -32,8 +32,10 @@ export function AdminGames({ games }: { games: GameRecord[] }) {
             </div>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               <span className="break-words font-semibold">{game.name}</span>
-              {(game.moduleId ?? game.slug) !== "flip7" && <Badge variant="secondary">Em breve</Badge>}
+              {getGameDefinition(game.moduleId ?? game.slug)?.developmentOnly !== false && <Badge variant="secondary">Em breve</Badge>}
               <Badge variant={game.enabled ? "default" : "secondary"}>{game.enabled ? "Ativo" : "Inativo"}</Badge>
+              {game.playtestInterestCount !== undefined && (game.playtestInterestCount > 0 || getGameDefinition(game.moduleId ?? game.slug)?.developmentOnly !== false) &&
+                <Badge variant="secondary">{game.playtestInterestCount} {game.playtestInterestCount === 1 ? "interessado" : "interessados"} em playtest</Badge>}
             </div>
           </Link>
         </li>)}

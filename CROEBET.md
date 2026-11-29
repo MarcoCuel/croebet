@@ -38,6 +38,8 @@ O projeto está em operação, com usuários reais; contas, saldos, partidas e d
 
 ### 4.1. Jogos
 
+Nas páginas de jogos em breve, cada conta pode marcar ou retirar seu interesse em playtest. A contagem por jogo aparece em Admin → Jogos para orientar a escolha dos próximos jogos.
+
 O primeiro jogo é o **Flip 7**, gratuito ou com Croins, com motor e partidas persistidos no servidor e lobbies públicos entre usuários da Croebet. **Love Letter**, **Solo** e **Spyfall** estão disponíveis no modo Desenvolvimento. O Spyfall é um jogo de dedução social da Croebet para 3 a 8 pessoas no Clássico e 3 a 12 no Expandido. Os jogos usam a [base compartilhada dos jogos](docs/backend-architecture.md#base-compartilhada-dos-jogos). Regras e capacidades pertencem a cada módulo registrado no código. O catálogo é gerenciado pelo administrador.
 
 Cada conta pode participar de vários lobbies e manter uma criação própria normal por jogo, considerando salas abertas e partidas em andamento. Ao iniciar uma partida normal, suas participações e reservas nos outros lobbies do mesmo jogo são removidas; salas de jogos diferentes são preservadas. É possível jogar jogos diferentes simultaneamente. Testes de desenvolvimento não entram nesse limite. Mesas normais iniciadas aceitam espectadores, inclusive visitantes, sem ocupar vagas ou controlar decisões. Presença acompanha a conta pelo site; navegar para outra página não abandona a partida. Lobbies têm [prazos de ausência e expiração](docs/backend-architecture.md#expiração-de-lobbies). No Spyfall, [cada etapa tem um prazo no servidor](docs/spyfall.md#etapas-e-pontuação).

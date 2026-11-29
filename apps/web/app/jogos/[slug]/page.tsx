@@ -1,9 +1,7 @@
 import { getInitialSession } from "@/features/auth/server-session";
-import { GameModeSwitch } from "@/features/games/mode-switch";
 import { TestGame } from "@/features/games/test-game";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Heading } from "@/components/shared/heading";
+import { GameOverview } from "@/features/games/lobby-aside";
+import { PlaytestButton } from "@/features/games/playtest-button";
 import { getGameDefinition, gameIdSchema, matchCodeSchema, type GameRecord } from "@croebet/shared";
 import { gameServerLoaders } from "@/features/games/server-registry";
 import { publicMetadata } from "@/features/seo/metadata";
@@ -49,19 +47,14 @@ export default async function Game({ params, searchParams }: Props) {
     if(query.teste==="1" && session.user?.role!=="admin")notFound();
     developmentOnlyAdmin=!!definition?.developmentOnly && session.user?.role==="admin";
   }
-  if(data?.items[0] && (developmentOnlyAdmin || query.teste==="1" || (definition?.developmentOnly && !!query.partida)))return renderTestGame(data.items[0], query.partida);
+  if(data?.items[0] && loadInitial && (developmentOnlyAdmin || query.teste==="1" || (definition?.developmentOnly && !!query.partida)))return renderTestGame(data.items[0], query.partida);
   const archivedInitial = query.partida ? await (loadInitial ? loadInitial(query.partida) : getInitialMatches(query.partida)) : null;
   if(data?.items[0] && (archivedInitial?.lobby?.development || archivedInitial?.match?.development))return renderTestGame(data.items[0], query.partida);
   if (archivedInitial?.replay) return <PageShell><h1 className="sr-only">{data?.items[0]?.name ?? "Histórico da partida"}</h1><GameScreen slug={archivedInitial.replay.match.game ?? "flip7"} game={data?.items[0] ?? null} initial={archivedInitial} /></PageShell>;
   if (data && data.items.length === 0) notFound();
   if (data && (!loadInitial || definition?.developmentOnly)) {
     const game = data.items[0];
-    return <PageShell><Card className="space-y-4 p-10">
-      <div className="flex flex-wrap items-center justify-between gap-4"><Badge variant="secondary">Em breve</Badge><GameModeSwitch slug={slug}/></div>
-      <Heading variant="display" asChild><h1>{game.name}</h1></Heading>
-      {game.description && <p className="whitespace-pre-line text-muted">{game.description}</p>}
-      <p>Ainda em desenvolvimento</p>
-    </Card></PageShell>;
+    return <PageShell><GameOverview game={game} definition={definition ?? undefined} comingSoon action={<PlaytestButton gameId={game.id} />} /></PageShell>;
   }
   const initial = data ? archivedInitial ?? (loadInitial?await loadInitial(query.partida):null) : null;
   const rankings = data && initial && !initial.match && !initial.replay && !initial.unavailable

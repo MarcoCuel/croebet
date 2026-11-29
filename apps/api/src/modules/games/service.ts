@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { adminTransaction, audit, ManagementError } from "../admin/service.ts";
 
 // Completed archives survive account deletion. Never expose their private state.
-const selection = `select games.*, coalesce(
+const selection = (admin: boolean) => `select games.*, ${admin ? "(select count(*)::int from game_playtest_interests where game_id=games.id) as playtest_interest_count," : ""} coalesce(
   (select avg(extract(epoch from (a.ended_at-a.started_at)))::float8
    from game_match_archives a where a.game_id=games.id and a.status='finished' and a.valid_for_stats and a.ended_at>a.started_at),
   (select avg(case when a.only_bots then nullif(a.playback_milliseconds,0)/1000.0
@@ -17,16 +17,44 @@ const selection = `select games.*, coalesce(
 ) as average_duration_seconds from games`;
 
 function project(row: Record<string, unknown>) {
-  return gameSchema.parse({ id: row.id, moduleId: row.module_id ?? row.slug, slug: row.slug, name: row.name, description: row.description, enabled: row.enabled, imageUrl: row.image_url, seo: row.seo, version: row.version, fallbackDurationMinutes: row.fallback_duration_minutes ?? null, averageDurationSeconds: row.average_duration_seconds ?? null });
+  return gameSchema.parse({ id: row.id, moduleId: row.module_id ?? row.slug, slug: row.slug, name: row.name, description: row.description, enabled: row.enabled, imageUrl: row.image_url, seo: row.seo, version: row.version, fallbackDurationMinutes: row.fallback_duration_minutes ?? null, averageDurationSeconds: row.average_duration_seconds ?? null, playtestInterestCount: row.playtest_interest_count });
 }
 export async function readGames(pool: Pool, admin = false) {
-  const result = await pool.query(`${selection} where deleted_at is null ${admin ? "" : "and enabled=true"} order by name,slug`);
+  const result = await pool.query(`${selection(admin)} where deleted_at is null ${admin ? "" : "and enabled=true"} order by name,slug`);
   return gamesSchema.parse({ items: result.rows.map(project) });
 }
 export async function readGame(pool: Pool, identifier: string, admin = false) {
-  const result = await pool.query(`${selection} where ${admin ? "id=$1" : "(slug=$1 or module_id=$1)"} ${admin ? "" : "and enabled=true and deleted_at is null"}`, [identifier]);
+  const result = await pool.query(`${selection(admin)} where ${admin ? "id=$1" : "(slug=$1 or module_id=$1)"} ${admin ? "" : "and enabled=true and deleted_at is null"}`, [identifier]);
   if (!result.rows[0]) throw new ManagementError(404, "NOT_FOUND", "Jogo não encontrado.");
   return project(result.rows[0]);
+}
+export async function gamePlaytestInterest(pool: Pool, gameId: string, userId: string, interested?: boolean) {
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const { rows: [game] } = await client.query<{ module_id: string }>(
+      "select module_id from games where id=$1 and enabled and deleted_at is null for share", [gameId],
+    );
+    if (!game) throw new ManagementError(404, "NOT_FOUND", "Jogo não encontrado.");
+    if (getGameDefinition(game.module_id)?.developmentOnly === false) {
+      throw new ManagementError(409, "PLAYTEST_UNAVAILABLE", "Este jogo já está disponível para jogar.");
+    }
+    if (interested === true) {
+      await client.query("insert into game_playtest_interests (game_id,user_id) values ($1,$2) on conflict do nothing", [gameId,userId]);
+    } else if (interested === false) {
+      await client.query("delete from game_playtest_interests where game_id=$1 and user_id=$2", [gameId,userId]);
+    }
+    const { rows: [result] } = await client.query<{ interested: boolean }>(
+      "select exists (select 1 from game_playtest_interests where game_id=$1 and user_id=$2) as interested", [gameId,userId],
+    );
+    await client.query("commit");
+    return result;
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 export async function saveGame(pool: Pool, actorId: string, hash: string, id: string, input: z.infer<typeof gameWriteSchema>) {
   return adminTransaction(pool, actorId, hash, null, async client => {

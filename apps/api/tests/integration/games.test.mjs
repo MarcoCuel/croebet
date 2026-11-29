@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createDatabase } from '../../dist/db/client.js';
-import { deleteGame, createGame, readGames, readGame, saveGame } from '../../dist/modules/games/service.js';
+import { deleteGame, createGame, readGames, readGame, saveGame, gamePlaytestInterest } from '../../dist/modules/games/service.js';
 import { readAudit } from '../../dist/modules/admin/service.js';
 import { gameCreateSchema } from '@croebet/shared';
 
@@ -41,6 +41,14 @@ test('PostgreSQL: cadastro de jogo preserva catálogo, valida unicidade, permiss
   assert.equal(game.version,1);
   assert.equal((await readGame(pool,input.slug)).id,game.id);
   assert.deepEqual(await readGame(pool,'flip7'),original);
+  assert.deepEqual(await gamePlaytestInterest(pool,game.id,user.id),{interested:false});
+  await Promise.all([1,2].map(() => gamePlaytestInterest(pool,game.id,user.id,true)));
+  assert.equal((await readGame(pool,game.id,true)).playtestInterestCount,1);
+  assert.equal((await readGame(pool,input.slug)).playtestInterestCount,undefined);
+  assert.deepEqual(await gamePlaytestInterest(pool,game.id,admin.id,true),{interested:true});
+  assert.deepEqual(await gamePlaytestInterest(pool,game.id,user.id,false),{interested:false});
+  assert.equal((await readGame(pool,game.id,true)).playtestInterestCount,1);
+  await assert.rejects(gamePlaytestInterest(pool,original.id,user.id,true),{code:'PLAYTEST_UNAVAILABLE'});
   await assert.rejects(createGame(pool,admin.id,admin.hash,input), {code:'23505'});
   const audit = await readAudit(pool,game.id);
   assert.equal(audit.items.length,1);
@@ -48,6 +56,7 @@ test('PostgreSQL: cadastro de jogo preserva catálogo, valida unicidade, permiss
   assert.equal(audit.items[0].details.after.slug,input.slug);
   await saveGame(pool,admin.id,admin.hash,game.id,{name:game.name,description:game.description,seo:game.seo,imageUrl:game.imageUrl,version:game.version,enabled:false});
   await assert.rejects(readGame(pool,input.slug),{code:'NOT_FOUND'});
+  await assert.rejects(gamePlaytestInterest(pool,game.id,user.id,true),{code:'NOT_FOUND'});
   assert.equal((await readGame(pool,game.id,true)).enabled,false);
   const current = await readGame(pool,game.id,true);
   const renamed = await saveGame(pool,admin.id,admin.hash,game.id,{...input,slug:input.slug+'-novo',version:current.version});

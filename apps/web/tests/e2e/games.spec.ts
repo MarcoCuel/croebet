@@ -57,6 +57,7 @@ const historyFinalState = { ...replayState, phase: "over" as const, round: 7, pl
 replayFrames[104].state = { ...historyFinalState, log: [{ message: "Jogada registrada 105." }] };
 let game: GameRecord;
 let upcoming: GameRecord | null = null;
+let playtestInterest = false;
 let failure = false;
 let sessionRole: "admin" | "user" = "admin";
 let api: Server;
@@ -72,6 +73,10 @@ let roomWatches: { code: string; afterVersion: number }[] = [];
 function respond(path: string, method: string, body: Record<string, unknown> = {}): { status: number; data: unknown } {
   const url=new URL(path,"http://fixture");
   path=url.pathname;
+  if (upcoming && path === `/api/v1/games/${upcoming.id}/playtest`) {
+    if (method === "PATCH") playtestInterest = body.interested === true;
+    return { status: 200, data: { interested: playtestInterest } };
+  }
   if(loveRoom && path===`/api/v1/matches/${loveRoom.code}`)return {status:200,data:loveRoom};
   if(path===`/api/v1/admin/games/${id}/matches`) {
     const development=url.searchParams.get("source")==="development";
@@ -195,6 +200,7 @@ test.afterAll(async () => {
   }
 });
 test.beforeEach(async ({ page, context }) => {
+  playtestInterest = false;
   developmentHistory=false;
   validForStats = true;
   expandedRankings = false;
@@ -205,6 +211,22 @@ test.beforeEach(async ({ page, context }) => {
     const req = route.request(); const result = respond(new URL(req.url()).pathname+new URL(req.url()).search, req.method(), req.postDataJSON() ?? {});
     await route.fulfill({ status: result.status, json: result.data });
   });
+});
+test("jogo em breve usa a apresentação compartilhada e permite marcar interesse em playtest", async ({ page }) => {
+  upcoming = { ...game, id: matchId, moduleId: matchId, slug: "em-breve", name: "Jogo em breve", description: "Apresentação do próximo jogo." };
+  await page.goto("/jogos/em-breve");
+  const overview = page.getByLabel("Apresentação do jogo");
+  await expect(overview.getByRole("heading", { name: "Jogo em breve" })).toBeVisible();
+  await expect(overview.getByText("Apresentação do próximo jogo.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Criar sala" })).toHaveCount(0);
+  await expect(page.getByText("Salas abertas", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Quero testar" }).click();
+  const registered = page.getByRole("button", { name: "Interesse registrado" });
+  await expect(registered).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(registered).toBeVisible();
+  await registered.click();
+  await expect(page.getByRole("button", { name: "Quero testar" })).toHaveAttribute("aria-pressed", "false");
 });
 test("topbar exibe a capa do jogo ao lado do título na interna e na partida", async ({ page }) => {
   game = { ...game, imageUrl: "/cover-fixture.svg" };

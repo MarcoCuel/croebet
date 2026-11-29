@@ -12,8 +12,8 @@ import { matchHistoryQuerySchema, matchValiditySchema } from "@croebet/shared";
 import { readGameHistory, readMatchReplay, setMatchValidity } from "./match-history.ts";
 import { catalogMarketWriteSchema, catalogMarketDeleteSchema } from "@croebet/shared";
 import { readMarkets, readMarket, saveMarket, deleteMarket } from "../markets/service.ts";
-import { gameDeleteSchema, gameCreateSchema, gameSlugSchema, gameWriteSchema } from "@croebet/shared";
-import { deleteGame, createGame, readGame, readGames, saveGame } from "../games/service.ts";
+import { gameDeleteSchema, gameCreateSchema, gameSlugSchema, gameWriteSchema, playtestInterestSchema } from "@croebet/shared";
+import { deleteGame, createGame, readGame, readGames, saveGame, gamePlaytestInterest } from "../games/service.ts";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
@@ -109,6 +109,10 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
     catch (error) { if (error instanceof ManagementError) return reply.code(error.status).send({ error: { code: error.code, message: error.message } }); throw error; }
   });
   const id = (request: FastifyRequest) => z.uuid().parse((request.params as { id: string }).id);
+  app.get("/api/v1/games/:id/playtest", (request, reply) => run(request, reply, false, actor =>
+    gamePlaytestInterest(pool, id(request), actor.id)));
+  app.patch("/api/v1/games/:id/playtest", (request, reply) => run(request, reply, false, actor =>
+    gamePlaytestInterest(pool, id(request), actor.id, playtestInterestSchema.parse(request.body).interested)));
   app.get("/api/v1/me/achievements", (request, reply) => run(request, reply, false, async (actor, hash) => readOwnAchievements(pool, actor.id, hash)));
   app.get("/api/v1/admin/achievements", (request, reply) => run(request, reply, true, async () => readAchievementDefinitions(pool)));
   app.get("/api/v1/admin/achievements/:id", (request, reply) => run(request, reply, true, async () => readAchievementDefinition(pool, id(request))));

@@ -1,4 +1,4 @@
-import { pgTable, bigint, bigserial, integer, boolean, jsonb, text, check, uuid, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, bigint, bigserial, integer, boolean, jsonb, text, check, uuid, timestamp, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 export const tableVisualSettings = pgTable("table_visual_settings", {
   id: integer("id").primaryKey(), data: jsonb("data").notNull(), version: integer("version").notNull().default(1),
@@ -163,6 +163,11 @@ export const games = pgTable("games", {
   imageUrl: text("image_url"),
   version: integer("version").notNull().default(1),
 }, table => [check("game_fallback_duration_range", sql`${table.fallbackDurationMinutes} between 1 and 10080`), check("game_version_positive", sql`${table.version} > 0`), check("game_slug_valid", sql`length(${table.slug}) between 1 and 100 and ${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`)]);
+
+export const gamePlaytestInterests = pgTable("game_playtest_interests", {
+  gameId: uuid("game_id").notNull().references(() => games.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+}, table => [primaryKey({ columns: [table.gameId, table.userId] }), index("game_playtest_interests_user").on(table.userId)]);
 
 // Catálogo administrativo; palpites e liquidações serão integrados antes da abertura pública.
 export const markets = pgTable("markets", {

@@ -19,6 +19,7 @@ export const gameWriteSchema = z.object({
 }).strict();
 export const gameCreateSchema = gameWriteSchema.omit({ version: true }).extend({ slug: z.string().transform(normalizeSlug).pipe(gameSlugSchema) }).strict();
 export const gameDeleteSchema = z.object({ version: z.number().int().positive() }).strict();
-export const gameSchema = gameWriteSchema.extend({ moduleId: z.string().optional(), id: z.uuid(), slug: gameSlugSchema, averageDurationSeconds: z.number().nonnegative().nullable().optional() }).strict();
+export const playtestInterestSchema = z.object({ interested: z.boolean() }).strict();
+export const gameSchema = gameWriteSchema.extend({ moduleId: z.string().optional(), id: z.uuid(), slug: gameSlugSchema, averageDurationSeconds: z.number().nonnegative().nullable().optional(), playtestInterestCount: z.number().int().nonnegative().optional() }).strict();
 export const gamesSchema = z.object({ items: z.array(gameSchema) }).strict();
 export type GameRecord = z.infer<typeof gameSchema>;
