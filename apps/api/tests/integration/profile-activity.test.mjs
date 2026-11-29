@@ -41,15 +41,15 @@ test("PostgreSQL: atividade pública agrega fontes sem duplicar vitórias, respe
       daily_claims as (select * from jsonb_to_recordset($3::jsonb) as x(account_id text,claimed_at timestamptz)),
       coupon_redemptions as (select * from jsonb_to_recordset($4::jsonb) as x(account_id text,created_at timestamptz)),
       game_match_archives as (select * from jsonb_to_recordset($5::jsonb) as x(status text,ended_at timestamptz,participants jsonb,state jsonb,valid_for_stats boolean)),
-      bounds as (`).replace("now()", "$6::timestamptz"), [...params, JSON.stringify(data.accounts), JSON.stringify(data.claims), JSON.stringify(data.coupons), JSON.stringify(data.archives), now]) };
+      bounds as (`).replaceAll("now()", "$6::timestamptz"), [...params, JSON.stringify(data.accounts), JSON.stringify(data.claims), JSON.stringify(data.coupons), JSON.stringify(data.archives), now]) };
   }
   const result = await readProfileActivity(adapter("2026-11-20T15:00:00Z"), user);
   assert.equal(result.timeZone, "America/Sao_Paulo");
   assert.equal(result.days.length, 391);
   assert.deepEqual(result.days[0], { date: "2025-10-26", games: 0, wins: 0, dailyBonuses: 1, coupons: 0 });
-  assert.deepEqual(result.days.at(-2), { date: "2026-11-19", games: 1, wins: 0, dailyBonuses: 1, coupons: 0 });
+  assert.deepEqual(result.days.at(-2), { date: "2026-11-19", games: 0, wins: 0, dailyBonuses: 1, coupons: 0 });
   assert.deepEqual(result.days.at(-1), { date: "2026-11-20", games: 2, wins: 2, dailyBonuses: 1, coupons: 1 });
-  assert.equal(result.days.reduce((sum, d) => sum + d.games + d.dailyBonuses + d.coupons, 0), 7);
+  assert.equal(result.days.reduce((sum, d) => sum + d.games + d.dailyBonuses + d.coupons, 0), 6);
   assert.ok(result.days.some(d => d.games + d.dailyBonuses + d.coupons === 0));
   const empty = { accounts: [], claims: [], coupons: [], archives: [] };
   const leap = await readProfileActivity(adapter("2024-03-01T01:00:00Z", empty), user);

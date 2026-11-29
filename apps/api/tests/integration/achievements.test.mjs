@@ -65,6 +65,18 @@ test('PostgreSQL: conquistas usam histórico real, Brasília, empates, bots, pre
     assert.equal((await readOwnAchievements(transactionPool,user,hash)).items.length,0);
     assert.equal((await client.query('select count(*)::int as count from achievement_unlocks')).rows[0].count,2);
     await assert.rejects(saveAchievement(transactionPool,user,hash,definition.id,{...toWrite(),version:1}),{code:'VERSION_CONFLICT'});
+    const winLevels=[1,2,3].map(target=>({id:randomUUID(),target,description:`Vença ${target} partidas.`}));
+    const wins=await saveAchievement(transactionPool,user,hash,null,{name:'Foi habilidade',icon:'award',metric:'wins',active:true,order:0,version:0,levels:winLevels});
+    const readWins=async()=> (await readOwnAchievements(transactionPool,user,hash)).items.find(item=>item.id===wins.id);
+    const awarded=await readWins();
+    assert.equal(awarded.current,2);
+    assert.ok(awarded.levels[1].unlockedAt);
+    await client.query("update game_match_archives set valid_for_stats=false where state->'players'->1->>'total'='200'");
+    const recalculated=await readWins();
+    assert.equal(recalculated.current,1);
+    assert.deepEqual(recalculated.levels,awarded.levels);
+    await client.query("update game_match_archives set valid_for_stats=true where state->'players'->1->>'total'='200'");
+    assert.deepEqual(await readWins(),awarded);
     await client.query('delete from sessions');
     await assert.rejects(readOwnAchievements(transactionPool,user,hash),{code:'UNAUTHENTICATED'});
   }finally{await client.query('rollback');client.release();}

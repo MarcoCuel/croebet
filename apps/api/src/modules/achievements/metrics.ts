@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import type { AchievementMetric } from "@croebet/shared";
+import { finalMatchSeats, finishedMatchForStats, humanMatchSeat } from "../matches/statistics.ts";
 
 export async function readAchievementMetrics(client: Pick<Pool | PoolClient, "query">, userId: string) {
   const result = await client.query(`with days as (
@@ -11,18 +12,18 @@ export async function readAchievementMetrics(client: Pick<Pool | PoolClient, "qu
   ), streaks as (
     select count(*)::int as length,max(day) as last_day from islands group by island
   ), games as (
-    select a.state, a.state->'players'->((p->>'seat')::int) as player
-    from game_match_archives a cross join lateral jsonb_array_elements(a.participants) p
-    where p->>'userId'=$1::text and a.status='finished' and a.valid_for_stats and a.state->>'phase'='over' and a.ended_at<=now()
+    select count(*) as games, count(*) filter (where outcome.won) as wins
+    from game_match_archives a
+    ${finalMatchSeats}
+    where ${finishedMatchForStats} and ${humanMatchSeat} and person->>'userId'=$1::text
   ), losses as (
     select s.entry_amount::numeric - coalesce((select sum((p->>'amount')::numeric)
       from jsonb_array_elements(s.payouts) p where p->>'seat'=person->>'seat' and p->>'house'='false'),0) as loss
     from game_match_stakes s cross join lateral jsonb_array_elements(s.contributions) person
     where person->>'userId'=$1::text and s.status='paid' and s.settled_at<=now()
   ) select
-    (select count(*) from games where player->>'kind'='human') as games,
-    (select count(*) from games where player->>'kind'='human' and (player->>'total')::numeric=(
-      select max((p->>'total')::numeric) from jsonb_array_elements(state->'players') p)) as wins,
+    (select games from games) as games,
+    (select wins from games) as wins,
     (select count(*) from days) as "dailyDays",
     coalesce((select max(length) from streaks),0) as "dailyStreak",
     coalesce((select max(length) from streaks where last_day >= (now() at time zone 'America/Sao_Paulo')::date-1),0) as "currentStreak",

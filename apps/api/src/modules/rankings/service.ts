@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { rankingSchema, type RankingQuery } from "@croebet/shared";
 import { avatarUrl } from "../avatars/storage.ts";
+import { finalMatchSeats, finishedMatchForStats, humanMatchSeat } from "../matches/statistics.ts";
 
 // One snapshot ranks every eligible account before applying pagination or selecting the viewer.
 export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery, viewer: string | null = null) {
@@ -28,34 +29,17 @@ export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery
       order by f.event->'state'->'round', f.version
     ) flip on flip.state->'flip7'=person->'seat'
       and flip.state->'players'->((person->>'seat')::int)->>'kind'='human'
-    where a.status='finished' and a.valid_for_stats and a.state->>'phase'='over' and a.ended_at>=bounds.since and a.ended_at<=now()
+    where ${finishedMatchForStats} and a.ended_at>=bounds.since
       and a.game_id=(select id from games where module_id='flip7') ${gameFilter}
-    group by person->>'userId'
-  ` : query.category === "wins" ? `
-    select person->>'userId' as user_id,
-      sum(case when player->>'kind'='human' and (
-        case when a.state ? 'winners' then a.state->'winners' @> jsonb_build_array((person->>'seat')::int)
-        else (player->>'total')::numeric=(
-          select max((p->>'total')::numeric) from jsonb_array_elements(a.state->'players') p
-        ) end
-      ) then 1 else 0 end)::numeric as value, count(*) as games
-    from game_match_archives a cross join bounds
-    cross join lateral jsonb_array_elements(a.participants) person
-    cross join lateral (select a.state->'players'->((person->>'seat')::int) as player) seat
-    where a.status='finished' and a.valid_for_stats and a.state->>'phase'='over' and a.ended_at>=bounds.since and a.ended_at<=now() ${gameFilter}
     group by person->>'userId'
   ` : `
     select person->>'userId' as user_id,
-      sum(case when player->>'kind'='human' and (
-        case when a.state ? 'winners' then not (a.state->'winners' @> jsonb_build_array((person->>'seat')::int))
-        else (player->>'total')::numeric < (
-          select max((p->>'total')::numeric) from jsonb_array_elements(a.state->'players') p
-        ) end
-      ) then 1 else 0 end)::numeric as value, count(*) as games
+      count(*) filter (where outcome.won is ${query.category === "wins" ? "true" : "false"}) as value,
+      count(*) as games
     from game_match_archives a cross join bounds
-    cross join lateral jsonb_array_elements(a.participants) person
-    cross join lateral (select a.state->'players'->((person->>'seat')::int) as player) seat
-    where a.status='finished' and a.valid_for_stats and a.state->>'phase'='over' and a.ended_at>=bounds.since and a.ended_at<=now() ${gameFilter}
+    ${finalMatchSeats}
+    where ${finishedMatchForStats} and ${humanMatchSeat}
+      and a.ended_at>=bounds.since ${gameFilter}
     group by person->>'userId'
   `}), ranked as (
     select u.id as "userId",u.username,u.display_name as "displayName",u.avatar_key,

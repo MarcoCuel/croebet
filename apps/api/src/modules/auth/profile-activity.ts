@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import { profileActivitySchema } from "@croebet/shared";
+import { finalMatchSeats, finishedMatchForStats, humanMatchSeat } from "../matches/statistics.ts";
 
 // Aggregate persisted receipts and archives; never expose wallet values or game state.
 export async function readProfileActivity(pool: Pick<Pool, "query">, userId: string) {
@@ -17,17 +18,10 @@ export async function readProfileActivity(pool: Pick<Pool, "query">, userId: str
       select c.created_at, 0, 0, 0, 1
       from coupon_redemptions c join wallet_accounts w on w.id=c.account_id where w.user_id=$1
       union all
-      select a.ended_at, 1,
-        case when a.state->>'phase'='over' and player.value->>'kind'='human'
-          and (player.value->>'total')::numeric = (
-            select max((p->>'total')::numeric) from jsonb_array_elements(a.state->'players') p
-          ) then 1 else 0 end, 0, 0
-      from game_match_archives a
-      join lateral jsonb_array_elements(a.participants) person on person->>'userId'=$1::text
-      join lateral jsonb_array_elements(a.state->'players') with ordinality player(value, seat)
-        on player.seat=(person->>'seat')::int+1
-      cross join period
-      where a.status='finished' and a.valid_for_stats
+      select a.ended_at, 1, case when outcome.won then 1 else 0 end, 0, 0
+      from game_match_archives a cross join period
+      ${finalMatchSeats}
+      where ${finishedMatchForStats} and ${humanMatchSeat} and person->>'userId'=$1::text
         and a.ended_at >= (period.first_day::timestamp at time zone 'America/Sao_Paulo')
         and a.ended_at < ((period.today+1)::timestamp at time zone 'America/Sao_Paulo')
     ), daily as (
