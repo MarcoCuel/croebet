@@ -130,7 +130,7 @@ function ChatPanel({ page = false }: { page?: boolean }) {
         })}</div>
       </div>
       {away && <Button variant="secondary" size="sm" className="mx-auto my-2" onClick={jump}>{chat.unread?`Novas mensagens (${chat.unread})`:"Ir para o final"}</Button>}
-      <div className="shrink-0 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="shrink-0 p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {chat.error && <div className="mb-3 text-sm text-muted" role="alert">{chat.error} <Button variant="link" size="sm" onClick={chat.refresh}>Tentar novamente</Button></div>}
         {chat.mutedUntil && <p className="mb-3 text-sm text-muted" role="status">Você está silenciado até {new Date(chat.mutedUntil).toLocaleString("pt-BR")}.</p>}
         <form onSubmit={event=>{event.preventDefault();void submit();}} className="flex items-end gap-2">

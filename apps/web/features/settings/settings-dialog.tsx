@@ -80,7 +80,7 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <div className="shrink-0 border-b border-contrast/6 p-3 sm:w-48 sm:border-r sm:border-b-0 sm:p-4">
+      <div className="shrink-0 border-b border-contrast/6 p-4 sm:w-48 sm:border-r sm:border-b-0 sm:p-4">
         <DialogTitle className="px-3 pt-2 pb-4 text-sm font-medium">
           Configurações
         </DialogTitle>

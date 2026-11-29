@@ -41,7 +41,7 @@ export function GameRanking({ gameName, category, data, className }: { gameName:
             <span className="shrink-0 text-xs font-semibold tabular-nums">{amount(item.value)}</span>
           </li>)}
         </ol>
-        {ownOutside && <p className="shrink-0 border-t border-contrast/6 p-3 text-sm text-muted">Sua posição: <span className="font-semibold text-foreground">{ownOutside.position}º</span><span className="float-right text-foreground">{amount(ownOutside.value)}</span></p>}
+        {ownOutside && <p className="shrink-0 border-t border-contrast/6 p-4 text-sm text-muted">Sua posição: <span className="font-semibold text-foreground">{ownOutside.position}º</span><span className="float-right text-foreground">{amount(ownOutside.value)}</span></p>}
       </>}
     </section>
   </Card>;

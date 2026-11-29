@@ -698,7 +698,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   // Participantes acompanham o histórico no aside da mesa: o placar ainda
   // pertence à partida, mas deixa de disputar a largura das mãos.
   const playersPanel = (
-    <div role="group" aria-label="Usuários da partida" className="min-w-0 shrink-0 rounded-panel bg-surface p-3">
+    <div role="group" aria-label="Usuários da partida" className="min-w-0 shrink-0 rounded-panel bg-surface p-2">
       <ul className="min-w-0 space-y-2" data-lenis-prevent>
         {playerSeats.map(i => {
           const player = visibleGame.players[i];
@@ -706,7 +706,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
           const live = player.total + (visibleGame.phase === "playing" ? score(player, visibleGame) : 0);
           return <li key={i} data-player-seat={i}
             {...(canChooseSeat(i) ? { onClick: () => chooseSeat(i) } : {})}
-            className={cn("flex min-w-0 items-center gap-2 rounded-panel px-1 py-1 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", canChooseSeat(i) && "cursor-pointer hover:shadow-[0_0_0_2px_var(--color-brand)] focus-within:shadow-[0_0_0_2px_var(--color-brand)]")}>
+            className={cn("flex min-w-0 items-center gap-2 rounded-panel p-1 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", canChooseSeat(i) && "cursor-pointer hover:shadow-[0_0_0_2px_var(--color-brand)] focus-within:shadow-[0_0_0_2px_var(--color-brand)]")}>
             <div className="group/avatar relative shrink-0">
               <ProfileLink profile={profile} aria-label={player.name} className="block">
                 <ProfileAvatar profile={profile} className={cn("size-10 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", visibleGame.phase === "playing" && activeSeat === i && "shadow-[0_0_0_2px_var(--color-brand)]")} />
@@ -815,7 +815,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                 }}><span className="sr-only">Selecionar {cardLabel(card)} de {player.name}</span></Button>}
               </div>;
               return <section key={i} aria-label={`Mesa de ${player.name}`} className={cn(
-                "relative min-h-48 min-w-0 rounded-panel bg-surface p-3 transition-shadow duration-300 ease-in-out motion-reduce:transition-none",
+                "relative min-h-48 min-w-0 rounded-panel bg-surface p-4 transition-shadow duration-300 ease-in-out motion-reduce:transition-none",
                 visibleGame.phase === "playing" && activeSeat === i && "shadow-[0_0_0_2px_var(--color-brand)]",
                 visiblePlayer.status !== "playing" && "opacity-50",
               )}>

@@ -117,7 +117,7 @@ function NavigationLayout({ children }: { children: ReactNode }) {
         >
           <a
             href="#page-content"
-            className="sr-only z-50 rounded-lg bg-surface p-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+            className="sr-only z-50 rounded-lg bg-surface p-4 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
           >
             Pular para o conteúdo
           </a>
