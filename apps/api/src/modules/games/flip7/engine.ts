@@ -75,7 +75,7 @@ function draw(game: Game, index: number, forced: boolean, random?: (upper: numbe
       player.cards.push(card);
       if (duplicate) {
         player.status = "busted";
-        log(game, `${player.name} estourou.`, index, card);
+        log(game, `${player.name} foi estourado.`, index, card);
         if (game.forced?.target === index) game.forced = null;
       } else if (numbers(player).length === 7) {
         game.flip7 = index;

@@ -42,7 +42,7 @@ function bust(game: Game, index: number) {
   const player = game.players[index];
   player.status = "busted";
   player.bustedCards = player.cards.map(c => c.id);
-  log(game, `${player.name} estourou.`, index);
+  log(game, `${player.name} foi estourado.`, index);
 }
 function receive(game: Game, index: number, card: Card, checkFlip = true) {
   const player = game.players[index];

@@ -80,7 +80,7 @@ function VengeanceRules({ brutal }: { brutal: boolean }) {
     {brutal && <li>Ao fazer Flip7, escolha entre ganhar 15 pontos ou tirar 15 de outra pessoa. A rodada só é contabilizada após essa escolha.</li>}
   </ol>;
 }
-const playerStatus = { playing: "Ativo", stayed: "Parou", frozen: "Congelado", busted: "Estourou" } as const;
+const playerStatus = { playing: "Dentro", stayed: "Parou", frozen: "Congelado", busted: "Estourou" } as const;
 
 
 
@@ -739,9 +739,9 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                 <Badge variant={player.status === "playing" ? "default" : "secondary"} className="shrink-0 px-2 py-0.5 text-[0.625rem] font-medium">{playerStatus[player.status]}</Badge>
                 {player.kind !== "human" && <Badge variant="secondary" className="shrink-0 px-2 py-0.5 text-[0.625rem]">Bot</Badge>}
               </div>
-              <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs tabular-num">
+              <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-sm font-medium tabular-num">
                 <span className="text-foreground" title="Pontos garantidos">{player.total}</span>
-                <span className="tabular-nums" title="Total incluindo a rodada em andamento">{live}</span>
+                <span className="text-tertiary" title="Total incluindo a rodada em andamento">{live}</span>
               </p>
             </div>
           </li>;

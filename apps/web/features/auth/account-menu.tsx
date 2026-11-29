@@ -28,7 +28,6 @@ import { useRef, useState } from "react";
 import { SettingsDialog } from "@/features/settings/settings-dialog";
 import { useSession } from "./session-context";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
-import { cn } from "@/lib/utils";
 import { useTheme } from "@/features/theme/theme-provider";
 
 export function AccountMenu({
@@ -44,24 +43,34 @@ export function AccountMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   const openingDialog = useRef(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const TriggerIcon = sidebar ? ChevronsUpDown : ChevronDown;
-  const profile = { username, name: visibleName, avatarUrl: avatar };
+  const profile = { name: visibleName, avatarUrl: avatar };
   return (
     <>
       <DropdownMenu>
-        <div className={cn("flex h-11 shrink-0 items-center rounded-panel", sidebar ? "w-full hover:bg-contrast/10" : "bg-contrast/6")}>
-          <ProfileLink profile={profile} aria-label={`Perfil de ${visibleName}`} className={cn("flex h-full min-w-0 items-center gap-2 rounded-panel pl-1.5 text-sm", sidebar && "flex-1")}>
-            <ProfileAvatar profile={profile} />
-            <span className={sidebar ? "min-w-0 flex-1 truncate text-left" : "hidden max-w-24 truncate sm:inline"}>
-              {visibleName}
-            </span>
-          </ProfileLink>
+        {sidebar ? (
+          <div className="flex h-11 w-full shrink-0 items-center rounded-panel hover:bg-contrast/10">
+            <ProfileLink
+              profile={{ ...profile, username }}
+              aria-label={`Perfil de ${visibleName}`}
+              className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-panel pl-1.5 text-sm"
+            >
+              <ProfileAvatar profile={{ ...profile, username }} />
+              <span className="min-w-0 flex-1 truncate text-left">{visibleName}</span>
+            </ProfileLink>
+            <DropdownMenuTrigger asChild>
+              <Button ref={trigger} variant="ghost" size="icon-sm" className="h-11 w-6 rounded-panel sm:w-8" aria-label={`Conta de ${visibleName}`}>
+                <ChevronsUpDown className="size-4 text-muted" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+          </div>
+        ) : (
           <DropdownMenuTrigger asChild>
-            <Button ref={trigger} variant="ghost" size="icon-sm" className="h-11 w-6 rounded-panel sm:w-8" aria-label={`Conta de ${visibleName}`}>
-              <TriggerIcon className="size-4 text-muted" aria-hidden="true" />
+            <Button ref={trigger} variant="secondary" className="h-11 gap-1 px-1.5 py-0 pr-2" aria-label={`Conta de ${visibleName}`}>
+              <ProfileAvatar profile={profile} />
+              <ChevronDown className="size-4 text-muted" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
-        </div>
+        )}
         <DropdownMenuContent
           side={sidebar ? "top" : "bottom"}
           align={sidebar ? "start" : "end"}

@@ -12,6 +12,26 @@ async function openSettings(page: import("@playwright/test").Page) {
   await page.getByRole("menuitem", { name: "Configurações", exact: true }).click();
 }
 
+test("avatar e seta da topbar abrem o menu da conta", async ({ page }) => {
+  await page.goto("/");
+  const topbar = page.locator("header");
+  const trigger = topbar.getByRole("button", { name: "Conta de Tonho", exact: true });
+  const avatar = trigger.locator('[data-slot="avatar"]');
+  const menu = page.getByRole("menu");
+
+  await expect(trigger).toHaveText("T");
+  await expect(trigger.locator('[data-slot="avatar-presence"]')).toHaveCount(0);
+  await expect(topbar.getByRole("link", { name: "Perfil de Tonho" })).toHaveCount(0);
+  await avatar.click();
+  await expect(menu.getByRole("menuitem", { name: "Perfil", exact: true })).toHaveAttribute("href", "/perfil/Tonho");
+  await expect(page).toHaveURL("/");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+
+  await trigger.locator("svg").click();
+  await expect(menu).toBeVisible();
+});
+
 test("histórico aparece no modal com paginação, erro e lista vazia", async ({ page }) => {
   let failing = true;
   await page.route("**/api/v1/me/history?*", route => {

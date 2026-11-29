@@ -201,6 +201,7 @@ test("diretório online busca, acompanha presença e abre perfis com mouse ou to
   const avatarPresence = '[data-slot="avatar"] > [data-slot="avatar-presence"]';
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(profile.locator(avatarPresence)).toBeVisible();
+  await expect(profile.locator('[data-slot="avatar"]')).toHaveCSS("overflow", "visible");
   directory = directory.slice(0, -1);
   sockets.to("directory").emit("online-users", directory);
   await expect(dialog.getByRole("heading")).toHaveText("Usuários online (25)");
