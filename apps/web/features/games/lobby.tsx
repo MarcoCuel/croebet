@@ -202,6 +202,7 @@ export function LobbyScreen({
   const navigating = useRef(false);
   const refreshed = useRef<string | null>(null);
   const leaving = useRef(false);
+  const joinedLobbies = useRef<Lobby[]>([]);
 
   const visit = (code: string | null) => {
     if (!code) navigating.current = false;
@@ -217,13 +218,15 @@ export function LobbyScreen({
   };
 
   const openMatch = (code: string) => {
-    if (searchParams.get("partida") === code) {
+    navigating.current = true;
+
+    if (new URLSearchParams(window.location.search).get("partida") === code) {
       if (refreshed.current !== code) {
         refreshed.current = code;
         router.refresh();
       }
     } else {
-      router.replace(
+      router.push(
         gameUrl(game.slug, {
           code,
           development: development && permissions.canManageSite,
@@ -296,26 +299,20 @@ export function LobbyScreen({
 
     if (development) return;
 
-    if (next.active && !navigating.current) {
-      navigating.current = true;
-      openMatch(next.active.code);
-      return;
+    const activeCode = next.active?.code;
+    // Only enter automatically after seeing the same room open on this screen.
+    const justStarted = joinedLobbies.current.some((lobby) => lobby.code === activeCode);
+    joinedLobbies.current = next.joined;
+
+    if (activeCode && justStarted && !navigating.current) {
+      openMatch(activeCode);
     }
   }
 
   useEffect(() => {
     if (
       !development &&
-      directory.active &&
-      (
-        !navigating.current ||
-        searchParams.get("partida") === directory.active.code
-      )
-    ) {
-      navigating.current = true;
-      openMatch(directory.active.code);
-    } else if (
-      !development &&
+      !directory.active &&
       directory.owned &&
       !room &&
       !leaving.current &&
@@ -416,7 +413,8 @@ export function LobbyScreen({
 
   const hasLobby = !!editableRoom;
 
-  const creationBlocked = !development && hasLobby;
+  const activeMatchCode = development ? undefined : directory.active?.code;
+  const creationBlocked = !development && (hasLobby || !!activeMatchCode);
 
   const startReady =
     !!editableRoom &&
@@ -650,7 +648,6 @@ export function LobbyScreen({
         response.status === "started" &&
         room?.code !== lobby.code
       ) {
-        navigating.current = true;
         openMatch(lobby.code);
       }
     } catch (e) {
@@ -848,10 +845,10 @@ export function LobbyScreen({
         connected && (
           <EmptyState
             title="Nenhuma sala aberta"
-            description="Crie uma sala para começar a jogar."
+            description={activeMatchCode ? undefined : "Crie uma sala para começar a jogar."}
             icon={<UserRound className="size-6" />}
             className="flex-1 justify-center rounded-panel bg-surface"
-            button={{
+            button={activeMatchCode ? undefined : {
               disabled: busy || !connected || creationBlocked,
               onClick: openCreate,
               children: (
@@ -1444,6 +1441,7 @@ export function LobbyScreen({
           onLogin={openLogin}
           onPlay={play}
           onCreate={openCreate}
+          onResume={activeMatchCode ? () => openMatch(activeMatchCode) : undefined}
         />
 
         <div className="@container flex min-w-0 flex-col space-y-6 xl:self-stretch">

@@ -32,6 +32,7 @@ export function LobbyAside({
   onLogin,
   onPlay,
   onCreate,
+  onResume,
 }: {
   game: Pick<
     GameRecord,
@@ -56,6 +57,7 @@ export function LobbyAside({
   onLogin: () => void;
   onPlay: () => void;
   onCreate: () => void;
+  onResume?: () => void;
 }) {
   const durationMinutes =
     game.averageDurationSeconds == null
@@ -109,6 +111,10 @@ export function LobbyAside({
       {!userId ? (
         <Button className="w-full" onClick={onLogin}>
           Entrar para jogar
+        </Button>
+      ) : onResume ? (
+        <Button className="w-full bg-tertiary text-white" onClick={onResume}>
+          Continuar partida
         </Button>
       ) : !hasLobby ? (
         <Button

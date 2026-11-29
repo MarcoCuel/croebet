@@ -345,20 +345,24 @@ function MatchBackButton({
     (item) => pathname === `/jogos/${item.slug}`,
   );
 
-  const destination =
-    pathname.startsWith("/jogos/") && searchParams.has("partida")
-      ? {
-          href: gameUrl(pathname.slice("/jogos/".length), {
-            development: searchParams.get("teste") === "1",
-          }),
-          label: `Voltar para ${game?.name ?? "o jogo"}`,
-        }
-      : backLink;
+  if (!pathname.startsWith("/jogos/") || !searchParams.has("partida")) {
+    return <BackButton backLink={backLink} />;
+  }
 
-  return <BackButton backLink={destination} />;
+  return (
+    <BackButton
+      showOnMobile
+      backLink={{
+        href: gameUrl(pathname.slice("/jogos/".length), {
+          development: searchParams.get("teste") === "1",
+        }),
+        label: `Voltar para ${game?.name ?? "o jogo"}`,
+      }}
+    />
+  );
 }
 
-function BackButton({ backLink }: { backLink: BackLink }) {
+function BackButton({ backLink, showOnMobile = false }: { backLink: BackLink; showOnMobile?: boolean }) {
   const { requestBack } = usePageBack();
 
   return (
@@ -366,7 +370,7 @@ function BackButton({ backLink }: { backLink: BackLink }) {
       asChild
       variant="ghost"
       size="icon"
-      className="hidden shrink-0 md:inline-flex"
+      className={cn("shrink-0", showOnMobile ? "size-9 md:size-11" : "hidden md:inline-flex")}
     >
       <Link
         href={backLink.href}

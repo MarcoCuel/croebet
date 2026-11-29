@@ -170,6 +170,55 @@ async function start(page:Page,browser:Browser){
   await expect(page.getByRole("button",{name:"Comprar",exact:true})).toBeVisible();
   return peer;
 }
+test("voltar da mesa de Flip 7 mantém a vaga e permite retomar pela listagem", async ({ page, browser }) => {
+  const peer = await second(browser);
+  try {
+    const table = page.getByRole("region", { name: "Mesa de Flip7" });
+    const aside = page.getByLabel("Apresentação do jogo");
+    await page.goto("/jogos/flip7");
+    await aside.getByRole("button", { name: "Criar sala", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Criar sala", exact: true }).click();
+    await expect(page).toHaveURL(/partida=[A-F0-9]{12}/);
+    const matchUrl = page.url();
+    const code = new URL(matchUrl).searchParams.get("partida")!;
+
+    await peer.page.goto("/jogos/flip7");
+    await peer.page.getByRole("button", { name: "Entrar na sala de Marco, vaga 2", exact: true }).click();
+    await expect(peer.page).toHaveURL(matchUrl);
+    await aside.getByRole("button", { name: "Jogar", exact: true }).click();
+    await expect(table).toBeVisible();
+    await expect(peer.page.getByRole("region", { name: "Mesa de Flip7" })).toBeVisible();
+    const room = structuredClone(fixture.states.get(code)!.room);
+    const back = page.getByRole("link", { name: "Voltar para Flip da comunidade", exact: true });
+    const resume = page.getByLabel("Partidas em andamento").getByRole("button", { name: "Continuar partida", exact: true });
+    const lobbies = page.getByLabel("Lobbies abertos");
+
+    await back.click();
+    await expect(page).toHaveURL(/\/jogos\/flip7$/);
+    await expect(lobbies.getByText("Nenhuma sala aberta")).toBeVisible();
+    await expect(resume).toBeVisible();
+    await expect(table).toHaveCount(0);
+    await page.reload();
+    await expect(lobbies.getByText("Nenhuma sala aberta")).toBeVisible();
+    await expect(resume).toBeVisible();
+    await expect(page).toHaveURL(/\/jogos\/flip7$/);
+
+    await resume.click();
+    await expect(page).toHaveURL(matchUrl);
+    await expect(table).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/jogos\/flip7$/);
+    await expect(resume).toBeVisible();
+    expect(fixture.states.get(code)!.room).toEqual(room);
+    expect(fixture.commands).toHaveLength(0);
+
+    await resume.click();
+    await page.getByRole("button", { name: "Parar", exact: true }).click();
+    await expect(peer.page.getByRole("button", { name: "Comprar", exact: true })).toBeVisible();
+  } finally {
+    await peer.context.close();
+  }
+});
 test("lobby e mesa exibem nome da pessoa quando diferente do usuário", async ({ page, browser }) => {
   const originalNames = matchUsers.map(user => user.displayName);
   matchUsers[0].displayName = "Marco Pessoa";
