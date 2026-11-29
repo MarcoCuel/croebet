@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { gameReplaySchema } from "@croebet/shared";
+import { useRouter } from "next/navigation";
+import { gameReplaySchema, matchValiditySchema } from "@croebet/shared";
 import { SoloTable } from "@/features/games/solo/solo-table";
 import { LoveTable } from "@/features/games/love-letter/love-table";
 import { resultDuration } from "@/features/games/game-result";
@@ -13,6 +14,8 @@ import { MatchBadges, MatchPlayerAvatar, MatchPlayerIdentity } from "./admin-mat
 import { Badge } from "@/components/ui/badge";
 import { CroinIcon } from "@/components/shared/croin-icon";
 import { ChevronLeft } from "lucide-react";
+import { toast } from "sonner";
+import { managementRequest } from "./management-api";
 const replayDate = (value: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(value));
 async function readReplayPage(path: string) {
   const response = await fetch(`/api/v1${path}`, { credentials: "same-origin", cache: "no-store" });
@@ -21,6 +24,7 @@ async function readReplayPage(path: string) {
 }
 type Replay = ReturnType<typeof gameReplaySchema.parse>;
 export function AdminMatchReplay({ initial }: { initial: Replay }) {
+  const router = useRouter();
   const replayPath = `/admin/games/${initial.match.gameId}/matches/${initial.match.id}`;
   const [page,setPage]=useState(initial);
   const [index,setIndex]=useState(0);
@@ -28,6 +32,8 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
   const [delay,setDelay]=useState(1000);
   const [error,setError]=useState("");
   const [retry,setRetry]=useState(0);
+  const [savedValidity, setSavedValidity] = useState<boolean>();
+  const [savingValidity, setSavingValidity] = useState(false);
   const requestedOffset=Math.floor(index/100)*100;
   const visiblePage=requestedOffset===initial.offset?initial:page;
   const loading=visiblePage.offset!==requestedOffset;
@@ -46,8 +52,21 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
     return ()=>clearTimeout(timer);
   },[playing,loading,frame,index,delay,initial.match.frameCount]);
   function seek(value:number) {setPlaying(false);setError("");setIndex(value);}
-  const match = initial.match;
+  const match = { ...initial.match, validForStats: savedValidity ?? initial.match.validForStats };
   const rankedPlayers = [...match.players].sort((a, b) => b.score - a.score);
+  async function changeValidity(validForStats: boolean) {
+    setSavingValidity(true);
+    try {
+      const updated = await managementRequest(`${replayPath}/validity`, matchValiditySchema, "PATCH", { validForStats });
+      setSavedValidity(updated.validForStats);
+      router.refresh();
+      toast.success(updated.validForStats ? "Partida marcada como válida." : "Partida marcada como inválida.");
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : "Não foi possível alterar a validade da partida.");
+    } finally {
+      setSavingValidity(false);
+    }
+  }
   return <div className="grid min-w-0 gap-4">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="grid gap-2"><h1 className="text-xl font-semibold">Partida <span className="font-mono">{match.code}</span></h1><MatchBadges match={match} /><p className="text-xs text-muted">{replayDate(match.startedAt)} · {match.players.length} participantes · Regras v{match.rulesVersion}</p></div>
@@ -77,6 +96,16 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
         </>}
       </div>
       <aside className="grid min-w-0 gap-4 xl:sticky xl:top-[var(--header-height)]" aria-label="Resumo da partida">
+        {match.validForStats !== null && <Card className="grid gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Validade da partida</h2>
+            <Badge variant="secondary">{match.validForStats ? "Válida" : "Inválida"}</Badge>
+          </div>
+          <p className="text-sm text-muted">Partidas inválidas ficam fora dos rankings e das estatísticas de jogo.</p>
+          <Button variant="secondary" size="sm" loading={savingValidity} onClick={() => void changeValidity(!match.validForStats)}>
+            {match.validForStats ? "Marcar como inválida" : "Marcar como válida"}
+          </Button>
+        </Card>}
         <Card className="text-sm">Duração: {resultDuration(match.durationSeconds)}{match.activeDurationSeconds != null && <p className="mt-2 text-muted">Em reprodução: {resultDuration(match.activeDurationSeconds)}</p>}</Card>
         <Card><h2 className="font-semibold">{match.status === "finished" ? "Resultado" : "Pontuação registrada"}</h2><div className="mt-4 divide-y divide-contrast/6">{rankedPlayers.map(player => <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0" key={player.seat}><MatchPlayerIdentity player={player} /><span className="shrink-0 text-sm font-semibold tabular-nums">{player.score}<span className="ml-1 text-xs font-normal text-muted">pts</span></span></div>)}</div></Card>
         {match.entryAmount > 0 && <Card className="grid gap-4"><h2 className="font-semibold">Croins da partida</h2><dl className="grid gap-4 text-sm"><div className="flex items-center justify-between gap-3"><dt className="text-muted">Entrada</dt><dd className="flex items-center gap-1.5 font-semibold tabular-nums"><CroinIcon className="size-4 text-[0.625rem]" />{match.entryAmount.toLocaleString("pt-BR")}</dd></div><div className="flex items-center justify-between gap-3"><dt className="text-muted">Pote</dt><dd className="flex items-center gap-1.5 font-semibold tabular-nums"><CroinIcon className="size-4 text-[0.625rem]" />{match.potTotal.toLocaleString("pt-BR")}</dd></div></dl><Badge variant="secondary">{{ pending: "Prêmio pendente", paid: "Pote distribuído", refunded: "Entradas devolvidas" }[match.settlement ?? "pending"]}</Badge>{match.payouts.length > 0 && <div className="grid gap-2 border-t border-contrast/6 pt-3">{match.payouts.map(payout => <div key={payout.seat} className="flex items-start justify-between gap-4 text-xs"><span className="min-w-0 text-muted">{match.players.find(player => player.seat === payout.seat)?.name}{payout.house ? " · Casa (vaga com bot)" : ""}</span><span className="flex shrink-0 items-center gap-1.5 font-semibold tabular-nums"><CroinIcon className="size-4 text-[0.625rem]" />{payout.amount.toLocaleString("pt-BR")}</span></div>)}</div>}</Card>}

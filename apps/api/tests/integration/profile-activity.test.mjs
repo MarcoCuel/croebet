@@ -12,7 +12,7 @@ test("PostgreSQL: atividade pública agrega fontes sem duplicar vitórias, respe
   const other = "93089d02-0b34-4b78-9d3e-f2679c190b5c";
   const participants = [{ seat: 0, userId: user }, { seat: 1, userId: other }];
   const state = { phase: "over", players: [{ total: 200, kind: "human" }, { total: 150, kind: "human" }] };
-  const archive = (status, ended_at, extra = {}) => ({ status, ended_at, participants, state, ...extra });
+  const archive = (status, ended_at, extra = {}) => ({ status, ended_at, participants, state, valid_for_stats: true, ...extra });
   // CTE fixtures exercise the production SQL on PostgreSQL without writing any records.
   const fixtures = {
     accounts: [{ id: "own", user_id: user }, { id: "other", user_id: other }],
@@ -30,6 +30,7 @@ test("PostgreSQL: atividade pública agrega fontes sem duplicar vitórias, respe
       archive("finished", "2026-11-20T12:00:00Z", { state: { ...state, players: [{ total: 200, kind: "human" }, { total: 200, kind: "human" }] } }),
       archive("finished", "2026-11-20T02:00:00Z", { state: { ...state, players: [{ total: 100, kind: "bot" }, { total: 50, kind: "human" }] } }),
       archive("abandoned", "2026-11-20T12:00:00Z"), archive("playing", null),
+      archive("finished", "2026-11-20T12:00:00Z", { valid_for_stats: false }),
       archive("finished", "2026-11-20T12:00:00Z", { participants: [{ seat: 0, userId: other }] }),
       archive("finished", "2025-10-26T02:59:59Z"), archive("finished", "2026-11-21T03:00:00Z"),
     ],
@@ -39,7 +40,7 @@ test("PostgreSQL: atividade pública agrega fontes sem duplicar vitórias, respe
       wallet_accounts as (select * from jsonb_to_recordset($2::jsonb) as x(id text,user_id uuid)),
       daily_claims as (select * from jsonb_to_recordset($3::jsonb) as x(account_id text,claimed_at timestamptz)),
       coupon_redemptions as (select * from jsonb_to_recordset($4::jsonb) as x(account_id text,created_at timestamptz)),
-      game_match_archives as (select * from jsonb_to_recordset($5::jsonb) as x(status text,ended_at timestamptz,participants jsonb,state jsonb)),
+      game_match_archives as (select * from jsonb_to_recordset($5::jsonb) as x(status text,ended_at timestamptz,participants jsonb,state jsonb,valid_for_stats boolean)),
       bounds as (`).replace("now()", "$6::timestamptz"), [...params, JSON.stringify(data.accounts), JSON.stringify(data.claims), JSON.stringify(data.coupons), JSON.stringify(data.archives), now]) };
   }
   const result = await readProfileActivity(adapter("2026-11-20T15:00:00Z"), user);

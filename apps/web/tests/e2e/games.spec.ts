@@ -61,6 +61,7 @@ let sessionRole: "admin" | "user" = "admin";
 let api: Server;
 let sockets: SocketServer;
 let developmentHistory=false;
+let validForStats = true;
 let loveRoom: ReturnType<typeof gameRoomSchema.parse> | null = null;
 let personalMatches: PersonalMatches = {items:[]};
 let gameCommands:unknown[]=[];
@@ -73,7 +74,7 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
   if(path===`/api/v1/admin/games/${id}/matches`) {
     const development=url.searchParams.get("source")==="development";
     developmentHistory=development;
-    return {status:200,data:{items:url.searchParams.get("q")==="ninguém"?[]:[{...historyMatch,development,durationSeconds:3600,activeDurationSeconds:development?120:null}],hasMore:false,averages:development?[{game:"flip7",options:historyMatch.options,players:2,onlyBots:true,count:3,durationSeconds:3600,activeDurationSeconds:120}]:[]}};
+    return {status:200,data:{items:url.searchParams.get("q")==="ninguém"?[]:[{...historyMatch,development,validForStats:development?null:validForStats,durationSeconds:3600,activeDurationSeconds:development?120:null}],hasMore:false,averages:development?[{game:"flip7",options:historyMatch.options,players:2,onlyBots:true,count:3,durationSeconds:3600,activeDurationSeconds:120}]:[]}};
   }
   if(loveRoom && loveRoom.status!=="lobby" && path===`/api/v1/me/matches/${loveRoom.code}`) {
     const state=loveRoom.state;
@@ -84,7 +85,11 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
   if(path==="/api/v1/me/history")return {status:200,data:{items:[{id:`game:${matchId}`,matchId,matchCode:historyMatch.code,gameSlug:"flip7",kind:"game",description:"Flip 7 · Partida concluída",createdAt:historyMatch.endedAt,amount:null}],hasMore:false}};
   if(path===`/api/v1/me/matches/${historyMatch.code}` || path===`/api/v1/admin/games/${id}/matches/${matchId}`) {
     const offset=Number(url.searchParams.get("offset")??0),limit=Number(url.searchParams.get("limit")??100);
-    return {status:200,data:{match:{...historyMatch,development:developmentHistory,activeDurationSeconds:developmentHistory?120:null},finalState:historyFinalState,frames:replayFrames.slice(offset,offset+limit),offset,hasMore:offset+limit<105}};
+    return {status:200,data:{match:{...historyMatch,development:developmentHistory,validForStats:developmentHistory?null:validForStats,activeDurationSeconds:developmentHistory?120:null},finalState:historyFinalState,frames:replayFrames.slice(offset,offset+limit),offset,hasMore:offset+limit<105}};
+  }
+  if (path === `/api/v1/admin/games/${id}/matches/${matchId}/validity` && method === "PATCH" && !developmentHistory && typeof body.validForStats === "boolean") {
+    validForStats = body.validForStats;
+    return { status: 200, data: { validForStats } };
   }
   if (path === "/api/v1/me") return { status: 200, data: { user: { id, username: "Admin", displayName: "Admin", role: sessionRole } } };
   if (path === "/api/v1/economy") return { status: 200, data: { initialBalance: 30, dailyReward: 10, dailyResetTimeZone: "America/Sao_Paulo", suggestedBets: [1, 5, 10, 50], defaultBet: 5 } };
@@ -181,6 +186,7 @@ test.afterAll(async () => {
 });
 test.beforeEach(async ({ page, context }) => {
   developmentHistory=false;
+  validForStats = true;
   loveRoom = null;createRequest=undefined;roomWatches=[];gameCommands=[];personalMatches={items:[]};
   game = { id, seo: seoFieldsSchema.parse({}), slug: "flip7", name: "Flip 7", description: "", enabled: true, imageUrl: null, version: 1 }; failure = false; upcoming = null; sessionRole = "admin";
   await context.addCookies([{ name: "croebet-session", value: "games-test", url: "http://127.0.0.1:3100" }]);
@@ -1031,6 +1037,22 @@ test("pilhas da mesa continuam ajustáveis fora da vez sem enviar jogadas", asyn
 });
 
 
+test("admin invalida e revalida uma partida preservando o replay", async ({ page }) => {
+  await page.goto(`/admin/jogos/${id}`);
+  const list = page.getByRole("list", { name: "Partidas do jogo" });
+  await list.getByRole("link", { name: `Ver histórico da partida ${historyMatch.code}` }).click();
+  await page.getByRole("button", { name: "Marcar como inválida", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Marcar como válida", exact: true })).toBeVisible();
+  await expect(page.getByText("Jogada registrada 1.", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Voltar ao jogo" }).click();
+  await expect(list.getByText("Inválida", { exact: true })).toBeVisible();
+  await list.getByRole("link", { name: `Ver histórico da partida ${historyMatch.code}` }).click();
+  await page.getByRole("button", { name: "Marcar como válida", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Marcar como inválida", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Marcar como inválida", exact: true })).toBeVisible();
+});
+
 test("admin separa testes e mostra duração média e replay paginado",async({page})=>{
  await page.goto(`/admin/jogos/${id}`);
  await expect(page.getByRole("list",{name:"Partidas do jogo"}).getByRole("link")).toHaveCount(1);
@@ -1042,6 +1064,7 @@ test("admin separa testes e mostra duração média e replay paginado",async({pa
  await expect(averages).toContainText("Em reprodução: 2 min 00 s");
  await page.getByRole("list",{name:"Partidas do jogo"}).getByRole("link").click();
  await expect(page.getByText("Jogada registrada 1.",{exact:true})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Validade da partida",exact:true})).toHaveCount(0);
  await page.getByRole("button",{name:"Final",exact:true}).click();
  await expect(page.getByText("Jogada registrada 105.",{exact:true})).toBeVisible();
 });

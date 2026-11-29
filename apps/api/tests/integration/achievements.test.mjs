@@ -19,7 +19,7 @@ test('PostgreSQL: conquistas usam histórico real, Brasília, empates, bots, pre
       create temporary table wallet_accounts(id uuid,user_id uuid) on commit drop;
       create temporary table daily_claims(account_id uuid,claimed_at timestamptz) on commit drop;
       create temporary table coupon_redemptions(account_id uuid,created_at timestamptz) on commit drop;
-      create temporary table game_match_archives(status text,state jsonb,participants jsonb,ended_at timestamptz) on commit drop;
+      create temporary table game_match_archives(status text,state jsonb,participants jsonb,ended_at timestamptz,valid_for_stats boolean default true) on commit drop;
       create temporary table game_match_stakes(entry_amount bigint,payouts jsonb,contributions jsonb,status text,settled_at timestamptz) on commit drop;
       create temporary table achievement_definitions(like public.achievement_definitions including all) on commit drop;
       create temporary table achievement_levels(like public.achievement_levels including all) on commit drop;
@@ -32,8 +32,9 @@ test('PostgreSQL: conquistas usam histórico real, Brasília, empates, bots, pre
       ($1,'2026-11-01T12:00Z'),($1,'2026-11-02T12:00Z'),($1,'2026-11-03T12:00Z'),
       ($1,'2026-11-19T02:59:59Z'),($1,'2026-11-19T03:00Z'),($1,'2026-11-20T03:00Z'),($2,'2026-11-01T12:00Z')`,[user,other]);
     const people=[{userId:user,seat:0},{userId:other,seat:1}];
-    const game=async(kind,total,otherTotal,status='finished')=>client.query("insert into game_match_archives values($1,$2,$3,'2026-11-20T12:00Z')",[status,JSON.stringify({phase:'over',players:[{kind,total},{kind:'human',total:otherTotal}]}),JSON.stringify(people)]);
+    const game=async(kind,total,otherTotal,status='finished',valid=true)=>client.query("insert into game_match_archives values($1,$2,$3,'2026-11-20T12:00Z',$4)",[status,JSON.stringify({phase:'over',players:[{kind,total},{kind:'human',total:otherTotal}]}),JSON.stringify(people),valid]);
     await game('human',200,100);await game('human',200,200);await game('bot',250,100);await game('human',200,100,'abandoned');
+    await game('human',200,100,'finished',false);
     const stake=async(entry,payouts,status='paid')=>client.query("insert into game_match_stakes values($1,$2,$3,$4,'2026-11-20T12:00Z')",[entry,JSON.stringify(payouts),JSON.stringify(people),status]);
     await stake(10,[{seat:0,amount:20,house:false}]);await stake(5,[{seat:1,amount:10,house:false}]);await stake(5,[{seat:0,amount:10,house:true}]);await stake(100,[],'refunded');await stake(100,[],'pending');
     await client.query("insert into coupon_redemptions values($1,'2026-11-20T12:00Z'),($2,'2026-11-20T12:00Z')",[user,other]);

@@ -26,7 +26,7 @@ export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery
       order by f.event->'state'->'round', f.version
     ) flip on flip.state->'flip7'=person->'seat'
       and flip.state->'players'->((person->>'seat')::int)->>'kind'='human'
-    where a.status='finished' and a.state->>'phase'='over' and a.ended_at>=bounds.since and a.ended_at<=now()
+    where a.status='finished' and a.valid_for_stats and a.state->>'phase'='over' and a.ended_at>=bounds.since and a.ended_at<=now()
       and a.game_id=(select id from games where module_id='flip7') ${gameFilter}
     group by person->>'userId'
   ` : query.category === "wins" ? `
@@ -40,7 +40,7 @@ export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery
     from game_match_archives a cross join bounds
     cross join lateral jsonb_array_elements(a.participants) person
     cross join lateral (select a.state->'players'->((person->>'seat')::int) as player) seat
-    where a.status='finished' and a.state->>'phase'='over' and a.ended_at>=bounds.since and a.ended_at<=now() ${gameFilter}
+    where a.status='finished' and a.valid_for_stats and a.state->>'phase'='over' and a.ended_at>=bounds.since and a.ended_at<=now() ${gameFilter}
     group by person->>'userId'
   ` : `
     select person->>'userId' as user_id,
@@ -53,7 +53,7 @@ export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery
     from game_match_archives a cross join bounds
     cross join lateral jsonb_array_elements(a.participants) person
     cross join lateral (select a.state->'players'->((person->>'seat')::int) as player) seat
-    where a.status='finished' and a.state->>'phase'='over' and a.ended_at>=bounds.since and a.ended_at<=now() ${gameFilter}
+    where a.status='finished' and a.valid_for_stats and a.state->>'phase'='over' and a.ended_at>=bounds.since and a.ended_at<=now() ${gameFilter}
     group by person->>'userId'
   `}), ranked as (
     select u.id as "userId",u.username,u.display_name as "displayName",u.avatar_key,

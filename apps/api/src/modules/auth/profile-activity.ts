@@ -27,7 +27,7 @@ export async function readProfileActivity(pool: Pick<Pool, "query">, userId: str
       join lateral jsonb_array_elements(a.state->'players') with ordinality player(value, seat)
         on player.seat=(person->>'seat')::int+1
       cross join period
-      where a.status='finished'
+      where a.status='finished' and a.valid_for_stats
         and a.ended_at >= (period.first_day::timestamp at time zone 'America/Sao_Paulo')
         and a.ended_at < ((period.today+1)::timestamp at time zone 'America/Sao_Paulo')
     ), daily as (

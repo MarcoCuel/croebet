@@ -9,5 +9,5 @@ export default async function MatchReplayPage({ params }: { params: Promise<{id:
   const {id,matchId}=await params;
   if(!resourceIdSchema.safeParse(id).success||!resourceIdSchema.safeParse(matchId).success)notFound();
   const replay=await getManagement(`/admin/games/${id}/matches/${matchId}?limit=100`,gameReplaySchema);
-  return <AdminAccess section="games" content={replay?<AdminMatchReplay initial={replay} />:<ManagementUnavailable />} />;
+  return <AdminAccess section="games" content={replay?<AdminMatchReplay key={replay.match.id} initial={replay} />:<ManagementUnavailable />} />;
 }

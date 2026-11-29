@@ -8,8 +8,8 @@ import { validImageKey } from "../storage/images.ts";
 import { readMedia, uploadMedia, deleteMedia, updateMedia } from "../media/service.ts";
 import { adminUserPasswordSchema, adminUserIdentitySchema } from "@croebet/shared";
 import { scheduleUserDeletion, changeUserPassword, changeUserIdentity } from "./service.ts";
-import { matchHistoryQuerySchema } from "@croebet/shared";
-import { readGameHistory, readMatchReplay } from "./match-history.ts";
+import { matchHistoryQuerySchema, matchValiditySchema } from "@croebet/shared";
+import { readGameHistory, readMatchReplay, setMatchValidity } from "./match-history.ts";
 import { catalogMarketWriteSchema, catalogMarketDeleteSchema } from "@croebet/shared";
 import { readMarkets, readMarket, saveMarket, deleteMarket } from "../markets/service.ts";
 import { gameDeleteSchema, gameCreateSchema, gameSlugSchema, gameWriteSchema } from "@croebet/shared";
@@ -120,6 +120,11 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
   app.get("/api/v1/admin/games/:id/matches/:matchId", (request, reply) => run(request, reply, true, async () => {
     const query = matchHistoryQuerySchema.parse(request.query);
     return readMatchReplay(pool, id(request), z.uuid().parse((request.params as {matchId:string}).matchId), query.offset, query.limit);
+  }));
+  app.patch("/api/v1/admin/games/:id/matches/:matchId/validity", (request, reply) => run(request, reply, true, async (actor, hash) => {
+    const matchId = z.uuid().parse((request.params as { matchId: string }).matchId);
+    const { validForStats } = matchValiditySchema.parse(request.body);
+    return setMatchValidity(pool, actor.id, hash, id(request), matchId, validForStats);
   }));
   app.post("/api/v1/admin/games", (request, reply) => run(request, reply, true, async (actor, hash) => createGame(pool, actor.id, hash, gameCreateSchema.parse(request.body))));
   app.delete("/api/v1/admin/games/:id", (request, reply) => run(request, reply, true, async (actor, hash) => deleteGame(pool, actor.id, hash, id(request), gameDeleteSchema.parse(request.body))));

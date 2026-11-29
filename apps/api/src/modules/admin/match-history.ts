@@ -4,9 +4,9 @@ import { matchHistoryItemSchema, matchHistoryListSchema, gameReplaySchema, type 
 import {gameDriver,archivedGame} from "../games/registry.ts";
 import {gameDefinitions} from "@croebet/shared";
 import { avatarUrl } from "../avatars/storage.ts";
-import { ManagementError } from "./service.ts";
+import { adminTransaction, audit, ManagementError } from "./service.ts";
 const identities = z.array(z.object({ seat: z.number().int(), userId: z.uuid().nullable(), name: z.string() }));
-type ArchiveRow = { development?:boolean; duration_seconds?:number|null; active_seconds?:number|null; entry_amount?:string; pot_total?:string; payouts?:unknown; settlement?:string; id: string; game_id: string; code: string; rules_version: number; status: string; options: unknown; participants: unknown; state: unknown; started_at: Date; ended_at: Date | null; frame_count: number };
+type ArchiveRow = { development?:boolean; valid_for_stats?:boolean; duration_seconds?:number|null; active_seconds?:number|null; entry_amount?:string; pot_total?:string; payouts?:unknown; settlement?:string; id: string; game_id: string; code: string; rules_version: number; status: string; options: unknown; participants: unknown; state: unknown; started_at: Date; ended_at: Date | null; frame_count: number };
 export function historyItem(row: ArchiveRow, avatars: ReadonlyMap<string, string | null> = new Map(), names: ReadonlyMap<string, string> = new Map()) {
   const game=archivedGame(row.state);
   const players=gameDriver(game).summarize(row.state);
@@ -14,6 +14,7 @@ export function historyItem(row: ArchiveRow, avatars: ReadonlyMap<string, string
   return matchHistoryItemSchema.parse({
     entryAmount:Number(row.entry_amount ?? 0),potTotal:Number(row.pot_total ?? 0),payouts:row.payouts ?? [],settlement:row.settlement ?? null,
     development:row.development ?? false, durationSeconds:row.development ? row.duration_seconds ?? null : (row.ended_at ? Math.max(0,Math.floor((row.ended_at.getTime()-row.started_at.getTime())/1000)) : null), activeDurationSeconds:row.active_seconds ?? null,
+    validForStats: !row.development && row.status === "finished" && row.ended_at && (row.state as { phase: string }).phase === "over" ? row.valid_for_stats ?? true : null,
     game,id: row.id, gameId: row.game_id, code: row.code, rulesVersion: row.rules_version, status: row.status, options: row.options,
     startedAt: row.started_at.toISOString(), endedAt: row.ended_at?.toISOString() ?? null, frameCount: row.frame_count,
     players: players.map((player, seat) => {
@@ -60,6 +61,19 @@ export async function readGameHistory(pool: Pool, gameId: string, query: z.infer
 }
 export function readMatchReplay(pool: Pool, gameId: string, matchId: string, offset: number, limit: number) {
   return readReplay(pool, matchId, offset, limit, { gameId });
+}
+export function setMatchValidity(pool: Pool, actorId: string, hash: string, gameId: string, matchId: string, validForStats: boolean) {
+  return adminTransaction(pool, actorId, hash, null, async client => {
+    const result = await client.query<{ valid_for_stats: boolean }>(`select valid_for_stats from game_match_archives
+      where id=$1 and game_id=$2 and status='finished' and ended_at is not null and state->>'phase'='over' for update`, [matchId, gameId]);
+    const match = result.rows[0];
+    if (!match) throw new ManagementError(404, "NOT_FOUND", "Partida oficial finalizada não encontrada.");
+    if (match.valid_for_stats !== validForStats) {
+      await client.query("update game_match_archives set valid_for_stats=$2 where id=$1", [matchId, validForStats]);
+      await audit(client, actorId, matchId, "match.validity", "Validade para estatísticas", { gameId, before: match.valid_for_stats, after: validForStats });
+    }
+    return { validForStats };
+  });
 }
 export function readOwnMatchReplay(pool: Pool, participantId: string, code: string, offset: number, limit: number) {
   return readReplay(pool, code, offset, limit, { participantId });

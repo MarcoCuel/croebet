@@ -235,6 +235,7 @@ export const gameMatchArchives = pgTable("game_match_archives", {
   rulesVersion: integer("rules_version").notNull(), status: text("status").notNull(), options: jsonb("options").notNull(),
   participants: jsonb("participants").notNull(), state: jsonb("state").notNull(),
   startedAt: timestamp("started_at", { withTimezone: true }).notNull(), endedAt: timestamp("ended_at", { withTimezone: true }),
+  validForStats: boolean("valid_for_stats").notNull().default(true),
 }, table => [index("archive_game_started").on(table.gameId, table.startedAt, table.id), index("archive_ranking").on(table.status, table.endedAt)]);
 export const gameMatchArchiveFrames = pgTable("game_match_archive_frames", {
   id: uuid("id").primaryKey().defaultRandom(), matchId: uuid("match_id").notNull().references(() => gameMatchArchives.id),

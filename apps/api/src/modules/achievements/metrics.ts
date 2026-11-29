@@ -13,7 +13,7 @@ export async function readAchievementMetrics(client: Pick<Pool | PoolClient, "qu
   ), games as (
     select a.state, a.state->'players'->((p->>'seat')::int) as player
     from game_match_archives a cross join lateral jsonb_array_elements(a.participants) p
-    where p->>'userId'=$1::text and a.status='finished' and a.state->>'phase'='over' and a.ended_at<=now()
+    where p->>'userId'=$1::text and a.status='finished' and a.valid_for_stats and a.state->>'phase'='over' and a.ended_at<=now()
   ), losses as (
     select s.entry_amount::numeric - coalesce((select sum((p->>'amount')::numeric)
       from jsonb_array_elements(s.payouts) p where p->>'seat'=person->>'seat' and p->>'house'='false'),0) as loss

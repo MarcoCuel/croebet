@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDatabase } from '../../dist/db/client.js';
 import { readRanking } from '../../dist/modules/rankings/service.js';
+import { setMatchValidity } from '../../dist/modules/admin/match-history.js';
 
 test('PostgreSQL: rankings agregam empates, bots, saldo e derrotas sem depender de Croins, com paginação e período', async t => {
   if (!process.env.TEST_DATABASE_URL) throw Error('Configure TEST_DATABASE_URL com banco exclusivo identificado como test.');
@@ -11,10 +12,12 @@ test('PostgreSQL: rankings agregam empates, bots, saldo e derrotas sem depender 
   const client = await pool.connect();
   try {
     await client.query('begin');
-    await client.query(`create temporary table users (id uuid,username text,display_name text,avatar_key text,status text,deletion_scheduled_at timestamptz) on commit drop;
+    await client.query(`create temporary table users (id uuid,username text,display_name text,avatar_key text,status text,deletion_scheduled_at timestamptz,role text default 'user') on commit drop;
+      create temporary table sessions (user_id uuid, token_hash text, expires_at timestamptz, idle_expires_at timestamptz) on commit drop;
+      create temporary table admin_audit (id integer generated always as identity, actor_id uuid, target_id uuid, action text, reason text, details jsonb) on commit drop;
       create temporary table wallet_accounts (user_id uuid,kind text,balance bigint) on commit drop;
       create temporary table games (id uuid,slug text,module_id text) on commit drop;
-      create temporary table game_match_archives (id uuid default gen_random_uuid(),game_id uuid,status text,ended_at timestamptz,participants jsonb,state jsonb) on commit drop;
+      create temporary table game_match_archives (id uuid default gen_random_uuid(),game_id uuid,status text,ended_at timestamptz,participants jsonb,state jsonb,valid_for_stats boolean not null default true) on commit drop;
       create temporary table game_match_archive_frames (match_id uuid,version int,event jsonb) on commit drop;
       create temporary table game_match_stakes (entry_amount bigint,payouts jsonb,contributions jsonb,status text,settled_at timestamptz) on commit drop;`);
     const ids = Array.from({length:13},(_,i)=>`93089d02-0b34-4b78-9d3e-f2679c190b${String(i).padStart(2,'0')}`);
@@ -94,6 +97,41 @@ test('PostgreSQL: rankings agregam empates, bots, saldo e derrotas sem depender 
     result = await readRanking(client, {category:'flip7s',period:'all',page:1,game:'flip-sete'});
     assert.deepEqual(result.items.map(x=>[x.userId,x.value]), [[ids[0],3],[ids[1],2]]);
     assert.deepEqual((await readRanking(client,{category:'flip7s',period:'all',page:1,game:'love-letter'})).items,[]);
+
+    const actor = ids[0], hash = 'a'.repeat(64);
+    await client.query("update users set role='admin' where id=$1", [actor]);
+    await client.query("insert into sessions values ($1,$2,now() + interval '1 hour',now() + interval '1 hour')", [actor, hash]);
+    const transactionPool = { connect: async () => ({
+      query: (sql, args) => client.query(({begin:'savepoint match_validity',commit:'release savepoint match_validity',rollback:'rollback to savepoint match_validity'})[sql] ?? sql, args),
+      release() {},
+    }) };
+    async function rankings() {
+      const values = {};
+      for (const category of ['wins','losers','flip7s']) {
+        const { items } = await readRanking(client, {category,period:'month',page:1,game:'flip-sete'});
+        values[category] = items.map(item => [item.userId,item.value]);
+      }
+      return values;
+    }
+    async function originalMatch() {
+      return (await client.query(`select status, state, (select jsonb_agg(event order by version) from game_match_archive_frames where match_id=$1) as frames
+        from game_match_archives where id=$1`, [finished])).rows[0];
+    }
+    const before = await rankings();
+    const archiveBefore = await originalMatch();
+    await assert.rejects(setMatchValidity(transactionPool, actor, hash, flip7Game, abandoned, false), {code:'NOT_FOUND'});
+    await assert.rejects(setMatchValidity(transactionPool, actor, hash, loveGame, finished, false), {code:'NOT_FOUND'});
+    assert.deepEqual(await setMatchValidity(transactionPool, actor, hash, flip7Game, finished, false), {validForStats:false});
+    await setMatchValidity(transactionPool, actor, hash, flip7Game, finished, false);
+    assert.deepEqual(await rankings(), {wins:[],losers:[[ids[1],1],[ids[2],1]],flip7s:[[ids[0],1]]});
+    assert.deepEqual(await originalMatch(), archiveBefore);
+    await setMatchValidity(transactionPool, actor, hash, flip7Game, finished, true);
+    assert.deepEqual(await rankings(), before);
+    const audit = await client.query("select actor_id, target_id, action, details from admin_audit where target_id=$1 order by id", [finished]);
+    assert.deepEqual(audit.rows, [
+      {actor_id:actor,target_id:finished,action:'match.validity',details:{gameId:flip7Game,before:true,after:false}},
+      {actor_id:actor,target_id:finished,action:'match.validity',details:{gameId:flip7Game,before:false,after:true}},
+    ]);
     await client.query('delete from users');
     for(const category of ['wins','richest','losers','flip7s']) assert.deepEqual((await readRanking(client,{category,period:'all',page:1})).items,[]);
   } finally { await client.query('rollback'); client.release(); }

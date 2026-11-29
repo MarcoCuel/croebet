@@ -1,0 +1,1 @@
+ALTER TABLE "game_match_archives" ADD COLUMN "valid_for_stats" boolean DEFAULT true NOT NULL;

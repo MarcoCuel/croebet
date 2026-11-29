@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { historyItem, readGameHistory, readMatchReplay, readOwnMatchReplay } from "../dist/modules/admin/match-history.js";
 import { flip7Driver } from "../dist/modules/games/flip7/driver.js";
 import { managementRoutes } from "../dist/modules/admin/routes.js";
+import { tokenHash } from "../dist/modules/auth/security.js";
 import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 const gameId=randomUUID(),id=randomUUID();
@@ -18,6 +19,10 @@ test("histórico mantém identidade, empates e resultado sem conceder vitória a
  assert.equal(result.players[0].name,"Nome original");assert.deepEqual(result.players.map(p=>p.winner),[true,true]);
  assert.equal(result.players[1].bot,true);assert.equal(result.players[1].userId,null);
  assert.deepEqual(historyItem({...saved,status:"abandoned"}).players.map(p=>p.winner),[false,false]);
+ assert.equal(historyItem(saved).validForStats,true);
+ assert.equal(historyItem({...saved,valid_for_stats:false}).validForStats,false);
+ assert.equal(historyItem({...saved,development:true}).validForStats,null);
+ assert.equal(historyItem({...saved,status:"abandoned"}).validForStats,null);
  assert.equal("state" in result,false);
 });
 test("replay restringe jogo/partida e reverte consulta em caso de ausência",async()=>{
@@ -31,8 +36,52 @@ test("visitantes e usuários comuns não acessam histórico administrativo",asyn
   const app=Fastify();await app.register(cookie);
   await app.register(managementRoutes,{pool:{query:()=>{throw Error("Não deve consultar histórico");}},sessionName:"session",current:async()=>actor,limit:async()=>true});
   for(const url of [`/api/v1/admin/games/${gameId}/matches`,`/api/v1/admin/games/${gameId}/matches/${id}`])assert.equal((await app.inject({url})).statusCode,404);
+  assert.equal((await app.inject({method:"PATCH",url:`/api/v1/admin/games/${gameId}/matches/${id}/validity`,payload:{validForStats:false}})).statusCode,404);
   await app.close();
  }
+});
+
+test("admin muda a validade com sessão confirmada e registra apenas mudanças reais", async () => {
+ const actor = { id: randomUUID(), role: "admin", status: "active" };
+ const token = "fixture-session";
+ const changes = [];
+ let validForStats = true;
+ let commits = 0;
+ const pool = { connect: async () => ({
+   async query(sql, params) {
+     if (sql === "commit") commits++;
+     if (sql.startsWith("select id, role, status")) return { rows: [actor] };
+     if (sql.startsWith("select 1 from sessions")) {
+       assert.deepEqual(params, [actor.id, tokenHash(token)]);
+       return { rows: [{}] };
+     }
+     if (sql.startsWith("select valid_for_stats")) {
+       assert.deepEqual(params, [id, gameId]);
+       return { rows: [{ valid_for_stats: validForStats }] };
+     }
+     if (sql.startsWith("update game_match_archives")) validForStats = params[1];
+     if (sql.startsWith("insert into admin_audit")) changes.push([params[0], params[1], params[2], JSON.parse(params[4])]);
+     return { rows: [] };
+   },
+   release() {},
+ }) };
+ const app = Fastify();
+ try {
+   await app.register(cookie);
+   await app.register(managementRoutes, { pool, sessionName: "session", current: async () => actor, limit: async () => true });
+   const change = validForStats => app.inject({ method: "PATCH", url: `/api/v1/admin/games/${gameId}/matches/${id}/validity`, cookies: { session: token }, payload: { validForStats } });
+   assert.equal((await change("false")).statusCode, 400);
+   for (const value of [false, false, true]) {
+     const response = await change(value);
+     assert.equal(response.statusCode, 200);
+     assert.deepEqual(response.json(), { validForStats: value });
+   }
+   assert.equal(commits, 3);
+   assert.deepEqual(changes, [
+     [actor.id, id, "match.validity", { gameId, before: true, after: false }],
+     [actor.id, id, "match.validity", { gameId, before: false, after: true }],
+   ]);
+ } finally { await app.close(); }
 });
 
 test("histórico resolve avatares em lote e preserva identidade sem conta ou imagem", async () => {

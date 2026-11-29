@@ -12,12 +12,14 @@ export const matchHistoryItemSchema = z.object({ ...matchEconomyFields,
   id: z.uuid(), code: matchCodeSchema, gameId: z.uuid(),game:gameIdSchema.optional(), rulesVersion: z.number().int().positive(),
   status: z.enum(["playing", "finished", "abandoned"]), options: gameOptionsSchema,
   development: z.boolean().default(false),
+  validForStats: z.boolean().nullable().default(null),
   durationSeconds: z.number().int().nonnegative().nullable().default(null),
   activeDurationSeconds: z.number().int().nonnegative().nullable().default(null),
   startedAt: z.iso.datetime(), endedAt: z.iso.datetime().nullable(),
   players: z.array(z.object({ seat: z.number().int().min(0).max(11), userId: z.uuid().nullable(), name: z.string(), avatarUrl: z.string().nullable().default(null), score: z.number().int(), winner: z.boolean(), bot: z.boolean() }).strict()).max(12),
   frameCount: z.number().int().nonnegative(),
 }).strict();
+export const matchValiditySchema = z.object({ validForStats: z.boolean() }).strict();
 export const matchHistoryListSchema = z.object({ items: z.array(matchHistoryItemSchema), hasMore: z.boolean(), averages: z.array(z.object({game:gameIdSchema, options:gameOptionsSchema, players:z.number().int(), onlyBots:z.boolean(), count:z.number().int(), durationSeconds:z.number().nonnegative(), activeDurationSeconds:z.number().nonnegative().nullable()})).default([]) }).strict();
 export const matchReplaySchema = z.object({ match: matchHistoryItemSchema, finalState: flip7ViewSchema.nullable().default(null), frames: z.array(matchFrameSchema), offset: z.number().int().nonnegative(), hasMore: z.boolean() }).strict();
 export type MatchHistoryItem = z.infer<typeof matchHistoryItemSchema>;
