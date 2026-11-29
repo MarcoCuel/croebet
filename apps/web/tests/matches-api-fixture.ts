@@ -120,7 +120,7 @@ export function matchesFixture() {
     if(receipts.has(key)){notify();return send(receipts.get(key));}
     const person=(seat:number):MatchParticipant=>({userId:actor.id,username:actor.username,displayName:actor.displayName,avatarUrl:null,seat});
     if(path==="/api/v1/matches"){
-      if(directory(actor.id).owned || directory(actor.id).active)return send({error:{message:"Você já tem um lobby criado ou uma partida em andamento."}},409);
+      if(directory(actor.id).owned)return send({error:{message:"Você já tem um lobby criado."}},409);
       const input=createMatchSchema.parse(body),code=(++createdCount).toString(16).padStart(12,"0").toUpperCase();
       const room:Room={development:false,bots:0,onlyBots:false,entryAmount:input.entryAmount,potTotal:0,payouts:[],settlement:null,confirmedUserIds:input.entryAmount>0?[actor.id]:[],id:randomUUID(),code,game:"flip7",rulesVersion:1,version:1,status:"lobby",state:null,pendingInvitations:[],onlineUserIds:[],capacity:input.capacity,options:input.options,hostId:actor.id,participants:[person(0)]};
       creators.set(code,actor.id);states.set(code,{room,frames:[]});receipts.set(key,room);notify();return send(room);
@@ -146,7 +146,6 @@ export function matchesFixture() {
       receipts.set(key,saved.room);notify();return send(saved.room);
     }
     if(path.endsWith("/join")){
-      if(directory(actor.id).active)return send({error:{message:"Há uma partida em andamento."}},409);
       if(saved.room.status!=="lobby" || saved.room.participants.length>=saved.room.capacity)return send({error:{message:"Sala indisponível."}},409);
       if(!saved.room.participants.some(p=>p.userId===actor.id))saved.room={...saved.room,version:saved.room.version+1,confirmedUserIds:saved.room.entryAmount>0?[...saved.room.confirmedUserIds,actor.id]:saved.room.confirmedUserIds,participants:[...saved.room.participants,person(saved.room.participants.length)]};
       invitations.delete(`${code}:${actor.id}`);
@@ -168,16 +167,6 @@ export function matchesFixture() {
       const {pendingInvitations: _pending,onlineUserIds: _online,confirmedUserIds: _confirmed,...base}=saved.room as Extract<Room,{status:"lobby"}>;
       void _pending;void _online;void _confirmed;
       saved.room={...base,activeDurationSeconds:null,durationSeconds:null,potTotal:base.entryAmount*base.participants.length,settlement:base.entryAmount?"pending":null,status:result.status,version:result.version,state:flip7Driver.project(result.state)};
-      const actors=new Set(saved.room.participants.map(person=>person.userId));
-      for(const [otherCode,other] of states)if(otherCode!==code && other.room.status==="lobby"){
-        const people=other.room.participants.filter(person=>!actors.has(person.userId));
-        const reserved=[...invitations.values()].some(invite=>invite.code===otherCode && actors.has(invite.target));
-        if(people.length!==other.room.participants.length || reserved){
-          for(const [id,invite] of invitations)if(invite.code===otherCode && actors.has(invite.target))invitations.delete(id);
-          if(!people.length)states.delete(otherCode);
-          else other.room={...other.room,participants:people,version:other.room.version+1,hostId:people.some(p=>p.userId===other.room.hostId)?other.room.hostId:people[0].userId};
-        }
-      }
       receipts.set(key,saved.room);notify();return send(saved.room);
     }
     if(saved.room.status==="lobby" || !saved.privateState)return send({error:{message:"A partida não começou."}},409);

@@ -310,13 +310,17 @@ test("baralho fica acima da barra inferior e os jogadores ficam no aside, acima 
   await page.getByRole("button", { name: "Comprar carta do baralho", exact: true }).click();
   await expect(page.locator("[data-flying-card]")).toBeVisible();
 });
-test("vários lobbies aceitam a mesma conta e o primeiro início cancela as outras filas",async({page,browser},testInfo)=>{
-  await lobby(page);const firstCode=new URL(page.url()).searchParams.get("partida")!;
+test("vários lobbies aceitam a mesma conta e iniciar uma sala preserva a outra e a tela de quem a acompanha",async({page,browser},testInfo)=>{
+  await page.goto("/jogos/flip7");
+  await page.getByLabel("Apresentação do jogo").getByRole("button",{name:"Criar sala",exact:true}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"Criar sala",exact:true}).click();
+  await expect(page).toHaveURL(/partida=[A-F0-9]{12}/);
+  const firstCode=new URL(page.url()).searchParams.get("partida")!;
   const peer=await second(browser);
   try{
     await peer.page.goto(page.url());
     await expect(peer.page.getByRole("button",{name:"Aguardando o host",exact:true})).toBeVisible();
-    await peer.page.getByRole("button",{name:"Jogar",exact:true}).click();
+    await peer.page.getByLabel("Apresentação do jogo").getByRole("button",{name:"Criar sala",exact:true}).click();
     await peer.page.getByRole("dialog").getByRole("button",{name:"Criar sala",exact:true}).click();
     await expect(peer.page).not.toHaveURL(page.url());
     await expect(peer.page.getByLabel("Lobbies abertos").locator("li").filter({hasText:"Sala de Beto"}).getByRole("button",{name:"Cancelar",exact:true})).toBeVisible();
@@ -334,16 +338,68 @@ test("vários lobbies aceitam a mesma conta e o primeiro início cancela as outr
     await expect(page.getByRole("button",{name:"Editar",exact:true})).toBeVisible();
     await expect(page.getByRole("button",{name:"Aguardando o host",exact:true})).toBeVisible();
     await page.getByRole("button",{name:"Jogar",exact:true}).click();
-    for(const client of [page,peer.page]){
-      await expect(client).toHaveURL(new RegExp("partida="+firstCode));
-      await expect(client.getByRole("region",{name:"Mesa de Flip7"})).toBeVisible();
-    }
-    expect(fixture.states.size).toBe(1);
-    expect([...fixture.states.values()][0].room.status).toBe("playing");
-    await peer.page.reload();
-    await expect(peer.page.getByRole("region",{name:"Mesa de Flip7"})).toBeVisible();
+    await expect(page).toHaveURL(new RegExp("partida="+firstCode));
+    await expect(page.getByRole("region",{name:"Mesa de Flip7"})).toBeVisible();
+    expect(fixture.states.size).toBe(2);
+    const other=[...fixture.states.values()].find(saved=>saved.room.code!==firstCode)!.room;
+    expect(other.status).toBe("lobby");
+    expect(other.participants).toHaveLength(2);
+    await expect(peer.page).toHaveURL(new RegExp("partida="+other.code));
+    await expect(peer.page.getByLabel("Apresentação do jogo").getByRole("button",{name:"Jogar",exact:true})).toBeEnabled();
   }finally{await peer.context.close();}
 });
+
+test("duas mesas oficiais de Flip 7 permitem criar, entrar e alternar mantendo ambas as vagas", async ({ page, browser }) => {
+  const peer = await second(browser);
+  const overview = (client: Page) => client.getByLabel("Apresentação do jogo");
+  const table = (client: Page) => client.getByRole("region", { name: "Mesa de Flip7" });
+  try {
+    const urls: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      await page.goto("/jogos/flip7");
+      await overview(page).getByRole("button", { name: "Criar sala", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Criar sala", exact: true }).click();
+      await expect(page).toHaveURL(/partida=[A-F0-9]{12}/);
+      urls.push(page.url());
+      await peer.page.goto("/jogos/flip7");
+      await peer.page.getByRole("button", { name: "Entrar na sala de Marco, vaga 2", exact: true }).click();
+      await expect(peer.page).toHaveURL(urls[i]);
+      await overview(page).getByRole("button", { name: "Jogar", exact: true }).click();
+      await expect(table(page)).toBeVisible();
+      await expect(table(peer.page)).toBeVisible();
+    }
+    expect(new Set(urls).size).toBe(2);
+    for (const url of urls) {
+      await page.goto(url);
+      await expect(table(page)).toBeVisible();
+      const code = new URL(url).searchParams.get("partida")!;
+      const room = fixture.states.get(code)!.room;
+      expect(room.status).toBe("playing");
+      expect(room.participants).toHaveLength(2);
+    }
+    await page.goto("/jogos/flip7");
+    await expect(page.getByLabel("Partidas em andamento").getByRole("button", { name: "Continuar partida" })).toHaveCount(2);
+  } finally {
+    await peer.context.close();
+  }
+});
+
+test("recarregar a mesa mostra o tempo restante da proposta pelo horário persistido", async ({page}) => {
+  const code = "D0A000000001";
+  const participants = matchUsers.map((user,seat)=>({userId:user.id,username:user.username,displayName:user.displayName,seat,avatarUrl:null}));
+  const state = createGame(participants.map(user => ({name:user.username,kind:"human" as const})),42);
+  const room = matchSchema.parse({id:"94000000-0000-4000-8000-000000000002",code,game:"flip7",rulesVersion:1,
+    hostId:participants[0].userId,capacity:2,options:{mode:"classic",brutal:false},status:"playing",version:2,
+    participants,state:flip7Driver.project(state),cancellation:{id:"94000000-0000-4000-8000-000000000001",
+      proposedBy:participants[1].userId,eligibleUserIds:participants.map(user=>user.userId),
+      acceptedUserIds:[participants[1].userId],createdAt:new Date(Date.now()-30_000).toISOString()}});
+  fixture.states.set(code,{room,privateState:state,frames:[]});
+  await page.goto(`/jogos/flip7?partida=${code}`);
+  await page.reload();
+  await expect(page.getByRole("timer")).toHaveText(/^(?:[1-9]|[12][0-9]|30)s restantes$/);
+  await expect(page.getByRole("button",{name:"Aprovar abandono coletivo"})).toBeEnabled();
+});
+
 test("sala de seis começa com duas contas e sincroniza turnos e retorno após reload",async({page,browser})=>{
   const peer=await start(page,browser);
   try{

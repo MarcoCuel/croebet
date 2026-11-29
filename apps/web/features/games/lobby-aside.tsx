@@ -63,10 +63,6 @@ export function LobbyAside({
     <Button className="w-full" onClick={onLogin}>
       Entrar para jogar
     </Button>
-  ) : onResume ? (
-    <Button className="w-full bg-tertiary text-white" onClick={onResume}>
-      Continuar partida
-    </Button>
   ) : !hasLobby ? (
     <Button
       className="w-full bg-brand text-white"
@@ -93,7 +89,11 @@ export function LobbyAside({
     </Button>
   );
   return (
-    <GameOverview game={game} definition={definition} development={development} action={action}>
+    <GameOverview game={game} definition={definition} development={development} action={<>
+      {action}
+      {hasLobby && !creationBlocked && !development && userId && <Button className="w-full" disabled={busy || !connected} onClick={onCreate}>Criar sala</Button>}
+      {onResume && <Button variant="secondary" className="w-full" onClick={onResume}>Continuar partida</Button>}
+    </>}>
       {rules?.(settings)}
     </GameOverview>
   );

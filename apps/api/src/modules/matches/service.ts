@@ -6,7 +6,8 @@ import { gameDriver } from "../games/registry.ts";
 import { cancellationProposalSchema, createMatchSchema, gameRoomSchema, gameRoomSyncSchema, gameMatchResultSchema, personalMatchesSchema, presenceSnapshotSchema, gameDefinitions } from "@croebet/shared";
 
 import { avatarUrl } from "../avatars/storage.ts";
-import { refundCollectiveMatch, fundMatch, settleMatch, readMatchEconomy, readMatchEconomies, MatchEconomyError } from "./economy.ts";
+import { cancellationApproved, hasExpiredCancellation, resolveCancellation } from "./cancellation.ts";
+import { fundMatch, settleMatch, readMatchEconomy, readMatchEconomies, MatchEconomyError } from "./economy.ts";
 import { WalletError } from "../wallet/service.ts";
 import { execute } from "./execution.ts";
 
@@ -158,8 +159,7 @@ async function transaction<T>(pool: Pool, actor: string, sessionHash: string, ac
   const client=await pool.connect();
   try {
     await client.query("begin");
-    // Starts can remove seats from several rooms. Serialize lifecycle writes before
-    // account/room locks so overlapping starts cannot claim the same person.
+    // Acquire lifecycle locks before account and room locks, including during recovery.
     if (lifecycle) await client.query(matchLifecycleLock);
     const user=await client.query(`select u.username from users u join sessions s on s.user_id=u.id where u.id=$1 and s.token_hash=$2 and u.status='active' and s.expires_at>clock_timestamp() and s.idle_expires_at>clock_timestamp() for update of u,s`,[actor,sessionHash]);
     if (!user.rows[0]) throw new MatchError("UNAUTHENTICATED",401,"Entre novamente.");
@@ -197,28 +197,6 @@ export async function listLobbies(pool: Pool, actor: string | null) {
     const tests=actor?(await client.query(`select m.owner_id as "hostId",m.code,m.game_slug as game,m.status from game_matches m where m.development and m.status in ('lobby','playing') and (m.owner_id=$1 or exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)) order by m.created_at desc limit 100`,[actor])).rows:[];
     return lobbyListSchema.parse({ ownedLobbies:joined.rows.filter(row=>row.created_by===actor && row.owner_id===actor).map(row=>rooms.get(row.id)),testMatches,testLobbies,tests,items:result.rows.map(row=>rooms.get(row.id)), joined:joined.rows.map(row=>rooms.get(row.id)), owned:owned?rooms.get(owned.id):null, active:active.rows[0]?rooms.get(active.rows[0].id):null });
   });
-}
-async function requireAvailable(client: PoolClient, actors: string[], game: string, development=false) {
-  if(development)return;
-  const active=await client.query(`select 1 from game_match_players p join game_matches m on m.id=p.match_id where p.controller_id=any($1::uuid[]) and m.status='playing' and m.development=$2 and m.game_slug=$3 limit 1`,[actors,development,game]);
-  if(active.rows.length)throw new MatchError("ALREADY_PLAYING",409,"Há uma partida deste jogo em andamento. Conclua ou abandone antes de entrar em outra.");
-}
-async function leaveOtherLobbies(client: PoolClient, winner: string, actors: string[], game: string) {
-  const others=await client.query<Row>(`select m.* from game_matches m where m.status='lobby' and not m.development and m.id<>$1 and m.game_slug=$3 and (
-    exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=any($2::uuid[])) or
-    exists(select 1 from game_match_invitations i where i.match_id=m.id and i.recipient_id=any($2::uuid[]))) order by m.id for update`,[winner,actors,game]);
-  for(const room of others.rows){
-    await client.query("delete from game_match_players where match_id=$1 and user_id=any($2::uuid[])",[room.id,actors]);
-    await client.query("delete from game_match_invitations where match_id=$1 and recipient_id=any($2::uuid[])",[room.id,actors]);
-    await client.query("delete from match_presence where match_id=$1 and user_id=any($2::uuid[])",[room.id,actors]);
-    const remaining=(await participants(client,[room.id])).get(room.id) ?? [];
-    const owner=remaining.some(person=>person.userId===room.owner_id)?room.owner_id:remaining[0]?.userId ?? room.owner_id;
-    if(!remaining.length){
-      await client.query("delete from game_match_invitations where match_id=$1",[room.id]);
-      await client.query("delete from match_presence where match_id=$1",[room.id]);
-    }
-    await client.query("update game_matches set owner_id=$2,status=$3,version=version+1,updated_at=clock_timestamp() where id=$1",[room.id,owner,remaining.length?"lobby":"abandoned"]);
-  }
 }
 export async function listMatches(pool: Pool, _actor: string | null) {
   // Public listing is independent of the caller's participation.
@@ -317,10 +295,9 @@ export async function createMatch(pool: Pool, actor: string, sessionHash: string
       if(previous.rows[0].creation_hash!==payloadHash) throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Este pedido já foi usado com outra configuração.");
       return lobbySchema.parse(previous.rows[0].creation_response);
     }
-    await requireAvailable(client,[actor],input.game,input.development);
     if(!input.development){
-      const owned=await client.query("select 1 from game_matches m where not m.development and m.status in ('lobby','playing') and m.game_slug=$2 and ((m.created_by=$1 and m.owner_id=$1) or (m.status='playing' and exists(select 1 from game_match_players p where p.match_id=m.id and p.controller_id=$1))) limit 1",[actor,input.game]);
-      if(owned.rows.length)throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala deste jogo. Conclua ou encerre antes de criar outra.");
+      const owned=await client.query("select 1 from game_matches m where not m.development and m.status='lobby' and m.game_slug=$2 and m.created_by=$1 and m.owner_id=$1 limit 1",[actor,input.game]);
+      if(owned.rows.length)throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala deste jogo. Inicie ou encerre o lobby antes de criar outro.");
     }
     const catalog=await client.query("select id from games where module_id=$1 and enabled=true and deleted_at is null for share",[input.game]);
     if(!catalog.rows[0]) throw new MatchError("NOT_FOUND",404,"Jogo indisponível.");
@@ -365,6 +342,7 @@ export async function kickMatch(pool: Pool, actor: string, sessionHash: string, 
     const target=people.find(person=>person.userId===input.targetUserId);
     const reserved=!target && row.status==="lobby" && (await reservations(client,row.id)).some(p=>p.userId===input.targetUserId);
     if((!target && !reserved) || input.targetUserId===actor)throw new MatchError("INVALID_TARGET",409,"Escolha outro participante da sala.");
+    await checkCancellationDeadline(client,row);
     let currentPeople=people;
     if(row.status==="lobby"){
       await client.query("delete from game_match_invitations where match_id=$1 and recipient_id=$2",[row.id,input.targetUserId]);
@@ -408,7 +386,6 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
       const enabled=await client.query("select 1 from games where id=$1 and enabled=true for share",[row.game_id]);
       if(!enabled.rows[0]) throw new MatchError("NOT_FOUND",404,"Jogo indisponível.");
       if(!member) {
-        await requireAvailable(client,[actor],row.game_slug,row.development);
         if(people.length+(row.bots ?? 0)+(await reservations(client,row.id)).filter(p=>p.userId!==actor).length>=row.capacity) throw new MatchError("LOBBY_FULL",409,"Esta sala está lotada.");
         const seat=Array.from({length:row.capacity},(_,i)=>i).find(index=>!people.some(person=>person.seat===index))!;
         await client.query("insert into game_match_players(match_id,seat,user_id,controller_id,name,kind,confirmed_entry_amount) select $1,$2,id,id,username,'user',nullif($4::bigint,0) from users where id=$3",[row.id,seat,actor,row.entry_amount]);
@@ -469,8 +446,6 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
         const confirmed=await client.query("select count(*)::int total from game_match_players where match_id=$1 and (confirmed_entry_amount=$2 or user_id=$3)",[row.id,row.entry_amount,row.owner_id]);
         if(confirmed.rows[0].total!==people.length)throw new MatchError("ENTRY_NOT_CONFIRMED",409,"Todos os participantes precisam confirmar o valor da entrada.");
       }
-      await requireAvailable(client,people.map(person=>person.userId),row.game_slug,row.development);
-      if(!row.development)await leaveOtherLobbies(client,row.id,people.map(person=>person.userId),row.game_slug);
       await client.query("update game_match_players set seat=seat+100 where match_id=$1",[row.id]);
       for(const [index,person] of people.entries()) { await client.query("update game_match_players set seat=$3 where match_id=$1 and user_id=$2",[row.id,person.userId,index]); person.seat=index; }
       if(!row.development)await fundMatch(client,row.id,row.code,Number(row.entry_amount),people);
@@ -513,6 +488,7 @@ export async function commandMatch(pool: Pool, actor: string, sessionHash: strin
       if(!permitted && stale)throw versionConflict();
       if(!permitted)throw new MatchError("NOT_YOUR_TURN",403,driver.authorize?"Esta ação não está disponível para você agora.":"Aguarde sua vez.");
     }
+    await checkCancellationDeadline(client,row);
     const result=abandon ? await replaceParticipant(client,row,people,member.seat) : execute(driver,state,row.version,"action" in input?input.action:undefined);
     if(!row.development)await settleMatch(client,row.id,row.code,result.status,driver.outcome(result.state));
     const frames=result.frames.map(frame=>({...frame,action:frame.action.type==="replace" || frame.action.type==="start"?frame.action:driver.eventAction(frame.action)}));
@@ -643,9 +619,14 @@ export async function endTest(pool:Pool,actor:string,sessionHash:string,code:str
  },true);
 }
 
-async function readCancellation(client:Client,matchId:string){
- const row=(await client.query("select * from game_match_cancellations where match_id=$1 and status='pending'",[matchId])).rows[0];
- return row?cancellationProposalSchema.parse({id:row.id,proposedBy:row.proposed_by,eligibleUserIds:row.eligible_user_ids,acceptedUserIds:row.accepted_user_ids,createdAt:row.created_at.toISOString()}):null;
+async function readCancellation(client: Client, matchId: string) {
+  return (await cancellationsByMatch(client, [matchId])).get(matchId) ?? null;
+}
+
+async function checkCancellationDeadline(client: PoolClient, row: Row) {
+  if (!row.development && row.status === "playing" && await hasExpiredCancellation(client, row.id)) {
+    throw new MatchError("PROPOSAL_EXPIRED", 409, "O prazo da votação acabou. Aguarde a apuração.");
+  }
 }
 export async function collectiveCancellation(pool:Pool,actor:string,sessionHash:string,code:string,input:{commandId:string;expectedVersion:number;proposalId?:string;accept?:boolean}){
  return transaction(pool,actor,sessionHash,async client=>{
@@ -655,28 +636,32 @@ export async function collectiveCancellation(pool:Pool,actor:string,sessionHash:
  const digest=hash({kind:"collective-cancellation",input});
  const receipt=await client.query("select payload_hash,response from game_match_commands where match_id=$1 and actor_id=$2 and command_id=$3",[row.id,actor,input.commandId]);
  if(receipt.rows[0]){if(receipt.rows[0].payload_hash!==digest)throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Comando já utilizado.");return {ok:true as const};}
- if(row.status!=="playing" || row.version!==input.expectedVersion)throw new MatchError("VERSION_CONFLICT",409,"A partida mudou. Tente novamente.");
+ if(row.status!=="playing" || (!input.proposalId && row.version!==input.expectedVersion) || input.expectedVersion>row.version)throw new MatchError("VERSION_CONFLICT",409,"A partida mudou. Tente novamente.");
  const controlled=await client.query<{controller_id:string}>("select controller_id from game_match_players where match_id=$1 and controller_id is not null order by seat",[row.id]);
  const eligible=controlled.rows.map(p=>p.controller_id);
  if(!eligible.includes(actor))throw new MatchError("NOT_A_PARTICIPANT",403,"Somente jogadores na partida podem propor ou votar.");
- let proposal=await readCancellation(client,row.id);
+ let proposalId: string;
+ let acceptedCount: number;
+ const pending=await readCancellation(client,row.id);
+ await checkCancellationDeadline(client,row);
  if(!input.proposalId){
-  if(proposal)throw new MatchError("PROPOSAL_EXISTS",409,"Já existe uma proposta em votação.");
-  const id=randomUUID();
-  await client.query("insert into game_match_cancellations(id,match_id,code,proposed_by,eligible_user_ids,accepted_user_ids) values($1,$2,$3,$4,$5,$6)",[id,row.id,row.code,actor,JSON.stringify(eligible),JSON.stringify([actor])]);
-  proposal={id,proposedBy:actor,eligibleUserIds:eligible,acceptedUserIds:[actor],createdAt:new Date().toISOString()};
+  if(pending)throw new MatchError("PROPOSAL_EXISTS",409,"Já existe uma proposta em votação.");
+  proposalId=randomUUID();
+  acceptedCount=1;
+  await client.query("insert into game_match_cancellations(id,match_id,code,proposed_by,eligible_user_ids,accepted_user_ids,created_at) values($1,$2,$3,$4,$5,$6,clock_timestamp())",[proposalId,row.id,row.code,actor,JSON.stringify(eligible),JSON.stringify([actor])]);
  }else{
-  if(!proposal || proposal.id!==input.proposalId)throw new MatchError("PROPOSAL_CLOSED",409,"Esta proposta não está mais em votação.");
-  if(!proposal.eligibleUserIds.includes(actor))throw new MatchError("NOT_ELIGIBLE",403,"Você não participa desta votação.");
-  if(input.accept===false){await client.query("update game_match_cancellations set status='rejected',resolved_at=clock_timestamp() where id=$1",[proposal.id]);proposal=null;}
-  else if(!proposal.acceptedUserIds.includes(actor)){proposal.acceptedUserIds.push(actor);await client.query("update game_match_cancellations set accepted_user_ids=$2 where id=$1",[proposal.id,JSON.stringify(proposal.acceptedUserIds)]);}
+  if(!pending || pending.id!==input.proposalId)throw new MatchError("PROPOSAL_CLOSED",409,"Esta proposta não está mais em votação.");
+  if(!pending.eligibleUserIds.includes(actor))throw new MatchError("NOT_ELIGIBLE",403,"Você não participa desta votação.");
+  proposalId=pending.id;
+  if(input.accept && !pending.acceptedUserIds.includes(actor)){
+    pending.acceptedUserIds.push(actor);
+    await client.query("update game_match_cancellations set accepted_user_ids=$2 where id=$1",[proposalId,JSON.stringify(pending.acceptedUserIds)]);
+  }
+  acceptedCount=pending.acceptedUserIds.length;
  }
- const approved=proposal?.eligibleUserIds.every(id=>proposal?.acceptedUserIds.includes(id)) ?? false;
- if(approved && proposal){
-  if(!row.development)await refundCollectiveMatch(client,row.id,row.code);
-  await client.query("update game_match_cancellations set status='accepted',resolved_at=clock_timestamp() where id=$1",[proposal.id]);
- }
- await client.query("update game_matches set status=$2,version=version+1,updated_at=clock_timestamp() where id=$1",[row.id,approved?"abandoned":"playing"]);
+ if(input.proposalId && input.accept===false) await resolveCancellation(client,row,proposalId,"rejected");
+ else if(cancellationApproved(acceptedCount,pending?.eligibleUserIds.length ?? eligible.length,false)) await resolveCancellation(client,row,proposalId,"accepted");
+ else await client.query("update game_matches set version=version+1,updated_at=clock_timestamp() where id=$1",[row.id]);
  await client.query("insert into game_match_commands(match_id,actor_id,command_id,payload_hash,response) values($1,$2,$3,$4,$5)",[row.id,actor,input.commandId,digest,JSON.stringify({ok:true})]);
  return {ok:true as const};
  },true);

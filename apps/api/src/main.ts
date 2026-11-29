@@ -1,3 +1,4 @@
+import { expireCancellations } from "./modules/matches/cancellation.ts";
 import { advanceDeferredMatches } from "./modules/matches/service.ts";
 import { createImageStorage } from "./modules/storage/images.ts";
 import { cleanupMedia } from "./modules/media/service.ts";
@@ -29,6 +30,15 @@ function cleanup() {
     .finally(() => { cleanupTask = undefined; });
   return cleanupTask;
 }
+let cancellationTask: Promise<void> | undefined;
+function settleExpiredVotes() {
+  cancellationTask ??= expireCancellations(pool)
+    .catch(error => app.log.error(error, "Falha ao apurar propostas de abandono."))
+    .finally(() => { cancellationTask = undefined; });
+}
+const cancellationTimer = setInterval(settleExpiredVotes, 1000);
+cancellationTimer.unref();
+settleExpiredVotes();
 let automationTask:Promise<void>|undefined;
 const automationTimer=setInterval(()=>{
  automationTask ??= advanceDeferredMatches(pool).catch(()=>{app.log.warn("Não foi possível avançar as automações de partidas; uma nova tentativa será feita.");}).finally(()=>{automationTask=undefined;});
@@ -37,7 +47,7 @@ automationTimer.unref();
 const cleanupTimer = setInterval(() => { void cleanup(); }, 60000);
 cleanupTimer.unref();
 void cleanup();
-app.addHook("onClose", async () => { clearInterval(cleanupTimer); clearInterval(automationTimer); await automationTask; await cleanupTask; await pool.end(); });
+app.addHook("onClose", async () => { clearInterval(cleanupTimer); clearInterval(automationTimer); clearInterval(cancellationTimer); await cancellationTask; await automationTask; await cleanupTask; await pool.end(); });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => {
   void app.close().catch(() => { process.exitCode = 1; });
 });

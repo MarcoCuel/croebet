@@ -202,7 +202,6 @@ export function LobbyScreen({
   const navigating = useRef(false);
   const refreshed = useRef<string | null>(null);
   const leaving = useRef(false);
-  const joinedLobbies = useRef<Lobby[]>([]);
 
   const visit = (code: string | null) => {
     if (!code) navigating.current = false;
@@ -296,17 +295,6 @@ export function LobbyScreen({
     next = scopeDirectory(next);
 
     setDirectory(next);
-
-    if (development) return;
-
-    const activeCode = next.active?.code;
-    // Only enter automatically after seeing the same room open on this screen.
-    const justStarted = joinedLobbies.current.some((lobby) => lobby.code === activeCode);
-    joinedLobbies.current = next.joined;
-
-    if (activeCode && justStarted && !navigating.current) {
-      openMatch(activeCode);
-    }
   }
 
   useEffect(() => {
@@ -414,7 +402,7 @@ export function LobbyScreen({
   const hasLobby = !!editableRoom;
 
   const activeMatchCode = development ? undefined : directory.active?.code;
-  const creationBlocked = !development && (hasLobby || !!activeMatchCode);
+  const creationBlocked = !development && !!directory.owned;
 
   const startReady =
     !!editableRoom &&
@@ -645,7 +633,7 @@ export function LobbyScreen({
       if (
         action === "start" &&
         !development &&
-        response.status === "started" &&
+        (response.status === "started" || response.status === "playing" || response.status === "finished") &&
         room?.code !== lobby.code
       ) {
         openMatch(lobby.code);
@@ -845,10 +833,10 @@ export function LobbyScreen({
         connected && (
           <EmptyState
             title="Nenhuma sala aberta"
-            description={activeMatchCode ? undefined : "Crie uma sala para começar a jogar."}
+            description="Crie uma sala para começar a jogar."
             icon={<UserRound className="size-6" />}
             className="flex-1 justify-center rounded-panel bg-surface"
-            button={activeMatchCode ? undefined : {
+            button={{
               disabled: busy || !connected || creationBlocked,
               onClick: openCreate,
               children: (
@@ -1129,8 +1117,7 @@ export function LobbyScreen({
                                 aria-label={`Entrar na sala de ${hostName}, vaga ${i + 1}`}
                                 disabled={
                                   busy ||
-                                  !connected ||
-                                  (!development && !!directory.active)
+                                  !connected
                                 }
                                 onClick={() =>
                                   void act(lobby, "join")
@@ -1231,8 +1218,7 @@ export function LobbyScreen({
                           variant="secondary"
                           disabled={
                             busy ||
-                            !connected ||
-                            (!development && !!directory.active)
+                            !connected
                           }
                           onClick={() => void act(lobby, "join")}
                         >
@@ -1247,8 +1233,7 @@ export function LobbyScreen({
                           disabled={
                             busy ||
                             !connected ||
-                            full ||
-                            (!development && !!directory.active)
+                            full
                           }
                           onClick={() => void act(lobby, "join")}
                         >
@@ -1380,7 +1365,7 @@ export function LobbyScreen({
 
                   <p className="text-xs text-muted">
                     Rodada {match.round} ·{" "}
-                    {match.participants.length} jogadores
+                    {match.participants.length} jogadores · #{match.code.slice(-6)}
                   </p>
 
                   <Button

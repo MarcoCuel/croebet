@@ -45,16 +45,18 @@ export function ActiveMatchesMenu() {
       for (const item of items) {
         const key = item.yourTurn ? item.turnKey : null;
         if (key && turns.get(item.code) !== key) {
+          const sameGame = items.some(other => other.code !== item.code && other.game === item.game && other.status === "playing");
+          const title = sameGame ? `${item.gameName} #${item.code.slice(-6)}` : item.gameName;
           if (location.current !== item.code) {
             toast(<Link href={destination(item)} prefetch={false} onClick={() => toast.dismiss(toastId(item.code))} className="flex w-full items-center gap-4 text-sm font-medium">
               <Play className="size-5 shrink-0 text-brand" aria-hidden="true" />
-              Sua vez em {item.gameName}
+              Sua vez em {title}
             </Link>, { id: toastId(item.code), duration: 6000, closeButton: true });
           }
           // Flip 7 announces the turn itself; other games rely on this global alert.
           if (location.current !== item.code || !getGameDefinition(item.game)?.media.turn) {
             play("turn");
-            notifyTurn(item.gameName, item.code, destination(item));
+            notifyTurn(title, item.code, destination(item));
           }
         }
         turns.set(item.code, key);

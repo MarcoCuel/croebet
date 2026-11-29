@@ -97,7 +97,7 @@ test("PostgreSQL: várias filas por conta, uma criação própria e concorrênci
  assert.equal((await listLobbies(pool,actors[0])).owned.code,newOwn.code);
 });
 
-test("PostgreSQL: iniciar retira todos das outras filas, libera reservas e transfere host atomicamente",async t=>{
+test("PostgreSQL: iniciar preserva as outras salas, hosts e reservas e permite criar e entrar de novo",async t=>{
  const {pool,actors,sessions,lobby,createFor}=await environment(t);
  const {inviteLobbyPlayer}=await import("../../dist/modules/matches/service.js");
  const old=await createFor(0);await lobby(old.code,3,"join");
@@ -108,35 +108,31 @@ test("PostgreSQL: iniciar retira todos das outras filas, libera reservas e trans
  const started=await lobbyAction(pool,actors[2],sessions[2],winner.code,"start",input);
  assert.equal(started.status,"playing");
  const remaining=await getMatch(pool,actors[3],old.code);
- assert.deepEqual(remaining.participants.map(p=>p.userId),[actors[3]]);assert.equal(remaining.hostId,actors[3]);
- assert.equal(remaining.pendingInvitations.length,0);
- await assert.rejects(getMatch(pool,actors[1],solo.code),{code:"NOT_FOUND"});
- for(const actor of actors.slice(0,3)){
-  const directory=await listLobbies(pool,actor);
-  assert.deepEqual(directory.joined,[]);assert.equal(directory.owned,null);assert.equal(directory.active.code,winner.code);
- }
- const version=remaining.version;
+ assert.deepEqual(remaining.participants.map(p=>p.userId),[actors[0],actors[3]]);
+ assert.equal(remaining.hostId,actors[0]);
+ assert.deepEqual(remaining.pendingInvitations.map(p=>p.userId),[actors[1]]);
+ assert.equal((await getMatch(pool,actors[1],solo.code)).status,"lobby");
+ assert.equal((await listLobbies(pool,actors[0])).owned.code,old.code);
+ assert.equal((await listLobbies(pool,actors[1])).owned.code,solo.code);
  assert.deepEqual(wire(await lobbyAction(pool,actors[2],sessions[2],winner.code,"start",input)),wire(started));
- assert.equal((await getMatch(pool,actors[3],old.code)).version,version);
- await assert.rejects(createFor(0),{code:"ALREADY_PLAYING"});
- await assert.rejects(lobby(old.code,0,"join"),{code:"ALREADY_PLAYING"});
- const after=await commandMatch(pool,actors[0],sessions[0],winner.code,{commandId:randomUUID(),expectedVersion:started.version},true);
- assert.equal(after.match.state.players.find(p=>p.name===started.participants.find(p=>p.userId===actors[0]).username).kind,"normal");
- assert.equal((await createFor(0)).status,"lobby");
+ assert.equal((await getMatch(pool,actors[3],old.code)).version,remaining.version);
+ await assert.rejects(createFor(0),{code:"LOBBY_EXISTS"});
+ assert.equal((await createFor(2)).status,"lobby");
+ assert.ok((await lobby(old.code,1,"join")).participants.some(p=>p.userId===actors[1]));
+ assert.equal((await getMatch(pool,actors[1],winner.code)).status,"playing");
 });
 
-test("PostgreSQL: dois inícios simultâneos com a mesma pessoa confirmam só uma partida",async t=>{
+test("PostgreSQL: duas mesas do mesmo jogo iniciam com a mesma pessoa e preservam as decisões separadas", async t => {
  const {pool,actors,sessions,lobby,createFor}=await environment(t);
- const a=await createFor(0),b=await createFor(2);
- const ra=await lobby(a.code,1,"join"),rb=await lobby(b.code,1,"join");
- const starts=[{room:ra,actor:0},{room:rb,actor:2}];
- const results=await Promise.allSettled(starts.map(({room,actor})=>lobbyAction(pool,actors[actor],sessions[actor],room.code,"start",{commandId:randomUUID(),expectedVersion:room.version})));
- assert.equal(results.filter(result=>result.status==="fulfilled").length,1);
- assert.equal(results.find(result=>result.status==="rejected").reason.code,"VERSION_CONFLICT");
- const count=(await pool.query("select count(*)::int total from game_matches m join game_match_players p on p.match_id=m.id where p.controller_id=$1 and m.status='playing'",[actors[1]])).rows[0].total;
- assert.equal(count,1);
- const loser=starts[results.findIndex(result=>result.status==="rejected")].room;
- assert.equal((await getMatch(pool,null,loser.code)).participants.length,1);
+ const first=await createFor(0), second=await createFor(2);
+ const rooms=await Promise.all([lobby(first.code,1,"join"),lobby(second.code,1,"join")]);
+ const started=await Promise.all(rooms.map((room,i)=>lobby(room.code,i*2,"start",{expectedVersion:room.version})));
+ assert.ok(started.every(room=>room.status==="playing"));
+ const personal=await listPersonalMatches(pool,actors[1]);
+ assert.deepEqual(new Set(personal.items.map(room=>room.code)),new Set([first.code,second.code]));
+ await commandMatch(pool,actors[1],sessions[1],first.code,{commandId:randomUUID(),expectedVersion:started[0].version},true);
+ assert.deepEqual((await listPersonalMatches(pool,actors[1])).items.map(room=>room.code),[second.code]);
+ assert.deepEqual(wire(await getMatch(pool,actors[2],second.code)),wire(started[1]));
 });
 
 test("PostgreSQL: salas sem participantes em comum podem iniciar simultaneamente",async t=>{
@@ -148,7 +144,7 @@ test("PostgreSQL: salas sem participantes em comum podem iniciar simultaneamente
  for(const [actor,code] of [[0,a.code],[1,a.code],[2,b.code],[3,b.code]])assert.equal((await listLobbies(pool,actors[actor])).active.code,code);
 });
 
-test("PostgreSQL: falha no início reverte também saídas, reservas, presença e versões das outras filas",async t=>{
+test("PostgreSQL: falha no início preserva o lobby e as demais filas",async t=>{
  const {pool,actors,sessions,lobby,createFor}=await environment(t);
  const {inviteLobbyPlayer}=await import("../../dist/modules/matches/service.js");
  const a=await createFor(0),b=await createFor(2);
@@ -1062,4 +1058,78 @@ test('PostgreSQL: inspeção do Padre persiste, reconecta, protege valores e con
  assert.equal(done.state.inspection,null);assert.equal(done.state.turn,1);assert.deepEqual(done.state.players[1].hand,[4,4]);
  const events=(await pool.query('select event from game_match_events where match_id=$1',[room.id])).rows;
  for(const {event} of events)if(event.state.inspection)assert.ok(event.state.inspection.cards.every(c=>c.value===null));
+});
+
+async function fundTestPlayers(pool, actors) {
+  const { grantInitialBalance } = await import("../../dist/modules/economy/service.js");
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    for (const actor of actors) await grantInitialBalance(client, actor);
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally { client.release(); }
+}
+
+test("PostgreSQL: no prazo do abandono, empate mantém o pote e 3 de 4 aprovações devolvem as entradas uma única vez", async t => {
+  const { pool, actors, sessions, lobby } = await environment(t);
+  const { collectiveCancellation } = await import("../../dist/modules/matches/service.js");
+  const { expireCancellations } = await import("../../dist/modules/matches/cancellation.js");
+  await fundTestPlayers(pool, actors);
+  const room = await createMatch(pool, actors[0], sessions[0], { requestId: randomUUID(), game: "flip7",
+    capacity: 4, options: { mode: "classic", brutal: false }, entryAmount: 5 });
+  await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values ($1,$2,$3,now()+interval '1 hour')", [randomUUID(),room.id,actors[0]]);
+  for (const index of [1,2,3]) await lobby(room.code,index,"join");
+  const read = async () => (await getRoomSync(pool, actors[0], room.code)).room;
+  const submit = (index, version, extra = {}) => collectiveCancellation(pool,actors[index],sessions[index],room.code,
+    {commandId:randomUUID(),expectedVersion:version,...extra});
+  await lobby(room.code,0,"start",{expectedVersion:(await read()).version});
+  for (const yes of [2,3]) {
+    await submit(0,(await read()).version);
+    const current = await read();
+    const proposalId = current.cancellation.id;
+    await Promise.all(actors.slice(1,yes).map((_,i) => submit(i+1,current.version,{proposalId,accept:true})));
+    await expireCancellations(pool);
+    assert.equal((await read()).cancellation.acceptedUserIds.length,yes);
+    await pool.query("update game_match_cancellations set created_at=clock_timestamp()-interval '60 seconds' where id=$1",[proposalId]);
+    await assert.rejects(submit(3,(await read()).version,{proposalId,accept:false}),{code:"PROPOSAL_EXPIRED"});
+    await Promise.all([expireCancellations(pool),expireCancellations(pool)]);
+    const updated = await read();
+    assert.equal(updated.cancellation,null);
+    assert.equal(updated.status,yes===2?"playing":"abandoned");
+    assert.equal(updated.settlement,yes===2?"pending":"refunded");
+    const audit = await pool.query("select status from game_match_cancellations where id=$1",[proposalId]);
+    assert.equal(audit.rows[0].status,yes===2?"closed":"accepted");
+  }
+  const refunds = await pool.query("select count(*)::int as total from wallet_operations where scope='match-refund' and reference=$1",[room.code]);
+  assert.equal(refunds.rows[0].total,4);
+});
+
+test("PostgreSQL: dois inícios pagos simultâneos respeitam o saldo compartilhado", async t => {
+  const { pool, actors, sessions, createFor, lobby } = await environment(t);
+  const { collectiveCancellation } = await import("../../dist/modules/matches/service.js");
+  await fundTestPlayers(pool, actors.slice(0,3));
+  const starts = [];
+  for (const host of [0,2]) {
+    const room = await createFor(host,2);
+    const settings = {capacity:2,options:room.options,entryAmount:25,expectedVersion:room.version};
+    await lobby(room.code,host,"update",settings);
+    const joined = await lobby(room.code,1,"join");
+    starts.push({room:joined,host});
+  }
+  const results = await Promise.allSettled(starts.map(({room,host})=>lobby(room.code,host,"start",{expectedVersion:room.version})));
+  const failed = results.findIndex(result=>result.status==="rejected");
+  assert.ok(failed>=0);
+  assert.equal(results[failed].reason.code,"INSUFFICIENT_FUNDS");
+  const winner = starts[1-failed];
+  assert.equal(results[1-failed].status,"fulfilled");
+  const running = await getMatch(pool,actors[1],winner.room.code);
+  assert.equal(running.potTotal,50);
+  assert.equal((await getMatch(pool,actors[1],starts[failed].room.code)).status,"lobby");
+  assert.equal((await pool.query("select balance from wallet_accounts where user_id=$1",[actors[1]])).rows[0].balance,"5");
+  await collectiveCancellation(pool,actors[1],sessions[1],running.code,{commandId:randomUUID(),expectedVersion:running.version});
+  const voting = await getMatch(pool,actors[winner.host],running.code);
+  await collectiveCancellation(pool,actors[winner.host],sessions[winner.host],running.code,{commandId:randomUUID(),expectedVersion:voting.version,proposalId:voting.cancellation.id,accept:true});
 });
