@@ -64,6 +64,11 @@ export function OnlineUsersProvider({ children }: { children: ReactNode }) {
 }
 
 export function useOnlineUsers() {
-  // Opponent labels in the 3D scene render in separate React roots.
   return useSyncExternalStore(subscribeDirectory, () => directory, () => pending);
+}
+
+export function useUserOnline(username: string) {
+  // Opponent labels in the 3D scene render in separate React roots.
+  const key = username.toLowerCase();
+  return useSyncExternalStore(subscribeDirectory, () => directory.usernames.has(key), () => false);
 }

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { profileSchema } from "@croebet/shared";
 import { toast } from "sonner";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { UserAvatar } from "@/features/profile/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
@@ -74,10 +75,10 @@ export function ProfileOnboarding({ remindAt, onDefer, onComplete }: { remindAt:
           }
         }}>
           <div className="flex flex-col justify-center items-center gap-4" role="group" aria-label="Avatar">
-            <Avatar className="size-20">
+            <UserAvatar username={username} className="size-20">
               {(photo?.url ?? avatar) && <AvatarImage src={photo?.url ?? avatar ?? undefined} alt="Seu avatar" />}
               <AvatarFallback className="text-2xl">{Array.from(name.trim() || username || "")[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
-            </Avatar>
+            </UserAvatar>
             <div className="grid gap-1">
               <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={() => input.current?.click()}>
                 {photo || avatar ? "Trocar foto" : "Adicionar foto"}

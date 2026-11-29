@@ -3,28 +3,23 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { usernameSchema, type ProfilePreview } from "@croebet/shared";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { cachedProfilePreview, loadProfilePreview } from "./profile-preview-cache";
-import { useOnlineUsers } from "./online-users-provider";
+import { UserAvatar } from "./user-avatar";
 
 export type ProfileIdentity = { username?: string | null; name: string; avatarUrl?: string | null };
-const formatJoinDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeZone: "UTC" });
 const formatCount = new Intl.NumberFormat("pt-BR");
 const profileHref = (username: string) => `/perfil/${encodeURIComponent(username)}`;
 
 export function ProfileAvatar({ profile, className }: { profile: ProfileIdentity; className?: string }) {
-  return <Avatar className={className} aria-hidden="true">
+  return <UserAvatar username={profile.username} className={className} aria-hidden="true">
     <AvatarImage src={profile.avatarUrl ?? undefined} />
     <AvatarFallback>{Array.from(profile.name)[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
-  </Avatar>;
-}
-
-export function PresenceDot({ online }: { online: boolean }) {
-  return <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", online ? "bg-tertiary" : "bg-muted/60")} />;
+  </UserAvatar>;
 }
 
 type ProfileLinkProps = Omit<ComponentProps<typeof Link>, "href" | "prefetch" | "onNavigate"> & {
@@ -63,7 +58,6 @@ export function ProfileHover({ profile, children, onNavigate }: {
 function ProfilePreviewContent({ profile, username, onNavigate }: { profile: ProfileIdentity; username: string; onNavigate: () => void }) {
   const [preview, setPreview] = useState<ProfilePreview | null | undefined>(() => cachedProfilePreview(username));
   const [error, setError] = useState(false);
-  const { items, usernames, unavailable } = useOnlineUsers();
   useEffect(() => {
     let active = true;
     void loadProfilePreview(username).then(data => { if (active) setPreview(data); }, () => { if (active) setError(true); });
@@ -71,21 +65,15 @@ function ProfilePreviewContent({ profile, username, onNavigate }: { profile: Pro
   }, [username]);
 
   const identity = preview ? { username: preview.username, name: preview.displayName, avatarUrl: preview.avatarUrl } : profile;
-  const online = usernames.has((identity.username ?? username).toLowerCase());
-  return <div className="grid gap-3">
-    <div className="flex min-w-0 items-center gap-3">
+  return <div className="grid gap-4">
+    <div className="flex min-w-0 items-center gap-4">
       <ProfileAvatar profile={identity} className="size-11" />
       <div className="min-w-0">
         <p className="truncate font-semibold">{identity.name}</p>
         <p className="truncate text-xs text-muted">@{identity.username}</p>
       </div>
     </div>
-    <p className="flex items-center gap-2 text-xs text-muted">
-      {items && <PresenceDot online={online} />}
-      {items ? (online ? "Online" : "Offline") : unavailable ? "Presença indisponível" : "Consultando presença…"}
-      {preview && <span>· Desde <time dateTime={preview.joinedAt}>{formatJoinDate.format(new Date(preview.joinedAt))}</time></span>}
-    </p>
-    {preview ? <dl className="grid grid-cols-3 gap-2 border-t border-contrast/6 pt-3 text-center">
+    {preview ? <dl className="flex justify-around gap-4 border-t border-contrast/6 pt-3 text-center">
       {([["Partidas válidas", preview.matches], ["Vitórias", preview.wins], ["Conquistas", preview.achievements]] as const).map(([label, value]) =>
         <div className="flex flex-col-reverse gap-0.5" key={label}>
           <dt className="text-xs text-muted">{label}</dt><dd className="font-semibold tabular-nums">{formatCount.format(value)}</dd>

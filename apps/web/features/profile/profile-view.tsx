@@ -2,7 +2,8 @@
 
 import { ActivityHistoryPanel } from "@/components/shared/activity-history";
 import type { PublicProfile } from "@croebet/shared";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { AvatarFallback } from "@/components/ui/avatar";
+import { UserAvatar } from "@/features/profile/user-avatar";
 import { AccountAvatarImage } from "@/features/auth/account-avatar-image";
 import { useSession } from "@/features/auth/session-context";
 import { AvatarSettings } from "@/features/settings/avatar-settings";
@@ -18,10 +19,10 @@ export function ProfileView({ profile }: { profile: PublicProfile }) {
     <section className="mx-auto flex w-full max-w-5xl min-w-0 flex-col items-center py-12 text-center sm:py-16">
       <div className="group/avatar relative">
         <ProfileLink profile={identity} aria-label={profile.displayName} className="block rounded-full">
-          <Avatar className="size-24" aria-hidden="true">
+          <UserAvatar username={profile.username} className="size-24" aria-hidden="true">
             <AccountAvatarImage name={profile.username} src={profile.avatarUrl} />
             <AvatarFallback className="text-3xl">{Array.from(profile.displayName)[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
-          </Avatar>
+          </UserAvatar>
         </ProfileLink>
         {currentUsername?.toLowerCase() === profile.username.toLowerCase() && (
           <AvatarSettings variant="profile" />

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 export const matchStatusLabels = { playing: "Em andamento", finished: "Concluída", abandoned: "Encerrada sem vencedor" };
 export type HistoryPlayer = MatchHistoryItem["players"][number];
 
-export function MatchPlayerAvatar({ player, className }: { player: Pick<HistoryPlayer, "name" | "avatarUrl">; className?: string }) {
+export function MatchPlayerAvatar({ player, className }: { player: Pick<HistoryPlayer, "name" | "username" | "avatarUrl">; className?: string }) {
   return <ProfileAvatar profile={player} className={cn("size-8", className)} />;
 }
 

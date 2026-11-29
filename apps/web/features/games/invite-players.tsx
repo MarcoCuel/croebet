@@ -60,7 +60,7 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange}:{gameSlug:string
               <summary className="cursor-pointer text-sm font-medium">{online?"Online":"Offline"} <span className="text-muted">({group.length})</span></summary>
               {group.length===0?<p className="py-3 text-xs text-muted">Nenhum jogador {online?"online":"offline"} encontrado.</p>:<ul className="mt-2 space-y-1">{group.map(person=><li key={person.userId} className="flex items-center gap-4 py-2">
                 <ProfileLink profile={{ ...person, name: person.username }} onNavigate={() => onOpenChange(false)} className="flex min-w-0 flex-1 items-center gap-4">
-                  <span className="relative"><ProfileAvatar profile={{ ...person, name: person.username }} className="size-10" /><span aria-hidden="true" className={`absolute right-0 bottom-0 size-2.5 rounded-full border-2 border-surface ${online?"bg-flip-green":"bg-muted"}`}/></span>
+                  <ProfileAvatar profile={{ ...person, name: person.username }} className="size-10" />
                   <span className="truncate text-sm">{person.username}</span>
                 </ProfileLink>
                 <Button size="icon-sm" variant="secondary" aria-label={person.invited?`Convite enviado para ${person.username}`:`Convidar ${person.username}`} disabled={person.invited || sending!==null} loading={sending===person.userId} onClick={()=>void invite(person.userId)}>{person.invited?<Check className="size-4" aria-hidden="true"/>:<UserPlus className="size-4" aria-hidden="true"/>}</Button>

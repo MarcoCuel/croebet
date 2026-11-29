@@ -191,17 +191,19 @@ test("diretório online busca, acompanha presença e abre perfis com mouse ou to
   await page.goto("/");
   if (mobile) await page.getByRole("button", { name: "Abrir menu", exact: true }).tap();
   await page.getByRole("button", { name: /^Usuários online/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Usuários online", exact: true });
+  const dialog = page.getByRole("dialog", { name: /^Usuários online/ });
   const list = dialog.getByRole("list");
-  await expect(dialog.getByRole("status")).toHaveText("26 online");
+  await expect(dialog.getByRole("heading")).toHaveText("Usuários online (26)");
   await expect.poll(() => list.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
   const search = dialog.getByRole("searchbox", { name: "Buscar usuários online" });
   await search.fill("@ANA");
   const profile = list.getByRole("link", { name: /Ana Pública/ });
+  const avatarPresence = '[data-slot="avatar"] > [data-slot="avatar-presence"]';
   await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(profile.locator(avatarPresence)).toBeVisible();
   directory = directory.slice(0, -1);
   sockets.to("directory").emit("online-users", directory);
-  await expect(dialog.getByRole("status")).toHaveText("25 online");
+  await expect(dialog.getByRole("heading")).toHaveText("Usuários online (25)");
   if (mobile) {
     await profile.tap();
     expect(previewRequests).toBe(0);
@@ -210,7 +212,7 @@ test("diretório online busca, acompanha presença e abre perfis com mouse ou to
     await profile.hover();
     await expect(card).toContainText("Partidas válidas");
     await expect(card.getByText("27", { exact: true })).toBeVisible();
-    await expect(card).toContainText("Online");
+    await expect(card.locator(avatarPresence)).toBeVisible();
     await search.hover();
     await expect(card).toHaveCount(0);
     await profile.hover();
@@ -222,6 +224,14 @@ test("diretório online busca, acompanha presença e abre perfis com mouse ou to
   }
   await expect(page).toHaveURL(/\/perfil\/Ana$/);
   await expect(page.getByRole("heading", { name: "Ana Pública" })).toBeVisible();
+  const profilePresence = page.getByRole("link", { name: "Ana Pública", exact: true }).filter({ has: page.locator('[data-slot="avatar"]') }).locator(avatarPresence);
+  await expect(profilePresence).toBeVisible();
+  directory = directory.filter(user => user.username !== ana.username);
+  sockets.to("directory").emit("online-users", directory);
+  await expect(profilePresence).toHaveCount(0);
+  directory = [...directory, { ...ana, username: "ANA" }];
+  sockets.to("directory").emit("online-users", directory);
+  await expect(profilePresence).toBeVisible();
 });
 
 test("modal de autenticação alterna modo, fecha por Escape e devolve o foco", async ({
