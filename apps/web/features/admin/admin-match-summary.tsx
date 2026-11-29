@@ -1,6 +1,6 @@
 import {getGameDefinition,gameSettingBadges,legacyGameIdentity, type MatchHistoryItem} from "@croebet/shared";
 import { Trophy } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -8,10 +8,7 @@ export const matchStatusLabels = { playing: "Em andamento", finished: "Concluíd
 export type HistoryPlayer = MatchHistoryItem["players"][number];
 
 export function MatchPlayerAvatar({ player, className }: { player: Pick<HistoryPlayer, "name" | "avatarUrl">; className?: string }) {
-  return <Avatar className={cn("size-8", className)} aria-hidden="true">
-    <AvatarImage src={player.avatarUrl ?? undefined} alt="" />
-    <AvatarFallback>{Array.from(player.name)[0]?.toLocaleUpperCase("pt-BR") ?? "?"}</AvatarFallback>
-  </Avatar>;
+  return <ProfileAvatar profile={player} className={cn("size-8", className)} />;
 }
 
 export function MatchBadges({ match }: { match: Pick<MatchHistoryItem, "status" | "options" | "game" | "validForStats"> }) {
@@ -24,8 +21,10 @@ export function MatchBadges({ match }: { match: Pick<MatchHistoryItem, "status" 
 
 export function MatchPlayerIdentity({ player }: { player: HistoryPlayer }) {
   return <span className="inline-flex min-w-0 items-center gap-2">
-    <MatchPlayerAvatar player={player} />
-    <span className="truncate text-sm">{player.name}</span>
+    <ProfileLink profile={player} className="flex min-w-0 items-center gap-2">
+      <MatchPlayerAvatar player={player} />
+      <span className="truncate text-sm">{player.name}</span>
+    </ProfileLink>
     {player.winner && <Trophy className="size-3.5 shrink-0 text-brand" aria-label="Vencedor" />}
     {player.bot && <Badge variant="secondary">Bot</Badge>}
   </span>;

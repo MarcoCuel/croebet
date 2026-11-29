@@ -33,11 +33,7 @@ import type {
 import { useSession } from "@/features/auth/session-context";
 import { CroinIcon } from "@/components/shared/croin-icon";
 import { EmptyState } from "@/components/shared/empty-state";
-import {
-  Avatar,
-  AvatarImage,
-  AvatarFallback,
-} from "@/components/ui/avatar";
+import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -55,7 +51,7 @@ import { InvitePlayers } from "./invite-players";
 import { KickPlayer } from "./kick-player";
 import { LobbyAside } from "./lobby-aside";
 import { LobbyCreateDialog } from "./lobby-create";
-import { playerName } from "./player-name";
+import { playerName, playerProfile } from "./player-name";
 import {
   readGamePreferences,
   saveGamePreferences,
@@ -872,17 +868,9 @@ export function LobbyScreen({
 
             const filled = people.length;
 
-            const hostName = lobby.participants.some(
-              (p) => p.userId === lobby.hostId
-            )
-              ? playerName(
-                  lobby.participants.find(
-                    (p) => p.userId === lobby.hostId
-                  )
-                )
-              : lobby.hostId === userId
-                ? displayName || username || "Você"
-                : "Administrador";
+            const host = lobby.participants.find(p => p.userId === lobby.hostId);
+            const hostName = host ? playerName(host) : lobby.hostId === userId ? displayName || username || "Você" : "Administrador";
+            const hostProfile = { ...host, name: hostName, username: host?.username ?? (lobby.hostId === userId ? username : null) };
 
             const cardHost = lobby.hostId === userId;
 
@@ -952,7 +940,7 @@ export function LobbyScreen({
                       className="truncate text-lg font-semibold"
                       title={`Sala de ${hostName}`}
                     >
-                      Sala de {hostName}
+                      Sala de <ProfileLink profile={hostProfile}>{hostName}</ProfileLink>
                     </p>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -1028,22 +1016,13 @@ export function LobbyScreen({
                           >
                             {person ? (
                               <span className="relative block size-11">
-                                <Avatar className="size-11">
-                                  <AvatarImage
-                                    src={
-                                      person.avatarUrl ?? undefined
-                                    }
-                                  />
-
-                                  <AvatarFallback>
-                                    {playerName(person)[0]
-                                      ?.toLocaleUpperCase("pt-BR")}
-                                  </AvatarFallback>
-                                </Avatar>
+                                <ProfileLink profile={{ ...person, name: playerName(person) }} aria-label={playerName(person)} className="block">
+                                  <ProfileAvatar profile={{ ...person, name: playerName(person) }} className="size-11" />
+                                </ProfileLink>
 
                                 {person.userId === lobby.hostId && (
                                   <span
-                                    className="absolute -top-2 -left-1"
+                                    className="pointer-events-none absolute -top-2 -left-1"
                                     title="Host"
                                   >
                                     <Image
@@ -1325,6 +1304,7 @@ export function LobbyScreen({
           {listedMatches.map((match) => {
             const playing =
               !!userId && match.controllerIds.includes(userId);
+            const host = match.participants.find(p => p.userId === match.hostId);
 
             return (
               <li key={match.code}>
@@ -1332,11 +1312,7 @@ export function LobbyScreen({
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-lg font-semibold">
                       Sala de{" "}
-                      {playerName(
-                        match.participants.find(
-                          (p) => p.userId === match.hostId
-                        )
-                      )}
+                      <ProfileLink profile={playerProfile(match.participants, host?.seat ?? -1, playerName(host))}>{playerName(host)}</ProfileLink>
                     </p>
 
                     {gameSettingBadges(

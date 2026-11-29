@@ -18,7 +18,7 @@ import { useGameAudio } from "../use-game-audio";
 import { notifyTurn } from "../game-notifications";
 import { randomUUID } from "@/lib/uuid";
 
-import { useCallback, useMemo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useCallback, useMemo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import gsap from "gsap";
 import { usePathname, useRouter } from "next/navigation";
 import { matchReplaySchema } from "@croebet/shared";
@@ -28,7 +28,8 @@ import type { InitialMatches } from "./server-matches";
 import { sendMatchCommand, abandonServerMatch, createdPresentation, clearCreatedPresentation } from "./api";
 import { toast } from "sonner";
 import { LogOut, BookOpen } from "lucide-react";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { ProfileAvatar, ProfileHover, ProfileLink } from "@/features/profile/profile-link";
+import { playerProfile } from "../player-name";
 import { Badge } from "@/components/ui/badge";
 import { CroinIcon } from "@/components/shared/croin-icon";
 import { Button } from "@/components/ui/button";
@@ -701,17 +702,15 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
       <ul className="min-w-0 space-y-2" data-lenis-prevent>
         {playerSeats.map(i => {
           const player = visibleGame.players[i];
+          const profile = playerProfile(tableParticipants, i, player.name);
           const live = player.total + (visibleGame.phase === "playing" ? score(player, visibleGame) : 0);
           return <li key={i} data-player-seat={i}
             {...(canChooseSeat(i) ? { onClick: () => chooseSeat(i) } : {})}
             className={cn("flex min-w-0 items-center gap-2 rounded-panel px-1 py-1 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", canChooseSeat(i) && "cursor-pointer hover:shadow-[0_0_0_2px_var(--color-brand)] focus-within:shadow-[0_0_0_2px_var(--color-brand)]")}>
             <div className="group/avatar relative shrink-0">
-              <Avatar className={cn("size-10 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", visibleGame.phase === "playing" && activeSeat === i && "shadow-[0_0_0_2px_var(--color-brand)]")} aria-hidden="true">
-                <AvatarImage src={tableParticipants.find(person => person.seat === i)?.avatarUrl ?? undefined} />
-                <AvatarFallback className="text-xs">
-                  {Array.from(player.name)[0]?.toLocaleUpperCase("pt-BR")}
-                </AvatarFallback>
-              </Avatar>
+              <ProfileLink profile={profile} aria-label={player.name} className="block">
+                <ProfileAvatar profile={profile} className={cn("size-10 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", visibleGame.phase === "playing" && activeSeat === i && "shadow-[0_0_0_2px_var(--color-brand)]")} />
+              </ProfileLink>
               {!replay && matchInfo?.hostId === userId && i !== ownSeat && player.kind === "human" && game.phase === "playing" && (
                 <span
                   className="pointer-events-none absolute -top-1 -right-1 opacity-0 transition-opacity group-hover/avatar:pointer-events-auto group-hover/avatar:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 motion-reduce:transition-none [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
@@ -724,27 +723,25 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <p
-                  {...(canChooseSeat(i) ? {
-                    role: "button" as const,
-                    tabIndex: 0,
-                    title: seatActionLabel(i),
-                    "aria-label": `${seatActionLabel(i)} na lista de jogadores`,
-                    onClick: (event: ReactMouseEvent<HTMLParagraphElement>) => { event.stopPropagation(); chooseSeat(i); },
-                    onKeyDown: (event: KeyboardEvent<HTMLParagraphElement>) => {
-                      if (event.key !== "Enter" && event.key !== " ") return;
-                      event.preventDefault();
-                      chooseSeat(i);
-                    },
-                  } : {})}
-                  className={cn("truncate text-sm font-medium", visibleGame.phase === "playing" && activeSeat === i && "text-brand", canChooseSeat(i) && "focus-visible:text-brand focus-visible:underline focus-visible:outline-none")}
-                >{player.name}</p>
+                {canChooseSeat(i) ? <ProfileHover profile={profile}><p
+                  role="button"
+                  tabIndex={0}
+                  title={seatActionLabel(i)}
+                  aria-label={`${seatActionLabel(i)} na lista de jogadores`}
+                  onClick={event => { event.stopPropagation(); chooseSeat(i); }}
+                  onKeyDown={event => {
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    chooseSeat(i);
+                  }}
+                  className={cn("truncate text-sm font-medium focus-visible:text-brand focus-visible:underline focus-visible:outline-none", visibleGame.phase === "playing" && activeSeat === i && "text-brand")}
+                >{player.name}</p></ProfileHover> : <ProfileLink profile={profile} className={cn("truncate text-sm font-medium", visibleGame.phase === "playing" && activeSeat === i && "text-brand")}>{player.name}</ProfileLink>}
                 <Badge variant={player.status === "playing" ? "default" : "secondary"} className="shrink-0 px-2 py-0.5 text-[0.625rem] font-medium">{playerStatus[player.status]}</Badge>
                 {player.kind !== "human" && <Badge variant="secondary" className="shrink-0 px-2 py-0.5 text-[0.625rem]">Bot</Badge>}
               </div>
-              <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs text-muted">
-                <span className="text-lg font-semibold text-foreground tabular-nums" title="Pontos garantidos">{player.total}</span>
-                <span className="tabular-nums" title="Total incluindo a rodada em andamento"><span className="font-medium text-brand">{live}</span> ao vivo</span>
+              <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs tabular-num">
+                <span className="text-foreground" title="Pontos garantidos">{player.total}</span>
+                <span className="tabular-nums" title="Total incluindo a rodada em andamento">{live}</span>
               </p>
             </div>
           </li>;
@@ -761,10 +758,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
           {commandError && <div role="alert" className="mb-4 flex flex-wrap items-center gap-4 text-sm"><p>{commandError}</p><Button variant="secondary" onClick={() => { const action = pendingCommand.current?.action; if (action) void send(action); }}>Tentar novamente</Button><Button variant="secondary" onClick={() => router.refresh()}>Recarregar partida</Button></div>}
       <GameTableLayout aside={tableView.view === "classic" ? playersPanel : undefined} history={visibleGame.log.map(entry => ({
         message: entry.message,
-        player: entry.player === undefined ? undefined : {
-          name: visibleGame.players[entry.player].name,
-          avatarUrl: tableParticipants.find(person => person.seat === entry.player)?.avatarUrl,
-        },
+        player: entry.player === undefined ? undefined : playerProfile(tableParticipants, entry.player, visibleGame.players[entry.player].name),
         card: entry.card ? <PlayingCard card={entry.card} compact /> : undefined,
       }))}>
         <div className={cn("min-w-0", tableView.view !== "3d" && "pb-60 sm:pb-64")}>
@@ -780,6 +774,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
             {playerSeats.map(i => {
               const player = previewPlayers[i];
               const visiblePlayer = visibleGame.players[i];
+              const profile = playerProfile(tableParticipants, i, player.name);
               const inTransit = flight?.target === i && !flight.parked && !player.cards.some(card => card.id === flight.card.id) ? [flight.card] : [];
               const heldCards = resolvingCard?.target === i ? [resolvingCard.card] : [];
               const cards = [...new Map([...heldCards, ...player.cards, ...(flight?.target === i ? flight.discardedCards ?? [] : []), ...(flight?.target === i && flight.consumedChance ? [flight.consumedChance] : []), ...inTransit].map(card => [card.id, card])).values()];
@@ -825,13 +820,12 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                 visiblePlayer.status !== "playing" && "opacity-50",
               )}>
                 <div className="mb-3 flex items-center justify-between gap-2 text-sm">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Avatar className="size-6" aria-hidden="true">
-                      <AvatarImage src={tableParticipants.find(person => person.seat === i)?.avatarUrl ?? undefined} />
-                      <AvatarFallback>{Array.from(player.name)[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
-                    </Avatar>
-                    <h3 className="min-w-0 truncate font-medium">{player.name}</h3>
-                  </div>
+                  <h3 className="relative z-10 min-w-0 font-medium">
+                    <ProfileLink profile={profile} className="flex min-w-0 items-center gap-2">
+                      <ProfileAvatar profile={profile} className="size-6" />
+                      <span className="truncate">{player.name}</span>
+                    </ProfileLink>
+                  </h3>
                   {visiblePlayer.status !== "playing" && <span className="text-xs text-muted">{playerStatus[visiblePlayer.status]}</span>}
                   <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums" title="Pontos nesta rodada">{score(visiblePlayer, visibleGame)} pts</span>
                 </div>
@@ -848,7 +842,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
         </div>
       </GameTableLayout>
       <Dialog open={game.phase === "over" && resultReady && !flight && !movingCards && !sceneAnimating && !exitOpen && !resultDismissed} onOpenChange={open => setResultDismissed(!open)}>
-        <DialogContent className="max-h-[85dvh] w-[min(36rem,calc(100%-2rem))]" data-lenis-prevent footer={resultActions} onCloseAutoFocus={event => { event.preventDefault(); resultTriggerRef.current?.focus(); }}>
+        <DialogContent className="max-h-[85dvh] w-[min(36rem,calc(100%-2rem))] overflow-visible" data-lenis-prevent footer={resultActions} onCloseAutoFocus={event => { event.preventDefault(); resultTriggerRef.current?.focus(); }}>
           <Flip7Result game={displayGame} match={replay?.metadata ?? matchInfo} />
         </DialogContent>
       </Dialog>

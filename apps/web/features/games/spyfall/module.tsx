@@ -7,7 +7,8 @@ import {
   type SpyfallAction, type SpyfallView,
 } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
+import { playerProfile } from "../player-name";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -67,7 +68,7 @@ function ActionForm({ state, busy, play }: { state: SpyfallView; busy: boolean; 
 
 export function SpyfallBoard({ state, participants, busy = false, play }: {
   state: SpyfallView;
-  participants: { seat: number; avatarUrl: string | null }[];
+  participants: readonly { seat: number; username?: string; avatarUrl: string | null }[];
   busy?: boolean;
   play?: GameTableProps["play"];
 }) {
@@ -110,20 +111,19 @@ export function SpyfallBoard({ state, participants, busy = false, play }: {
       <section aria-label="Participantes e sinais">
         <h2 className="text-sm font-semibold">Participantes</h2>
         <ul className="grid gap-2 sm:grid-cols-2">
-          {state.players.map((player, seat) => <li key={seat} className="flex gap-3 rounded-lg bg-contrast/6 p-2">
-            <Avatar className="size-9" aria-hidden="true">
-              <AvatarImage src={participants.find(person => person.seat === seat)?.avatarUrl ?? undefined} />
-              <AvatarFallback>{Array.from(player.name)[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
-            </Avatar>
+          {state.players.map((player, seat) => {
+            const profile = playerProfile(participants, seat, player.name);
+            return <li key={seat} className="flex gap-3 rounded-lg bg-contrast/6 p-2">
+            <ProfileLink profile={profile} className="shrink-0" aria-label={player.name}><ProfileAvatar profile={profile} className="size-9" /></ProfileLink>
             <div className="min-w-0">
-              <span className="block break-words text-sm font-medium">{player.name}{player.kind === "normal" && " · Bot"}</span>
+              <span className="block break-words text-sm font-medium"><ProfileLink profile={profile}>{player.name}</ProfileLink>{player.kind === "normal" && " · Bot"}</span>
               {reports.length > 0 && <span className="text-xs text-muted">{reports.map(report => {
                 const signal = report.signals[seat];
                 return signal ? signalNames[signal] : "Ausente";
               }).join(" · ")}</span>}
               {verdict && <span className="block text-xs text-muted">{verdict.votes[seat]} {verdict.votes[seat] === 1 ? "voto" : "votos"}{verdict.detained.includes(seat) && " · Detido"}</span>}
             </div>
-          </li>)}
+          </li>; })}
         </ul>
       </section>
     </Card>

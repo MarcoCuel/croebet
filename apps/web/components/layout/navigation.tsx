@@ -19,12 +19,12 @@ import { Balance } from "@/features/wallet/balance";
 import { RedeemButton } from "@/features/wallet/redeem-button";
 import { DailyBonusButton } from "@/features/wallet/daily-bonus-button";
 import { Button } from "@/components/ui/button";
-import { NotificationsMenu } from "./notifications-menu";
 import { useNotificationTitle } from "./use-notification-title";
 import { Sidebar } from "./sidebar";
 import { PageBackProvider } from "./page-back";
 import { MatchNavbarProvider } from "./match-navbar";
 import { Topbar } from "./topbar";
+import { OnlineUsersDialog } from "@/features/profile/online-users-dialog";
 import { MenuLinks } from "./navigation-links";
 import { AppInstall } from "./app-install";
 import { Footer } from "./footer";
@@ -128,7 +128,6 @@ function NavigationLayout({ children }: { children: ReactNode }) {
           />
 
           <Topbar
-            invitations={invitations}
             mobileMenuOpen={mobileMenuOpen}
             onOpenMenu={() => {
               menuTrigger.current =
@@ -172,10 +171,7 @@ function NavigationLayout({ children }: { children: ReactNode }) {
                   </Link>
 
                   <div className="flex shrink-0 items-center gap-2">
-                    {username && (
-                      <NotificationsMenu invitations={invitations} />
-                    )}
-
+                    <OnlineUsersDialog count={null} onNavigate={() => setMobileMenuOpen(false)} />
                     <DialogClose asChild>
                       <Button
                         variant="secondary"

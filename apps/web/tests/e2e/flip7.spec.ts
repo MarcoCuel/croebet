@@ -555,6 +555,12 @@ test("card da lista de jogadores escolhe a pessoa na ação pendente",async({pag
     await expect(byName).toBeEnabled();
     await expect(byPanel).toBeEnabled();
     await expect(card).toHaveCSS("cursor","pointer");
+    await card.getByRole("link", { name: "Marco", exact: true }).click();
+    await expect(peer.page).toHaveURL(/\/perfil\/Marco$/);
+    expect(fixture.states.get(code)?.room.status).toBe("playing");
+    expect(fixture.commands).toHaveLength(0);
+    await peer.page.goBack();
+    await expect(byName).toBeEnabled();
     // Tailwind only applies hover states on devices whose pointer supports hover.
     if(testInfo.project.name==="desktop"){
       await card.hover();

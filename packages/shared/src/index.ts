@@ -57,6 +57,11 @@ export type ProfileActivity = z.infer<typeof profileActivitySchema>;
 export type ProfileActivityDay = z.infer<typeof profileActivityDaySchema>;
 export const publicProfileSchema = z.object({ username: usernameSchema, displayName: z.string(), avatarUrl: avatarUrlSchema, activity: profileActivitySchema }).strict();
 export type PublicProfile = z.infer<typeof publicProfileSchema>;
+export const profilePreviewSchema = publicProfileSchema.omit({ activity: true }).extend({
+  joinedAt: z.iso.date(), matches: z.number().int().nonnegative(),
+  wins: z.number().int().nonnegative(), achievements: z.number().int().nonnegative(),
+});
+export type ProfilePreview = z.infer<typeof profilePreviewSchema>;
 
 export const croinsSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 export const walletSchema = z.object({ balance: croinsSchema }).strict();

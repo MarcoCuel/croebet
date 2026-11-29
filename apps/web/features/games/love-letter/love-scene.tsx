@@ -1,4 +1,5 @@
 "use client";
+import { playerProfile } from "../player-name";
 import { useCallback, useState, type ReactNode } from "react";
 import { loveTokenGoal, type LoveView, type MatchParticipant } from "@croebet/shared";
 import type { TablePresentation } from "@/three/table/table-scene";
@@ -29,7 +30,7 @@ export function LoveScene({ view, viewer, participants, selected, target, labels
   const displayed = displayedHands[viewer ?? 0];
   const cardLabels = choices.length ? Object.fromEntries(guesses.map(guess => [`guess:${guess.value}`, guess.label])) : Object.fromEntries(hand.map((card, index) => [card.id, labels[index]]));
   const presentation: TablePresentation = { artwork: loveArtwork[view.mode],
-    seats: view.players.map((player, seat) => ({ name: player.name, avatar: participants.find(p => p.seat === seat)?.avatarUrl ?? undefined,
+    seats: view.players.map((player, seat) => ({ ...playerProfile(participants, seat, player.name),
       summary: { tokens: player.tokens, tokenGoal: loveTokenGoal(view.mode, view.players.length), status: player.out ? "Eliminado" : player.protected ? "Protegido" : undefined },
       label: eligible.includes(seat) ? `Escolher jogador ${player.name}` : `Jogador ${player.name}`, disabled: moving || !eligible.includes(seat), selected: target === seat })),
     hiddenSeats: view.players.flatMap((player, seat) => player.hand === null ? [seat] : []),

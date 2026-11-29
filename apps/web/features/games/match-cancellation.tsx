@@ -1,4 +1,5 @@
 "use client";
+import { ProfileLink } from "@/features/profile/profile-link";
 import {useEffect, useState} from "react";
 import {LogOut} from "lucide-react";
 import {toast} from "sonner";
@@ -56,7 +57,7 @@ function CancellationBallot({ match, proposal, userId }: {
 
   const proposer = match.participants.find(person => person.userId === proposal.proposedBy);
   return <Card className="mb-4 space-y-3">
-    <p role="status" className="text-sm font-medium">{proposer?.displayName || proposer?.username || "Um jogador"} propôs abandonar a partida coletivamente.</p>
+    <p role="status" className="text-sm font-medium"><ProfileLink profile={{ ...proposer, name: proposer?.displayName || proposer?.username || "Um jogador" }}>{proposer?.displayName || proposer?.username || "Um jogador"}</ProfileLink> propôs abandonar a partida coletivamente.</p>
     <p className="text-sm text-muted">{cancellationRules}</p>
     <p className="text-sm">{proposal.acceptedUserIds.length}/{proposal.eligibleUserIds.length} aprovaram{seconds !== null && <> · <span role="timer">{seconds > 0 ? `${seconds}s restantes` : "Apurando votos…"}</span></>}</p>
     {proposal.acceptedUserIds.includes(userId) ? <p className="text-sm text-muted">Você aprovou.</p> :

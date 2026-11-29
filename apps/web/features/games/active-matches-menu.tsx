@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { getGameDefinition, personalMatchesSchema, type PersonalMatches } from "@croebet/shared";
 import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { realtimeSocket, retainRealtimeSocket } from "@/lib/realtime";
 import { gameUrl } from "./game-url";
@@ -28,6 +28,7 @@ export function ActiveMatchesMenu() {
   const currentCode = pathname.startsWith("/jogos/") ? search.get("partida") : null;
   const location = useRef(currentCode);
   useEffect(() => { location.current = currentCode; if (currentCode) toast.dismiss(toastId(currentCode)); }, [currentCode]);
+  const [open, setOpen] = useState(false);
   const [confirmed, setConfirmed] = useState<{ userId: string; items: Item[] } | null>(null);
 
   useEffect(() => {
@@ -78,33 +79,37 @@ export function ActiveMatchesMenu() {
   if (items.length === 1) return <Button asChild variant="default" size="icon" className="relative bg-brand">
     <Link href={destination(items[0])} prefetch={false} aria-label={`Voltar à partida de ${items[0].gameName}`}>{icon}</Link>
   </Button>;
-  return <DropdownMenu>
+  return <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
     <DropdownMenuTrigger asChild><Button variant="default" size="icon" className="relative bg-brand" aria-label={`Minhas partidas (${items.length})`}>{icon}</Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-80 space-y-1 p-2 max-h-[min(32rem,70dvh)] overflow-y-auto">
       <DropdownMenuLabel>Minhas partidas</DropdownMenuLabel>
-      {items.map(item => <DropdownMenuItem asChild key={item.code} className="bg-contrast/4 p-3">
+      {items.map(item => <div key={item.code} className="rounded-lg bg-contrast/4 p-2">
+      <DropdownMenuItem asChild>
         <Link href={destination(item)} prefetch={false} aria-current={currentCode === item.code ? "page" : undefined} className="flex flex-col items-stretch gap-3">
           <span className="flex items-center justify-between gap-3">
             <span className="flex min-w-0 items-center gap-2"><span className="truncate text-sm font-medium">{item.gameName}</span>{item.development && <span className="rounded bg-contrast/6 px-1.5 py-0.5 text-[0.625rem] text-muted">Dev</span>}</span>
             <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
           </span>
-          {item.participants.length > 0 && <span className="flex items-center gap-2">
-            <span className="flex flex-wrap gap-1">
-              {item.participants.map(person => {
-                const name = person.displayName || person.username;
-                return <Avatar key={person.seat} className="size-8 border-2 border-surface" title={name}>
-                  <AvatarImage src={person.avatarUrl ?? undefined} alt={name} />
-                  <AvatarFallback><span aria-label={name}>{person.bot ? <Bot className="size-4" aria-hidden="true" /> : name[0]?.toLocaleUpperCase("pt-BR")}</span></AvatarFallback>
-                </Avatar>;
-              })}
-            </span>
-          </span>}
           <span className="flex items-center justify-between gap-3">
             <span className={item.yourTurn ? "flex items-center gap-1.5 text-xs font-medium text-brand" : "text-xs text-muted"}>{item.yourTurn && <span className="size-1.5 rounded-full bg-brand" aria-hidden="true" />}{item.yourTurn ? "Sua vez" : item.status === "lobby" ? "No lobby" : "Em andamento"}</span>
             <span className="text-[0.625rem] text-muted">#{item.code.slice(-6)}</span>
           </span>
         </Link>
-      </DropdownMenuItem>)}
+      </DropdownMenuItem>
+      {item.participants.length > 0 && <div className="flex flex-wrap gap-1 px-2 pb-1 pt-2">
+        {item.participants.map(person => {
+          const name = person.displayName || person.username;
+          const profile = { ...person, name, username: person.bot ? undefined : person.username };
+          return person.bot ? <span key={person.seat} className="grid size-8 place-items-center rounded-full bg-contrast/10" title={name}>
+            <Bot className="size-4" aria-label={name} />
+          </span> : <DropdownMenuItem key={person.seat} asChild className="rounded-full border-0 p-0">
+            <ProfileLink profile={profile} aria-label={name} onNavigate={() => setOpen(false)}>
+              <ProfileAvatar profile={profile} className="size-8 border-2 border-surface" />
+            </ProfileLink>
+          </DropdownMenuItem>;
+        })}
+      </div>}
+    </div>)}
     </DropdownMenuContent>
   </DropdownMenu>;
 }

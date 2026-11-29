@@ -23,5 +23,9 @@ export const realtimeReplySchema = z.discriminatedUnion("ok", [
 export type RealtimeRequest = z.infer<typeof realtimeRequestSchema>;
 export type RealtimeReply = z.infer<typeof realtimeReplySchema>;
 export const onlineCountSchema = z.number().int().nonnegative();
+export const onlineUsersSchema = z.array(z.object({
+  username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(),
+}).strict());
+export type OnlineUsers = z.infer<typeof onlineUsersSchema>;
 export const presenceSnapshotSchema = lobbyInvitationsSchema.extend({ onlineCount: onlineCountSchema }).strict();
 export type PresenceSnapshot = z.infer<typeof presenceSnapshotSchema>;

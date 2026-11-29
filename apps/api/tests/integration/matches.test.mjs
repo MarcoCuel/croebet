@@ -410,7 +410,7 @@ test("PostgreSQL: presença global conta contas únicas e ignora lease vencido",
  assert.equal(await readOnlineCount(pool),initial);
 });
 
-test("Socket.IO: contagem online é única por conta e chega a visitantes",async t=>{
+test("Socket.IO: contagem e diretório online são únicos por conta e chegam a visitantes",async t=>{
  const {pool,tokens,cleanup}=await environment(t);
  const {readOnlineCount}=await import("../../dist/modules/matches/service.js");
  const config={APP_ENV:"test",WEB_ORIGIN:"http://localhost:3000",DEV_WEB_ORIGINS:"http://192.168.1.2:3000",CSRF_SECRET:"test-secret-multiplayer-32-characters"};
@@ -424,22 +424,29 @@ test("Socket.IO: contagem online é única por conta e chega a visitantes",async
   const socket=io(origin,{path:"/api/v1/realtime",addTrailingSlash:false,transports:["websocket"],reconnection:false,autoConnect:false,
    extraHeaders:{origin:config.WEB_ORIGIN,cookie:authenticated?`croebet-session=${tokens[index]}; croebet-csrf=${nonce}`:""},
    auth:authenticated?{csrf:csrfToken(config.CSRF_SECRET,nonce,tokens[index])}:{}});
-  const counts=[];socket.on("online-count",value=>counts.push(value));sockets.push(socket);
+  const counts=[],directories=[];
+  socket.on("online-count",value=>counts.push(value)).on("online-users",value=>directories.push(value));sockets.push(socket);
   await new Promise((resolve,reject)=>{socket.once("connect",resolve);socket.once("connect_error",reject);socket.connect();});
-  return {socket,counts};
+  return {socket,counts,directories};
  };
  const request=async(socket,value)=>{const reply=await socket.timeout(5000).emitWithAck("request",value);assert.equal(reply.ok,true,JSON.stringify(reply));return reply.data;};
  const initial=await readOnlineCount(pool),guest=await connect(null);
  await wait(()=>guest.counts.at(-1)===initial);
+ guest.socket.emit("watch-online-users");
+ await wait(()=>guest.directories.at(-1)?.length===initial);
  const first=await connect(0),second=await connect(0);
  assert.equal((await request(first.socket,{type:"presence"})).onlineCount,initial+1);
  await wait(()=>guest.counts.at(-1)===initial+1);
+ await wait(()=>guest.directories.at(-1)?.length===initial+1);
  const events=guest.counts.length;
  assert.equal((await request(second.socket,{type:"presence"})).onlineCount,initial+1);
  await delay(50);assert.equal(guest.counts.length,events);
  const peer=await connect(1);
  assert.equal((await request(peer.socket,{type:"presence"})).onlineCount,initial+2);
  await wait(()=>guest.counts.at(-1)===initial+2);
+ await wait(()=>guest.directories.at(-1)?.length===initial+2);
+ for (const person of guest.directories.at(-1)) assert.deepEqual(Object.keys(person).sort(), ["avatarUrl","displayName","username"]);
+ assert.equal(first.directories.length,0);
 });
 
 test("PostgreSQL: convites autorizados, presença, repetição e reserva de vaga, recusa e entrada",async t=>{

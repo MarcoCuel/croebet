@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ProfileLink } from "@/features/profile/profile-link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { gameSettingLabels, getGameDefinition, matchHistoryListSchema } from "@croebet/shared";
 import { resultDuration } from "@/features/games/game-result";
@@ -48,15 +49,14 @@ export function AdminGameHistory({ gameId }: { gameId: string }) {
         : <><ul aria-label="Partidas do jogo" className="divide-y divide-contrast/6">
           {data.items.map(match => {
             const winners = match.players.filter(player => player.winner);
-            return <li key={match.id}>
-              <Link href={`/admin/jogos/${gameId}/partidas/${match.id}`} aria-label={`Ver histórico da partida ${match.code}`} className="group -mx-2 flex items-center gap-4 rounded-lg px-2 py-5 transition-colors hover:bg-contrast/6 focus-visible:outline-foreground">
+            return <li key={match.id} className="group relative -mx-2 flex items-center gap-4 rounded-lg px-2 py-5 transition-colors hover:bg-contrast/6">
+              <Link href={`/admin/jogos/${gameId}/partidas/${match.id}`} aria-label={`Ver histórico da partida ${match.code}`} className="absolute inset-0 rounded-lg focus-visible:outline-foreground" />
                 <div className="grid min-w-0 flex-1 gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-xs text-muted">#{match.code}</span><MatchBadges match={match} /></div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">{match.players.map(player => <MatchPlayerIdentity key={player.seat} player={player} />)}</div>
-                  <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-muted"><span>{adminDate(match.startedAt)} · {resultDuration(match.durationSeconds)}</span>{winners.length > 0 && <span className="text-foreground">{winners.length > 1 ? "Vencedores" : "Vencedor"}: {winners.map(player => player.name).join(", ")}</span>}</div>
+                  <div className="pointer-events-none relative flex flex-wrap items-center gap-x-4 gap-y-2 [&_a]:pointer-events-auto">{match.players.map(player => <MatchPlayerIdentity key={player.seat} player={player} />)}</div>
+                  <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-muted"><span>{adminDate(match.startedAt)} · {resultDuration(match.durationSeconds)}</span>{winners.length > 0 && <span className="text-foreground">{winners.length > 1 ? "Vencedores" : "Vencedor"}: {winners.map((player, index) => <span key={player.seat}>{index > 0 && ", "}<ProfileLink profile={player} className="relative">{player.name}</ProfileLink></span>)}</span>}</div>
                 </div>
                 <ChevronRight className="size-4 shrink-0 text-muted transition-colors group-hover:text-foreground" aria-hidden="true" />
-              </Link>
             </li>;
           })}
         </ul>{!data.items.length && <EmptyState title="Nenhuma partida encontrada." />}

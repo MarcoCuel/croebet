@@ -3,7 +3,7 @@ import type { z } from "zod";
 import type { Pool, PoolClient } from "pg";
 import { lobbyPlayersSchema, lobbyInvitationsSchema, lobbySchema, lobbyListSchema, lobbyActionResultSchema, updateLobbySchema, gameExecutionResultSchema, matchListSchema,  type CreateMatch, type GameCommand, type GameView, type GameEngineAction, type GameId, type GameRoom, type MatchParticipant, type Room, type UpdateLobby, type KickMatch } from "@croebet/shared";
 import { gameDriver } from "../games/registry.ts";
-import { cancellationProposalSchema, createMatchSchema, gameRoomSchema, gameRoomSyncSchema, gameMatchResultSchema, personalMatchesSchema, presenceSnapshotSchema, gameDefinitions } from "@croebet/shared";
+import { cancellationProposalSchema, createMatchSchema, gameRoomSchema, gameRoomSyncSchema, gameMatchResultSchema, onlineUsersSchema, personalMatchesSchema, presenceSnapshotSchema, gameDefinitions } from "@croebet/shared";
 
 import { avatarUrl } from "../avatars/storage.ts";
 import { cancellationApproved, hasExpiredCancellation, resolveCancellation } from "./cancellation.ts";
@@ -503,11 +503,21 @@ export async function commandMatch(pool: Pool, actor: string, sessionHash: strin
 }
 
 
+const onlineAccounts = `from user_presence p join users u on u.id=p.user_id
+  where p.expires_at>clock_timestamp() and u.status='active'`;
+
 export async function readOnlineCount(client: Client) {
-  const result = await client.query<{ count: number }>(`select count(*)::int as count from user_presence p
-    join users u on u.id=p.user_id
-    where p.expires_at>clock_timestamp() and u.status='active'`);
+  const result = await client.query<{ count: number }>(`select count(*)::int as count ${onlineAccounts}`);
   return result.rows[0]?.count ?? 0;
+}
+
+export async function readOnlineUsers(client: Client) {
+  const { rows } = await client.query<{ username: string; display_name: string; avatar_key: string | null }>(
+    `select u.username,u.display_name,u.avatar_key ${onlineAccounts} order by lower(u.username),u.id`,
+  );
+  return onlineUsersSchema.parse(rows.map(user => ({
+    username: user.username, displayName: user.display_name, avatarUrl: avatarUrl(user.avatar_key),
+  })));
 }
 
 /** A visible authenticated page renews a lease; an open login session alone is not online. */

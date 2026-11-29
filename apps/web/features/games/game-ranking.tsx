@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useId } from "react";
 import type { Ranking } from "@croebet/shared";
+import { ProfileLink } from "@/features/profile/profile-link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -33,8 +33,10 @@ export function GameRanking({ gameName, category, data, className }: { gameName:
         <ol aria-label={category === "wins" ? `Ranking de vitórias em ${gameName}` : "Ranking de Flip 7 completados"} className="min-h-0 space-y-1 overflow-y-auto" tabIndex={0} data-lenis-prevent>
           {shown.map(item => <li key={item.userId} className="flex items-center gap-3 p-2 border-t border-contrast/6 first:border-0">
             <span className="w-6 shrink-0 text-center text-xs font-semibold text-muted tabular-nums" aria-hidden="true">{item.position}</span>
-            <Avatar className="size-8 shrink-0" aria-hidden="true"><AvatarImage src={item.avatarUrl ?? undefined} /><AvatarFallback className="bg-contrast/6 text-[0.625rem]">{item.displayName.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
-            <Link href={`/perfil/${encodeURIComponent(item.username)}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:text-brand" title={item.displayName}>{item.displayName}{item.userId === own?.userId && <span className="ml-1.5 text-xs font-normal text-brand">Você</span>}</Link>
+            <ProfileLink profile={{ ...item, name: item.displayName }} className="flex min-w-0 flex-1 items-center gap-3">
+              <Avatar className="size-8 shrink-0" aria-hidden="true"><AvatarImage src={item.avatarUrl ?? undefined} /><AvatarFallback className="bg-contrast/6 text-[0.625rem]">{item.displayName.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
+              <span className="min-w-0 flex-1 truncate text-sm font-medium" title={item.displayName}>{item.displayName}{item.userId === own?.userId && <span className="ml-1.5 text-xs font-normal text-brand">Você</span>}</span>
+            </ProfileLink>
             <span className="shrink-0 text-xs font-semibold tabular-nums">{amount(item.value)}</span>
           </li>)}
         </ol>

@@ -6,8 +6,16 @@ let closeApi: (() => Promise<void>) | undefined;
 let sockets: Server;
 let onlineCount = 8;
 let onlineCountDelay = 0;
+const ana = { username: "Ana", displayName: "Ana Pública", avatarUrl: null };
+let directory = [ana];
 test.beforeAll(async () => {
-  closeApi = await startPublicApi(() => account, undefined, server => {
+  closeApi = await startPublicApi(() => account, async (request, response) => {
+    if (request.url !== "/api/v1/profiles/Ana") return false;
+    const days = Array.from({ length: 365 }, (_, index) => ({ date: new Date(Date.UTC(2025, 0, index + 1)).toISOString().slice(0, 10), games: 0, wins: 0, dailyBonuses: 0, coupons: 0 }));
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({ ...ana, activity: { timeZone: "America/Sao_Paulo", days } }));
+    return true;
+  }, server => {
     sockets = new Server(server, { path: "/api/v1/realtime", addTrailingSlash: false, transports: ["websocket"] });
     sockets.on("connection", socket => {
       socket.emit("personal-matches", { items: [] });
@@ -15,6 +23,10 @@ test.beforeAll(async () => {
       const sendOnlineCount = () => socket.emit("online-count", onlineCount);
       if (onlineCountDelay) setTimeout(sendOnlineCount, onlineCountDelay);
       else sendOnlineCount();
+      socket.on("watch-online-users", () => {
+        void socket.join("directory");
+        socket.emit("online-users", directory);
+      });
       socket.on("request", (_value: unknown, ack: (reply: unknown) => void) => {
         ack({ ok: true, data: { items: [], onlineCount } });
       });
@@ -29,6 +41,7 @@ test.beforeEach(async ({ page }) => {
   account = null;
   onlineCount = 8;
   onlineCountDelay = 0;
+  directory = [ana];
   await page.route("**/api/v1/**", route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -104,7 +117,7 @@ test("sidebar oculta apenas na partida e reaparece no lobby", async ({ page }, t
 
 test("Topbar mostra usuários online somente na Home e no desktop", async ({ page }, testInfo) => {
   await page.goto("/");
-  const counter = page.getByRole("status", { name: "Usuários online" });
+  const counter = page.getByRole("button", { name: /^Usuários online/ });
   if (testInfo.project.name !== "desktop") {
     await expect(counter).toBeHidden();
     await expect.poll(() => sockets.sockets.sockets.size).toBe(0);
@@ -128,7 +141,7 @@ test("Topbar mantém notificações na Home enquanto a contagem de online carreg
   test.skip(testInfo.project.name !== "desktop", "Contador é exclusivo do desktop");
   onlineCountDelay = 2500;
   await page.goto("/");
-  const counter = page.getByRole("status", { name: "Usuários online" });
+  const counter = page.getByRole("button", { name: /^Usuários online/ });
   const notifications = page.getByRole("button", { name: "Notificações", exact: true });
   await expect(counter.locator("[data-slot='skeleton']")).toBeVisible();
   await expect(counter).not.toHaveText(/online/);
@@ -140,7 +153,7 @@ test("Topbar mantém notificações na Home enquanto a contagem de online carreg
 test("Topbar acompanha a contagem quando a conexão autenticada já está aberta", async ({ page }, testInfo) => {
   await page.goto("/jogos");
   await signIn(page);
-  const counter = page.getByRole("status", { name: "Usuários online" });
+  const counter = page.getByRole("button", { name: /^Usuários online/ });
   await expect.poll(() => sockets.sockets.sockets.size).toBe(1);
   const connectionId = [...sockets.sockets.sockets.keys()][0];
 
@@ -164,6 +177,51 @@ test("Topbar acompanha a contagem quando a conexão autenticada já está aberta
   await page.getByRole("link", { name: "Croebet, início", exact: true }).click();
   await expect(counter).toHaveText("11 online");
   expect([...sockets.sockets.sockets.keys()]).toEqual([connectionId]);
+});
+
+test("diretório online busca, acompanha presença e abre perfis com mouse ou toque", async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name === "mobile";
+  directory = [ana, ...Array.from({ length: 25 }, (_, i) => ({ username: `Pessoa${i}`, displayName: `Pessoa ${i}`, avatarUrl: null }))];
+  onlineCount = directory.length;
+  let previewRequests = 0;
+  await page.route("**/api/v1/profiles/Ana/preview", route => {
+    previewRequests++;
+    return route.fulfill({ json: { ...ana, joinedAt: "2026-02-02", matches: 27, wins: 8, achievements: 6 } });
+  });
+  await page.goto("/");
+  if (mobile) await page.getByRole("button", { name: "Abrir menu", exact: true }).tap();
+  await page.getByRole("button", { name: /^Usuários online/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Usuários online", exact: true });
+  const list = dialog.getByRole("list");
+  await expect(dialog.getByRole("status")).toHaveText("26 online");
+  await expect.poll(() => list.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  const search = dialog.getByRole("searchbox", { name: "Buscar usuários online" });
+  await search.fill("@ANA");
+  const profile = list.getByRole("link", { name: /Ana Pública/ });
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  directory = directory.slice(0, -1);
+  sockets.to("directory").emit("online-users", directory);
+  await expect(dialog.getByRole("status")).toHaveText("25 online");
+  if (mobile) {
+    await profile.tap();
+    expect(previewRequests).toBe(0);
+  } else {
+    const card = page.locator('[data-slot="hover-card-content"]');
+    await profile.hover();
+    await expect(card).toContainText("Partidas válidas");
+    await expect(card.getByText("27", { exact: true })).toBeVisible();
+    await expect(card).toContainText("Online");
+    await search.hover();
+    await expect(card).toHaveCount(0);
+    await profile.hover();
+    const view = card.getByRole("link", { name: "Ver perfil", exact: true });
+    await view.hover();
+    await expect(view).toBeVisible();
+    await view.click();
+    expect(previewRequests).toBe(1);
+  }
+  await expect(page).toHaveURL(/\/perfil\/Ana$/);
+  await expect(page.getByRole("heading", { name: "Ana Pública" })).toBeVisible();
 });
 
 test("modal de autenticação alterna modo, fecha por Escape e devolve o foco", async ({

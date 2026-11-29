@@ -4,17 +4,16 @@ import { ChevronLeft, Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { onlineCountSchema, type LobbyInvitations } from "@croebet/shared";
+import { onlineCountSchema } from "@croebet/shared";
 import { useSession } from "@/features/auth/session-context";
 import { AccountMenu } from "@/features/auth/account-menu";
 import { Balance } from "@/features/wallet/balance";
 import { RedeemButton } from "@/features/wallet/redeem-button";
 import { DailyBonusButton } from "@/features/wallet/daily-bonus-button";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { OnlineUsersDialog } from "@/features/profile/online-users-dialog";
 import { ActiveMatchesMenu } from "@/features/games/active-matches-menu";
 import { GeneralChat } from "@/features/chat/general-chat";
-import { NotificationsMenu } from "@/components/layout/notifications-menu";
 import { brandLinkClass, Wordmark } from "./brand";
 import { adminRoutes } from "@/features/admin/routes";
 import { gameUrl } from "@/features/games/game-url";
@@ -32,11 +31,9 @@ import { realtimeSocket, retainRealtimeSocket } from "@/lib/realtime";
 export function Topbar({
   mobileMenuOpen,
   onOpenMenu,
-  invitations,
 }: {
   mobileMenuOpen: boolean;
   onOpenMenu: () => void;
-  invitations: LobbyInvitations["items"];
 }) {
   const matchNavbar = useMatchNavbar();
   const compactMatch = matchNavbar?.active && matchNavbar.hasHeader;
@@ -195,25 +192,7 @@ export function Topbar({
 
         {!isInternalPage && (
           <div className="hidden items-center gap-2 whitespace-nowrap text-sm text-muted md:flex">
-            <NotificationsMenu invitations={invitations} />
-
-            <div
-              role="status"
-              aria-label="Usuários online"
-              className="hidden items-center gap-2 whitespace-nowrap text-sm text-muted md:flex"
-            >
-              {onlineCount === null ? (
-                <Skeleton className="h-4 w-16" />
-              ) : (
-                <>
-                  <span
-                    className="size-2 shrink-0 rounded-full bg-tertiary"
-                    aria-hidden="true"
-                  />
-                  <span className="tabular-nums">{onlineCount} online</span>
-                </>
-              )}
-            </div>
+            <OnlineUsersDialog count={onlineCount} loading={onlineCount === null} />
           </div>
         )}
 

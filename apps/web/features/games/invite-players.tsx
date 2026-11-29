@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { commandResultSchema, lobbyPlayersSchema, type LobbyPlayers } from "@croebet/shared";
 import { realtimeRequest } from "./realtime";
 import { managementRequest } from "@/features/admin/management-api";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -43,7 +43,7 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange}:{gameSlug:string
     finally{setSending(null);}
   }
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent aria-describedby={undefined}>
+    <DialogContent aria-describedby={undefined} className="overflow-visible">
       <DialogTitle>Convidar jogadores</DialogTitle>
       <div className="mt-5 space-y-4">
         <Button className="w-full" onClick={async()=>{
@@ -53,14 +53,16 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange}:{gameSlug:string
         <SearchInput aria-label="Encontrar jogadores" placeholder="Pesquisar…" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {!players && !error && <p role="status" className="text-sm text-muted">Buscando jogadores…</p>}
-        {players && <div aria-busy={loading} className="max-h-80 space-y-4 overflow-y-auto" data-lenis-prevent>
+        {players && <div aria-busy={loading} className="max-h-[min(20rem,55dvh)] space-y-4 overflow-y-auto" data-lenis-prevent>
           {[true,false].map(online=>{
             const group=players.items.filter(person=>person.online===online);
             return <details key={String(online)} open>
               <summary className="cursor-pointer text-sm font-medium">{online?"Online":"Offline"} <span className="text-muted">({group.length})</span></summary>
               {group.length===0?<p className="py-3 text-xs text-muted">Nenhum jogador {online?"online":"offline"} encontrado.</p>:<ul className="mt-2 space-y-1">{group.map(person=><li key={person.userId} className="flex items-center gap-4 py-2">
-                <span className="relative"><Avatar className="size-10"><AvatarImage src={person.avatarUrl ?? undefined}/><AvatarFallback>{person.username[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback></Avatar><span aria-hidden="true" className={`absolute right-0 bottom-0 size-2.5 rounded-full border-2 border-surface ${online?"bg-flip-green":"bg-muted"}`}/></span>
-                <span className="min-w-0 flex-1 truncate text-sm">{person.username}</span>
+                <ProfileLink profile={{ ...person, name: person.username }} onNavigate={() => onOpenChange(false)} className="flex min-w-0 flex-1 items-center gap-4">
+                  <span className="relative"><ProfileAvatar profile={{ ...person, name: person.username }} className="size-10" /><span aria-hidden="true" className={`absolute right-0 bottom-0 size-2.5 rounded-full border-2 border-surface ${online?"bg-flip-green":"bg-muted"}`}/></span>
+                  <span className="truncate text-sm">{person.username}</span>
+                </ProfileLink>
                 <Button size="icon-sm" variant="secondary" aria-label={person.invited?`Convite enviado para ${person.username}`:`Convidar ${person.username}`} disabled={person.invited || sending!==null} loading={sending===person.userId} onClick={()=>void invite(person.userId)}>{person.invited?<Check className="size-4" aria-hidden="true"/>:<UserPlus className="size-4" aria-hidden="true"/>}</Button>
               </li>)}</ul>}
             </details>;

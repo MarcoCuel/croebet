@@ -18,6 +18,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { AvatarSettings } from "@/features/settings/avatar-settings";
 import { useSession } from "@/features/auth/session-context";
+import { ProfileLink } from "@/features/profile/profile-link";
 import { useTheme } from "@/features/theme/theme-provider";
 import { authRequest } from "@/features/auth/api";
 import { changePasswordSchema } from "@croebet/shared";
@@ -51,7 +52,7 @@ export function SettingsDialog({
         aria-describedby={undefined}
         showCloseButton={false}
         onCloseAutoFocus={onCloseAutoFocus}
-        className="flex h-[min(42rem,calc(100dvh-2rem))] w-[min(58rem,calc(100%-2rem))] flex-col overflow-hidden p-0 sm:flex-row sm:p-0"
+        className="flex h-[min(42rem,calc(100dvh-2rem))] w-[min(58rem,calc(100%-2rem))] flex-col overflow-visible p-0 sm:flex-row sm:p-0"
       >
         <SettingsContent onClose={() => onOpenChange(false)} />
         <DialogClose asChild>
@@ -71,10 +72,11 @@ export function SettingsDialog({
 
 function SettingsContent({ onClose }: { onClose: () => void }) {
   const [section, setSection] = useState<(typeof sections)[number]>("Geral");
-  const { userId, username, displayName, balance, walletReady, dailyClaimed } =
+  const { userId, username, displayName, avatar, balance, walletReady, dailyClaimed } =
     useSession();
   const { theme, setTheme } = useTheme();
   const panelId = useId();
+  const profile = { username, name: displayName || username || "", avatarUrl: avatar };
 
   return (
     <>
@@ -114,11 +116,11 @@ function SettingsContent({ onClose }: { onClose: () => void }) {
           <dl className="divide-y divide-contrast/6 text-sm">
             <div className="flex flex-wrap justify-between gap-4 pb-5">
               <dt className="text-muted">Nome</dt>
-              <dd className="break-all">{displayName}</dd>
+              <dd className="break-all"><ProfileLink profile={profile} onNavigate={onClose}>{displayName}</ProfileLink></dd>
             </div>
             <div className="flex flex-wrap justify-between gap-4 py-5">
               <dt className="text-muted">Usuário</dt>
-              <dd className="break-all">@{username}</dd>
+              <dd className="break-all"><ProfileLink profile={profile} onNavigate={onClose}>@{username}</ProfileLink></dd>
             </div>
             <div className="flex flex-wrap justify-between gap-4 py-5">
               <dt className="text-muted">Saldo atual</dt>

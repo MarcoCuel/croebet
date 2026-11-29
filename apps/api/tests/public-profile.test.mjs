@@ -63,3 +63,20 @@ test("partidas do perfil são públicas, paginadas e não expõem carteira nem a
   assert.equal((await app.inject("/api/v1/profiles/Tonho/matches?limit=101")).statusCode, 400);
   assert.equal(historyQueries, 1);
 });
+
+test("resumo público consulta pelo username sem retornar campos da conta ou calendário", async t => {
+  const app = createApp(async () => {});
+  t.after(() => app.close());
+  const pool = { query: async (sql, params) => {
+    if (sql.includes("application_environment")) return { rows: [{ environment: "test" }] };
+    assert.match(sql, /u\.status='active'/);
+    assert.deepEqual(params, ["tonho"]);
+    return { rows: [{ username: "Tonho", display_name: "Tonho Público", avatar_key: null, joined_at: "2026-11-20", matches: 5, wins: 3, achievements: 2, password_hash: "private", role: "admin" }] };
+  } };
+  await app.register(authRoutes, { pool, config: { APP_ENV: "test" } });
+  const response = await app.inject("/api/v1/profiles/TONHO/preview");
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers["cache-control"], "no-store");
+  assert.deepEqual(response.json(), { username: "Tonho", displayName: "Tonho Público", avatarUrl: null, joinedAt: "2026-11-20", matches: 5, wins: 3, achievements: 2 });
+  assert.equal((await app.inject("/api/v1/profiles/xy/preview")).statusCode, 404);
+});

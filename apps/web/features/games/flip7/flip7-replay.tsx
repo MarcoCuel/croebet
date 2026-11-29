@@ -53,7 +53,7 @@ export function useFlip7Replay(initial: Replay, startPlaying = false) {
     setIndex(target);
   }
   function restart() { setEpoch(value => value + 1); setActive(true); setIndex(0); setError(""); setAnimationPaused(false); setPlaying(true); }
-  const participants = initial.match.players.flatMap(player => player.userId ? [{ userId: player.userId, username: player.name, displayName: player.name, avatarUrl: player.avatarUrl, seat: player.seat }] : []);
+  const participants = initial.match.players.flatMap(player => player.userId ? [{ userId: player.userId, username: player.username ?? "", displayName: player.name, avatarUrl: player.avatarUrl, seat: player.seat }] : []);
   const metadata: ResultMetadata = { participants, entryAmount: initial.match.entryAmount, potTotal: initial.match.potTotal, payouts: initial.match.payouts,
     activeDurationSeconds: initial.match.activeDurationSeconds,
     durationSeconds: initial.match.durationSeconds ?? (!initial.match.development && initial.match.endedAt ? Math.max(0, Math.floor((Date.parse(initial.match.endedAt) - Date.parse(initial.match.startedAt)) / 1000)) : null) };

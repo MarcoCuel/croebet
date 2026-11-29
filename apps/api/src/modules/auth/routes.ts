@@ -25,6 +25,7 @@ import { readProfileActivity } from "./profile-activity.ts";
 import { readOwnMatchReplay } from "../admin/match-history.ts";
 import { matchHistoryQuerySchema, matchCodeSchema } from "@croebet/shared";
 import { readAccountHistory } from "./account-history.ts";
+import { readProfilePreview } from "./profile-preview.ts";
 import { accountHistoryQuerySchema, changePasswordSchema } from "@croebet/shared";
 import { updateOwnProfile } from "./profile-onboarding.ts";
 import { clientAddress } from "../../client-address.ts";
@@ -237,6 +238,14 @@ export const authRoutes: FastifyPluginAsync<{ pool: Pool; config: ReturnType<typ
     const query = accountHistoryQuerySchema.safeParse(request.query);
     if (!query.success) return reply.code(400).send({ error: { code: "INVALID_INPUT", message: "Paginação inválida." } });
     return readAccountHistory(pool, user.id, query.data.limit, query.data.offset, true);
+  });
+  app.get<{ Params: { username: string } }>("/api/v1/profiles/:username/preview", async (request, reply) => {
+    const parsed = usernameSchema.safeParse(request.params.username);
+    if (parsed.success) {
+      const preview = await readProfilePreview(pool, parsed.data);
+      if (preview) return preview;
+    }
+    return reply.code(404).send({ error: { code: "PROFILE_NOT_FOUND", message: "Perfil não encontrado." } });
   });
   app.get<{ Params: { username: string } }>("/api/v1/profiles/:username", async (request, reply) => {
     const parsed = usernameSchema.safeParse(request.params.username);

@@ -1,4 +1,6 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { UserRound } from "lucide-react";
+import { ProfileAvatar, ProfileHover, ProfileLink } from "@/features/profile/profile-link";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 export type TableSeatSummary = {
@@ -9,11 +11,13 @@ export type TableSeatSummary = {
   tokenGoal?: number;
 };
 
-export function TableSeatBadge({ name, avatar, active, local, compact, onActivate, summary, label, disabled, selected }: {
-  name: string; avatar?: string; active: boolean; local: boolean; compact: boolean; onActivate: () => void; summary?: TableSeatSummary; label?: string; disabled?: boolean; selected?: boolean;
+export function TableSeatBadge({ name, username, avatarUrl, active, local, compact, onActivate, summary, label, disabled, selected }: {
+  name: string; username?: string; avatarUrl?: string | null; active: boolean; local: boolean; compact: boolean; onActivate: () => void; summary?: TableSeatSummary; label?: string; disabled?: boolean; selected?: boolean;
 }) {
-  return <Button variant="ghost" onClick={onActivate} disabled={disabled} aria-pressed={selected} aria-label={label ?? `Passar vez para ${name}`} className={`h-auto w-max min-h-0 justify-start gap-4 rounded-none border-0 bg-transparent p-0 text-left font-normal text-foreground hover:bg-transparent disabled:opacity-100 ${compact ? "text-xs" : "text-sm"}`} title={`${name}${active ? local ? " · Sua vez" : " · Vez deste jogador" : ""}`}>
-    <Avatar className={`${compact ? "size-10" : "size-12"} ${selected ? "shadow-[0_0_0_2px_var(--color-brand)]" : ""}`}><AvatarImage src={avatar} /><AvatarFallback>{name.slice(0, 1)}</AvatarFallback></Avatar>
+  const profile = { username, name, avatarUrl };
+  const className = cn("flex h-auto w-max min-h-0 items-center justify-start gap-4 rounded-none border-0 bg-transparent p-0 text-left font-normal text-foreground hover:bg-transparent disabled:opacity-100", compact ? "text-xs" : "text-sm");
+  const content = <>
+    <ProfileAvatar profile={profile} className={cn(compact ? "size-10" : "size-12", selected && "shadow-[0_0_0_2px_var(--color-brand)]")} />
     <span className="min-w-0">
       <span className="flex items-baseline gap-2 whitespace-nowrap"><span className={`max-w-32 truncate font-medium ${active && !summary?.status ? "text-brand" : ""}`}>{name}</span>{summary?.status && <span className={active ? "text-brand" : "text-muted"}>{summary.status}</span>}</span>
       {summary?.score !== undefined && <span className="mt-0.5 flex gap-2 whitespace-nowrap tabular-nums"><span>{summary.score}<span className="sr-only"> pontos</span></span>{summary.liveScore !== undefined && <span className="text-muted">{summary.liveScore} ao vivo</span>}</span>}
@@ -23,5 +27,14 @@ export function TableSeatBadge({ name, avatar, active, local, compact, onActivat
       </span>}
       {active && <span className="sr-only">{local ? "Sua vez" : "Vez deste jogador"}</span>}
     </span>
-  </Button>;
+  </>;
+  if (disabled && username) return <ProfileLink profile={profile} className={className}>{content}</ProfileLink>;
+  const action = <Button variant="ghost" onClick={onActivate} disabled={disabled} aria-pressed={selected} aria-label={label ?? `Passar vez para ${name}`} className={className}>{content}</Button>;
+  if (!username) return action;
+  return <div className="flex items-center gap-1">
+    <ProfileHover profile={profile}>{action}</ProfileHover>
+    <ProfileLink profile={profile} aria-label={`Ver perfil de ${name}`} className="grid size-7 shrink-0 place-items-center rounded-lg text-muted hover:bg-contrast/10">
+      <UserRound className="size-3.5" aria-hidden="true" />
+    </ProfileLink>
+  </div>;
 }

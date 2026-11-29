@@ -28,7 +28,7 @@ import { stagingTargets } from "./areas";
 import { Button } from "@/components/ui/button";
 import type { TableSeatSummary } from "./seat-badge";
 export type TablePresentation = {
-  artwork: TableArtwork; seats: { name: string; avatar?: string; summary?: TableSeatSummary; selected?: boolean; label: string; disabled: boolean }[];
+  artwork: TableArtwork; seats: { name: string; username?: string; avatarUrl?: string | null; summary?: TableSeatSummary; selected?: boolean; label: string; disabled: boolean }[];
   hiddenSeats: number[]; selectable: string[]; labels: Record<string, string>; deckLabel: string;
   selectedIds?: string[]; raisedIds?: string[];
 };
@@ -111,7 +111,7 @@ function SceneContents({ palette, pileManipulation, artwork, presentation, setti
       </Html>
     </group>
     {moveDiscard && <PileControls kind="discard" transform={discard} viewport={viewport} begin={discardDrag.begin} onKey={discardDrag.key} />}
-    {seats.map((seat, place) => seat.seat !== settings.viewer && <TableSeat key={seat.seat} seat={seat} name={presentation?.seats[seat.seat].name ?? `Jogador ${seat.seat + 1}`} avatar={presentation?.seats[seat.seat].avatar} summary={presentation?.seats[seat.seat].summary} label={presentation?.seats[seat.seat].label} disabled={presentation?.seats[seat.seat].disabled} selected={presentation?.seats[seat.seat].selected}
+    {seats.map((seat, place) => seat.seat !== settings.viewer && <TableSeat key={seat.seat} seat={seat} name={presentation?.seats[seat.seat].name ?? `Jogador ${seat.seat + 1}`} username={presentation?.seats[seat.seat].username} avatarUrl={presentation?.seats[seat.seat].avatarUrl} summary={presentation?.seats[seat.seat].summary} label={presentation?.seats[seat.seat].label} disabled={presentation?.seats[seat.seat].disabled} selected={presentation?.seats[seat.seat].selected}
       scale={hands[place].scale} onActivate={() => onTurn(seat.seat)} active={settings.turn === seat.seat} local={settings.viewer === seat.seat} compact={size.width < 600 || settings.players > 6}>
       {state.handLayout === "spread" && (() => {
         const count = displayHands[seat.seat].length;

@@ -7,7 +7,8 @@ import { avatarUrl } from "../avatars/storage.ts";
 import { adminTransaction, audit, ManagementError } from "./service.ts";
 const identities = z.array(z.object({ seat: z.number().int(), userId: z.uuid().nullable(), name: z.string() }));
 type ArchiveRow = { development?:boolean; valid_for_stats?:boolean; duration_seconds?:number|null; active_seconds?:number|null; entry_amount?:string; pot_total?:string; payouts?:unknown; settlement?:string; id: string; game_id: string; code: string; rules_version: number; status: string; options: unknown; participants: unknown; state: unknown; started_at: Date; ended_at: Date | null; frame_count: number };
-export function historyItem(row: ArchiveRow, avatars: ReadonlyMap<string, string | null> = new Map(), names: ReadonlyMap<string, string> = new Map()) {
+type Profiles = ReadonlyMap<string, { avatarUrl: string | null; name: string; username?: string }>;
+export function historyItem(row: ArchiveRow, profiles?: Profiles) {
   const game=archivedGame(row.state);
   const players=gameDriver(game).summarize(row.state);
   const people = identities.parse(row.participants);
@@ -19,20 +20,22 @@ export function historyItem(row: ArchiveRow, avatars: ReadonlyMap<string, string
     startedAt: row.started_at.toISOString(), endedAt: row.ended_at?.toISOString() ?? null, frameCount: row.frame_count,
     players: players.map((player, seat) => {
       const person = people.find(participant => participant.seat === seat);
-      return { seat, userId: person?.userId ?? null, name: names.get(person?.userId ?? "") || person?.name || player.name,
-        avatarUrl: avatars.get(person?.userId ?? "") ?? null, score: player.score,
+      const profile = person?.userId ? profiles?.get(person.userId) : undefined;
+      return { seat, userId: person?.userId ?? null, ...(profile?.username && { username: profile.username }), name: profile?.name || person?.name || player.name,
+        avatarUrl: profile?.avatarUrl ?? null, score: player.score,
         winner: row.status === "finished" && player.winner, bot: player.bot };
     }),
   });
 }
-async function readParticipantProfiles(client: Pool | PoolClient, rows: ArchiveRow[]) {
+async function readParticipantProfiles(client: Pool | PoolClient, rows: ArchiveRow[]): Promise<Profiles> {
   const ids = [...new Set(rows.flatMap(row => identities.parse(row.participants).flatMap(person => person.userId ? [person.userId] : [])))];
-  if (!ids.length) return { avatars: new Map<string, string | null>(), names: new Map<string, string>() };
-  const users = await client.query<{ id: string; avatar_key: string | null; display_name: string; username: string }>("select id,avatar_key,display_name,username from users where id=any($1::uuid[])", [ids]);
-  return {
-    avatars: new Map(users.rows.map(user => [user.id, avatarUrl(user.avatar_key)])),
-    names: new Map(users.rows.map(user => [user.id, user.display_name?.trim() || user.username || ""])),
-  };
+  const users = ids.length ? (await client.query<{ id: string; avatar_key: string | null; display_name: string; username: string; status: string }>(
+    "select id,avatar_key,display_name,username,status from users where id=any($1::uuid[])", [ids],
+  )).rows : [];
+  return new Map(users.map(user => [user.id, {
+    avatarUrl: avatarUrl(user.avatar_key), name: user.display_name?.trim() || user.username,
+    username: user.status === "active" ? user.username : undefined,
+  }]));
 }
 const selection = "select a.*,s.entry_amount,s.pot_total,s.payouts,s.status as settlement, (select count(*)::int from game_match_archive_frames f where f.match_id=a.id) frame_count from game_match_archives a left join game_match_stakes s on s.match_id=a.id";
 // Development reads only the persisted spectator projection, never the private snapshot.
@@ -50,14 +53,14 @@ export async function readGameHistory(pool: Pool, gameId: string, query: z.infer
       or exists(select 1 from jsonb_array_elements(a.participants) p where strpos(lower(p->>'name'),lower($3))>0))
     order by a.started_at desc,a.id desc limit $4 offset $5`, [gameId, query.status, query.q, query.limit + 1, query.offset]);
   const visible = rows.rows.slice(0,query.limit);
-  const { avatars, names } = await readParticipantProfiles(pool, visible);
+  const profiles = await readParticipantProfiles(pool, visible);
   const averages=development?(await pool.query(`select g.module_id as game, a.options,
     jsonb_array_length(a.state->'players') as players,only_bots as "onlyBots",count(*)::int as count,
     avg(extract(epoch from (ended_at-started_at)))::float8 as "durationSeconds",
     case when only_bots then avg(playback_milliseconds/1000.0)::float8 end as "activeDurationSeconds"
     from game_test_archives a join games g on g.id=a.game_id where a.game_id=$1 and a.status='finished' and started_at is not null and ended_at is not null
     group by g.module_id,a.options,jsonb_array_length(state->'players'),only_bots order by a.options::text,players,only_bots`,[gameId])).rows:[];
-  return matchHistoryListSchema.parse({ items: visible.map(row => historyItem(row, avatars, names)), hasMore: rows.rows.length>query.limit, averages });
+  return matchHistoryListSchema.parse({ items: visible.map(row => historyItem(row, profiles)), hasMore: rows.rows.length>query.limit, averages });
 }
 export function readMatchReplay(pool: Pool, gameId: string, matchId: string, offset: number, limit: number) {
   return readReplay(pool, matchId, offset, limit, { gameId });
@@ -97,8 +100,8 @@ async function readReplay(pool: Pool, matchId: string, offset: number, limit: nu
     }
     if (!rows.rows[0]) throw new ManagementError(404,"NOT_FOUND","Partida não encontrada.");
     const frames = await client.query<{event: unknown}>(`select event from ${development?"game_test_archive_frames":"game_match_archive_frames"} where match_id=$1 order by version limit $2 offset $3`, [rows.rows[0].id,limit+1,offset]);
-    const { avatars, names } = await readParticipantProfiles(client, rows.rows);
-    const result = gameReplaySchema.parse({ match: historyItem(rows.rows[0], avatars, names), finalState: gameDefinitions[archivedGame(rows.rows[0].state)].view.parse(rows.rows[0].state), frames: frames.rows.slice(0,limit).map(f=>f.event), offset, hasMore: frames.rows.length>limit });
+    const profiles = await readParticipantProfiles(client, rows.rows);
+    const result = gameReplaySchema.parse({ match: historyItem(rows.rows[0], profiles), finalState: gameDefinitions[archivedGame(rows.rows[0].state)].view.parse(rows.rows[0].state), frames: frames.rows.slice(0,limit).map(f=>f.event), offset, hasMore: frames.rows.length>limit });
     await client.query("commit");
     return result;
   } catch (error) { await client.query("rollback"); throw error; } finally { client.release(); }

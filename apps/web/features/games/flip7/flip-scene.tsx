@@ -1,4 +1,5 @@
 "use client";
+import { playerProfile } from "../player-name";
 import { useCallback, useMemo, useState } from "react";
 import type { MatchParticipant } from "@croebet/shared";
 import { usePresentationClock } from "@/three/table/use-presentation-clock";
@@ -56,7 +57,7 @@ export default function FlipScene({ game, viewer, participants, eligible, target
   const choosing = !!game.pending?.resolving && choiceCards.length > 0;
   const seatTargets = interactive && game.bonusChoice != null ? game.players.map((_, seat) => seat) : game.pending && !game.pending.resolving ? targetSeats : [];
   const presentation: TablePresentation = { artwork, deckLabel: "Comprar carta do baralho", hiddenSeats: [], labels: choosing ? labels : {}, selectable: choosing && interactive ? Object.keys(labels) : [], selectedIds: selected.map(id => `card:${id}`),
-    seats: game.players.map((player, seat) => ({ name: player.name, avatar: participants.find(person => person.seat === seat)?.avatarUrl ?? undefined,
+    seats: game.players.map((player, seat) => ({ ...playerProfile(participants, seat, player.name),
       summary: { score: summaryGame.players[seat].total, liveScore: summaryGame.players[seat].total + (summaryGame.phase === "playing" ? score(summaryGame.players[seat], summaryGame) : 0),
         status: { playing: "Ativo", stayed: "Parou", frozen: "Congelado", busted: "Estourou" }[summaryGame.players[seat].status] },
       disabled: !seatTargets.includes(seat), label: game.bonusChoice != null ? game.bonusChoice === seat ? `Ganhar 15 pontos para ${player.name}` : `Tirar 15 pontos de ${player.name}` : `Escolher ${player.name}` })) };

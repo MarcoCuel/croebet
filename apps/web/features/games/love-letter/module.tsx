@@ -1,4 +1,5 @@
 "use client";
+import { playerProfile } from "../player-name";
 import {useMemo} from "react";
 import {loveViewSchema,loveActionSchema,getGameDefinition,gameSettingLabels} from "@croebet/shared";
 import type {GamePresentation,GameTableProps} from "../game-module";
@@ -17,7 +18,7 @@ function Table({game,room,controls,exit,viewerId,busy,play,onAnimating,replayCon
   const played=player ? message.slice(player.name.length).match(/^ jogou (\d+)(?: em | \(|\.)/) : null;
   return {
    message,
-   player:player ? {name:player.name,avatarUrl:room.participants.find(person=>person.seat===seat)?.avatarUrl} : undefined,
+   player:player ? playerProfile(room.participants, seat, player.name) : undefined,
    card:played ? <LoveCard value={Number(played[1])} mode={state.mode} small compact /> : undefined,
   };
  });

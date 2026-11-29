@@ -10,7 +10,7 @@ import { randomUUID } from "@/lib/uuid";
 import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { deleteChat, muteChat, sendChat } from "./api";
 import { useGeneralChat } from "./chat-context";
@@ -124,7 +124,7 @@ function ChatPanel({ page = false }: { page?: boolean }) {
           const first = group[0];
           const own = !!userId && first.userId === userId;
           return <div key={first.id} className="flex items-stretch gap-2" data-chat-group>
-            {!own && <Avatar className="sticky bottom-0 size-8 shrink-0 self-end"><AvatarImage src={first.avatarUrl??undefined}/><AvatarFallback>{first.name.slice(0,1).toUpperCase()}</AvatarFallback></Avatar>}
+            {!own && <ProfileLink profile={first} className="sticky bottom-0 shrink-0 self-end" aria-label={first.name} onNavigate={() => changeOpen(false)}><ProfileAvatar profile={first} /></ProfileLink>}
             <ol className="min-w-0 flex-1">{group.map((message, index) => <Message key={message.id} message={message} grouped={index > 0} admin={permissions.canManageSite} own={own} refresh={chat.refresh} close={()=>changeOpen(false)}/>)}</ol>
           </div>;
         })}</div>
@@ -152,7 +152,7 @@ function Message({message,grouped,admin,own,refresh,close}:{message:ChatMessage;
   }
   return <li className={cn("group/message relative flex items-start gap-2", grouped ? "mt-1" : "mt-3 first:mt-0", own && "flex-row-reverse")} data-message-id={message.id} data-menu-open={menuOpen} tabIndex={0}>
     <div className={cn("flex min-w-0 max-w-full flex-col items-start", own && "items-end")}>
-      {!grouped && <div className="mb-1 truncate px-1 text-xs font-medium text-muted">{message.username?<Link href={`/perfil/${encodeURIComponent(message.username)}`} onClick={close}>{message.name}</Link>:message.name}</div>}
+      {!grouped && <div className="mb-1 truncate px-1 text-xs font-medium text-muted"><ProfileLink profile={message} onNavigate={close}>{message.name}</ProfileLink></div>}
       <div className={cn("flex min-w-0 items-center gap-2", own && "flex-row-reverse")}>
         <p className={cn("min-w-0 rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere", own ? "bg-brand text-white" : "bg-contrast/6", message.deleted && "italic opacity-70")}>{message.deleted?"Mensagem removida":message.text}</p>
         <time className="shrink-0 text-[0.625rem] text-muted opacity-0 transition-opacity group-hover/message:opacity-100 group-focus/message:opacity-100 group-focus-within/message:opacity-100 motion-reduce:transition-none" dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString("pt-BR")}>{time(message.createdAt)}</time>

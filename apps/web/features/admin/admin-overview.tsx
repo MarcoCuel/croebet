@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ProfileLink } from "@/features/profile/profile-link";
 import { ArrowUpRight } from "lucide-react";
 import type { AdminOverviewData } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
@@ -62,7 +63,10 @@ export function AdminOverview({ data }: { data: AdminOverviewData }) {
         <Card className="min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Cadastros recentes</h2><Button variant="link" size="sm" asChild className="px-0"><Link href="/admin/usuarios">Ver usuários<ArrowUpRight className="size-4" aria-hidden="true" /></Link></Button></div>
           <ul className="mt-3 divide-y divide-contrast/6">
-            {data.recentUsers.map(user => <li key={user.id}><Link href={`/admin/usuarios/${user.id}`} className="flex items-center justify-between gap-4 py-4 hover:text-brand"><div className="min-w-0"><p className="break-words text-sm font-medium">@{user.username}</p><p className="mt-1 text-xs text-muted">{dateFormat.format(new Date(user.createdAt))}</p></div><ArrowUpRight className="size-4 shrink-0" aria-hidden="true" /></Link></li>)}
+            {data.recentUsers.map(user => <li key={user.id} className="flex items-center justify-between gap-4 py-4">
+              <div className="min-w-0"><ProfileLink profile={{ username: user.username, name: user.username }} className="break-words text-sm font-medium">@{user.username}</ProfileLink><p className="mt-1 text-xs text-muted">{dateFormat.format(new Date(user.createdAt))}</p></div>
+              <Link href={`/admin/usuarios/${user.id}`} aria-label={`Gerenciar ${user.username}`} className="shrink-0 hover:text-brand"><ArrowUpRight className="size-4" aria-hidden="true" /></Link>
+            </li>)}
           </ul>
           {!data.recentUsers.length && <p className="py-8 text-sm text-muted">Nenhum cadastro neste período.</p>}
         </Card>
@@ -76,7 +80,7 @@ export function AdminOverview({ data }: { data: AdminOverviewData }) {
       <Card className="min-w-0">
         <h2 className="font-semibold">Últimas movimentações</h2>
         <ul className="mt-4 divide-y divide-contrast/6">
-          {data.transactions.map(entry => <li key={entry.id} className="flex items-start justify-between gap-4 py-4"><div className="min-w-0"><p className="break-words text-sm font-medium">{entry.description}</p><p className="mt-1 text-xs text-muted">{entry.userId ? <Link href={`/admin/usuarios/${entry.userId}`} className="hover:text-foreground">@{entry.username}</Link> : "Conta removida"} · {dateFormat.format(new Date(entry.createdAt))}</p></div><p className={cn("shrink-0 text-sm font-semibold tabular-nums", entry.amount > 0 ? "text-prediction-yes" : "text-prediction-no")}>{entry.amount > 0 ? "+" : ""}{formatBalance.format(entry.amount)} <span className="hidden text-xs font-normal sm:inline">Croins</span></p></li>)}
+          {data.transactions.map(entry => <li key={entry.id} className="flex items-start justify-between gap-4 py-4"><div className="min-w-0"><p className="break-words text-sm font-medium">{entry.description}</p><p className="mt-1 text-xs text-muted">{entry.userId && entry.username ? <><ProfileLink profile={{ username: entry.username, name: entry.username }}>@{entry.username}</ProfileLink>{" "}<Link href={`/admin/usuarios/${entry.userId}`} aria-label={`Gerenciar ${entry.username}`} className="inline-flex hover:text-brand"><ArrowUpRight className="size-3" aria-hidden="true" /></Link></> : "Conta removida"} · {dateFormat.format(new Date(entry.createdAt))}</p></div><p className={cn("shrink-0 text-sm font-semibold tabular-nums", entry.amount > 0 ? "text-prediction-yes" : "text-prediction-no")}>{entry.amount > 0 ? "+" : ""}{formatBalance.format(entry.amount)} <span className="hidden text-xs font-normal sm:inline">Croins</span></p></li>)}
         </ul>
         {!data.transactions.length && <p className="py-8 text-sm text-muted">Nenhuma movimentação registrada neste período.</p>}
       </Card>
