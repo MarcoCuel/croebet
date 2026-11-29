@@ -3,11 +3,13 @@ import type { MatchDriver } from "../matches/driver.ts";
 import { matchDriver as flip7 } from "./flip7/driver.ts";
 import { soloDriver } from "./solo/driver.ts";
 import { loveDriver } from "./love-letter/driver.ts";
+import { spyfallDriver } from "./spyfall/driver.ts";
 
 const drivers: Record<GameId,MatchDriver<GameView,GameEngineAction>> = {
   flip7,
   solo:soloDriver,
   "love-letter":loveDriver,
+  spyfall:spyfallDriver,
 };
 export function gameDriver(game:GameId) { return drivers[game]; }
 

@@ -265,7 +265,8 @@ export async function listPersonalMatches(pool: Pool, actor: string) {
       let yourTurn = false;
       let turnKey: string | null = null;
       if (row.status === 'playing' && row.controller_id === actor && row.seat !== null && !row.only_bots) {
-        const decision=resolveDriver(row).decision(row.state);
+        const driver=resolveDriver(row);
+        const decision=driver.decisionFor ? driver.decisionFor(row.state,row.seat) : driver.decision(row.state);
         yourTurn=decision?.seat===row.seat;
         if(yourTurn)turnKey=decision!.key;
       }
@@ -282,7 +283,7 @@ export async function getRoomSync(pool: Pool, actor: string | null, code: string
     const people=(await participants(client,[row.id])).get(row.id) ?? [];
     const driver=resolveDriver(row);
     const member=people.find(p=>p.userId===actor);
-    const seat=member && row.state!==null && driver.human(row.state,member.seat)?member.seat:null;
+    const seat=member && row.state!==null && row.status!=="abandoned" && driver.human(row.state,member.seat)?member.seat:null;
     const room=await roomView(client,row,people,seat);
     if(driver.snapshotOnly)return gameRoomSyncSchema.parse({room,frames:[],reset:true});
     if(room.status==="lobby" || afterVersion===0 || afterVersion>row.version) return gameRoomSyncSchema.parse({ room,frames:[],reset:true });
@@ -307,7 +308,7 @@ export async function createMatch(pool: Pool, actor: string, sessionHash: string
     if(!input.development && (input.bots || input.onlyBots))throw new MatchError("INVALID_INPUT",400,"Bots de teste exigem uma partida de teste.");
     if(input.development && input.entryAmount)throw new MatchError("TEST_ECONOMY",400,"Partidas de teste não movimentam Croins.");
     const max=definition.maxPlayers(input.options);
-    if(input.capacity>max || input.bots+(input.onlyBots?0:1)>input.capacity || (input.onlyBots && input.bots<2))throw new MatchError("INVALID_INPUT",400,"Confira a quantidade de jogadores e bots.");
+    if(input.capacity>max || input.bots+(input.onlyBots?0:1)>input.capacity)throw new MatchError("INVALID_INPUT",400,"Confira a quantidade de jogadores e bots.");
     definition.options.parse(input.options);
     if(input.entryAmount && !definition.croins)throw new MatchError("ECONOMY_UNAVAILABLE",400,"Este jogo não aceita Croins.");
     const payloadHash=hash(input);
@@ -432,7 +433,7 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
       if(Number(row.entry_amount)!==settings.entryAmount)await client.query("update game_match_players set confirmed_entry_amount=$2 where match_id=$1",[row.id,settings.entryAmount>0 && settings.entryAmount<Number(row.entry_amount)?settings.entryAmount:null]);
       if(row.development && settings.entryAmount)throw new MatchError("TEST_ECONOMY",400,"Partidas de teste não movimentam Croins.");
       definition.options.parse(settings.options);
-      if(settings.capacity>definition.maxPlayers(settings.options))throw new MatchError("INVALID_INPUT",400,"Quantidade inválida para este modo.");
+      if(settings.capacity<definition.minPlayers || settings.capacity>definition.maxPlayers(settings.options))throw new MatchError("INVALID_INPUT",400,"Quantidade inválida para este modo.");
       if(settings.entryAmount && !definition.croins)throw new MatchError("ECONOMY_UNAVAILABLE",400,"Este jogo não aceita Croins.");
       const invited=await reservations(client,row.id);
       // Match the lobby's order (people, invitations, bots), always retaining
@@ -456,7 +457,7 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
     } else {
       if(row.owner_id!==actor) throw new MatchError("HOST_ONLY",403,"Somente o host pode iniciar a partida.");
       if(row.version!==input.expectedVersion) throw new MatchError("VERSION_CONFLICT",409,"A sala mudou. Confira os participantes e tente novamente.");
-      if(people.length+(row.bots ?? 0)<2) throw new MatchError("NOT_ENOUGH_PLAYERS",409,"Aguarde pelo menos mais uma pessoa.");
+      if(people.length+(row.bots ?? 0)<definition.minPlayers) throw new MatchError("NOT_ENOUGH_PLAYERS",409,`A sala precisa de pelo menos ${definition.minPlayers} jogadores.`);
       if((await reservations(client,row.id)).length)throw new MatchError("INVITATIONS_PENDING",409,"Aguarde todos os convidados entrarem ou remova suas vagas.");
       const online=await client.query("select count(distinct user_id)::int total from match_presence where match_id=$1 and expires_at>clock_timestamp() and user_id=any($2::uuid[])",[row.id,people.map(p=>p.userId)]);
       if(online.rows[0].total!==people.length)throw new MatchError("PLAYERS_OFFLINE",409,"Todos os participantes precisam estar online na sala para iniciar.");
@@ -496,9 +497,12 @@ export async function commandMatch(pool: Pool, actor: string, sessionHash: strin
     const payloadHash=hash({actor,abandon,input});
     const receipt=await client.query("select payload_hash,response from game_match_commands where match_id=$1 and actor_id=$2 and command_id=$3",[row.id,actor,input.commandId]);
     if(receipt.rows[0]) { if(receipt.rows[0].payload_hash!==payloadHash) throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Comando já utilizado."); return gameMatchResultSchema.parse(receipt.rows[0].response); }
-    if(row.version!==input.expectedVersion || row.status!=="playing") throw new MatchError("VERSION_CONFLICT",409,"A partida mudou. Sincronize para continuar.");
-    await authorizeTest(client,row,actor);
+    const stale=row.version!==input.expectedVersion;
+    const versionConflict=()=>new MatchError("VERSION_CONFLICT",409,"A partida mudou. Sincronize para continuar.");
+    if(row.status!=="playing" || input.expectedVersion>row.version) throw versionConflict();
     const driver=resolveDriver(row);
+    if(stale && !(driver.concurrentActions && driver.authorize && "action" in input && !abandon)) throw versionConflict();
+    await authorizeTest(client,row,actor);
     const state=driver.parse(row.state);
     if(!driver.human(state,member.seat))throw new MatchError("PARTICIPATION_ENDED",403,"Um bot já controla sua vaga.");
     if(!abandon) {
@@ -506,6 +510,7 @@ export async function commandMatch(pool: Pool, actor: string, sessionHash: strin
       if(!enabled.rows[0]) throw new MatchError("NOT_FOUND",404,"Jogo indisponível.");
       const decision=driver.decision(state)?.seat;
       const permitted=driver.authorize ? "action" in input && driver.authorize(state,member.seat,input.action) : member.seat===decision;
+      if(!permitted && stale)throw versionConflict();
       if(!permitted)throw new MatchError("NOT_YOUR_TURN",403,driver.authorize?"Esta ação não está disponível para você agora.":"Aguarde sua vez.");
     }
     const result=abandon ? await replaceParticipant(client,row,people,member.seat) : execute(driver,state,row.version,"action" in input?input.action:undefined);

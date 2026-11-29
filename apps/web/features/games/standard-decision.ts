@@ -1,6 +1,7 @@
 /** Shared decision rule for games that expose the standard `legalActions` projection. */
 type DecisionView = {
   phase?: unknown;
+  stage?: unknown;
   round?: unknown;
   turn?: unknown;
   log?: unknown;
@@ -16,7 +17,8 @@ export function standardDecision(state: unknown): { seat: number; key: string } 
   const seat = typeof inspection?.controller === "number" ? inspection.controller : view.turn;
   if (typeof seat !== "number" || !Number.isInteger(seat) || typeof view.round !== "number") return null;
   const log = Array.isArray(view.log) ? view.log.length : 0;
-  return { seat, key: `${view.round}:${seat}:${log}:${view.legalActions.length}` };
+  const stage = typeof view.stage === "string" ? `${view.stage}:` : "";
+  return { seat, key: `${stage}${view.round}:${seat}:${log}:${view.legalActions.length}` };
 }
 
 export function standardLogLength(state: unknown): number {

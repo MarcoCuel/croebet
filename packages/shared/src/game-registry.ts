@@ -2,6 +2,7 @@ import { z } from "zod";
 import { flip7OptionsSchema, flip7ActionSchema, flip7EventActionSchema, flip7ViewSchema } from "./flip7.js";
 import { soloOptionsSchema, soloActionSchema, soloViewSchema } from "./solo.js";
 import { loveOptionsSchema, loveActionSchema, loveViewSchema } from "./love-letter.js";
+import { spyfallOptionsSchema, spyfallActionSchema, spyfallViewSchema } from "./spyfall.js";
 
 export type SettingField = {
   key: string; label: string; ariaLabel?: string; badgeLabel?:string; badgeVariant?:"default"|"secondary";
@@ -49,17 +50,27 @@ export const gameDefinitions = {
     minPlayers:2,maxPlayers:()=>10,
     settings:[{key:"mode",label:"Duração",type:"select",choices:[{value:"single",label:"Uma rodada"},{value:"rounds3",label:"3 rodadas"},{value:"rounds4",label:"4 rodadas"},{value:"points100",label:"100 pontos"},{value:"points250",label:"250 pontos"},{value:"points500",label:"500 pontos"}]}],
   },
+  spyfall: {
+    options:spyfallOptionsSchema,action:spyfallActionSchema,view:spyfallViewSchema,
+    defaults:{mode:"standard",phaseSeconds:"60"},developmentOnly:true,croins:false,replay:true,kickDuringPlay:false,
+    media:{card:false,turn:true,reason:"As transmissões usam sinais digitais, sem movimentos de carta."},
+    minPlayers:3,maxPlayers:(options:unknown)=>spyfallOptionsSchema.parse(options).mode==="standard"?8:12,
+    settings:[
+      {key:"mode",label:"Modo",type:"select",choices:[{value:"standard",label:"Clássico"},{value:"extended",label:"Expandido"}]},
+      {key:"phaseSeconds",label:"Tempo por etapa",type:"select",choices:[{value:"30",label:"30 segundos"},{value:"60",label:"60 segundos"},{value:"90",label:"90 segundos"}]},
+    ],
+  },
 } satisfies Record<string,GameDefinition>;
 export const gameIdSchema=z.enum(Object.keys(gameDefinitions) as [keyof typeof gameDefinitions,...(keyof typeof gameDefinitions)[]]);
 export type GameId=z.infer<typeof gameIdSchema>;
-export const gameOptionsSchema=z.union([flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema]);
-export const gameActionSchema=z.union([flip7ActionSchema,loveActionSchema,soloActionSchema]);
+export const gameOptionsSchema=z.union([flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,spyfallOptionsSchema]);
+export const gameActionSchema=z.union([flip7ActionSchema,loveActionSchema,soloActionSchema,spyfallActionSchema]);
 export type GameOptions=z.infer<typeof gameOptionsSchema>;
 export type GameAction=z.infer<typeof gameActionSchema>;
-export type GameEngineAction=GameAction|{type:"step"|"draw"|"stay"|"next"};
-export const gameViewSchema=z.union([flip7ViewSchema,loveViewSchema,soloViewSchema]);
+export type GameEngineAction=GameAction|{type:"step"|"draw"|"stay"|"next"}|{type:"signal-expire"};
+export const gameViewSchema=z.union([flip7ViewSchema,loveViewSchema,soloViewSchema,spyfallViewSchema]);
 export const gameEventActionSchema=z.union([flip7EventActionSchema,loveActionSchema,soloActionSchema]);
-export type GameView=z.infer<typeof flip7ViewSchema>|z.infer<typeof loveViewSchema>|z.infer<typeof soloViewSchema>;
+export type GameView=z.infer<typeof gameViewSchema>;
 export function getGameDefinition(slug:string):GameDefinition|null {
   return Object.hasOwn(gameDefinitions,slug)?gameDefinitions[slug as GameId]:null;
 }

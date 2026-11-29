@@ -21,8 +21,11 @@ export type GamePlayerSummary = {name:string;score:number;bot:boolean;winner:boo
 
 /** Unknown values cross the registry boundary only through the module's parsers. */
 export type MatchDriver<View, Action> = GameDriver<unknown,View,GameSetup,Action> & {
+  /** authorize must bind every command to its phase and prevent repeated submissions. */
+  concurrentActions?: true;
   authorize?: (state:unknown,seat:number,action:Action)=>boolean;
   decision: (state:unknown)=>{seat:number;key:string}|null;
+  decisionFor?: (state:unknown,seat:number)=>{seat:number;key:string}|null;
   human: (state:unknown,seat:number)=>boolean;
   replace: (state:unknown,seat:number)=>unknown;
   projectFor: (state:unknown,seat:number|null)=>View;

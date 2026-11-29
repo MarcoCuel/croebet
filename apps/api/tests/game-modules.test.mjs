@@ -10,9 +10,10 @@ import {legalLove} from '../dist/modules/games/love-letter/engine.js';
 import {botAction} from '../dist/modules/games/flip7/engine.js';
 
 function fixture(game){
- const driver=gameDriver(game),ids=[randomUUID(),randomUUID()];
- const initial=driver.create({setup:[{name:'Ana',kind:'human'},{name:'Beto',kind:'human'}],options:gameDefinitions[game].defaults},'Ana');
- const row={id:randomUUID(),game_id:randomUUID(),code:'ABCDEF123456',game_slug:game,rules_version:1,version:1,status:'playing',state:execute(driver,initial,1).state,owner_id:ids[0],capacity:2,options:gameDefinitions[game].defaults,development:true,bots:0,only_bots:false,entry_amount:'0'};
+ const driver=gameDriver(game),capacity=gameDefinitions[game].minPlayers;
+ const ids=Array.from({length:capacity},()=>randomUUID());
+ const initial=driver.create({setup:ids.map((_,seat)=>({name:`Pessoa ${seat+1}`,kind:'human'})),options:gameDefinitions[game].defaults},'Ana');
+ const row={id:randomUUID(),game_id:randomUUID(),code:'ABCDEF123456',game_slug:game,rules_version:1,version:1,status:'playing',state:execute(driver,initial,1).state,owner_id:ids[0],capacity,options:gameDefinitions[game].defaults,development:true,bots:0,only_bots:false,entry_amount:'0'};
  const receipts=new Map(),events=[];
  const client={release(){},async query(sql,values=[]){
   if(sql.includes('select u.username from users'))return {rows:[{username:'Ana'}]};
@@ -29,7 +30,9 @@ function fixture(game){
 }
 for(const game of Object.keys(gameDefinitions)){
  test(`${game}: mesmo executor cria, automatiza e conclui bots sem alterar o estado inicial`,()=>{
-  const driver=gameDriver(game),initial=driver.create({setup:[{name:'A',kind:'normal'},{name:'B',kind:'normal'}],options:gameDefinitions[game].defaults,onlyBots:true},'Observador');
+  const definition=gameDefinitions[game],driver=gameDriver(game);
+  const setup=Array.from({length:definition.minPlayers},(_,seat)=>({name:`Bot ${seat+1}`,kind:'normal'}));
+  const initial=driver.create({setup,options:definition.defaults,onlyBots:true},'Observador');
   const before=structuredClone(initial);let result=execute(driver,initial,1);
   if(driver.deferredAutomaticMs){
    for(let steps=0;result.status!=="finished";steps++){
@@ -42,8 +45,8 @@ for(const game of Object.keys(gameDefinitions)){
   for(const frame of result.frames){assert.equal('deck' in frame.state,false);assert.equal('seed' in frame.state,false);}
  });
  test(`${game}: comandos comuns autorizam o turno, deduplicam e recusam versão obsoleta`,async()=>{
-  const f=fixture(game),seat=f.driver.decision(f.row.state).seat;
-  const action=game==='flip7'?botAction(f.row.state):game==='solo'?legalSolo(f.row.state,seat).find(a=>a.type==='solo-draw'):legalLove(f.row.state)[0];
+  const f=fixture(game),seat=(f.driver.decisionFor?.(f.row.state,0) ?? f.driver.decision(f.row.state)).seat;
+  const action=game==='flip7'?botAction(f.row.state):game==='solo'?legalSolo(f.row.state,seat).find(a=>a.type==='solo-draw'):game==='spyfall'?f.driver.projectFor(f.row.state,seat).legalActions[0]:legalLove(f.row.state)[0];
   const input={commandId:randomUUID(),expectedVersion:f.row.version,action};
   assert.equal(realtimeRequestSchema.safeParse({type:'command',code:f.row.code,input}).success,true);
   await assert.rejects(commandMatch(f.pool,f.ids[1-seat],'session',f.row.code,input),{code:'NOT_YOUR_TURN'});
@@ -65,6 +68,7 @@ for(const game of Object.keys(gameDefinitions)){
   const sync=await getRoomSync(f.pool,f.ids[0],f.row.code);
   assert.equal(gameRoomSchema.safeParse(sync.room).success,true);
   if(game==='love-letter'){assert.equal(sync.reset,true);assert.deepEqual(sync.room.state.privateInfo,[]);assert.deepEqual(sync.room.state.legalActions,[]);assert.equal(sync.room.state.players[0].hand,null);}
+  if(game==='spyfall'){assert.equal(sync.reset,true);assert.equal(sync.room.state.briefing,null);assert.deepEqual(sync.room.state.legalActions,[]);}
  });
 }
 test('registro recusa configurações cruzadas e capacidade incompatível com o jogo',()=>{
@@ -73,6 +77,22 @@ test('registro recusa configurações cruzadas e capacidade incompatível com o 
  assert.equal(createMatchSchema.safeParse({...base,game:'flip7',options:{mode:'modern',brutal:false}}).success,false);
  assert.equal(createMatchSchema.safeParse({...base,game:'love-letter',capacity:5,options:{mode:'classic'}}).success,false);
  assert.equal(createMatchSchema.safeParse({...base,game:'love-letter',capacity:6,options:{mode:'modern'}}).success,true);
+});
+
+test('Spyfall aceita envios da mesma etapa com versão anterior e rejeita uma etapa encerrada',async()=>{
+ const f=fixture('spyfall');
+ const commands=f.ids.map((_,seat)=>({commandId:randomUUID(),expectedVersion:f.row.version,action:f.driver.projectFor(f.row.state,seat).legalActions[0]}));
+ for(const [seat,command] of commands.entries()){
+  assert.deepEqual(await commandMatch(f.pool,f.ids[seat],'session',f.row.code,command),{ok:true});
+ }
+ assert.equal(f.row.state.round,2);
+ await assert.rejects(commandMatch(f.pool,f.ids[0],'session',f.row.code,{...commands[0],commandId:randomUUID()}),{code:'VERSION_CONFLICT'});
+ const sync=await getRoomSync(f.pool,f.ids[0],f.row.code,1);
+ assert.equal(sync.reset,true);
+ assert.deepEqual(sync.frames,[]);
+ assert.ok(sync.room.state.briefing);
+ assert.equal(sync.room.state.legalActions[0].transmission,2);
+ assert.ok(f.events.every(event=>event.action.type==='step' && event.state.briefing===null));
 });
 test('adaptador recusa uma jogada ilegal mesmo ao validar cópias do snapshot',()=>{
  const f=fixture('flip7');

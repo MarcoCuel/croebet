@@ -1,4 +1,5 @@
 import { flip7Driver } from "../../../api/src/modules/games/flip7/driver";
+import { applySpyfall, createSpyfall, legalSignals, projectSpyfall } from "../../../api/src/modules/games/spyfall/engine";
 import { Server as SocketServer } from "socket.io";
 import { gameRoomSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
 import { createServer, type Server } from "node:http";
@@ -1237,7 +1238,7 @@ test("Solo em desenvolvimento permite intervenção e anúncio fora da vez sem e
  await page.reload();await expect(table).toBeVisible();
 });
 test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=>{
- prepareSolo();if(!loveRoom || loveRoom.status==="lobby" || !("game" in loveRoom.state))throw Error("Solo ausente");
+ prepareSolo();if(!loveRoom || loveRoom.status==="lobby" || !("game" in loveRoom.state) || loveRoom.state.game!=="solo")throw Error("Solo ausente");
  const state=loveRoom.state;state.turn=0;state.penalty=4;state.penaltyKind="draw4";
  state.legalActions=[{type:"solo-draw",seat:0},...(["red","yellow","green","blue"] as const).map(color=>({type:"solo-play" as const,seat:0,cardId:"wild",color,solo:false}))];
  await page.goto("/jogos/solo?partida=ABCDEF654321");
@@ -1256,4 +1257,66 @@ test("Solo continua em breve para contas comuns e o lobby dev limita a dez pesso
  await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).toBeDisabled();
  await page.getByRole("button",{name:"Jogar",exact:true}).click();
  await expect(page.getByRole("dialog").getByLabel("Duração",{exact:true})).toBeVisible();
+});
+
+test("Spyfall usa o lobby de desenvolvimento e apresenta sinal, votação e placar", async ({ page }) => {
+  upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", moduleId: "spyfall", slug: "spyfall", name: "Spyfall" };
+  sessionRole = "user";
+  await page.goto("/jogos/spyfall");
+  await expect(page.getByRole("heading", { name: "Spyfall", exact: true })).toBeVisible();
+  await expect(page.getByText("Em breve", { exact: true })).toBeVisible();
+  sessionRole = "admin";
+  await page.goto("/jogos/spyfall");
+  await page.getByRole("button", { name: "Jogar", exact: true }).click();
+  const settings = page.getByRole("dialog");
+  const count = settings.getByLabel("Número de jogadores");
+  await expect(count.locator("option").first()).toHaveText("3");
+  await count.selectOption("12");
+  await expect(settings.getByLabel("Modo", { exact: true })).toHaveValue("extended");
+
+  const code = "ABCDEF654321";
+  const options = { mode: "standard", phaseSeconds: "60" };
+  const setup = [{ name: "Ana", kind: "human" as const }, { name: "Bot 1", kind: "normal" as const }, { name: "Bot 2", kind: "normal" as const }];
+  let state = createSpyfall({ setup, options }, () => 0);
+  state.infiltrators = [2];
+  const setRoom = (seat: number | null, version: number) => {
+    loveRoom = gameRoomSchema.parse({
+      id: matchId, code, game: "spyfall", rulesVersion: 1, version, capacity: 3, options, hostId: id,
+      participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
+      development: true, bots: 2, status: state.stage === "result" ? "finished" : "playing",
+      state: projectSpyfall(state, seat),
+    });
+  };
+  const url = `/jogos/spyfall?partida=${code}`;
+  setRoom(null, 2);
+  await page.goto(url);
+  const board = page.getByTestId("spyfall-table");
+  await expect(board.getByText("Você está assistindo à partida.")).toBeVisible();
+  await expect(board.getByRole("heading", { name: "Equipe da estação" })).toHaveCount(0);
+  setRoom(0, 2);
+  await page.reload();
+  await expect(board.getByRole("heading", { name: "Equipe da estação" })).toBeVisible();
+  await expect(board.getByRole("timer")).toBeVisible();
+  await board.getByLabel("Escolha do sinal").selectOption("wave");
+  await board.getByRole("button", { name: "Enviar sinal" }).click();
+  await expect.poll(() => gameCommands[0]).toEqual({ type: "signal-send", seat: 0, transmission: 1, signal: "wave" });
+
+  for (let index = 0; index < 3; index++) {
+    for (const seat of state.players.keys()) state = applySpyfall(state, legalSignals(state, seat)[0]);
+  }
+  setRoom(0, 11);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(board.getByRole("heading", { name: "Votação secreta" })).toBeVisible();
+  await expect(board.getByLabel("Escolha do voto").locator("option[value='0']")).toHaveCount(0);
+  await board.getByLabel("Escolha do voto").selectOption("2");
+  await board.getByRole("button", { name: "Registrar voto" }).click();
+  await expect.poll(() => gameCommands[1]).toEqual({ type: "signal-vote", seat: 0, target: 2 });
+  for (const [seat, target] of [2, 2, null].entries()) state = applySpyfall(state, { type: "signal-vote", seat, target });
+  setRoom(0, 14);
+  await page.reload();
+  await expect(page.getByRole("dialog").getByText("Resultado da partida")).toBeVisible();
+  await page.getByRole("button", { name: "Fechar", exact: true }).last().click();
+  await expect(board.getByRole("heading", { name: "Placar final" })).toBeVisible();
+  await expect(board.getByLabel("Escolha do voto")).toHaveCount(0);
 });
