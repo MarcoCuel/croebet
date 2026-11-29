@@ -20,25 +20,25 @@ export type GameRankings = { wins: Ranking | null; flip7s?: Ranking | null };
 export function GameRanking({ gameName, category, data, className }: { gameName: string; category: GameRankingCategory; data: Ranking | null; className?: string }) {
   const titleId = useId();
   const label = labels[category];
-  const shown = data?.items.slice(0, 5) ?? [];
+  const shown = data?.items ?? [];
   const own = data?.own ?? null;
   const ownOutside = own && !shown.some(item => item.userId === own.userId) ? own : null;
   const amount = (value: number) => <>{format.format(value)}x</>;
-  return <Card asChild className={cn("space-y-3 p-0", className)}>
+  return <Card asChild className={cn("flex min-w-0 flex-col gap-3 p-0", className)}>
     <section aria-labelledby={titleId}>
-      <div className="flex items-start justify-between gap-3 p-4 pb-0">
+      <div className="flex shrink-0 items-start justify-between gap-3 p-4 pb-0">
         <h2 id={titleId} className="text-lg font-semibold leading-tight">{label.title}</h2>
       </div>
       {!data ? <p className="px-4 pb-4 text-sm text-muted">Ranking indisponível agora.</p> : !shown.length ? <EmptyState title={label.empty} description={label.description} /> : <>
-        <ol aria-label={category === "wins" ? `Ranking de vitórias em ${gameName}` : "Ranking de Flip 7 completados"} className="space-y-1">
+        <ol aria-label={category === "wins" ? `Ranking de vitórias em ${gameName}` : "Ranking de Flip 7 completados"} className="min-h-0 space-y-1 overflow-y-auto" tabIndex={0} data-lenis-prevent>
           {shown.map(item => <li key={item.userId} className="flex items-center gap-3 p-2 border-t border-contrast/6 first:border-0">
-            <span className="w-4 shrink-0 text-center text-xs font-semibold text-muted tabular-nums" aria-hidden="true">{item.position}</span>
+            <span className="w-6 shrink-0 text-center text-xs font-semibold text-muted tabular-nums" aria-hidden="true">{item.position}</span>
             <Avatar className="size-8 shrink-0" aria-hidden="true"><AvatarImage src={item.avatarUrl ?? undefined} /><AvatarFallback className="bg-contrast/6 text-[0.625rem]">{item.displayName.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
             <Link href={`/perfil/${encodeURIComponent(item.username)}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:text-brand" title={item.displayName}>{item.displayName}{item.userId === own?.userId && <span className="ml-1.5 text-xs font-normal text-brand">Você</span>}</Link>
             <span className="shrink-0 text-xs font-semibold tabular-nums">{amount(item.value)}</span>
           </li>)}
         </ol>
-        {ownOutside && <p className="border-t border-contrast/6 pt-3 text-sm text-muted">Sua posição: <span className="font-semibold text-foreground">{ownOutside.position}º</span><span className="float-right text-foreground">{amount(ownOutside.value)}</span></p>}
+        {ownOutside && <p className="shrink-0 border-t border-contrast/6 p-3 text-sm text-muted">Sua posição: <span className="font-semibold text-foreground">{ownOutside.position}º</span><span className="float-right text-foreground">{amount(ownOutside.value)}</span></p>}
       </>}
     </section>
   </Card>;

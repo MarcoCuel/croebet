@@ -7,8 +7,10 @@ export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery
   const period = query.category === "richest" ? "all" : query.period;
   // Saldo pertence à carteira, não a um jogo; a rota rejeita essa combinação.
   const game = query.category === "richest" ? null : query.game ?? null;
-  const gameFilter = game ? "and a.game_id=(select id from games where slug=$4)" : "";
-  const offset = (query.page - 1) * 10;
+  const gameFilter = game ? "and a.game_id=(select id from games where slug=$5)" : "";
+  const limit = query.limit ?? 10;
+  const offset = (query.page - 1) * limit;
+  const end = offset + limit;
   const result = await pool.query(`with bounds as (
     select case when $1='month' then date_trunc('month',now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo' else '-infinity'::timestamptz end as since
   ), metrics as (${query.category === "richest" ? `
@@ -61,15 +63,15 @@ export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery
       row_number() over(order by m.value desc,lower(u.username),u.id) as ordering
     from metrics m join users u on u.id::text=m.user_id
     where u.status='active' and u.deletion_scheduled_at is null ${query.category === "richest" ? "" : "and m.value>0"}
-  ) select * from ranked where (ordering>$2 and ordering<=$2+11) or "userId"=$3::uuid
-    order by ordering`, game ? [period, offset, viewer, game] : [period, offset, viewer]);
+  ) select * from ranked where (ordering>$2 and ordering<=$4) or "userId"=$3::uuid
+    order by ordering`, game ? [period, offset, viewer, end + 1, game] : [period, offset, viewer, end + 1]);
   const entry = (row: typeof result.rows[number]) => ({
     userId: row.userId, username: row.username, displayName: row.displayName, avatarUrl: avatarUrl(row.avatar_key),
     position: Number(row.position), value: Number(row.value), games: Number(row.games),
   });
   return rankingSchema.parse({ category: query.category, period, page: query.page,
-    items: result.rows.filter(row => Number(row.ordering)>offset && Number(row.ordering)<=offset+10).map(entry),
-    hasMore: result.rows.some(row => Number(row.ordering)===offset+11),
+    items: result.rows.filter(row => Number(row.ordering)>offset && Number(row.ordering)<=end).map(entry),
+    hasMore: result.rows.some(row => Number(row.ordering)===end+1),
     own: result.rows.find(row => row.userId===viewer) ? entry(result.rows.find(row => row.userId===viewer)!) : null,
   });
 }

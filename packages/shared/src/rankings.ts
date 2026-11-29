@@ -5,6 +5,7 @@ export const rankingQuerySchema = z.object({
   category: z.enum(["wins", "richest", "losers", "flip7s"]).default("wins"),
   period: z.enum(["month", "all"]).default("month"),
   page: z.coerce.number().int().min(1).max(10000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
   game: gameSlugSchema.optional(),
 });
 export const rankingEntrySchema = z.object({

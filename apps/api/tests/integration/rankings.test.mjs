@@ -68,6 +68,11 @@ test('PostgreSQL: rankings agregam empates, bots, saldo e derrotas sem depender 
     assert.equal(result.own.position,12); assert.equal(result.own.value,89);
     result=await readRanking(client,{category:'richest',period:'all',page:2},ids[0]);
     assert.equal(result.items.length,2); assert.equal(result.hasMore,false); assert.equal(result.own.position,1);
+    result=await readRanking(client,{category:'richest',period:'all',page:1,limit:100});
+    assert.equal(result.items.length,12); assert.equal(result.hasMore,false);
+    result=await readRanking(client,{category:'richest',period:'all',page:2,limit:5},ids[11]);
+    assert.deepEqual(result.items.map(item=>item.userId),ids.slice(5,10));
+    assert.equal(result.hasMore,true); assert.equal(result.own.position,12);
 
     const writeFrames = async (match, states) => {
       for (const [index, state] of states.entries()) {

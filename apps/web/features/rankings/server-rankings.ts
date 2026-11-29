@@ -8,6 +8,7 @@ export async function getRanking(query: RankingQuery) {
   const session = jar.get("__Host-croebet-session") ?? jar.get("croebet-session");
   const params = new URLSearchParams({ category: query.category, period: query.period, page: String(query.page) });
   if (query.game) params.set("game", query.game);
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
   try {
     const response = await fetch(`${process.env.API_INTERNAL_URL ?? "http://127.0.0.1:3001"}/api/v1/rankings?${params}`, {
       cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000),
@@ -18,7 +19,7 @@ export async function getRanking(query: RankingQuery) {
 }
 
 export async function getGameRankings(game: GameRecord): Promise<GameRankings> {
-  const query = { period: "all", page: 1, game: game.slug } as const;
+  const query = { period: "all", page: 1, limit: 100, game: game.slug } as const;
   const [wins, flip7s] = await Promise.all([
     getRanking({ ...query, category: "wins" }),
     (game.moduleId ?? game.slug) === "flip7" ? getRanking({ ...query, category: "flip7s" }) : undefined,

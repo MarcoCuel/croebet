@@ -1449,9 +1449,9 @@ export function LobbyScreen({
           {matchesSection}
         </div>
 
-        <div className="space-y-4 xl:sticky xl:top-(--header-height) xl:max-h-[var(--column-height)] xl:overflow-y-auto" data-lenis-prevent>
-          <GameRanking gameName={game.name} category="wins" data={rankings?.wins ?? null} className={rankings?.flip7s === undefined ? "xl:min-h-[var(--column-height)]" : undefined} />
-          {rankings?.flip7s !== undefined && <GameRanking gameName={game.name} category="flip7s" data={rankings.flip7s} />}
+        <div className="flex min-w-0 flex-col gap-4 [--ranking-half-height:calc((var(--column-height)_-_1rem)/2)] xl:sticky xl:top-(--header-height)">
+          <GameRanking gameName={game.name} category="wins" data={rankings?.wins ?? null} className={rankings?.flip7s === undefined ? "max-h-(--ranking-half-height) xl:h-(--column-height) xl:max-h-none" : "max-h-(--ranking-half-height)"} />
+          {rankings?.flip7s !== undefined && <GameRanking gameName={game.name} category="flip7s" data={rankings.flip7s} className="max-h-(--ranking-half-height)" />}
         </div>
       </div>
 

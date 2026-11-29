@@ -62,6 +62,7 @@ let api: Server;
 let sockets: SocketServer;
 let developmentHistory=false;
 let validForStats = true;
+let expandedRankings = false;
 let loveRoom: ReturnType<typeof gameRoomSchema.parse> | null = null;
 let personalMatches: PersonalMatches = {items:[]};
 let gameCommands:unknown[]=[];
@@ -125,12 +126,20 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
   if ((path === `/api/v1/games/${game.slug}` || path === "/api/v1/games/flip7") && game.enabled) return { status: 200, data: game };
   if (path === "/api/v1/rankings") {
     const category = url.searchParams.get("category") ?? "wins";
-    const items = category === "flip7s" ? [
+    let items = category === "flip7s" ? [
       { userId: matchId, username: "Beto", displayName: "Beto", avatarUrl: null, position: 1, value: 5, games: 2 },
     ] : [
       { userId: id, username: "Admin", displayName: "Admin", avatarUrl: null, position: 1, value: 3, games: 4 },
       { userId: matchId, username: "Beto", displayName: "Beto", avatarUrl: null, position: 2, value: 1, games: 2 },
     ];
+    if (expandedRankings) {
+      const count = Number(url.searchParams.get("limit") ?? 10);
+      items = Array.from({length: count}, (_, index) => ({
+        userId: `93089d02-0b34-4b78-9d3e-${String(index).padStart(12, "0")}`,
+        username: `Jogador${index + 1}`, displayName: `Jogador ${index + 1}`, avatarUrl: null,
+        position: index + 1, value: count - index, games: count,
+      }));
+    }
     return { status: 200, data: { category, period: url.searchParams.get("period") ?? "month", page: Number(url.searchParams.get("page") ?? 1), hasMore: false, own: null, items } };
   }
   return { status: 404, data: {} };
@@ -187,6 +196,7 @@ test.afterAll(async () => {
 test.beforeEach(async ({ page, context }) => {
   developmentHistory=false;
   validForStats = true;
+  expandedRankings = false;
   loveRoom = null;createRequest=undefined;roomWatches=[];gameCommands=[];personalMatches={items:[]};
   game = { id, seo: seoFieldsSchema.parse({}), slug: "flip7", name: "Flip 7", description: "", enabled: true, imageUrl: null, version: 1 }; failure = false; upcoming = null; sessionRole = "admin";
   await context.addCookies([{ name: "croebet-session", value: "games-test", url: "http://127.0.0.1:3100" }]);
@@ -1119,14 +1129,39 @@ test("hero do Flip 7 usa a capa quadrada e o lobby mostra os dois rankings", asy
  const ranking=page.getByRole("region",{name:"Mais vitoriosos",exact:true});
  await expect(ranking).toBeVisible();
  await expect(ranking.getByRole("list",{name:"Ranking de vitórias em Flip 7"}).getByRole("listitem")).toHaveCount(2);
- await expect(ranking.getByText("3 vitórias",{exact:true})).toBeVisible();
+ await expect(ranking.getByText("3x",{exact:true})).toBeVisible();
  await expect(ranking.getByRole("link",{name:"Admin",exact:true})).toHaveAttribute("href","/perfil/Admin");
  const flipRanking=page.getByRole("region",{name:"Mais Flip 7",exact:true});
  const flipLeader=flipRanking.getByRole("list",{name:"Ranking de Flip 7 completados"}).getByRole("listitem");
- await expect(flipLeader.getByText("5 Flip 7",{exact:true})).toBeVisible();
+ await expect(flipLeader.getByText("5x",{exact:true})).toBeVisible();
  await expect(flipLeader.getByRole("link",{name:"Beto",exact:true})).toHaveAttribute("href","/perfil/Beto");
  const [winsBox,flipBox]=await Promise.all([ranking.boundingBox(),flipRanking.boundingBox()]);
  expect(flipBox!.y).toBeGreaterThanOrEqual(winsBox!.y+winsBox!.height);
+});
+
+test("rankings do Flip 7 mostram 100 posições com rolagem independente", async ({page}) => {
+  expandedRankings = true;
+  await page.goto("/jogos/flip7");
+  const wins = page.getByRole("region", {name: "Mais vitoriosos", exact: true});
+  const flips = page.getByRole("region", {name: "Mais Flip 7", exact: true});
+  const winsList = wins.getByRole("list");
+  const flipsList = flips.getByRole("list");
+  for (const card of [wins, flips]) {
+    await expect(card.getByRole("listitem")).toHaveCount(100);
+    const height = await card.evaluate(element => {
+      const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const navbarRem = Number.parseFloat(getComputedStyle(element).getPropertyValue("--header-height"));
+      return {actual: element.getBoundingClientRect().height, maximum: (window.innerHeight - (navbarRem + 2) * rootFontSize) / 2};
+    });
+    expect(height.actual).toBeLessThanOrEqual(height.maximum + 1);
+  }
+  await winsList.focus();
+  await page.keyboard.press("End");
+  await expect.poll(() => winsList.evaluate(element => element.scrollTop + element.clientHeight >= element.scrollHeight - 1)).toBe(true);
+  expect(await flipsList.evaluate(element => element.scrollTop)).toBe(0);
+  await flipsList.focus();
+  await page.keyboard.press("End");
+  await expect.poll(() => flipsList.evaluate(element => element.scrollTop + element.clientHeight >= element.scrollHeight - 1)).toBe(true);
 });
 
 test("sidebar do jogo mostra jogadores e duração", async ({page}) => {

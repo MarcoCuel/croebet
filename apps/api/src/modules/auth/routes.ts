@@ -83,7 +83,7 @@ export const authRoutes: FastifyPluginAsync<{ pool: Pool; config: ReturnType<typ
     if (input.data.game && input.data.category === "richest") return reply.code(400).send({ error: { code: "INVALID_REQUEST", message: "O ranking de saldo não é filtrado por jogo." } });
     const user = await current(request.cookies[sessionName]);
     if (user) return readRanking(pool, input.data, user.id);
-    const key = `${input.data.category}:${input.data.period}:${input.data.page}:${input.data.game ?? ""}`;
+    const key = `${input.data.category}:${input.data.period}:${input.data.page}:${input.data.limit ?? ""}:${input.data.game ?? ""}`;
     return publicRanking(key, () => readRanking(pool, input.data, null));
   });
   await chatRoutes(app, { pool, current, sessionName, limit });
