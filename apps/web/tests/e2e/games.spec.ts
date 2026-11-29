@@ -1241,7 +1241,7 @@ test("Solo em desenvolvimento permite intervenção e anúncio fora da vez sem e
  await page.reload();await expect(table).toBeVisible();
 });
 test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=>{
- prepareSolo();if(!loveRoom || loveRoom.status==="lobby" || !("game" in loveRoom.state))throw Error("Solo ausente");
+ prepareSolo();if(!loveRoom || loveRoom.status==="lobby" || !("game" in loveRoom.state) || loveRoom.state.game!=="solo")throw Error("Solo ausente");
  const state=loveRoom.state;state.turn=0;state.penalty=4;state.penaltyKind="draw4";
  state.legalActions=[{type:"solo-draw",seat:0},...(["red","yellow","green","blue"] as const).map(color=>({type:"solo-play" as const,seat:0,cardId:"wild",color,solo:false}))];
  await page.goto("/jogos/solo?partida=ABCDEF654321");
