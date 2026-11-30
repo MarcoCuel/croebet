@@ -146,8 +146,8 @@ function RevealedInfluences({ roles }: { roles: string[] }) {
 }
 
 function CoinCount({ coins }: { coins: number }) {
-  return <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-muted">
-    <Coins className="size-3 sm:size-3.5" aria-hidden="true" />{coins}
+  return <span className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold tabular-nums text-quaternary">
+    <Coins className="size-4" aria-hidden="true" />{coins}
     <span className="sr-only"> {coins === 1 ? "moeda" : "moedas"}</span>
   </span>;
 }
@@ -164,7 +164,7 @@ const seatPositions: readonly (readonly [row: number, column: number])[][] = [
 const treasuryCoins = [[5, 45], [19, 27], [32, 43], [45, 15], [50, 44], [64, 28], [69, 48], [15, 62], [36, 70], [58, 62], [69, 73]];
 function CoinPiece({ style }: { style: CSSProperties }) {
   return <Image src="/games/coup/coin.png" alt="" width={300} height={192} unoptimized
-    className="pointer-events-none absolute h-auto w-6 select-none" style={style} />;
+    className="pointer-events-none absolute h-auto w-7 select-none" style={style} />;
 }
 
 function CoupSeat({ state, participants, seat, coins, playing, play, children }: {
@@ -184,8 +184,8 @@ function CoupSeat({ state, participants, seat, coins, playing, play, children }:
       className={cn("relative grid min-w-0 justify-items-center gap-2",
         current && "border-brand/40")}>
       <CoupSpeechBubble play={play} players={state.players} seat={seat} />
-      <div className="flex w-full min-w-0 items-center justify-between gap-1 [contain:inline-size] sm:gap-1.5">
-        <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
+      <div className="flex w-full min-w-0 items-center justify-between gap-1 [contain:inline-size] sm:gap-2">
+        <div className="flex min-w-0 items-center gap-1 sm:gap-2">
           <ProfileAvatar profile={profile} className={cn("size-4 shrink-0 sm:size-7", !player.active && "opacity-50")} />
           <p className="truncate text-xs font-semibold sm:text-sm" title={player.name}>{player.name}</p>
         </div>
@@ -237,6 +237,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
   const action = onTurn && targetPrompt?.step === state.step ? turnActions.find(entry => entry.id === targetPrompt.action) : undefined;
   const targets = action ? choices.filter(choice => choice.key.startsWith(action.id + ":")) : [];
   const responses = state.phase === "action" ? [] : choices.filter(choice => !choice.key.startsWith("card:"));
+  const answeringChallenge = state.phase === "answer-challenge";
   const pending = court.pending;
   const visiblePlay = pending
     ? court.lastPlay ?? { ...pending, reactions: [] }
@@ -253,6 +254,9 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
     status = action && targets.length ? `Escolha o alvo · ${coupActionLabels[action.id]}` : "Sua vez";
   } else if (state.phase === "action" && waiting) {
     status = `Vez de ${turnName}`;
+  } else if (answeringChallenge) {
+    status = !choices.length ? `Aguardando ${turnName} responder ao desafio`
+      : responses.length ? "Comprove ou escolha uma carta para perder" : "Escolha uma carta para perder";
   } else if (state.phase === "loss") {
     status = waiting ? `${turnName} vai revelar uma carta` : "Escolha uma carta para revelar";
   } else if (state.phase === "exchange") {
@@ -275,7 +279,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
         {court.ownHand.map((role, index) => {
           const choice = choices.find(option => option.key === `card:${index}`);
           return choice ? (
-            <Button key={index} variant="flat" aria-label={role} data-coup-hidden disabled={busy} onClick={() => choose(choice)}
+            <Button key={index} variant="flat" aria-label={answeringChallenge ? `Perder ${role}` : role} data-coup-hidden disabled={busy} onClick={() => choose(choice)}
               className={cn(cardShape, "p-0 enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")}>
               <InfluenceArt role={role} />
             </Button>
@@ -334,8 +338,11 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
               <h2 id={`${guideId}-title`} className="text-sm text-muted mb-4">Ações do turno</h2>
               <ul className="grid gap-2">
                 {turnActions.map(({ id, role, icon: Icon, description }) => {
-                  const direct = onTurn ? choices.find(choice => choice.key === id) : undefined;
-                  const targeted = onTurn && choices.some(choice => choice.key.startsWith(id + ":"));
+                  const eligibleTargets = onTurn ? choices.filter(choice => choice.key.startsWith(id + ":")) : [];
+                  const direct = eligibleTargets.length === 1
+                    ? eligibleTargets[0]
+                    : onTurn && choices.find(choice => choice.key === id);
+                  const targeted = eligibleTargets.length > 1;
                   const disabled = busy || (!direct && !targeted);
                   const selected = action?.id === id;
                   return (
@@ -385,10 +392,11 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
             {responses.map(choice => {
               const blockRole = choice.key.startsWith("block:") ? choice.key.slice("block:".length) : undefined;
               const challengeRole = choice.key === "challenge" ? pending?.block?.role ?? pending?.role : undefined;
-              const role = blockRole ?? challengeRole;
+              const proving = choice.key.startsWith("prove:");
+              const role = blockRole ?? challengeRole ?? (proving ? choice.label : undefined);
               return (
                 <Button size="sm" key={choice.key} variant={choice.key === "pass" ? "default" : "secondary"} disabled={busy} onClick={() => choose(choice)}>
-                  {choice.key === "pass" ? "Aceitar" : blockRole ? "Bloquear com" : choice.label}
+                  {choice.key === "pass" ? "Aceitar" : blockRole ? "Bloquear com" : proving ? "Comprovar" : choice.label}
                   {role && <> <RoleBadge role={role} /></>}
                 </Button>
               );

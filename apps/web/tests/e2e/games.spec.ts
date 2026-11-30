@@ -1468,7 +1468,7 @@ for (const moduleId of socialIds) {
       const seats = board.getByRole("list", { name: "Assentos da mesa" });
       await expect(seats.getByRole("img", { name: "Oculta", exact: true })).toHaveCount(2);
       await expect(board.getByRole("img", { name: "Baralho" }).locator("img")).toHaveAttribute("src", /card\.png/);
-      await expect(board.getByText("11 cartas", { exact: true })).toBeVisible();
+      await expect(board.getByRole("img", { name: "Baralho", exact: true })).toHaveText(/11$/);
       await expect(ownHand.getByRole("img", { name: projection.coup!.ownHand[0], exact: true }).first()).toBeVisible();
       await expect(ownHand.getByRole("button")).toHaveCount(0);
       const guide = board.getByRole("region", { name: "Ações do turno" });
@@ -1480,12 +1480,7 @@ for (const moduleId of socialIds) {
       await expect(guide.getByRole("button", { name: /^Golpe/ })).toBeDisabled();
       await expect(bar).toHaveCSS("position", "fixed");
       await guide.getByRole("button", { name: /^Roubar/ }).click();
-      await expect(bar.getByRole("status")).toContainText("Escolha o alvo");
-      await expect(bar.getByRole("button", { name: "Bot 1" })).toBeVisible();
-      await bar.getByRole("button", { name: "Cancelar" }).click();
       await expect(bar.getByRole("group", { name: "Alvos disponíveis" })).toHaveCount(0);
-      await guide.getByRole("button", { name: /^Roubar/ }).click();
-      await bar.getByRole("button", { name: "Bot 1" }).click();
       expectedKey = "steal:1";
     } else {
       await choices.getByRole("button", { name: projection.choices[0].label, exact: true }).first().click();
@@ -1591,6 +1586,10 @@ for (const moduleId of socialIds) {
       move(0, "challenge");
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 14, state: driver.projectFor(state, seat) });
       sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+      await expect(status).toHaveText("Aguardando Bot 1 responder ao desafio");
+      move(1, "prove:0");
+      loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 15, state: driver.projectFor(state, seat) });
+      sockets.emit("room", { room: loveRoom, frames: [], reset: true });
       const proof = board.locator("[data-coup-proof]");
       await expect(proof).toBeVisible();
       await expect(proof.locator("img").first()).toHaveAttribute("src", /duque\.png/);
@@ -1599,6 +1598,56 @@ for (const moduleId of socialIds) {
     }
   });
 }
+
+test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", async ({ page }) => {
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  const setup = ["Ana", "Beto", "Caio"].map(name => ({ name, kind: "human" as const }));
+  let state = driver.parse({
+    ...driver.create({ setup, options }, "Ana") as object,
+    hands: [["Capitão", "Duque"], ["Condessa", "Assassino"], ["Embaixador", "Duque"]],
+  });
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+  loveRoom = gameRoomSchema.parse({
+    id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 2,
+    capacity: 3, options, hostId: id, development: true, status: "playing", bots: 0,
+    participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
+    state: driver.projectFor(state, 0),
+  });
+  await page.goto(`/jogos/${gameId}?partida=${code}`);
+  const board = page.getByTestId("coup-table");
+  const bar = board.locator("[data-game-actions]");
+  const steal = board.getByRole("button", { name: /^Roubar/ });
+  const targets = bar.getByRole("group", { name: "Alvos disponíveis" });
+  await steal.click();
+  await expect(targets.getByRole("button", { name: "Beto" })).toBeVisible();
+  await expect(targets.getByRole("button", { name: "Caio" })).toBeVisible();
+  await targets.getByRole("button", { name: "Cancelar" }).click();
+  await expect(targets).toHaveCount(0);
+  expect(gameCommands).toHaveLength(0);
+  await steal.click();
+  await targets.getByRole("button", { name: "Caio" }).click();
+  await expect.poll(() => gameCommands[0]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "steal:2" });
+
+  const move = (seat: number, key: string) => {
+    state = driver.apply(state, { type: "social-choice", game: gameId, seat, key });
+  };
+  move(0, "steal:2");
+  move(1, "challenge");
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 4, state: driver.projectFor(state, 0) });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  const prove = bar.getByRole("button", { name: "Comprovar Capitão" });
+  const hand = board.getByRole("region", { name: "Sua mão" });
+  await expect(bar.getByRole("status")).toHaveText("Comprove ou escolha uma carta para perder");
+  await expect(hand.getByRole("button", { name: "Perder Capitão" })).toBeEnabled();
+  await expect(hand.getByRole("button", { name: "Perder Duque" })).toBeEnabled();
+  await prove.click();
+  await expect.poll(() => gameCommands[1]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "prove:0" });
+  await hand.getByRole("button", { name: "Perder Duque" }).click();
+  await expect.poll(() => gameCommands[2]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "card:1" });
+});
 
 test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async ({ page }) => {
   const gameId = "coup";

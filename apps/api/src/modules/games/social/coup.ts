@@ -38,6 +38,7 @@ const schema = base.extend({
   blocker: z.number(),
   blockRole: z.string(),
   defense: z.string().optional(),
+  challenge: z.object({ challenger: z.number().int().nonnegative(), counter: z.boolean() }).optional(),
   after: z.enum(["end", "resolve", "blocked", "block", "retry"]),
   keep: z.number(),
   cardEvents: z.array(coupCardEventSchema).optional(),
@@ -147,22 +148,12 @@ function proceed(s: S) {
   else end(s);
 }
 function challenge(s: S, seat: number) {
-  const counter = s.phase === "challenge-block",
-    owner = counter ? s.blocker : s.actor,
-    role = counter ? s.blockRole : claim[s.action];
-  const at = s.hands[owner].indexOf(role);
+  const counter = s.phase === "challenge-block";
+  const owner = counter ? s.blocker : s.actor;
   log(s, s.players[seat].name + " desafiou " + s.players[owner].name + ".");
-  if (at >= 0) {
-    s.deck = shuffled([...s.deck, role]);
-    s.hands[owner][at] = s.deck.pop()!;
-    s.cardEvents?.push({ kind: "proof", seat: owner, role });
-    s.proofSlot = at;
-    log(s, "Reivindicação comprovada: " + role + ".");
-    lose(s, seat, counter ? "blocked" : "block");
-  } else {
-    log(s, "Blefe descoberto.");
-    lose(s, owner, counter ? "resolve" : "end");
-  }
+  s.challenge = { challenger: seat, counter };
+  s.phase = "answer-challenge";
+  s.turn = owner;
 }
 export const coup: Rules<S> = {
   id: "coup",
@@ -194,6 +185,7 @@ export const coup: Rules<S> = {
         claim: "Desafiar a influência?",
         block: "Declarar bloqueio?",
         "challenge-block": "Contestar o bloqueio?",
+        "answer-challenge": "Responder ao desafio",
         loss: "Escolha a influência que será revelada",
         exchange: "Devolva duas cartas à corte",
         over: "Última família com influência",
@@ -257,8 +249,14 @@ export const coup: Rules<S> = {
           : [opt(k, names[k] + (claim[k] ? " · " + claim[k] : ""))],
       );
     }
-    if (s.phase === "loss" || s.phase === "exchange")
-      return s.hands[i].map((v, n) => opt("card:" + n, v));
+    if (s.challenge || s.phase === "loss" || s.phase === "exchange") {
+      const cards = s.hands[i].map((v, n) => opt("card:" + n, v));
+      if (!s.challenge) return cards;
+      const role = s.challenge.counter ? s.blockRole : claim[s.action];
+      const slot = s.hands[i].indexOf(role);
+      if (slot >= 0) cards.push(opt("prove:" + slot, role));
+      return cards;
+    }
     const options = [opt("pass", s.phase === "block" ? "Passar" : "Aceitar")];
     if (s.phase !== "block") options.push(opt("challenge", "Desafiar"));
     if (s.phase === "block" || canDefendClaim(s, i)) {
@@ -289,6 +287,22 @@ export const coup: Rules<S> = {
       else if (k === "aid") offerBlock(s);
       else resolve(s);
       return;
+    }
+    if (s.challenge) {
+      const { challenger, counter } = s.challenge;
+      delete s.challenge;
+      if (k === "prove") {
+        const slot = Number(arg);
+        const role = s.hands[i][slot];
+        s.deck = shuffled([...s.deck, role]);
+        s.hands[i][slot] = s.deck.pop()!;
+        s.cardEvents.push({ kind: "proof", seat: i, role });
+        s.proofSlot = slot;
+        log(s, "Reivindicação comprovada: " + role + ".");
+        lose(s, challenger, counter ? "blocked" : "block");
+        return;
+      }
+      lose(s, i, counter ? "resolve" : "end");
     }
     if (s.phase === "loss") {
       const [role] = s.hands[i].splice(Number(arg), 1);
@@ -338,6 +352,8 @@ export const coup: Rules<S> = {
     declareBlock(s, i, arg);
   },
   bot: (options) => {
+    const proof = options.find((option) => option.key.startsWith("prove:"));
+    if (proof) return proof;
     const coups = options.filter((o) => o.key.startsWith("coup:"));
     return choose(coups.length ? coups : options);
   },
