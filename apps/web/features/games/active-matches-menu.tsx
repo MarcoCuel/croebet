@@ -76,11 +76,11 @@ export function ActiveMatchesMenu() {
   useLobbyExpiration(items);
   if (!items.length) return null;
   const icon = <><PlayingCardsFan className="size-5" aria-hidden="true" />{items.some(item => item.yourTurn) && <span className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-tertiary" />}</>;
-  if (items.length === 1) return <Button asChild variant="default" size="icon" className="relative bg-brand">
+  if (items.length === 1) return <Button asChild variant="default" size="icon" className="relative bg-quaternary">
     <Link href={destination(items[0])} prefetch={false} aria-label={`Voltar à partida de ${items[0].gameName}`}>{icon}</Link>
   </Button>;
   return <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
-    <DropdownMenuTrigger asChild><Button variant="default" size="icon" className="relative bg-brand" aria-label={`Minhas partidas (${items.length})`}>{icon}</Button></DropdownMenuTrigger>
+    <DropdownMenuTrigger asChild><Button variant="default" size="icon" className="relative bg-quaternary" aria-label={`Minhas partidas (${items.length})`}>{icon}</Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-80 space-y-1 p-2 max-h-[min(32rem,70dvh)] overflow-y-auto">
       <DropdownMenuLabel>Minhas partidas</DropdownMenuLabel>
       {items.map(item => <div key={item.code} className="rounded-lg bg-contrast/4 p-2">

@@ -745,7 +745,7 @@ test("PostgreSQL: novo host fica confirmado e reentrada aceita o valor atual",as
 
 test("PostgreSQL: testes restritos a admin/convite, sem economia nem histórico oficial",async t=>{
  const {pool,actors,sessions}=await environment(t);
- const {inviteLobbyPlayer,stepTest}=await import('../../dist/modules/matches/service.js');
+ const {endTest,inviteLobbyPlayer,stepTest}=await import('../../dist/modules/matches/service.js');
  const input={requestId:randomUUID(),game:'flip7',capacity:3,options:{mode:'classic',brutal:false},development:true,bots:1,onlyBots:false,entryAmount:0};
  await assert.rejects(createMatch(pool,actors[0],sessions[0],input),{code:'ADMIN_ONLY'});
  await pool.query("update users set role='admin' where id=$1",[actors[0]]);
@@ -773,7 +773,12 @@ test("PostgreSQL: testes restritos a admin/convite, sem economia nem histórico 
  assert.ok(response);const state=await getMatch(pool,actors[0],testRoom.code);assert.equal(state.status,'playing');assert.ok(state.state.players.every(p=>p.kind==='normal'));
  const command={commandId:randomUUID(),expectedVersion:state.version};await stepTest(pool,actors[0],sessions[0],testRoom.code,command);await stepTest(pool,actors[0],sessions[0],testRoom.code,command);
  assert.equal((await getMatch(pool,actors[0],testRoom.code)).version,state.version+1);
- await pool.query("update game_matches set status='abandoned' where id=$1",[testRoom.id]);
+ const cancel={commandId:randomUUID(),expectedVersion:state.version};
+ assert.deepEqual(await endTest(pool,actors[0],sessions[0],testRoom.code,cancel),{ok:true});
+ assert.deepEqual(await endTest(pool,actors[0],sessions[0],testRoom.code,cancel),{ok:true});
+ const {room:ended}=await getRoomSync(pool,actors[0],testRoom.code);
+ assert.equal(ended.status,'abandoned');
+ assert.equal(ended.version,state.version+2);
  }
 });
 

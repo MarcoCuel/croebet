@@ -623,7 +623,8 @@ export async function endTest(pool:Pool,actor:string,sessionHash:string,code:str
  if(!row || !row.development || row.owner_id!==actor)throw new MatchError("NOT_FOUND",404,"Teste não encontrado.");
  if(row.status==="abandoned")return {ok:true as const};
  if(row.status==="finished")throw new MatchError("MATCH_FINISHED",409,"A partida já terminou.");
- if(row.version!==input.expectedVersion)throw new MatchError("VERSION_CONFLICT",409,"A partida mudou.");
+ // Ending the whole test remains valid if a move advances it before we lock the row.
+ if(input.expectedVersion>row.version)throw new MatchError("VERSION_CONFLICT",409,"A partida mudou.");
  await client.query("update game_matches set status='abandoned',version=version+1,updated_at=clock_timestamp() where id=$1",[row.id]);
  return {ok:true as const};
  },true);

@@ -264,13 +264,13 @@ export function Topbar({
           <div className="flex shrink-0 items-center justify-self-end gap-2">
             <MatchNavbarControls />
 
-            <Suspense>
-              <ActiveMatchesMenu />
-            </Suspense>
-
             <div className="hidden lg:contents">
               <GeneralChat />
             </div>
+
+            <Suspense>
+              <ActiveMatchesMenu />
+            </Suspense>
 
             <AccountMenu name={username} />
 

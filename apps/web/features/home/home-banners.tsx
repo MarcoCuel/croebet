@@ -59,7 +59,7 @@ export function HomeBanners() {
           </Button>
         )}
       </Banner>
-      <Banner className="bg-secondary">
+      <Banner className="bg-radial-[circle_at_center_right] from-secondary to-surface">
         <CroinBanner className="absolute -top-10 -right-24 -z-10 flex w-[80%] items-center justify-center xl:w-[60%]" />
         <Heading variant="banner" className="text-white">
           Pegue seu <br />bônus diário
