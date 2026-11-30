@@ -20,7 +20,7 @@ function act(s, id, key, seat = s.turn, text) {
       type: "social-choice",
       game: id,
       seat,
-      key,
+      key: id === "coup" ? d.projectFor(s, seat).choices.find(choice => choice.key.split("@", 1)[0] === key)?.key ?? key : key,
       ...(text ? { text } : {}),
     };
   assert.ok(d.authorize(s, seat, a), key);
@@ -147,14 +147,14 @@ test("Coup: reações públicas identificam os assentos até a próxima declara�
   s = act(s, "coup", "steal:1");
   delete s.lastPlay; // Uma partida salva antes dos balões ainda pode receber respostas.
   assert.deepEqual(driver.projectFor(s, 1).choices.map(choice => choice.key), [
-    "pass", "challenge", "block:Capitão", "block:Embaixador",
+    "pass@1/claim", "challenge@1/claim", "block:Capitão@1/claim", "block:Embaixador@1/claim",
   ]);
   const accepted = act(act(s, "coup", "pass"), "coup", "pass");
   assert.equal(accepted.phase, "action");
   assert.deepEqual(accepted.coins, [4, 0, 2]);
 
   s = act(s, "coup", "block:Embaixador");
-  assert.deepEqual(driver.projectFor(s, 2).choices.map(choice => choice.key), ["pass", "challenge"]);
+  assert.deepEqual(driver.projectFor(s, 2).choices.map(choice => choice.key), ["pass@1/claim", "challenge@1/claim"]);
   assert.equal(driver.project(s).coup.pending.block, undefined);
 
   const bluff = act({ ...s, hands: [["Duque", "Assassino"], s.hands[1], s.hands[2]] }, "coup", "challenge");
@@ -182,6 +182,91 @@ test("Coup: reações públicas identificam os assentos até a próxima declara�
   });
   s = act(s, "coup", "income");
   assert.deepEqual(driver.project(s).coup.lastPlay, { action: "Renda", actor: 1, reactions: [] });
+});
+test("Coup: respostas simultâneas preservam o prazo e comandos ficam vinculados à janela", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
+  const driver = gameDriver("coup");
+  const initial = setup("coup", 4);
+  const claim = act(initial, "coup", "steal:1");
+  const reaction = (seat, key) => ({ type: "social-choice", game: "coup", seat, key });
+  const challenge = reaction(3, "challenge@1/claim");
+  assert.ok(driver.authorize(claim, 3, challenge));
+  assert.equal(driver.decisionFor(claim, 3).key, "1/claim");
+  assert.equal(driver.decisionFor(claim, 0), null);
+  assert.equal(driver.concurrentActions(challenge), true);
+  assert.equal(driver.concurrentActions(reaction(0, "prove:0")), false);
+  assert.equal(driver.project(claim).deadline, 16_000);
+
+  t.mock.timers.tick(5_000);
+  const accepted = act(claim, "coup", "pass", 2);
+  assert.equal(driver.decisionFor(accepted, 2), null);
+  assert.equal(driver.decisionFor(accepted, 3).key, "1/claim");
+  assert.equal(driver.project(driver.parse(JSON.parse(JSON.stringify(accepted)))).deadline, 16_000);
+  assert.ok(driver.authorize(accepted, 3, challenge));
+  const challenged = driver.apply(accepted, challenge);
+  assert.equal(driver.project(challenged).deadline, null);
+  assert.equal(driver.authorize(challenged, 1, reaction(1, "challenge@1/claim")), false);
+
+  const declaringBlock = act(accepted, "coup", "block:Embaixador", 1);
+  t.mock.timers.tick(10_000);
+  assert.equal(driver.authorize(declaringBlock, 3, challenge), false);
+  assert.equal(driver.authorize(declaringBlock, 3, reaction(3, "timeout")), false);
+  const awaitingBlockChallenge = driver.apply(declaringBlock, driver.automatic(declaringBlock));
+  assert.equal(awaitingBlockChallenge.phase, "challenge-block");
+  assert.equal(driver.project(awaitingBlockChallenge).deadline, 31_000);
+  assert.ok(driver.authorize(awaitingBlockChallenge, 0, reaction(0, "challenge@1/challenge-block")));
+  assert.ok(driver.authorize(awaitingBlockChallenge, 3, reaction(3, "challenge@1/challenge-block")));
+  assert.equal(driver.authorize(awaitingBlockChallenge, 3, challenge), false);
+  t.mock.timers.tick(15_000);
+  const resolved = driver.apply(awaitingBlockChallenge, driver.automatic(awaitingBlockChallenge));
+  assert.equal(resolved.phase, "action");
+  assert.equal(driver.project(resolved).deadline, null);
+  assert.deepEqual(resolved.coins, initial.coins);
+});
+
+test("Coup: expira silêncios, permite bloquear Ajuda externa fora da fila e recupera janelas antigas", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
+  const driver = gameDriver("coup");
+  const initial = setup("coup", 3);
+  const aid = act(initial, "coup", "aid");
+  assert.equal(act(aid, "coup", "block:Duque", 2).phase, "challenge-block");
+
+  const claim = act(initial, "coup", "steal:1");
+  delete claim.reactionDeadline;
+  const bootstrapped = driver.apply(claim, driver.automatic(claim));
+  assert.equal(driver.project(bootstrapped).deadline, 16_000);
+  assert.equal(driver.automatic(driver.replace(bootstrapped, 2)).seat, 2);
+  t.mock.timers.tick(15_000);
+  const resolved = driver.apply(bootstrapped, driver.automatic(bootstrapped));
+  assert.deepEqual(resolved.coins, [4, 0, 2]);
+  assert.deepEqual(resolved.lastPlay.reactions, [{ seat: 1, kind: "accept" }, { seat: 2, kind: "accept" }]);
+});
+
+test("Coup: devolve o custo de Assassinar derrubado por desafio e mantém o custo após bloqueio", () => {
+  const initial = setup("coup");
+  initial.coins[0] = 4;
+  const assassination = act(initial, "coup", "kill:1");
+  const blocked = act(assassination, "coup", "block:Condessa");
+  assert.equal(act(blocked, "coup", "pass").coins[0], 1);
+  const challenged = act(assassination, "coup", "challenge");
+  assert.equal(act(challenged, "coup", "card:0").coins[0], 4);
+});
+
+test("Coup: rouba as moedas do alvo eliminado depois de perder o desafio ao bloqueio", () => {
+  for (const count of [2, 3]) {
+    const initial = setup("coup", count);
+    initial.hands[1] = ["Duque"];
+    initial.coins[1] = 5;
+    let state = act(initial, "coup", "steal:1");
+    state = act(state, "coup", "block:Embaixador", 1);
+    if (count === 3) state = act(state, "coup", "pass", 2);
+    state = act(state, "coup", "challenge", 0);
+    state = act(state, "coup", "card:0", 1);
+    assert.equal(state.coins[0], initial.coins[0] + 2);
+    assert.equal(state.coins[1], 0);
+    assert.equal(state.players[1].active, false);
+    assert.equal(state.phase, count === 2 ? "over" : "action");
+  }
 });
 test("Dixit: três jogadores enviam cinco imagens, voto na própria imagem é recusado e a pontuação é conferível", () => {
   let s = setup("dixit");

@@ -26,6 +26,7 @@ const claim: Record<string, string> = {
   exchange: "Embaixador",
 };
 const names: Readonly<Record<string, string>> = coupActionLabels;
+const reactionDurationMs = 15_000;
 const schema = base.extend({
   deck: z.array(z.string()),
   hands: z.array(z.array(z.string())),
@@ -35,6 +36,7 @@ const schema = base.extend({
   target: z.number(),
   action: z.string(),
   queue: z.array(z.number()),
+  reactionDeadline: z.number().int().positive().optional(),
   blocker: z.number(),
   blockRole: z.string(),
   defense: z.string().optional(),
@@ -49,6 +51,18 @@ const schema = base.extend({
   }).optional(),
 });
 type S = z.infer<typeof schema>;
+function reacting(s: S) {
+  return s.phase === "claim" || s.phase === "block" || s.phase === "challenge-block";
+}
+function reactionScope(s: S) {
+  return `${s.round}/${s.phase}`;
+}
+function expired(s: S) {
+  return s.reactionDeadline !== undefined && Date.now() >= s.reactionDeadline;
+}
+function startReactionClock(s: S) {
+  s.reactionDeadline = Date.now() + reactionDurationMs;
+}
 function playDetails(s: S, actor: number) {
   return {
     action: names[s.action],
@@ -74,6 +88,7 @@ function wait(s: S, phase: string, queue: number[]) {
   s.phase = phase;
   s.queue = queue;
   s.turn = queue[0];
+  startReactionClock(s);
 }
 function lose(s: S, seat: number, after: S["after"]) {
   s.phase = "loss";
@@ -89,16 +104,17 @@ function blocks(s: S) {
         ? ["Condessa"]
         : [];
 }
+function steal(s: S) {
+  const amount = Math.min(2, s.coins[s.target]);
+  s.coins[s.target] -= amount;
+  s.coins[s.actor] += amount;
+}
 function resolve(s: S) {
   const { actor: a, target: t, action: k } = s;
   if (k === "kill" || k === "coup") {
     if (s.players[t].active) return lose(s, t, "end");
   }
-  if (k === "steal" && s.players[t].active) {
-    const n = Math.min(2, s.coins[t]);
-    s.coins[t] -= n;
-    s.coins[a] += n;
-  }
+  if (k === "steal" && s.players[t].active) steal(s);
   if (k === "tax") s.coins[a] += 3;
   if (k === "income") s.coins[a]++;
   if (k === "aid") s.coins[a] += 2;
@@ -138,20 +154,26 @@ function canDefendClaim(s: S, seat: number) {
   return s.phase === "claim" && s.target === seat && blocks(s).length > 0;
 }
 function proceed(s: S) {
-  s.queue.shift();
   if (s.queue.length) {
     s.turn = s.queue[0];
     return;
   }
+  delete s.reactionDeadline;
   if (s.phase === "claim") offerBlock(s);
   else if (s.phase === "block") resolve(s);
   else end(s);
+}
+function accept(s: S, seat: number) {
+  if (canDefendClaim(s, seat)) s.defense = "pass";
+  recordReaction(s, seat, s.phase === "challenge-block" ? "accept-block" : "accept");
 }
 function challenge(s: S, seat: number) {
   const counter = s.phase === "challenge-block";
   const owner = counter ? s.blocker : s.actor;
   log(s, s.players[seat].name + " desafiou " + s.players[owner].name + ".");
   s.challenge = { challenger: seat, counter };
+  s.queue = [];
+  delete s.reactionDeadline;
   s.phase = "answer-challenge";
   s.turn = owner;
 }
@@ -179,6 +201,7 @@ export const coup: Rules<S> = {
     };
   },
   screen: (s, i) => ({
+    deadline: s.reactionDeadline,
     heading: (
       {
         action: "Escolha uma ação",
@@ -225,6 +248,16 @@ export const coup: Rules<S> = {
     ),
   }),
   choices: (s, i) => {
+    if (reacting(s)) {
+      if (!s.queue.includes(i) || (s.players[i].kind === "human" && expired(s))) return [];
+      const scope = reactionScope(s);
+      const options = [opt(`pass@${scope}`, s.phase === "block" ? "Passar" : "Aceitar")];
+      if (s.phase !== "block") options.push(opt(`challenge@${scope}`, "Desafiar"));
+      if (s.phase === "block" || canDefendClaim(s, i)) {
+        options.push(...blocks(s).map(role => opt(`block:${role}@${scope}`, "Bloquear como " + role)));
+      }
+      return options;
+    }
     if (i !== s.turn || s.phase === "over") return [];
     if (s.phase === "action") {
       const ops =
@@ -257,15 +290,10 @@ export const coup: Rules<S> = {
       if (slot >= 0) cards.push(opt("prove:" + slot, role));
       return cards;
     }
-    const options = [opt("pass", s.phase === "block" ? "Passar" : "Aceitar")];
-    if (s.phase !== "block") options.push(opt("challenge", "Desafiar"));
-    if (s.phase === "block" || canDefendClaim(s, i)) {
-      options.push(...blocks(s).map((role) => opt("block:" + role, "Bloquear como " + role)));
-    }
-    return options;
+    return [];
   },
   move: (s, i, key) => {
-    const [k, arg] = key.split(":");
+    const [k, arg] = key.split("@", 1)[0].split(":");
     s.cardEvents = [];
     delete s.proofSlot;
     if (s.phase === "action") {
@@ -302,6 +330,7 @@ export const coup: Rules<S> = {
         lose(s, challenger, counter ? "blocked" : "block");
         return;
       }
+      if (!counter && s.action === "kill") s.coins[i] += 3;
       lose(s, i, counter ? "resolve" : "end");
     }
     if (s.phase === "loss") {
@@ -310,6 +339,7 @@ export const coup: Rules<S> = {
       s.cardEvents.push({ kind: "loss", seat: i });
       log(s, s.players[i].name + " revelou " + role + ".");
       if (!s.hands[i].length) {
+        if (s.after === "resolve" && s.action === "steal" && s.target === i) steal(s);
         s.players[i].active = false;
         s.coins[i] = 0;
       }
@@ -332,9 +362,19 @@ export const coup: Rules<S> = {
       }
       return;
     }
+    if (k === "start-reactions") {
+      startReactionClock(s);
+      return;
+    }
+    if (k === "timeout") {
+      for (const seat of s.queue) accept(s, seat);
+      s.queue = [];
+      proceed(s);
+      return;
+    }
     if (k === "pass") {
-      if (canDefendClaim(s, i)) s.defense = "pass";
-      recordReaction(s, i, s.phase === "challenge-block" ? "accept-block" : "accept");
+      accept(s, i);
+      s.queue = s.queue.filter(seat => seat !== i);
       proceed(s);
       return;
     }
@@ -346,11 +386,20 @@ export const coup: Rules<S> = {
     if (canDefendClaim(s, i)) {
       // Finish challenges to the action before opening challenges to the defense.
       s.defense = arg;
+      s.queue = s.queue.filter(seat => seat !== i);
       proceed(s);
       return;
     }
     declareBlock(s, i, arg);
   },
+  systemAction: s => {
+    if (!reacting(s)) return undefined;
+    if (s.reactionDeadline === undefined) return "start-reactions";
+    if (expired(s)) return "timeout";
+  },
+  botSeat: s => reacting(s) ? s.queue.find(seat => s.players[seat].kind === "normal") : undefined,
+  concurrentAction: action => action.game === "coup" && action.key.includes("@"),
+  decisionKey: s => reacting(s) ? reactionScope(s) : s.round + ":" + s.step,
   bot: (options) => {
     const proof = options.find((option) => option.key.startsWith("prove:"));
     if (proof) return proof;

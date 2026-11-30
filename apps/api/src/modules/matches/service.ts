@@ -478,7 +478,10 @@ export async function commandMatch(pool: Pool, actor: string, sessionHash: strin
     const versionConflict=()=>new MatchError("VERSION_CONFLICT",409,"A partida mudou. Sincronize para continuar.");
     if(row.status!=="playing" || input.expectedVersion>row.version) throw versionConflict();
     const driver=resolveDriver(row);
-    if(stale && !(driver.concurrentActions && driver.authorize && "action" in input && !abandon)) throw versionConflict();
+    if(stale && !(
+      driver.authorize && "action" in input && !abandon &&
+      (driver.concurrentActions === true || driver.concurrentActions?.(input.action))
+    )) throw versionConflict();
     await authorizeTest(client,row,actor);
     const state=driver.parse(row.state);
     if(!driver.human(state,member.seat))throw new MatchError("PARTICIPATION_ENDED",403,"Um bot já controla sua vaga.");

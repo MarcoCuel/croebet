@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { z } from "zod";
-import type { Choice, SocialId, SocialView } from "@croebet/shared";
+import type { Choice, SocialAction, SocialId, SocialView } from "@croebet/shared";
 import { shuffleItems } from "../cards.ts";
 export const person = z.object({
   name: z.string(),
@@ -86,6 +86,10 @@ export interface Rules<S extends Base> {
     seat: number,
   ) => { key: string; text?: string };
   expired?: (s: S) => boolean;
+  systemAction?: (s: S) => string | undefined;
+  botSeat?: (s: S) => number | undefined;
+  concurrentAction?: (action: SocialAction) => boolean;
+  decisionKey?: (s: S, seat: number) => string;
 }
 export function choose(choices: Choice[]) {
   return choices[randomInt(choices.length)];

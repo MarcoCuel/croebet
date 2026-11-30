@@ -17,7 +17,7 @@ import { GameControls } from "../game-controls";
 import { GameTableLayout } from "../game-table-layout";
 import type { GamePresentation, GameTableProps } from "../game-module";
 import { playerProfile } from "../player-name";
-import { CoupTable, formatCoupHistory } from "./coup-table";
+import { CoupCoinCount, CoupTable, formatCoupHistory } from "./coup-table";
 import { DixitCard } from "./face";
 
 const rules = {
@@ -80,23 +80,25 @@ function Players({ state, participants, ownSeat, playing }: {
       {state.players.map((player, seat) => {
         const current = playing && state.turn === seat;
         const profile = playerProfile(participants, seat, player.name);
+        const coupSeat = state.coup?.seats[seat];
         return <li key={seat} data-player-seat={seat} className="flex min-w-0 items-center gap-2 rounded-panel p-2" aria-current={current || undefined}>
           <div className="relative shrink-0">
             <ProfileLink profile={profile} aria-label={player.name} className="block">
               <ProfileAvatar profile={profile} className={cn("size-9", current && "ring-2 ring-brand", !player.active && "opacity-50")} />
             </ProfileLink>
-            {player.kind !== "human" && <span role="img" aria-label="Bot" title="Bot" className="absolute -top-1 -left-1 rounded-full bg-surface">
+            {!coupSeat && player.kind !== "human" && <span role="img" aria-label="Bot" title="Bot" className="absolute -top-1 -left-1 rounded-full bg-surface">
               <Bot className="size-4" aria-hidden="true" />
             </span>}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <ProfileLink profile={profile} className={cn("truncate text-sm font-medium", current && "text-brand")}>{player.name}</ProfileLink>
-              {seat === ownSeat && <span className="shrink-0 text-xs text-muted">você</span>}
+              {!coupSeat && seat === ownSeat && <span className="shrink-0 text-xs text-muted">você</span>}
             </div>
-            <p className="break-words text-xs text-muted">{player.detail}</p>
+            {!coupSeat && <p className="break-words text-xs text-muted">{player.detail}</p>}
           </div>
-          {state.winners.includes(seat) ? <Trophy aria-label="Venceu" className="size-4 shrink-0 text-tertiary" />
+          {coupSeat ? <CoupCoinCount coins={coupSeat.coins} />
+            : state.winners.includes(seat) ? <Trophy aria-label="Venceu" className="size-4 shrink-0 text-tertiary" />
             : !player.active && <CircleX aria-label="Fora da rodada" className="size-4 shrink-0 text-muted" />}
         </li>;
       })}
@@ -197,7 +199,8 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
       {replayControls && !court && <GameActionBar contained wide>{replayControls}</GameActionBar>}
       {court ? (
         <CoupTable state={state} court={court} participants={participants} ownSeat={ownSeat} playing={playing}
-          animateCards={playing || replaying || state.phase === "over"} busy={busy} play={play} replayControls={replayControls} />
+          animateCards={playing || replaying || state.phase === "over"} busy={busy} play={play} replayControls={replayControls}
+          reactionClock={playing && state.deadline !== null ? <PhaseClock deadline={state.deadline} /> : undefined} />
       ) : (
         <Card className="grid min-w-0 gap-4">
           <div className="flex items-baseline justify-between gap-2">

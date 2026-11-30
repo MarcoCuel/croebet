@@ -72,9 +72,9 @@ function CoupSpeechBubble({ play, players, seat }: {
   const target = declaration?.target === undefined ? undefined : players[declaration.target];
   const ReactionIcon = reaction?.kind.startsWith("accept") ? ThumbsUp : MessageCircleQuestion;
   return (
-    <div aria-live="polite" aria-atomic="true" className="pointer-events-none absolute inset-x-0 bottom-full z-10">
+    <div aria-live="polite" aria-atomic="true" className="pointer-events-none absolute inset-x-0 bottom-full z-10 flex">
       {(declaration || block || reaction) && (
-        <div className="relative mb-2 grid gap-2 rounded-xl bg-contrast/12 p-2 text-sm text-foreground">
+        <div className="relative mb-2 grid gap-2 rounded-xl bg-contrast/12 p-2 pr-3 text-sm text-foreground">
           <span className="sr-only">{players[seat].name}: </span>
           {declaration && (
             <span className="flex items-center gap-2">
@@ -145,7 +145,7 @@ function RevealedInfluences({ roles }: { roles: string[] }) {
   </span>);
 }
 
-function CoinCount({ coins }: { coins: number }) {
+export function CoupCoinCount({ coins }: { coins: number }) {
   return <span className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold tabular-nums text-quaternary">
     <Coins className="size-4" aria-hidden="true" />{coins}
     <span className="sr-only"> {coins === 1 ? "moeda" : "moedas"}</span>
@@ -180,16 +180,14 @@ function CoupSeat({ state, participants, seat, coins, playing, play, children }:
   const current = playing && state.turn === seat;
   const profile = playerProfile(participants, seat, player.name);
   return (
-    <div aria-current={current || undefined}
-      className={cn("relative grid min-w-0 justify-items-center gap-2",
-        current && "border-brand/40")}>
+    <div aria-current={current || undefined} className="relative grid min-w-0 justify-items-center gap-2">
       <CoupSpeechBubble play={play} players={state.players} seat={seat} />
       <div className="flex w-full min-w-0 items-center justify-between gap-1 [contain:inline-size] sm:gap-2">
         <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-          <ProfileAvatar profile={profile} className={cn("size-4 shrink-0 sm:size-7", !player.active && "opacity-50")} />
+          <ProfileAvatar profile={profile} className={cn("size-4 shrink-0 sm:size-7", current && "ring-2 ring-brand", !player.active && "opacity-50")} />
           <p className="truncate text-xs font-semibold sm:text-sm" title={player.name}>{player.name}</p>
         </div>
-        <CoinCount coins={coins} />
+        <CoupCoinCount coins={coins} />
       </div>
       <div className="flex items-end justify-center gap-1">
         <span aria-hidden="true" data-coup-coins={seat} className="relative h-10 w-7 shrink-0">
@@ -202,7 +200,7 @@ function CoupSeat({ state, participants, seat, coins, playing, play, children }:
   );
 }
 
-export function CoupTable({ state, court, participants, ownSeat, playing, animateCards, busy, play, replayControls }: {
+export function CoupTable({ state, court, participants, ownSeat, playing, animateCards, busy, play, replayControls, reactionClock }: {
   state: SocialView;
   court: Court;
   participants: Parameters<typeof playerProfile>[0];
@@ -212,6 +210,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
   busy: boolean;
   play?: GameTableProps["play"];
   replayControls?: GameTableProps["replayControls"];
+  reactionClock?: ReactNode;
 }) {
   const guideId = useId();
   const boardRef = useRef<HTMLElement>(null);
@@ -267,7 +266,8 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
     const context = pending.block
       ? `${state.players[pending.block.seat].name} bloqueou ${label}`
       : `${state.players[pending.actor].name} · ${label}${target}`;
-    status = waiting ? `${context} · aguardando ${turnName}` : context;
+    const waitingFor = state.deadline === null ? turnName : "respostas";
+    status = waiting ? `${context} · aguardando ${waitingFor}` : context;
   }
 
   const ownPlayer = ownSeat === undefined ? undefined : court.seats[ownSeat];
@@ -294,7 +294,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
     <section ref={boardRef} aria-label="Mesa de influências" className="@container/coup relative min-w-0">
       <div className={cn("grid min-w-0 gap-4 [--coup-card-width:clamp(1.75rem,min(8.5vw,11dvh),3.25rem)] @[66rem]/coup:[--coup-card-width:clamp(3.25rem,min(5vw,11dvh),5.75rem)]",
         playing && "pb-56 sm:pb-60 @[47rem]/coup:pb-0")}>
-        <div className="grid min-w-0 items-start gap-4 @[47rem]/coup:grid-cols-[clamp(15rem,25cqi,20rem)_minmax(0,1fr)]">
+        <div className="grid min-w-0 items-start gap-4 @[47rem]/coup:grid-cols-[clamp(15rem,25cqi,18rem)_minmax(0,1fr)]">
           <div className={cn("min-w-0 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1",
             playing && "min-h-[calc(100dvh-var(--header-height))] @[47rem]/coup:min-h-0")}>
             <div className={cn("relative grid min-h-72 w-full grid-cols-12 grid-rows-[auto_1fr_auto] items-center gap-y-6 px-1 py-14",
@@ -380,6 +380,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
         </span>}
         <GameActionBar contained={!playing} above={hand} inlineStatus={!replayControls} wide={Boolean(replayControls)} status={status}>
           {replayControls}
+          {reactionClock}
           {targets.length > 0 && <div role="group" aria-label="Alvos disponíveis" className="flex min-w-0 max-w-full flex-wrap justify-center gap-1.5">
             {targets.map(choice => (
               <Button size="sm" key={choice.key} variant="secondary" className="max-w-full wrap-anywhere" disabled={busy} onClick={() => choose(choice)}>
@@ -390,13 +391,14 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
           </div>}
           {responses.length > 0 && <div role="group" aria-label="Respostas à jogada" className="flex min-w-0 max-w-full flex-wrap justify-center gap-1.5">
             {responses.map(choice => {
-              const blockRole = choice.key.startsWith("block:") ? choice.key.slice("block:".length) : undefined;
-              const challengeRole = choice.key === "challenge" ? pending?.block?.role ?? pending?.role : undefined;
-              const proving = choice.key.startsWith("prove:");
+              const [kind, argument] = choice.key.split("@", 1)[0].split(":");
+              const blockRole = kind === "block" ? argument : undefined;
+              const challengeRole = kind === "challenge" ? pending?.block?.role ?? pending?.role : undefined;
+              const proving = kind === "prove";
               const role = blockRole ?? challengeRole ?? (proving ? choice.label : undefined);
               return (
-                <Button size="sm" key={choice.key} variant={choice.key === "pass" ? "default" : "secondary"} disabled={busy} onClick={() => choose(choice)}>
-                  {choice.key === "pass" ? "Aceitar" : blockRole ? "Bloquear com" : proving ? "Comprovar" : choice.label}
+                <Button size="sm" key={choice.key} variant={kind === "pass" ? "default" : "secondary"} disabled={busy} onClick={() => choose(choice)}>
+                  {kind === "pass" ? "Aceitar" : blockRole ? "Bloquear com" : proving ? "Comprovar" : choice.label}
                   {role && <> <RoleBadge role={role} /></>}
                 </Button>
               );

@@ -14,6 +14,8 @@ export function socialDriver<S extends Base>(
   rulesVersion = 1,
 ): MatchDriver<GameView, GameEngineAction> {
   const parse = (raw: unknown) => rules.schema.parse(raw);
+  const { concurrentAction } = rules;
+  const systemAction = (s: S) => rules.systemAction?.(s) ?? (rules.expired?.(s) ? "timeout" : undefined);
   const valid = (s: S, a: SocialAction) =>
     a.game === rules.id &&
     !!s.players[a.seat]?.active &&
@@ -50,6 +52,15 @@ export function socialDriver<S extends Base>(
     rulesVersion,
     deferredAutomaticMs: 1200,
     snapshotOnly: true,
+    ...(concurrentAction && {
+      concurrentActions: (action: GameEngineAction) =>
+        action.type === "social-choice" && concurrentAction(action),
+      decisionFor: (raw: unknown, seat: number) => {
+        const s = parse(raw);
+        if (s.players[seat]?.kind !== "human" || !rules.choices(s, seat).length) return null;
+        return { seat, key: rules.decisionKey?.(s, seat) ?? s.round + ":" + s.step };
+      },
+    }),
     create: (input) => {
       const definition = gameDefinitions[rules.id];
       const options = definition.options.parse(input.options);
@@ -67,12 +78,12 @@ export function socialDriver<S extends Base>(
     apply: (raw, action) => {
       const s = parse(raw),
         a = socialActionSchema.parse(action);
-      const timer =
+      const systemCommand =
         a.game === rules.id &&
-        a.key === "timeout" &&
         a.seat === s.turn &&
-        rules.expired?.(s);
-      if (!timer && !valid(s, a)) throw Error("ILLEGAL_ACTION");
+        !a.text &&
+        a.key === systemAction(s);
+      if (!systemCommand && !valid(s, a)) throw Error("ILLEGAL_ACTION");
       rules.move(s, a.seat, a.key, a.text ?? "");
       s.step++;
       return s;
@@ -80,9 +91,10 @@ export function socialDriver<S extends Base>(
     automatic: (raw) => {
       const s = parse(raw);
       if (s.phase === "over") return null;
-      const seat = s.turn;
+      const key = systemAction(s);
+      if (key) return { type: "social-choice", game: rules.id, seat: s.turn, key };
+      const seat = rules.botSeat?.(s) ?? s.turn;
       const a = { type: "social-choice" as const, game: rules.id, seat };
-      if (rules.expired?.(s)) return { ...a, key: "timeout" };
       if (s.players[seat].kind === "human") return null;
       const opts = rules.choices(s, seat);
       if (!opts.length) return null;

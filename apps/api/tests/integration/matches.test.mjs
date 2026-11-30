@@ -1037,6 +1037,57 @@ for (const game of ['flip7','love-letter']) test(`PostgreSQL: ${game} arquiva te
  assert.equal((await readMatchReplay(pool,gameId,room.id,0,100)).match.frameCount,first.match.frameCount);
 });
 
+test("PostgreSQL: Coup confirma respostas da mesma janela e resolve só um desafio concorrente", async t => {
+  const { pool, actors, sessions, lobby } = await environment(t);
+  const { inviteLobbyPlayer } = await import("../../dist/modules/matches/service.js");
+  await pool.query("update users set role='admin' where id=$1", [actors[0]]);
+  const room = await createMatch(pool, actors[0], sessions[0], {
+    requestId: randomUUID(), game: "coup", capacity: 4, options: { mode: "social", brutal: false },
+    development: true, bots: 0, onlyBots: false, entryAmount: 0,
+  });
+  await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')", [randomUUID(), room.id, actors[0]]);
+  let ready = room;
+  for (const index of [1, 2, 3]) {
+    await inviteLobbyPlayer(pool, actors[0], sessions[0], room.code, actors[index]);
+    ready = await lobby(room.code, index, "join");
+  }
+  const started = await lobby(room.code, 0, "start", { expectedVersion: ready.version });
+  const seat = index => started.participants.find(person => person.userId === actors[index]).seat;
+  const actor = actors.findIndex((_, index) => seat(index) === started.state.turn);
+  const [target, first, second] = [0, 1, 2, 3].filter(index => index !== actor);
+  const command = (index, expectedVersion, key) => commandMatch(pool, actors[index], sessions[index], room.code, {
+    commandId: randomUUID(), expectedVersion,
+    action: { type: "social-choice", game: "coup", seat: seat(index), key },
+  });
+  const view = index => getMatch(pool, actors[index], room.code);
+  const choice = (match, key) => match.state.choices.find(option => option.key.split("@", 1)[0] === key).key;
+
+  await command(actor, started.version, `steal:${seat(target)}`);
+  const snapshots = await Promise.all([first, second].map(view));
+  assert.equal(snapshots[0].version, snapshots[1].version);
+  const deadline = snapshots[0].state.deadline;
+  assert.ok(deadline > Date.now());
+  await Promise.all([first, second].map((index, position) =>
+    command(index, snapshots[position].version, choice(snapshots[position], "pass"))
+  ));
+  const targetView = (await getRoomSync(pool, actors[target], room.code, 0)).room;
+  assert.equal(targetView.state.deadline, deadline);
+  assert.equal(targetView.version, snapshots[0].version + 2);
+  await command(target, targetView.version, choice(targetView, "block:Embaixador"));
+
+  const blocking = await view(first);
+  assert.equal(blocking.state.phase, "challenge-block");
+  const challenge = choice(blocking, "challenge");
+  const results = await Promise.allSettled([first, second].map(index => command(index, blocking.version, challenge)));
+  assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+  assert.equal(results.find(result => result.status === "rejected").reason.code, "VERSION_CONFLICT");
+  const challenged = await view(target);
+  assert.equal(challenged.version, blocking.version + 1);
+  assert.equal(challenged.state.phase, "answer-challenge");
+  assert.equal(challenged.state.deadline, null);
+  assert.equal(challenged.state.coup.lastPlay.reactions.filter(reaction => reaction.kind === "challenge-block").length, 1);
+});
+
 test('PostgreSQL: inspeção do Padre persiste, reconecta, protege valores e confirma uma única vez',async t=>{
  const {pool,actors,sessions}=await environment(t);
  await pool.query("update users set role='admin' where id=$1",[actors[0]]);
