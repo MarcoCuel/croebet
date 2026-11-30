@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { coupActionLabels } from "@croebet/shared";
+import { coupActionLabels, coupReactionSchema } from "@croebet/shared";
 import {
   base,
   initial,
@@ -39,8 +39,26 @@ const schema = base.extend({
   blockRole: z.string(),
   after: z.enum(["end", "resolve", "blocked", "block", "retry"]),
   keep: z.number(),
+  lastPlay: z.object({
+    actor: z.number(),
+    reactions: z.array(coupReactionSchema),
+  }).optional(),
 });
 type S = z.infer<typeof schema>;
+function playDetails(s: S, actor: number) {
+  return {
+    action: names[s.action],
+    actor,
+    ...(s.target >= 0 && { target: s.target }),
+    ...(claim[s.action] && { role: claim[s.action] }),
+    ...(s.blocker >= 0 && { block: { seat: s.blocker, role: s.blockRole } }),
+  };
+}
+function recordReaction(s: S, seat: number, kind: z.infer<typeof coupReactionSchema>["kind"]) {
+  const play = s.lastPlay ??= { actor: s.actor, reactions: [] };
+  play.reactions = play.reactions.filter(reaction => reaction.seat !== seat);
+  play.reactions.push({ seat, kind });
+}
 function end(s: S) {
   s.actor = next(s, s.actor);
   s.turn = s.actor;
@@ -171,13 +189,10 @@ export const coup: Rules<S> = {
       deckCount: s.deck.length,
       ownHand: i === null ? [] : s.hands[i],
       ...(s.action && s.phase !== "action" && s.phase !== "over" ? {
-        pending: {
-          action: names[s.action],
-          actor: s.actor,
-          ...(s.target >= 0 && { target: s.target }),
-          ...(claim[s.action] && { role: claim[s.action] }),
-          ...(s.blocker >= 0 && { block: { seat: s.blocker, role: s.blockRole } }),
-        },
+        pending: playDetails(s, s.actor),
+      } : {}),
+      ...(s.lastPlay ? {
+        lastPlay: { ...playDetails(s, s.lastPlay.actor), reactions: s.lastPlay.reactions },
       } : {}),
       seats: s.shown.map((revealed, seat) => ({
         coins: s.coins[seat],
@@ -234,6 +249,7 @@ export const coup: Rules<S> = {
       s.action = k;
       s.target = arg === undefined ? -1 : Number(arg);
       s.blocker = -1;
+      s.lastPlay = { actor: i, reactions: [] };
       s.coins[i] -= k === "kill" ? 3 : k === "coup" ? 7 : 0;
       log(
         s,
@@ -276,15 +292,18 @@ export const coup: Rules<S> = {
       return;
     }
     if (k === "pass") {
+      recordReaction(s, i, s.phase === "challenge-block" ? "accept-block" : "accept");
       proceed(s);
       return;
     }
     if (k === "challenge") {
+      recordReaction(s, i, s.phase === "challenge-block" ? "challenge-block" : "challenge");
       challenge(s, i);
       return;
     }
     s.blocker = i;
     s.blockRole = arg;
+    if (s.lastPlay) s.lastPlay.reactions = s.lastPlay.reactions.filter(reaction => reaction.seat !== i);
     log(s, s.players[i].name + " bloqueou como " + arg + ".");
     wait(s, "challenge-block", others(s, i));
   },

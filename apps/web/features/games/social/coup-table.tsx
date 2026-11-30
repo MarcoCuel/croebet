@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { ArrowLeftRight, Banknote, Coins, Crown, Gift, HandCoins, Skull, Swords } from "lucide-react";
+import { ArrowLeftRight, Banknote, Coins, Gift, HandCoins, MessageCircleQuestion, Shield, Skull, Sword, ThumbsUp } from "lucide-react";
 import { coupActionLabels, type Choice, type SocialView } from "@croebet/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,8 +26,8 @@ function RoleBadge({ role }: { role: string }) {
 const turnActions = [
   { id: "income", icon: Banknote, role: undefined, description: "Receba 1. 'Não pode ser bloqueado." },
   { id: "aid", icon: Gift, role: undefined, description: <>Receba 2. <RoleBadge role="Duque" /> pode bloquear.</> },
-  { id: "coup", icon: Swords, role: undefined, description: "Pague 7. Escolha um jogador para perder influência. Não pode ser bloqueado." },
-  { id: "tax", icon: Crown, role: "Duque", description: "Receba 3. Não pode ser bloqueado." },
+  { id: "coup", icon: Sword, role: undefined, description: "Pague 7. Escolha um jogador para perder influência. Não pode ser bloqueado." },
+  { id: "tax", icon: Coins, role: "Duque", description: "Receba 3. Não pode ser bloqueado." },
   { id: "steal", icon: HandCoins, role: "Capitão", description: <>Roube 2 de outro jogador. <RoleBadge role="Capitão" /> ou <RoleBadge role="Embaixador" /> podem bloquear.</> },
   { id: "exchange", icon: ArrowLeftRight, role: "Embaixador", description: "Trocar 2 cartas com o baralho. Não pode ser bloqueado." },
   { id: "kill", icon: Skull, role: "Assassino", description: <>Pague 3 Escolha um jogador para perder influência. <RoleBadge role="Condessa" /> pode bloquear.</> },
@@ -45,6 +45,59 @@ const legacyActionLabels = new Map([
   ["Troca", coupActionLabels.exchange],
   ["Assassinato", coupActionLabels.kill],
 ]);
+
+type Court = NonNullable<SocialView["coup"]>;
+type LastPlay = NonNullable<Court["lastPlay"]>;
+
+const reactionLabels: Record<LastPlay["reactions"][number]["kind"], string> = {
+  accept: "Aceitou a ação",
+  "accept-block": "Aceitou o bloqueio",
+  challenge: "Desafiou a ação",
+  "challenge-block": "Desafiou o bloqueio",
+};
+
+function CoupSpeechBubble({ play, players, seat }: {
+  play?: LastPlay;
+  players: SocialView["players"];
+  seat: number;
+}) {
+  const declaration = play?.actor === seat ? play : undefined;
+  const block = play?.block?.seat === seat ? play.block : undefined;
+  const reaction = play?.reactions.find(entry => entry.seat === seat);
+  const label = declaration && (legacyActionLabels.get(declaration.action) ?? declaration.action);
+  const action = turnActions.find(entry => coupActionLabels[entry.id] === label);
+  const ActionIcon = action?.icon;
+  const target = declaration?.target === undefined ? undefined : players[declaration.target];
+  const ReactionIcon = reaction?.kind.startsWith("accept") ? ThumbsUp : MessageCircleQuestion;
+  return (
+    <div aria-live="polite" aria-atomic="true" className="max-w-full min-w-0 self-end">
+      {(declaration || block || reaction) && (
+        <div className="relative mb-1.5 grid gap-1 rounded-lg border border-contrast/12 bg-background px-2 py-1.5 text-xs leading-tight text-foreground after:absolute after:-bottom-1 after:left-3 after:size-1.5 after:rotate-45 after:border-r after:border-b after:border-contrast/12 after:bg-background">
+          <span className="sr-only">{players[seat].name}: </span>
+          {declaration && (
+            <span className="flex items-start gap-1.5">
+              {ActionIcon && action && <ActionIcon aria-hidden="true" className={cn("size-3.5 shrink-0", turnActionIconColors[action.id] ?? "text-muted")} />}
+              <span className="min-w-0 wrap-anywhere">
+                {label}{target && <>{action?.id === "steal" ? " de " : " contra "}<strong>{target.name}</strong></>}
+              </span>
+            </span>
+          )}
+          {block && (
+            <span className="flex flex-wrap items-center gap-1">
+              <Shield aria-hidden="true" className="size-3.5 text-muted" />Bloqueou com <RoleBadge role={block.role} />
+            </span>
+          )}
+          {reaction && (
+            <span className="flex items-start gap-1.5">
+              <ReactionIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
+              {reactionLabels[reaction.kind]}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function formatCoupHistory(message: string, player?: string): Pick<GameHistoryEntry, "message" | "card"> {
   const event = player ? message.slice(player.length + 1) : "";
@@ -88,7 +141,7 @@ function CoinCount({ coins }: { coins: number }) {
 
 export function CoupTable({ state, court, participants, ownSeat, playing, busy, play }: {
   state: SocialView;
-  court: NonNullable<SocialView["coup"]>;
+  court: Court;
   participants: Parameters<typeof playerProfile>[0];
   ownSeat?: number;
   playing: boolean;
@@ -104,6 +157,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
   const targets = action ? choices.filter(choice => choice.key.startsWith(action.id + ":")) : [];
   const responses = state.phase === "action" ? [] : choices.filter(choice => !choice.key.startsWith("card:"));
   const pending = court.pending;
+  const lastPlay = court.lastPlay ?? (pending && { ...pending, reactions: [] });
   const choose = (choice: Choice) => {
     if (play && ownSeat !== undefined && !busy) {
       void play({ type: "social-choice", game: "coup", seat: ownSeat, key: choice.key });
@@ -142,9 +196,10 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
                 const profile = playerProfile(participants, seat, player.name);
                 return (
                   <li key={seat} aria-current={current || undefined}
-                    className={cn("grid w-36 justify-items-center gap-2 rounded-xl border border-transparent px-1 py-2 sm:w-44",
+                    className={cn("grid w-36 grid-rows-[1fr_auto_auto] justify-items-center rounded-xl border border-transparent px-1 py-2 sm:w-44",
                       current && "border-brand/40 bg-brand/6")}>
-                    <div className="flex min-w-0 max-w-full items-center gap-2">
+                    <CoupSpeechBubble play={lastPlay} players={state.players} seat={seat} />
+                    <div className="mb-2 flex min-w-0 max-w-full items-center gap-2">
                       <ProfileAvatar profile={profile} className={cn("size-7 shrink-0", !player.active && "opacity-50")} />
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium" title={player.name}>{player.name}</p>
@@ -163,11 +218,14 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
               <InfluenceCard label="Baralho" hidden />
               <span className="text-xs tabular-nums text-muted">{court.deckCount} {court.deckCount === 1 ? "carta" : "cartas"}</span>
             </div>
-            {ownPlayer && (
+            {ownSeat !== undefined && ownPlayer && (
               <section aria-label="Sua mão" className="grid justify-items-center gap-2 border-t border-contrast/6 pt-4">
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <h2 className="text-sm font-medium">Sua mão</h2>
-                  <CoinCount coins={ownPlayer.coins} />
+                <div className="grid min-w-0 max-w-full justify-items-center">
+                  <CoupSpeechBubble play={lastPlay} players={state.players} seat={ownSeat} />
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <h2 className="text-sm font-medium">Sua mão</h2>
+                    <CoinCount coins={ownPlayer.coins} />
+                  </div>
                 </div>
                 <div className="flex flex-wrap justify-center gap-2">
                   {court.ownHand.map((role, index) => {
@@ -206,7 +264,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
                         "enabled:cursor-pointer enabled:hover:border-secondary/50 enabled:hover:bg-contrast/6 focus-visible:border-secondary",
                         selected ? "border-secondary/60 bg-secondary/12" : "bg-contrast/6")}>
                       <span className="grid h-full place-items-center">
-                        <Icon className={cn("size-6", turnActionIconColors[id] ?? "text-muted", disabled ? "opacity-50" : "opacity-100")} aria-hidden="true" />
+                        <Icon className={cn("size-8", turnActionIconColors[id] ?? "text-muted", disabled ? "opacity-50" : "opacity-100")} aria-hidden="true" />
                       </span>
                       <span className="grid min-w-0 gap-1">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">

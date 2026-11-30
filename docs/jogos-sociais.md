@@ -15,6 +15,8 @@ Cada pessoa recebe duas influências. Renda, Ajuda externa e Imposto dão uma, d
 
 A mesa mantém o guia das sete ações à vista, com ícones, efeitos, custos e possíveis bloqueios. Imposto usa ícone roxo, Roubar usa azul, Trocar usa verde e as demais ações usam a cor neutra. Os ícones ficam com 100% de opacidade quando a ação pode ser acionada e 50% quando está indisponível. O guia também inicia as ações permitidas no turno. A barra mostra o andamento ao lado dos alvos e das respostas quando há espaço. Os botões de desafio e bloqueio exibem um badge com a cor da influência declarada. Em telas estreitas, a barra quebra linha e oferece um atalho para o guia.
 
+Balões acima dos assentos mostram quem declarou a ação, seu alvo quando houver, quem bloqueou e a resposta mais recente de cada jogador. Aceites e desafios indicam se foram à ação ou ao bloqueio. Os balões vêm do estado público, aparecem também no replay e ficam visíveis até a próxima ação ser declarada.
+
 O baralho e as influências dos assentos usam cartas de texto provisórias. Os rótulos do guia e as cartas com o papel visível usam as mesmas cores por personagem. O histórico da mesa e do replay mantém as mensagens e os avatares. Quando uma mensagem cita uma influência bloqueada, comprovada ou revelada, o nome do personagem dá lugar à miniatura colorida à direita, com o nome acessível para leitores de tela. Na perda de influência ou na troca, o jogador seleciona a carta diretamente na mão. A projeção pública, usada também no replay, recebe apenas a quantidade de influências ocultas por assento.
 
 ## Dixit

@@ -72,6 +72,7 @@ test("Coup: Assassinar custa três moedas e desafiar por engano pode custar duas
   const court = driver.project(s).coup;
   assert.deepEqual(court.ownHand, []);
   assert.deepEqual(court.pending, { action: "Assassinar", actor: 0, target: 1, role: "Assassino" });
+  assert.deepEqual(court.lastPlay.reactions, [{ seat: 1, kind: "challenge" }]);
   assert.equal(court.deckCount, s.deck.length);
   assert.deepEqual(court.seats[1], { coins: 2, hiddenCount: 1, revealed: ["Condessa"] });
   assert.deepEqual(driver.projectFor(s, 0).coup, { ...court, ownHand: s.hands[0] });
@@ -88,6 +89,32 @@ test("Coup: Assassinar custa três moedas e desafiar por engano pode custar duas
       .choices.map((o) => o.key),
     ["coup:1"],
   );
+});
+test("Coup: reações públicas identificam os assentos até a próxima declaração", () => {
+  const driver = gameDriver("coup");
+  let s = setup("coup", 3);
+  s = act(s, "coup", "steal:1");
+  delete s.lastPlay; // Uma partida salva antes dos balões ainda pode receber respostas.
+  s = act(s, "coup", "pass");
+  s = act(s, "coup", "pass");
+  assert.deepEqual(driver.project(s).coup.lastPlay.reactions, [
+    { seat: 1, kind: "accept" },
+    { seat: 2, kind: "accept" },
+  ]);
+  s = act(s, "coup", "block:Embaixador");
+  s = act(s, "coup", "pass");
+  s = act(s, "coup", "pass");
+  const { pending, lastPlay } = driver.project(s).coup;
+  assert.equal(s.phase, "action");
+  assert.equal(s.turn, 1);
+  assert.equal(pending, undefined);
+  assert.deepEqual(lastPlay, {
+    action: "Roubar", actor: 0, target: 1, role: "Capitão",
+    block: { seat: 1, role: "Embaixador" },
+    reactions: [{ seat: 2, kind: "accept-block" }, { seat: 0, kind: "accept-block" }],
+  });
+  s = act(s, "coup", "income");
+  assert.deepEqual(driver.project(s).coup.lastPlay, { action: "Renda", actor: 1, reactions: [] });
 });
 test("Dixit: três jogadores enviam cinco imagens, voto na própria imagem é recusado e a pontuação é conferível", () => {
   let s = setup("dixit");

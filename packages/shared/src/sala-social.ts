@@ -56,6 +56,17 @@ export function investigationMaxPlayers(mode: z.infer<typeof investigationOption
   return mode === "investigation-expanded" ? 12 : 8;
 }
 const seat = z.number().int().min(0).max(11);
+export const coupReactionSchema = z.object({
+  seat,
+  kind: z.enum(["accept", "accept-block", "challenge", "challenge-block"]),
+});
+const coupPlaySchema = z.object({
+  action: z.string(),
+  actor: seat,
+  target: seat.optional(),
+  role: z.string().optional(),
+  block: z.object({ seat, role: z.string() }).optional(),
+});
 export const socialActionSchema = z
   .object({
     type: z.literal("social-choice"),
@@ -93,13 +104,8 @@ export const socialViewSchema = z
     coup: z.object({
       deckCount: z.number().int().nonnegative(),
       ownHand: z.array(z.string()),
-      pending: z.object({
-        action: z.string(),
-        actor: seat,
-        target: seat.optional(),
-        role: z.string().optional(),
-        block: z.object({ seat, role: z.string() }).optional(),
-      }).optional(),
+      pending: coupPlaySchema.optional(),
+      lastPlay: coupPlaySchema.extend({ reactions: z.array(coupReactionSchema) }).optional(),
       seats: z.array(z.object({
         coins: z.number().int().nonnegative(),
         hiddenCount: z.number().int().nonnegative(),

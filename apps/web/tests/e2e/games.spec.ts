@@ -1540,6 +1540,11 @@ for (const moduleId of socialIds) {
       const captain = bar.getByRole("button", { name: /Bloquear com Capitão/ });
       const ambassador = bar.getByRole("button", { name: /Bloquear com Embaixador/ });
       await expect(status).toHaveText("Bot 1 · Roubar contra você");
+      const opponent = board.getByRole("list", { name: "Influências dos adversários" }).getByRole("listitem");
+      const declaration = opponent.getByText("Roubar de Ana", { exact: true });
+      await expect(declaration).toBeVisible();
+      expect((await declaration.boundingBox())!.y).toBeLessThan((await opponent.getByText("Bot 1", { exact: true }).boundingBox())!.y);
+      await expect(ownHand.getByText("Aceitou a ação", { exact: true })).toBeVisible();
       await expect(captain.locator('[data-slot="badge"]')).toHaveClass(/\bbg-secondary\b/);
       await expect(ambassador.locator('[data-slot="badge"]')).toHaveClass(/\bbg-tertiary\b/);
       const [statusBox, ambassadorBox] = await Promise.all([status.boundingBox(), ambassador.boundingBox()]);
@@ -1548,6 +1553,14 @@ for (const moduleId of socialIds) {
       await page.setViewportSize({ width: 390, height: 844 });
       await ambassador.click();
       await expect.poll(() => gameCommands[3]).toEqual({ type: "social-choice", game: "coup", seat, key: "block:Embaixador" });
+      move(0, "block:Embaixador");
+      move(1, "pass");
+      loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 11, state: driver.projectFor(state, seat) });
+      await page.reload();
+      await expect(declaration).toBeVisible();
+      await expect(opponent.getByText("Aceitou o bloqueio", { exact: true })).toBeVisible();
+      await expect(ownHand.getByText("Bloqueou com")).toBeVisible();
+      await expect(ownHand.getByText("Aceitou a ação", { exact: true })).toHaveCount(0);
     }
   });
 }
