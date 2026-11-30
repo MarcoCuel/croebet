@@ -406,8 +406,8 @@ test("sala de seis começa com duas contas e sincroniza turnos e retorno após r
     expect([...fixture.states.values()][0].room.participants).toHaveLength(2);
     await expect(page.locator('[data-player-hand]').first()).toHaveAttribute("data-player-hand", "0");
     await expect(peer.page.locator('[data-player-hand]').first()).toHaveAttribute("data-player-hand", "1");
-    await expect(page.getByLabel("Usuários da partida").locator("p").first()).toHaveText("Marco");
-    await expect(peer.page.getByLabel("Usuários da partida").locator("p").first()).toHaveText("Beto");
+    await expect(page.getByLabel("Usuários da partida").getByRole("listitem").first().getByText("Marco", { exact: true })).toBeVisible();
+    await expect(peer.page.getByLabel("Usuários da partida").getByRole("listitem").first().getByText("Beto", { exact: true })).toBeVisible();
     await expect(peer.page.getByRole("button",{name:"Comprar",exact:true})).toHaveCount(0);
     await page.getByRole("button",{name:"Parar",exact:true}).click();
     await expect(peer.page.getByRole("button",{name:"Comprar",exact:true})).toBeVisible();
@@ -572,6 +572,52 @@ test("card da lista de jogadores escolhe a pessoa na ação pendente",async({pag
     if(saved.status==="lobby")throw Error("Partida não iniciada");
     expect(saved.state.players[0].status).toBe("frozen");
   }finally{await peer.context.close();}
+});
+
+test("lista do Flip 7 mostra status por ícone e reduz a opacidade dos avatares certos", async ({ page }) => {
+  const code = "ABCDEF112235";
+  const options = { mode: "classic", brutal: false } as const;
+  const state = createGame([
+    { name: "Marco", kind: "human" },
+    { name: "Bot 1", kind: "normal" },
+    { name: "Bot 2", kind: "normal" },
+    { name: "Bot 3", kind: "normal" },
+  ], 42, options);
+  const cases = [
+    { status: "playing", label: "Dentro", opacity: "1" },
+    { status: "stayed", label: "Parou", opacity: "1" },
+    { status: "frozen", label: "Congelado", opacity: "0.5" },
+    { status: "busted", label: "Estourou", opacity: "0.5" },
+  ] as const;
+  cases.forEach(({ status }, seat) => {
+    state.players[seat].status = status;
+    state.players[seat].hasDrawn = true;
+  });
+  const room = matchSchema.parse({
+    id: "93089d02-0b34-4b78-9d3e-f2679c190b5e",
+    code,
+    game: "flip7",
+    rulesVersion: 1,
+    version: 1,
+    status: "playing",
+    state: flip7Driver.project(flip7Driver.parse(state)),
+    hostId: matchUsers[0].id,
+    capacity: cases.length,
+    options,
+    participants: [{ userId: matchUsers[0].id, username: "Marco", displayName: "Marco", avatarUrl: null, seat: 0 }],
+  });
+  fixture.states.set(code, { room, privateState: state, frames: [] });
+
+  await page.goto(`/jogos/flip7?partida=${code}`);
+  const list = page.getByRole("group", { name: "Usuários da partida" });
+  await expect(list.getByRole("listitem")).toHaveCount(cases.length);
+  for (const [seat, { label, opacity }] of cases.entries()) {
+    const row = list.locator(`[data-player-seat="${seat}"]`);
+    await expect(row.getByRole("img", { name: label, exact: true })).toBeVisible();
+    await expect(row.getByText(label, { exact: true })).toHaveCount(0);
+    await expect(row.locator('[data-slot="avatar"]')).toHaveCSS("opacity", opacity);
+    await expect(row.getByRole("img", { name: "Bot", exact: true })).toHaveCount(seat === 0 ? 0 : 1);
+  }
 });
 
 test("saída do host transfere a sala para o outro participante",async({page,browser})=>{

@@ -27,7 +27,7 @@ import type { GameRankings } from "../game-ranking";
 import type { InitialMatches } from "./server-matches";
 import { sendMatchCommand, abandonServerMatch, createdPresentation, clearCreatedPresentation } from "./api";
 import { toast } from "sonner";
-import { LogOut, BookOpen } from "lucide-react";
+import { BookOpen, Bot, Hand, HandFist, HandGrab, LogOut, Snowflake } from "lucide-react";
 import { ProfileAvatar, ProfileHover, ProfileLink } from "@/features/profile/profile-link";
 import { playerProfile } from "../player-name";
 import { Badge } from "@/components/ui/badge";
@@ -80,7 +80,12 @@ function VengeanceRules({ brutal }: { brutal: boolean }) {
     {brutal && <li>Ao fazer Flip7, escolha entre ganhar 15 pontos ou tirar 15 de outra pessoa. A rodada só é contabilizada após essa escolha.</li>}
   </ol>;
 }
-const playerStatus = { playing: "Dentro", stayed: "Parou", frozen: "Congelado", busted: "Estourou" } as const;
+const playerStatus = {
+  playing: { label: "Dentro", Icon: Hand, className: "text-tertiary" },
+  stayed: { label: "Parou", Icon: HandGrab, className: "text-muted" },
+  frozen: { label: "Congelado", Icon: Snowflake, className: "text-secondary" },
+  busted: { label: "Estourou", Icon: HandFist, className: "text-destructive" },
+} as const;
 
 
 
@@ -681,7 +686,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   const tableHeader = { identity: <>
             {tableView.view === "3d" && <span data-game-title className="text-sm font-medium">Flip 7</span>}
             <Badge variant="secondary">{modeLabel(game)}</Badge>
-            {!!matchInfo?.entryAmount && <Badge className="gap-1.5 tabular-nums"><CroinIcon className="size-4 text-[0.625rem]" />Pote: {matchInfo.potTotal.toLocaleString("pt-BR")} Croins</Badge>}
+            {!!matchInfo?.entryAmount && <Badge className="gap-2 tabular-nums"><CroinIcon className="size-4 text-[0.625rem]" />Pote: {matchInfo.potTotal.toLocaleString("pt-BR")} Croins</Badge>}
             {initial.match?.development && <Badge>Desenvolvimento</Badge>}
             {replay?.active && <><Badge variant="outline">Replay</Badge><Button size="sm" variant="ghost" className="ml-auto" onClick={() => router.push(gameUrl(gameSlug))}>Sair da reprodução</Button></>}
             {spectator && <Badge variant="outline">Espectador</Badge>}
@@ -699,19 +704,31 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   // pertence à partida, mas deixa de disputar a largura das mãos.
   const playersPanel = (
     <div role="group" aria-label="Usuários da partida" className="min-w-0 shrink-0 rounded-panel bg-surface p-2">
-      <ul className="min-w-0 space-y-2" data-lenis-prevent>
+      <ul className="min-w-0 space-y-1" data-lenis-prevent>
         {playerSeats.map(i => {
           const player = visibleGame.players[i];
           const profile = playerProfile(tableParticipants, i, player.name);
           const live = player.total + (visibleGame.phase === "playing" ? score(player, visibleGame) : 0);
+          const status = playerStatus[player.status];
+          const isBot = player.kind !== "human";
+          const dimAvatar = player.status === "busted" || player.status === "frozen";
           return <li key={i} data-player-seat={i}
             {...(canChooseSeat(i) ? { onClick: () => chooseSeat(i) } : {})}
-            className={cn("flex min-w-0 items-center gap-2 rounded-panel p-1 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", canChooseSeat(i) && "cursor-pointer hover:shadow-[0_0_0_2px_var(--color-brand)] focus-within:shadow-[0_0_0_2px_var(--color-brand)]")}>
-            <div className="group/avatar relative shrink-0">
+            className={cn("flex min-w-0 items-center gap-2 rounded-panel p-2 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", canChooseSeat(i) && "cursor-pointer hover:shadow-[0_0_0_2px_var(--color-brand)] focus-within:shadow-[0_0_0_2px_var(--color-brand)]")}>
+            <div className="group/avatar relative shrink-0" title={isBot ? "Bot" : undefined}>
               <ProfileLink profile={profile} aria-label={player.name} className="block">
-                <ProfileAvatar profile={profile} className={cn("size-10 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", visibleGame.phase === "playing" && activeSeat === i && "shadow-[0_0_0_2px_var(--color-brand)]")} />
+                <ProfileAvatar profile={profile} className={cn(
+                  "size-9 transition-[box-shadow,opacity] duration-300 ease-in-out motion-reduce:transition-none",
+                  dimAvatar && "opacity-50",
+                  visibleGame.phase === "playing" && activeSeat === i && "shadow-[0_0_0_2px_var(--color-brand)]",
+                )} />
               </ProfileLink>
-              {!replay && matchInfo?.hostId === userId && i !== ownSeat && player.kind === "human" && game.phase === "playing" && (
+              {isBot && (
+                <span role="img" aria-label="Bot" className="pointer-events-none absolute -top-1 -left-1 grid place-items-center rounded-full">
+                  <Bot className="size-4" aria-hidden="true" />
+                </span>
+              )}
+              {!replay && matchInfo?.hostId === userId && i !== ownSeat && !isBot && game.phase === "playing" && (
                 <span
                   className="pointer-events-none absolute -top-1 -right-1 opacity-0 transition-opacity group-hover/avatar:pointer-events-auto group-hover/avatar:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 motion-reduce:transition-none [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
                   onClick={event => event.stopPropagation()}
@@ -722,7 +739,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <div className="flex min-w-0 items-center gap-2">
                 {canChooseSeat(i) ? <ProfileHover profile={profile}><p
                   role="button"
                   tabIndex={0}
@@ -736,10 +753,11 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                   }}
                   className={cn("truncate text-sm font-medium focus-visible:text-brand focus-visible:underline focus-visible:outline-none", visibleGame.phase === "playing" && activeSeat === i && "text-brand")}
                 >{player.name}</p></ProfileHover> : <ProfileLink profile={profile} className={cn("truncate text-sm font-medium", visibleGame.phase === "playing" && activeSeat === i && "text-brand")}>{player.name}</ProfileLink>}
-                <Badge variant={player.status === "playing" ? "default" : "secondary"} className="shrink-0 px-2 py-0.5 text-[0.625rem] font-medium">{playerStatus[player.status]}</Badge>
-                {player.kind !== "human" && <Badge variant="secondary" className="shrink-0 px-2 py-0.5 text-[0.625rem]">Bot</Badge>}
+                <span role="img" aria-label={status.label} title={status.label} className={cn("shrink-0 ml-auto", status.className)}>
+                  <status.Icon className="size-4" aria-hidden="true" />
+                </span>
               </div>
-              <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-sm font-medium tabular-num">
+              <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs font-medium tabular-nums">
                 <span className="text-foreground" title="Pontos garantidos">{player.total}</span>
                 <span className="text-tertiary" title="Total incluindo a rodada em andamento">{live}</span>
               </p>
@@ -826,7 +844,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                       <span data-profile-name className="truncate">{player.name}</span>
                     </ProfileLink>
                   </h3>
-                  {visiblePlayer.status !== "playing" && <span className="text-xs text-muted">{playerStatus[visiblePlayer.status]}</span>}
+                  {visiblePlayer.status !== "playing" && <span className="text-xs text-muted">{playerStatus[visiblePlayer.status].label}</span>}
                   <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums" title="Pontos nesta rodada">{score(visiblePlayer, visibleGame)} pts</span>
                 </div>
                 <div data-player-hand={i} style={{ "--hand-columns": columns, "--hand-remaining": columns - 1 } as CSSProperties} className={cn("space-y-2 [--hand-max:5rem] sm:[--hand-max:6rem]", sideways ? "[--hand-extra:0.6] [--hand-first:1.6fr] sm:[--hand-extra:0.5] sm:[--hand-first:1.5fr]" : "[--hand-extra:0]")}>

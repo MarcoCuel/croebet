@@ -111,7 +111,7 @@ export function AdminMenus({ initial }: { initial: MenuAdmin }) {
                 ? <Field>URL<Input value={item.url} maxLength={2000} required disabled={saving} onChange={event => replace(item.id, value => value.type === "custom" ? { ...value, url: event.target.value } : value)} /></Field>
                 : <p className="break-words text-sm text-muted">{item.type === "fixed" ? fixedMenuPages[item.target].href : page ? `/${page.slug}` : "Página removida"}</p>}
               {item.type === "page" && !page?.published && <Badge variant="secondary" className="w-fit">Oculta até a publicação</Badge>}
-              <div className="grid gap-1.5 text-sm font-semibold">
+              <div className="grid gap-2 text-sm font-semibold">
                 <span>Ícone</span>
                 <IconPicker value={item.icon} disabled={saving} onValueChange={icon => replace(item.id, item => ({ ...item, icon }))} />
               </div>

@@ -1132,7 +1132,7 @@ export function LobbyScreen({
 
                   <div className="relative z-20 mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-contrast/6 px-3 py-2">
                     <span
-                      className="flex items-center gap-1.5 text-xs font-semibold tabular-nums"
+                      className="flex items-center gap-2 text-xs font-semibold tabular-nums"
                       aria-label={`${filled} de ${lobby.capacity} lugares ocupados`}
                     >
                       <UsersRound
@@ -1143,7 +1143,7 @@ export function LobbyScreen({
                     </span>
 
                     {lobby.entryAmount > 0 && (
-                      <span className="flex items-center gap-1.5 text-xs font-semibold">
+                      <span className="flex items-center gap-2 text-xs font-semibold">
                         <CroinIcon className="size-4 text-[0.625rem]" />
                         {formatBalance.format(lobby.entryAmount)} Croins
                       </span>
@@ -1330,7 +1330,7 @@ export function LobbyScreen({
                     {match.entryAmount > 0 && (
                       <Badge
                         variant="secondary"
-                        className="gap-1.5"
+                        className="gap-2"
                       >
                         <CroinIcon className="size-4 text-[0.625rem]" />
                         {formatBalance.format(match.entryAmount)}{" "}

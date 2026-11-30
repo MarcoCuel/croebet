@@ -91,7 +91,7 @@ export function ActiveMatchesMenu() {
             <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
           </span>
           <span className="flex items-center justify-between gap-3">
-            <span className={item.yourTurn ? "flex items-center gap-1.5 text-xs font-medium text-brand" : "text-xs text-muted"}>{item.yourTurn && <span className="size-1.5 rounded-full bg-brand" aria-hidden="true" />}{item.yourTurn ? "Sua vez" : item.status === "lobby" ? "No lobby" : "Em andamento"}</span>
+            <span className={item.yourTurn ? "flex items-center gap-2 text-xs font-medium text-brand" : "text-xs text-muted"}>{item.yourTurn && <span className="size-1.5 rounded-full bg-brand" aria-hidden="true" />}{item.yourTurn ? "Sua vez" : item.status === "lobby" ? "No lobby" : "Em andamento"}</span>
             <span className="text-[0.625rem] text-muted">#{item.code.slice(-6)}</span>
           </span>
         </Link>

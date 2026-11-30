@@ -10,7 +10,7 @@ export function SeoInputs({ value, onChange, form }: { value: SeoFields; onChang
   return <div className="grid gap-4">
     <Field>Título SEO<Input form={form} value={value.title} maxLength={160} placeholder="Usar título padrão" onChange={e => onChange({ ...value, title: e.target.value })} /></Field>
     <Field>Descrição<Input form={form} value={value.description} maxLength={500} placeholder="Usar descrição padrão" onChange={e => onChange({ ...value, description: e.target.value })} /></Field>
-    <div className="grid gap-1.5"><p className="text-sm font-semibold">Imagem de compartilhamento</p><ImagePicker label="Imagem de compartilhamento" value={value.image} onChange={image => onChange({ ...value, image })} /></div>
+    <div className="grid gap-2"><p className="text-sm font-semibold">Imagem de compartilhamento</p><ImagePicker label="Imagem de compartilhamento" value={value.image} onChange={image => onChange({ ...value, image })} /></div>
     <Field>Texto alternativo<Input form={form} value={value.imageAlt} maxLength={200} onChange={e => onChange({ ...value, imageAlt: e.target.value })} /></Field>
     <label className="flex items-center gap-2 text-sm"><Switch form={form} checked={value.index} onCheckedChange={index => onChange({ ...value, index })} />Permitir indexação</label>
   </div>;

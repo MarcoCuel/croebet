@@ -280,7 +280,7 @@ export function Topbar({
           </div>
         </>
       ) : (
-        <div className="col-start-3 flex shrink-0 justify-self-end gap-1.5 sm:gap-2">
+        <div className="col-start-3 flex shrink-0 justify-self-end gap-2 sm:gap-2">
           <MatchNavbarControls />
 
           <Button

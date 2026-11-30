@@ -5,7 +5,7 @@ export function Field({ className, ...props }: ComponentProps<"label">) {
   return (
     <label
       data-slot="field"
-      className={cn("grid gap-1.5 text-sm font-semibold", className)}
+      className={cn("grid gap-2 text-sm font-semibold", className)}
       {...props}
     />
   );

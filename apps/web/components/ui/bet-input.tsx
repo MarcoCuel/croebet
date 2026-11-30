@@ -48,7 +48,7 @@ export function BetInput({ value, onValueChange, presets, label = "Valor da apos
         }} />
       <Button variant="ghost" size="icon" className="rounded-lg" aria-label="Aumentar aposta" disabled={disabled || current >= max} onClick={() => commit(Math.min(max, current + 1))}><Plus className="size-4" aria-hidden="true" /></Button>
     </div>
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(2.75rem,1fr))] gap-1.5" role="group" aria-label="Valores de aposta sugeridos">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(2.75rem,1fr))] gap-2" role="group" aria-label="Valores de aposta sugeridos">
       {[...new Set(presets)].filter(valid).map(amount => <Button key={amount} variant={amount === value ? "default" : "secondary"} className="min-h-11 rounded-lg px-1 py-2 tabular-nums" disabled={disabled} aria-label={`Apostar ${amount} Croins`} aria-pressed={amount === value} onClick={() => commit(amount)}>{amount}</Button>)}
     </div>
   </div>;

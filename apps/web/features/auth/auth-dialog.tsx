@@ -84,7 +84,7 @@ export function AuthDialog({
               onInput={(event) => event.currentTarget.setCustomValidity("")}
             />
           </Field>
-          <div className="grid gap-1.5">
+          <div className="grid gap-2">
             <Field htmlFor="auth-password">Senha</Field>
             <PasswordInput
               id="auth-password"
@@ -104,7 +104,7 @@ export function AuthDialog({
             />
           </div>
           {isRegistering && (
-            <div className="grid gap-1.5">
+            <div className="grid gap-2">
               <Field htmlFor="auth-password-confirmation">Confirmar senha</Field>
               <PasswordInput
                 id="auth-password-confirmation"

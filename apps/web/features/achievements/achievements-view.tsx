@@ -74,7 +74,7 @@ export function AchievementsView({ data }: { data: Achievements }) {
                     </span>
                   </div>
 
-                  <h2 className="mt-5 flex items-center gap-1.5 text-base font-semibold">
+                  <h2 className="mt-5 flex items-center gap-2 text-base font-semibold">
                     {title}
                     {completed && <Check className="size-4 text-[var(--achievement-color)]" aria-label="Concluída" />}
                   </h2>

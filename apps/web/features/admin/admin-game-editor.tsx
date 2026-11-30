@@ -57,7 +57,7 @@ export function AdminGameEditor({ game }: { game?: GameRecord }) {
         <Field className="flex items-center justify-between">Jogo ativo<Switch form="game-editor" name="enabled" defaultChecked={game?.enabled ?? true} /></Field>
         <Field>Endereço do jogo<SlugInput form="game-editor" name="slug" value={customSlug ?? game?.slug ?? autoSlug} onValueChange={setCustomSlug} required={!!game || customSlug !== null} maxLength={100} placeholder="meu-jogo" /></Field>
         <Field>Duração padrão (minutos)<Input form="game-editor" name="fallbackDurationMinutes" type="number" min={1} max={10080} step={1} defaultValue={game?.fallbackDurationMinutes ?? ""} placeholder="Sem estimativa" /><span className="text-xs text-muted">Usada quando não há partidas concluídas com duração registrada, oficiais ou de teste.</span></Field>
-        <div className="grid gap-1.5"><p className="text-sm font-semibold">Imagem de capa</p><ImagePicker value={imageUrl} onChange={setImageUrl} label="Imagem de capa" disabled={pending} /></div>
+        <div className="grid gap-2"><p className="text-sm font-semibold">Imagem de capa</p><ImagePicker value={imageUrl} onChange={setImageUrl} label="Imagem de capa" disabled={pending} /></div>
       </Card>
       <SeoEditor variant="card" form="game-editor" value={seo} onChange={setSeo} disabled={pending} />
       {game && <Button variant="outline" size="sm" disabled={pending} onClick={() => setDeleting(true)}>Excluir jogo</Button>}

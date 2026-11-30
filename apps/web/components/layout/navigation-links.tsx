@@ -18,7 +18,7 @@ export function MenuLinks({
   const menus = useMenus();
   const menuLinks = menus?.main ?? [];
   return (
-    <nav className="grid gap-1.5" aria-label="Navegação principal">
+    <nav className="grid gap-2" aria-label="Navegação principal">
       {!menus && <p role="status" className="px-3 text-sm text-muted">Menu indisponível.</p>}
       {menuLinks.map(({ id, href, label, disabled, newTab, icon, iconNode }) => disabled ? (
         <span
