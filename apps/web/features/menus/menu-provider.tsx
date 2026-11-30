@@ -20,6 +20,6 @@ export function useMenus() {
   const menus = useContext(MenuContext);
   const { userId, sessionReady } = useSession();
   if (!menus || (sessionReady && userId)) return menus;
-  const visible = (item: NavigationData["main"][number]) => item.fixed !== "achievements" && item.href.split(/[?#]/)[0] !== "/conquistas";
+  const visible = (item: NavigationData["main"][number]) => item.fixed !== "settings" && item.fixed !== "achievements" && item.href?.split(/[?#]/)[0] !== "/conquistas";
   return { main: menus.main.filter(visible), footer: menus.footer.filter(visible) };
 }

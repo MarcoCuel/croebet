@@ -27,6 +27,15 @@ test('ordem e rótulos são independentes; IDs seguem renomeação e rascunhos s
 test('menu ausente não é tratado como um menu vazio confirmado', async () => {
   await assert.rejects(readNavigation({ query: async () => ({ rows: [] }) }), /Menus indisponíveis/);
 });
+test('chat e perfil resolvem para suas páginas e configurações abre sem URL', () => {
+  const items = ['chat', 'profile', 'settings'].map((target, index) => ({
+    id: `93089d02-0b34-4b78-9d3e-f2679c190b5${index}`, type: 'fixed', target, label: target, newTab: false,
+  }));
+  const input = menuWriteSchema.parse({ version: 1, items });
+  const navigation = navigationSchema.parse({ main: resolveMenu(input.items, []), footer: [] });
+  assert.deepEqual(navigation.main.map(item => item.href), ['/chat', '/perfil', null]);
+  assert.equal(menuWriteSchema.safeParse({ version: 1, items: [{ ...items[2], newTab: true }] }).success, false);
+});
 test('catálogo completo tem nomes únicos e vetores válidos; ícones arbitrários são recusados', () => {
   assert.ok(lucideIconNames.length > 1800);
   assert.equal(new Set(lucideIconNames).size, lucideIconNames.length);

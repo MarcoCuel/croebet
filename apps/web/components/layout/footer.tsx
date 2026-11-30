@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { Icon } from "lucide-react";
 
+import { MenuDestination } from "@/features/menus/menu-destination";
 import { useMenus } from "@/features/menus/menu-provider";
 
 export function Footer() {
@@ -20,7 +20,7 @@ export function FooterLinks({ onNavigate, className = "flex flex-wrap gap-4" }: 
       <nav className={className} aria-label="Navegação do rodapé">
         {(menus?.footer ?? []).map(item => item.disabled
           ? <span key={item.id} className="inline-flex items-center gap-2" aria-disabled="true">{item.iconNode && <Icon iconNode={item.iconNode} className="size-4 shrink-0" aria-hidden="true" data-icon={item.icon} />}{item.label} · Em breve</span>
-          : <Link key={item.id} className="inline-flex items-center gap-2" href={item.href} target={item.newTab ? "_blank" : undefined} rel={item.newTab ? "noopener noreferrer" : undefined} onClick={onNavigate}>{item.iconNode && <Icon iconNode={item.iconNode} className="size-4 shrink-0" aria-hidden="true" data-icon={item.icon} />}{item.label}</Link>)}
+          : <MenuDestination key={item.id} item={item} className="inline-flex items-center gap-2" onNavigate={onNavigate}>{item.iconNode && <Icon iconNode={item.iconNode} className="size-4 shrink-0" aria-hidden="true" data-icon={item.icon} />}{item.label}</MenuDestination>)}
       </nav>
   );
 }

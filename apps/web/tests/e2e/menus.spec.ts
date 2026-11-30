@@ -122,6 +122,52 @@ test("rodapé tem itens independentes e páginas em rascunho ficam ocultas", asy
   expect(menus[0].items.map(item => item.label)).toEqual(["Início", "Sobre"]);
   await context.close();
 });
+test("destinos fixos incluem chat, perfil e o modal de configurações", async ({ page, browser, isMobile }) => {
+  await page.goto("/admin/menus");
+  const fixed = page.getByLabel("Página fixa", { exact: true });
+  const add = page.getByRole("group", { name: "Páginas fixas", exact: true }).getByRole("button", { name: "Adicionar", exact: true });
+  const save = page.getByRole("button", { name: "Salvar menu", exact: true });
+  for (const target of ["chat", "profile", "settings"]) {
+    await fixed.selectOption(target);
+    await add.click();
+  }
+  const settingsItem = page.getByRole("listitem", { name: "Item 5", exact: true });
+  await settingsItem.locator("summary").click();
+  await expect(settingsItem.getByText("Abre o modal da conta")).toBeVisible();
+  await expect(settingsItem.getByRole("switch", { name: "Abrir em nova aba" })).toHaveCount(0);
+  await save.click();
+  await expect(save).toBeDisabled();
+  await expect.poll(() => menus[0].items.slice(-3).map(item => item.label)).toEqual(["Chat", "Perfil", "Configurações"]);
+  await page.getByLabel("Menu", { exact: true }).selectOption("footer");
+  await fixed.selectOption("settings");
+  await add.click();
+  await save.click();
+  await expect.poll(() => menus[1].items.map(item => item.label)).toEqual(["Configurações"]);
+
+  await page.goto("/");
+  if (isMobile) await page.getByRole("button", { name: "Abrir menu", exact: true }).click();
+  const navigation = page.getByRole("navigation", { name: "Navegação principal", exact: true });
+  await expect(navigation.getByRole("link", { name: "Chat", exact: true })).toHaveAttribute("href", "/chat");
+  await expect(navigation.getByRole("link", { name: "Perfil", exact: true })).toHaveAttribute("href", "/perfil");
+  for (const name of ["Navegação principal", "Navegação do rodapé"]) {
+    const trigger = page.getByRole("navigation", { name, exact: true }).getByRole("button", { name: "Configurações", exact: true });
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "Configurações", exact: true });
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL("/");
+    await dialog.getByRole("button", { name: "Fechar configurações" }).click();
+    await expect(trigger).toBeFocused();
+  }
+  await navigation.getByRole("link", { name: "Chat", exact: true }).click();
+  await expect(page).toHaveURL("/chat");
+
+  const visitorContext = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 900 } });
+  const visitor = await visitorContext.newPage();
+  await visitor.goto("/");
+  await expect(visitor.getByRole("navigation", { name: "Navegação principal" }).getByRole("link", { name: "Chat", exact: true })).toBeVisible();
+  await expect(visitor.getByRole("button", { name: "Configurações", exact: true })).toHaveCount(0);
+  await visitorContext.close();
+});
 test("conflitos preservam edição local; links executáveis são recusados", async ({ page }) => {
   await page.goto("/admin/menus");
   await page.getByLabel("Rótulo do link", { exact: true }).fill("Perigoso");

@@ -93,6 +93,7 @@ export function AdminMenus({ initial }: { initial: MenuAdmin }) {
       <ol className="grid gap-3" aria-label="Itens do menu">
         {current.items.map((item, index) => {
           const page = item.type === "page" ? initial.pages.find(page => page.id === item.pageId) : null;
+          const opensSettings = item.type === "fixed" && item.target === "settings";
           return <li key={item.id} aria-label={`Item ${index + 1}`}><Card asChild className="overflow-hidden p-0 sm:p-0"><details className="group">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 border border-transparent p-4 font-semibold outline-none hover:bg-contrast/6 focus-visible:border-foreground [&::-webkit-details-marker]:hidden">
               <span className="min-w-0 break-words">{item.label || "Sem título"}</span>
@@ -109,13 +110,13 @@ export function AdminMenus({ initial }: { initial: MenuAdmin }) {
               </div>
               {item.type === "custom"
                 ? <Field>URL<Input value={item.url} maxLength={2000} required disabled={saving} onChange={event => replace(item.id, value => value.type === "custom" ? { ...value, url: event.target.value } : value)} /></Field>
-                : <p className="break-words text-sm text-muted">{item.type === "fixed" ? fixedMenuPages[item.target].href : page ? `/${page.slug}` : "Página removida"}</p>}
+                : <p className="break-words text-sm text-muted">{item.type === "fixed" ? fixedMenuPages[item.target].href ?? "Abre o modal da conta" : page ? `/${page.slug}` : "Página removida"}</p>}
               {item.type === "page" && !page?.published && <Badge variant="secondary" className="w-fit">Oculta até a publicação</Badge>}
               <div className="grid gap-2 text-sm font-semibold">
                 <span>Ícone</span>
                 <IconPicker value={item.icon} disabled={saving} onValueChange={icon => replace(item.id, item => ({ ...item, icon }))} />
               </div>
-              <Field className="flex items-center justify-between gap-3">Abrir em nova aba<Switch checked={item.newTab} disabled={saving} onCheckedChange={newTab => replace(item.id, item => ({ ...item, newTab }))} /></Field>
+              {!opensSettings && <Field className="flex items-center justify-between gap-3">Abrir em nova aba<Switch checked={item.newTab} disabled={saving} onCheckedChange={newTab => replace(item.id, item => ({ ...item, newTab }))} /></Field>}
             </div>
           </details></Card></li>;
         })}
