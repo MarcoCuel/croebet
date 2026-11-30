@@ -86,7 +86,9 @@ export function Topbar({
 
   const pageTitle =
     (pathname.startsWith("/admin/") && permissions.canManageSite
-      ? pathname.startsWith("/admin/conquistas/")
+      ? pathname.startsWith("/admin/conquistas/emblemas/")
+        ? pathname.endsWith("/novo") ? "Criar emblema" : "Editar emblema"
+        : pathname.startsWith("/admin/conquistas/")
         ? pathname.endsWith("/nova") ? "Criar conquista" : "Editar conquista"
         : pathname.startsWith("/admin/cupons/")
         ? pathname.endsWith("/novo") ? "Novo cupom" : "Gerenciar cupom"
@@ -140,7 +142,9 @@ export function Topbar({
 
   const backLink =
     pathname.startsWith("/admin/") && permissions.canManageSite
-      ? pathname.startsWith("/admin/conquistas/")
+      ? pathname.startsWith("/admin/conquistas/emblemas/")
+        ? { href: `${adminRoutes.achievements}?aba=emblemas`, label: "Voltar para Emblemas do admin" }
+        : pathname.startsWith("/admin/conquistas/")
         ? { href: adminRoutes.achievements, label: "Voltar para Conquistas do admin" }
         : pathname.startsWith("/admin/cupons/")
         ? { href: adminRoutes.coupons, label: "Voltar para Cupons do admin" }

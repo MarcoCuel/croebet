@@ -344,6 +344,13 @@
       "when": 1795979715266,
       "tag": "0048_playtest_interest",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796013936255,
+      "tag": "0049_emblems",
+      "breakpoints": true
     }
   ]
 }

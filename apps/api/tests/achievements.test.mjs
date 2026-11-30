@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { achievementWriteSchema } from '@croebet/shared';
+import { achievementWriteSchema, emblemWriteSchema, showcaseSchema } from '@croebet/shared';
 import { validateAchievementChanges, readOwnAchievements } from '../dist/modules/achievements/service.js';
 import { createApp } from '../dist/app.js';
 import { authRoutes } from '../dist/modules/auth/routes.js';
@@ -38,6 +38,10 @@ test('rotas de conquistas mantêm progresso privado e exigem admin e CSRF para e
   const pool={query:async()=>({rows:[{environment:'test'}]})};
   await app.register(authRoutes,{pool,config:{APP_ENV:'test'}});
   assert.equal((await app.inject('/api/v1/me/achievements')).statusCode,401);
+  assert.equal((await app.inject('/api/v1/me/emblems')).statusCode,401);
+  assert.equal((await app.inject('/api/v1/admin/emblems')).statusCode,404);
+  assert.equal((await app.inject({ url: `/api/v1/admin/emblems/${randomUUID()}/distribute`, method: 'POST', payload: {} })).statusCode,403);
+  assert.equal((await app.inject({ url: '/api/v1/me/emblems/showcase', method: 'PATCH', payload: { ids: [] } })).statusCode,403);
   assert.equal((await app.inject('/api/v1/admin/achievements')).statusCode,404);
   assert.equal((await app.inject(`/api/v1/admin/achievements/${randomUUID()}`)).statusCode,404);
   for(const method of ['POST','PATCH']) assert.equal((await app.inject({url:`/api/v1/admin/achievements${method==='PATCH'?'/'+randomUUID():''}`,method,payload:input()})).statusCode,403);
@@ -58,4 +62,18 @@ test('cores e imagens dos níveis são opcionais e validadas sem aceitar CSS ou 
     assert.equal(achievementWriteSchema.safeParse({...original,levels:original.levels.map(l=>({...l,color}))}).success,false);
   }
   assert.equal(achievementWriteSchema.safeParse({...original,levels:original.levels.map(l=>({...l,imageUrl:'https://example.com/image.png'}))}).success,false);
+});
+
+test("emblemas validam vínculo com cupom, janela e destaques únicos", () => {
+  const value = { name: "Beta Tester", description: "Participou do beta.", icon: "award", active: true,
+    couponId: null, futureRedemptions: false, presenceWindow: null, version: 0 };
+  assert.equal(emblemWriteSchema.safeParse(value).success, true);
+  assert.equal(emblemWriteSchema.safeParse({ ...value, futureRedemptions: true }).success, false);
+  assert.equal(emblemWriteSchema.safeParse({ ...value, presenceWindow: { start: "2026-11-29T22:00:00Z", end: "2026-11-29T21:00:00Z" } }).success, false);
+  const ids = Array.from({ length: 5 }, () => randomUUID());
+  assert.equal(showcaseSchema.safeParse({ ids }).success, true);
+  assert.equal(showcaseSchema.safeParse({ ids: [...ids, randomUUID()] }).success, false);
+  assert.equal(showcaseSchema.safeParse({ ids: [ids[0], ids[0]] }).success, false);
+  assert.equal(achievementWriteSchema.safeParse({ ...input(), metric: "defeats", gameId: ids[0] }).success, true);
+  assert.equal(achievementWriteSchema.safeParse({ ...input(), metric: "accessDays", gameId: ids[0] }).success, false);
 });

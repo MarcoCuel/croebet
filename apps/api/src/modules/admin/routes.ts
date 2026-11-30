@@ -1,6 +1,7 @@
+import { readEmblem, readEmblemCatalog, readEmblemCollection, readEmblemRecipients, saveEmblem, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../achievements/emblems.ts";
 import { tableVisualPresetSchema } from "@croebet/shared";
 import { readTableVisualSettings, saveTableVisualSettings } from "./table-visual-settings.ts";
-import { achievementWriteSchema } from "@croebet/shared";
+import { achievementWriteSchema, emblemWriteSchema, distributeEmblemSchema, showcaseSchema } from "@croebet/shared";
 import { readAchievementDefinitions, readAchievementDefinition, saveAchievement, readOwnAchievements } from "../achievements/service.ts";
 import { mediaQuerySchema, mediaMaxBytes, mediaContentTypes, mediaUpdateSchema } from "@croebet/shared";
 import type { ImageStorage } from "../storage/images.ts";
@@ -118,6 +119,27 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
   app.get("/api/v1/admin/achievements/:id", (request, reply) => run(request, reply, true, async () => readAchievementDefinition(pool, id(request))));
   app.post("/api/v1/admin/achievements", { bodyLimit: 1048576 }, (request, reply) => run(request, reply, true, async (actor, hash) => saveAchievement(pool, actor.id, hash, null, achievementWriteSchema.parse(request.body))));
   app.patch("/api/v1/admin/achievements/:id", { bodyLimit: 1048576 }, (request, reply) => run(request, reply, true, async (actor, hash) => saveAchievement(pool, actor.id, hash, id(request), achievementWriteSchema.parse(request.body))));
+  app.get("/api/v1/me/emblems", (request, reply) => run(request, reply, false, async (actor, hash) => {
+    await readOwnAchievements(pool, actor.id, hash);
+    return readEmblemCollection(pool, actor.id);
+  }));
+  app.patch("/api/v1/me/emblems/showcase", (request, reply) => run(request, reply, false, actor =>
+    saveEmblemShowcase(pool, actor.id, showcaseSchema.parse(request.body).ids)));
+  app.patch("/api/v1/me/emblems/seen", (request, reply) => run(request, reply, false, actor =>
+    markEmblemsSeen(pool, actor.id, z.object({ through: z.iso.datetime() }).strict().parse(request.body).through)));
+  app.get("/api/v1/admin/emblems", (request, reply) => run(request, reply, true, () => readEmblemCatalog(pool)));
+  app.get("/api/v1/admin/emblems/:id", (request, reply) => run(request, reply, true, () => readEmblem(pool, id(request))));
+  app.post("/api/v1/admin/emblems", (request, reply) => run(request, reply, true, (actor, hash) =>
+    saveEmblem(pool, actor.id, hash, null, emblemWriteSchema.parse(request.body))));
+  app.patch("/api/v1/admin/emblems/:id", (request, reply) => run(request, reply, true, (actor, hash) =>
+    saveEmblem(pool, actor.id, hash, id(request), emblemWriteSchema.parse(request.body))));
+  app.get("/api/v1/admin/emblems/:id/recipients", (request, reply) => run(request, reply, true, () => {
+    const { offset, mode, before } = z.object({ offset: z.coerce.number().int().min(0).max(1000000).default(0),
+      mode: z.enum(["history", "coupon"]).default("history"), before: z.iso.datetime().optional() }).strict().parse(request.query);
+    return readEmblemRecipients(pool, id(request), offset, mode === "coupon", before ?? null);
+  }));
+  app.post("/api/v1/admin/emblems/:id/distribute", (request, reply) => run(request, reply, true, (actor, hash) =>
+    distributeEmblem(pool, actor.id, hash, id(request), distributeEmblemSchema.parse(request.body))));
   app.get("/api/v1/admin/games", (request, reply) => run(request, reply, true, async () => readGames(pool, true)));
   app.get("/api/v1/admin/games/:id", (request, reply) => run(request, reply, true, async () => readGame(pool, id(request), true)));
   app.get("/api/v1/admin/games/:id/matches", (request, reply) => run(request, reply, true, async () => readGameHistory(pool, id(request), matchHistoryQuerySchema.parse(request.query))));

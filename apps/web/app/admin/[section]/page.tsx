@@ -1,4 +1,7 @@
-import { achievementDefinitionsSchema } from "@croebet/shared";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { AdminEmblems } from "@/features/admin/admin-emblems";
+import { achievementDefinitionsSchema, emblemCatalogSchema } from "@croebet/shared";
 import { AdminAchievements } from "@/features/admin/admin-achievements";
 import { AdminMedia } from "@/features/admin/admin-media";
 import { catalogMarketsSchema } from "@croebet/shared";
@@ -75,8 +78,19 @@ export default async function AdminSectionPage({
     return <AdminAccess section="markets" content={data ? <AdminMarkets markets={data.items} /> : <ManagementUnavailable />} />;
   }
   if (section === "conquistas") {
-    const data = await getManagement("/admin/achievements", achievementDefinitionsSchema);
-    return <AdminAccess section="achievements" content={data ? <AdminAchievements items={data.items} /> : <ManagementUnavailable />} />;
+    const emblems = (await searchParams).aba === "emblemas";
+    const [data, catalog] = await Promise.all([
+      getManagement("/admin/achievements", achievementDefinitionsSchema),
+      emblems ? getManagement("/admin/emblems", emblemCatalogSchema) : null,
+    ]);
+    return <AdminAccess section="achievements" content={<>
+      <nav aria-label="Conquistas e emblemas do admin" className="mb-4 flex gap-2">
+        <Button asChild size="sm" variant={emblems ? "ghost" : "secondary"}><Link href="/admin/conquistas" aria-current={!emblems ? "page" : undefined}>Conquistas</Link></Button>
+        <Button asChild size="sm" variant={emblems ? "secondary" : "ghost"}><Link href="/admin/conquistas?aba=emblemas" aria-current={emblems ? "page" : undefined}>Emblemas</Link></Button>
+      </nav>
+      {emblems && catalog && data ? <AdminEmblems items={catalog.items} achievements={data.items} />
+        : !emblems && data ? <AdminAchievements items={data.items} /> : <ManagementUnavailable />}
+    </>} />;
   }
   if (section === "jogos") {
     const data = await getManagement("/admin/games", gamesSchema);

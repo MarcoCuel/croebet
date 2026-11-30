@@ -96,7 +96,7 @@ test('retry de resgate não credita novamente; outro cupom não pode reutilizar 
     calls.push(sql);
     if (sql.startsWith('select u.id')) return { rows: [{ id: target }] };
     if (sql.startsWith('select id from wallet_accounts')) return { rows: [{ id: target }] };
-    if (sql.startsWith('select code_snapshot')) return { rows: [{ code_snapshot: 'CROE' }] };
+    if (sql.startsWith('select id,code_snapshot')) return { rows: [{ id: requestId, code_snapshot: 'CROE' }] };
     if (sql.startsWith('select a.balance')) return { rows: [{ balance: '37', last_claim_at: null, now }] };
     return { rows: [] };
   }, release() {} }) };

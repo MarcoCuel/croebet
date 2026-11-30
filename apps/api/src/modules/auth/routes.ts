@@ -1,3 +1,4 @@
+import { readEmblemShowcase, readPublicEmblemGallery } from "../achievements/emblems.ts";
 import { chatRoutes } from "../chat/routes.ts";
 import { readRanking } from "../rankings/service.ts";
 import { createRankingCache } from "../rankings/cache.ts";
@@ -247,12 +248,20 @@ export const authRoutes: FastifyPluginAsync<{ pool: Pool; config: ReturnType<typ
     }
     return reply.code(404).send({ error: { code: "PROFILE_NOT_FOUND", message: "Perfil não encontrado." } });
   });
+  app.get<{ Params: { username: string } }>("/api/v1/profiles/:username/emblems", async (request, reply) => {
+    const parsed = usernameSchema.safeParse(request.params.username);
+    const gallery = parsed.success ? await readPublicEmblemGallery(pool, parsed.data) : null;
+    return gallery ?? reply.code(404).send({ error: { code: "PROFILE_NOT_FOUND", message: "Perfil não encontrado." } });
+  });
   app.get<{ Params: { username: string } }>("/api/v1/profiles/:username", async (request, reply) => {
     const parsed = usernameSchema.safeParse(request.params.username);
     if (parsed.success) {
       const result = await pool.query("select id, username, display_name, avatar_key from users where lower(username) = $1 and status = 'active'", [parsed.data.toLowerCase()]);
       const user = result.rows[0];
-      if (user) return publicProfileSchema.parse({ username: user.username, displayName: user.display_name, avatarUrl: avatarUrl(user.avatar_key), activity: await readProfileActivity(pool, user.id) });
+      if (user) {
+        const [activity, showcase] = await Promise.all([readProfileActivity(pool, user.id), readEmblemShowcase(pool, user.id)]);
+        return publicProfileSchema.parse({ username: user.username, displayName: user.display_name, avatarUrl: avatarUrl(user.avatar_key), activity, ...showcase });
+      }
     }
     return reply.code(404).send({ error: { code: "PROFILE_NOT_FOUND", message: "Perfil não encontrado." } });
   });

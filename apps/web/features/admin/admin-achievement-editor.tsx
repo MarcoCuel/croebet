@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, LockKeyhole } from "lucide-react";
 import { toast } from "sonner";
-import { achievementMetrics, achievementWriteSchema, achievementDefinitionSchema, type AchievementDefinition, type AchievementMetric, type IconName } from "@croebet/shared";
+import { achievementMetrics, gameScopedAchievementMetrics, achievementWriteSchema, achievementDefinitionSchema, type AchievementDefinition, type AchievementMetric, type IconName, type gamesSchema } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -18,13 +18,15 @@ import { managementRequest } from "@/features/admin/management-api";
 
 type Level = AchievementDefinition["levels"][number];
 const newLevel = (target: number): Level => ({id:crypto.randomUUID(),target,description:"",color:null,imageUrl:"",locked:false});
-export function AdminAchievementEditor({ initial }: { initial?: AchievementDefinition }) {
+export function AdminAchievementEditor({ initial, games }: { initial?: AchievementDefinition; games: ReturnType<typeof gamesSchema.parse>["items"] }) {
   const router = useRouter();
   const [name,setName] = useState(initial?.name??"");
   const [icon,setIcon] = useState<IconName|null>(initial?.icon??"award");
   const [imageUrl,setImageUrl] = useState(initial?.imageUrl??"");
   const [color,setColor] = useState<string|null>(initial?.color??null);
   const [metric,setMetric] = useState<AchievementMetric>(initial?.metric??"games");
+  const [gameId, setGameId] = useState(initial?.gameId ?? "");
+  const scoped = gameScopedAchievementMetrics.has(metric);
   const [active,setActive] = useState(initial?.active??true);
   const [order,setOrder] = useState(initial?.order??0);
   const [levels,setLevels] = useState<Level[]>(()=>initial?.levels??[newLevel(1)]);
@@ -35,7 +37,7 @@ export function AdminAchievementEditor({ initial }: { initial?: AchievementDefin
     <h1 className="sr-only">{initial?"Editar conquista":"Criar conquista"}</h1>
     <form className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]" onSubmit={async event=>{
       event.preventDefault();if(saving)return;
-      const input=achievementWriteSchema.safeParse({name,icon,imageUrl,color,metric,active,order,version:initial?.version??0,levels:levels.map(({id,target,description,color,imageUrl})=>({id,target,description,color,imageUrl}))});
+      const input=achievementWriteSchema.safeParse({name,icon,imageUrl,color,metric,gameId:scoped && gameId ? gameId : null,active,order,version:initial?.version??0,levels:levels.map(({id,target,description,color,imageUrl})=>({id,target,description,color,imageUrl}))});
       if(!input.success){toast.error(input.error.issues[0].message);return;}
       setSaving(true);
       try{
@@ -47,7 +49,12 @@ export function AdminAchievementEditor({ initial }: { initial?: AchievementDefin
         <Card className="grid gap-5">
           <Field>Nome<Input value={name} maxLength={80} required onChange={event=>setName(event.target.value)} disabled={saving}/></Field>
           <div className="grid gap-4 sm:grid-cols-2"><Field>Critério<Select value={metric} disabled={saving||locked} onChange={event=>setMetric(event.target.value as AchievementMetric)}>{Object.entries(achievementMetrics).map(([value,item])=><option key={value} value={value}>{item.label}</option>)}</Select></Field><Field>Ícone<IconPicker value={icon} onValueChange={setIcon} disabled={saving}/></Field></div>
-          <div className="grid gap-2"><p className="text-sm font-medium">Emblema</p><ImagePicker value={imageUrl} onChange={setImageUrl} label="Emblema da conquista" disabled={saving}/><p className="text-xs text-muted">Sem imagem, o card usa o ícone selecionado.</p></div>
+          {scoped && <Field>Jogo<Select value={gameId} disabled={saving || locked} onChange={event => setGameId(event.target.value)}>
+            <option value="">Todos os jogos</option>
+            {gameId && !games.some(game => game.id === gameId) && <option value={gameId}>Jogo vinculado</option>}
+            {games.map(game => <option key={game.id} value={game.id}>{game.name}</option>)}
+          </Select></Field>}
+          <div className="grid gap-2"><p className="text-sm font-medium">Emblema</p><ImagePicker value={imageUrl} onChange={setImageUrl} label="Emblema da conquista" disabled={saving}/><p className="text-xs text-muted">A arte acompanha todos os níveis. Sem imagem, o emblema usa o ícone selecionado.</p></div>
           <ColorField label="Cor padrão" value={color} onChange={setColor} disabled={saving}/>
           {locked&&<p className="text-xs text-muted">O critério e as metas já conquistadas estão protegidos. Você pode editar textos, cores e imagens e adicionar níveis.</p>}
         </Card>
@@ -61,7 +68,7 @@ export function AdminAchievementEditor({ initial }: { initial?: AchievementDefin
               <Button variant="ghost" size="icon" className="self-end" aria-label={`Remover nível ${index+1}`} disabled={level.locked||levels.length===1} onClick={()=>setLevels(items=>items.filter(item=>item.id!==level.id))}><Trash2 className="size-4" aria-hidden="true"/></Button>
             </div>
             <ColorField label={`Cor do nível ${index+1}`} value={level.color} fallback={color} onChange={color=>updateLevel(index,{color})} disabled={saving} inheritedLabel="Usar cor padrão"/>
-            <div className="grid gap-2"><p className="text-sm font-medium">Imagem do nível {index+1}</p><ImagePicker value={level.imageUrl} onChange={imageUrl=>updateLevel(index,{imageUrl})} label={`Imagem do nível ${index+1}`} disabled={saving}/><p className="text-xs text-muted">Sem imagem própria, usa o emblema padrão da conquista.</p></div>
+            {level.imageUrl && <div className="grid gap-2"><p className="text-sm font-medium">Imagem anterior do nível {index+1}</p><ImagePicker value={level.imageUrl} onChange={imageUrl=>updateLevel(index,{imageUrl})} label={`Imagem do nível ${index+1}`} disabled={saving}/><p className="text-xs text-muted">Quando a conquista não tem uma arte principal, a primeira imagem já salva é usada para todos os níveis.</p></div>}
           </fieldset>)}
           <Button variant="secondary" className="justify-self-start" disabled={saving} onClick={()=>setLevels(items=>[...items,newLevel(Math.min(Number.MAX_SAFE_INTEGER,(items.at(-1)?.target??0)+1))])}><Plus className="size-4" aria-hidden="true"/>Adicionar nível</Button>
         </Card>

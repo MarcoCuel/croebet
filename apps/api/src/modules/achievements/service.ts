@@ -8,7 +8,7 @@ import { readAchievementMetrics } from "./metrics.ts";
 const selection = `select d.*, coalesce((select jsonb_agg(jsonb_build_object('id',l.id,'target',l.target,'description',l.description,'color',l.color,'imageUrl',l.image_url,
   'locked',exists(select 1 from achievement_unlocks u where u.level_id=l.id)) order by l.target,l.id)
   from achievement_levels l where l.achievement_id=d.id),'[]'::jsonb) as levels from achievement_definitions d`;
-const project = (row: Record<string, unknown>) => achievementDefinitionSchema.parse({ ...row, order: row.sort_order, imageUrl: row.image_url });
+const project = (row: Record<string, unknown>) => achievementDefinitionSchema.parse({ ...row, order: row.sort_order, gameId: row.game_id, imageUrl: row.image_url });
 export async function readAchievementDefinitions(client: Pick<Pool | PoolClient, "query">) {
   const result = await client.query(`${selection} order by d.sort_order,d.id`);
   return achievementDefinitionsSchema.parse({ items: result.rows.map(project) });
@@ -19,7 +19,7 @@ export async function readAchievementDefinition(client: Pool, id: string) {
   return project(result.rows[0]);
 }
 export function validateAchievementChanges(before: AchievementDefinition, input: AchievementWrite) {
-  if (input.metric !== before.metric && before.levels.some(level => level.locked)) throw new ManagementError(409, "AWARDED_METRIC", "Esta conquista já foi liberada. Crie outra para usar um critério diferente.");
+  if ((input.metric !== before.metric || (input.gameId ?? null) !== (before.gameId ?? null)) && before.levels.some(level => level.locked)) throw new ManagementError(409, "AWARDED_METRIC", "Esta conquista já foi liberada. Crie outra para usar um critério diferente.");
   for (const level of before.levels) {
     const next = input.levels.find(item => item.id === level.id);
     if (level.locked && (!next || next.target !== level.target)) throw new ManagementError(409, "AWARDED_LEVEL", "Não é possível remover ou alterar a meta de um nível já conquistado.");
@@ -37,9 +37,12 @@ export async function saveAchievement(pool: Pool, actorId: string, hash: string,
       if (before.version !== input.version) throw new ManagementError(409, "VERSION_CONFLICT", "A conquista foi alterada. Recarregue antes de salvar.");
       validateAchievementChanges(before, input);
     } else if (input.version !== 0) throw new ManagementError(409, "VERSION_CONFLICT", "Recarregue antes de criar a conquista.");
+    if (input.gameId && !(await client.query("select 1 from games where id=$1 and (deleted_at is null or id=$2)", [input.gameId, before?.gameId ?? null])).rows.length) {
+      throw new ManagementError(404, "GAME_NOT_FOUND", "Jogo não encontrado.");
+    }
     await validateMediaReferences(client, [input.imageUrl, ...input.levels.map(level=>level.imageUrl)]);
     const row = id ? (await client.query("update achievement_definitions set name=$2,icon=$3,metric=$4,active=$5,sort_order=$6,image_url=$7,color=$8,version=version+1 where id=$1 returning id", [id,input.name,input.icon,input.metric,input.active,input.order,input.imageUrl ?? "",input.color ?? null])).rows[0]
-      : (await client.query("insert into achievement_definitions(name,icon,metric,active,sort_order,image_url,color) values($1,$2,$3,$4,$5,$6,$7) returning id", [input.name,input.icon,input.metric,input.active,input.order,input.imageUrl ?? "",input.color ?? null])).rows[0];
+      : (await client.query("insert into achievement_definitions(name,icon,metric,active,sort_order,image_url,color,game_id) values($1,$2,$3,$4,$5,$6,$7,$8) returning id", [input.name,input.icon,input.metric,input.active,input.order,input.imageUrl ?? "",input.color ?? null,input.gameId ?? null])).rows[0];
     const definitionId: string = row.id;
     // Existing level identities cannot be moved between achievements.
     const existing = await client.query("select id from achievement_levels where id=any($1::uuid[]) and achievement_id<>$2", [input.levels.map(level=>level.id), definitionId]);
@@ -66,21 +69,45 @@ export async function readOwnAchievements(pool: Pool, userId: string, hash: stri
     const user = await client.query("select id from users where id=$1 and status='active' for share", [userId]);
     const session = await client.query("select 1 from sessions where user_id=$1 and token_hash=$2 and expires_at>clock_timestamp() and idle_expires_at>clock_timestamp() for share", [userId,hash]);
     if (!user.rows.length || !session.rows.length) throw new ManagementError(401, "UNAUTHENTICATED", "Entre para consultar suas conquistas.");
-    // Shared lock allows different accounts to reconcile in parallel, exclusive catalog edits wait.
-    await client.query("select pg_advisory_xact_lock_shared(47851235)");
-    await client.query("select pg_advisory_xact_lock(hashtextextended($1,47851235))", [userId]);
-    const { items } = await readAchievementDefinitions(client);
-    const { metrics, stats } = await readAchievementMetrics(client, userId);
-    const active = items.filter(item=>item.active);
-    const eligible = active.flatMap(item=>item.levels.filter(level=>metrics[item.metric]>=level.target).map(level=>level.id));
-    if (eligible.length) await client.query("insert into achievement_unlocks(user_id,level_id) select $1,unnest($2::uuid[]) on conflict(user_id,level_id) do nothing", [userId,eligible]);
+    await lockAchievementProgress(client, userId);
+    const { active, value, stats } = await reconcileAchievementProgress(client, userId);
     const unlocked = await client.query<{level_id: string; unlocked_at: Date}>("select level_id,unlocked_at from achievement_unlocks where user_id=$1", [userId]);
     const dates = new Map(unlocked.rows.map(row=>[row.level_id,row.unlocked_at.toISOString()]));
     const result = achievementsSchema.parse({ stats, items: active.map(item=>({
-      id:item.id, name:item.name, icon:item.icon, imageUrl:item.imageUrl, color:item.color, iconNode:lucideIconNodes[item.icon], metric:item.metric, current:metrics[item.metric],
+      id:item.id, name:item.name, icon:item.icon, imageUrl:item.imageUrl, color:item.color, iconNode:lucideIconNodes[item.icon], metric:item.metric, gameId:item.gameId, current:value(item),
       levels:item.levels.map(({id,target,description,color,imageUrl})=>({id,target,description,color,imageUrl,unlockedAt:dates.get(id)??null})),
     })) });
     await client.query("commit");
     return result;
   } catch(error) { await client.query("rollback"); throw error; } finally { client.release(); }
+}
+
+async function lockAchievementProgress(client: PoolClient, userId: string) {
+  await client.query("select pg_advisory_xact_lock_shared(47851235)");
+  await client.query("select pg_advisory_xact_lock(hashtextextended($1,47851235))", [userId]);
+}
+
+async function reconcileAchievementProgress(client: PoolClient, userId: string) {
+  const { items } = await readAchievementDefinitions(client);
+  const { metrics, byGame, stats } = await readAchievementMetrics(client, userId);
+  const active = items.filter(item => item.active);
+  const value = (item: AchievementDefinition) => item.gameId ? byGame[item.gameId]?.[item.metric] ?? 0 : metrics[item.metric];
+  const eligible = active.flatMap(item => item.levels.filter(level => value(item) >= level.target).map(level => level.id));
+  const awarded = eligible.length ? (await client.query<{id: string; name: string}>(`with granted as (
+    insert into achievement_unlocks(user_id,level_id) select $1,unnest($2::uuid[])
+    on conflict(user_id,level_id) do nothing returning level_id
+  ) select distinct d.id,d.name from granted join achievement_levels l on l.id=granted.level_id
+    join achievement_definitions d on d.id=l.achievement_id`, [userId, eligible])).rows : [];
+  return { active, value, stats, awarded };
+}
+
+export async function reconcileOnlineAchievements(client: PoolClient, userId: string) {
+  const due = "emblem_preferences.reconciled_at is null or emblem_preferences.reconciled_at <= clock_timestamp()-interval '1 minute'";
+  const recent = await client.query(`select 1 from emblem_preferences where user_id=$1 and not (${due})`, [userId]);
+  if (recent.rows.length) return [];
+  await lockAchievementProgress(client, userId);
+  const tick = await client.query(`insert into emblem_preferences(user_id,reconciled_at) values($1,clock_timestamp())
+    on conflict(user_id) do update set reconciled_at=excluded.reconciled_at where ${due}
+    returning user_id`, [userId]);
+  return tick.rows.length ? (await reconcileAchievementProgress(client, userId)).awarded : [];
 }

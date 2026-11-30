@@ -10,6 +10,7 @@ test("perfil público consulta sem sessão, ignora caixa e expõe identidade e c
   const activity = { timeZone: "America/Sao_Paulo", days };
   const pool = { query: async (sql, params) => {
     if (sql.includes("application_environment")) return { rows: [{ environment: "test" }] };
+    if (sql.includes("as has_emblems")) return { rows: [{ has_emblems: false, items: [] }] };
     if (sql.includes("with bounds as")) {
       assert.equal(params[0], "93089d02-0b34-4b78-9d3e-f2679c190b5b");
       return { rows: days };
@@ -23,7 +24,7 @@ test("perfil público consulta sem sessão, ignora caixa e expõe identidade e c
     const response = await app.inject(`/api/v1/profiles/${username}`);
     assert.equal(response.statusCode, 200);
     assert.equal(response.headers["cache-control"], "no-store");
-    assert.deepEqual(response.json(), { username: "Tonho", displayName: "Tonho Público", avatarUrl: null, activity });
+    assert.deepEqual(response.json(), { username: "Tonho", displayName: "Tonho Público", avatarUrl: null, activity, emblems: [], hasEmblems: false });
   }
   for (const username of ["inexistente", "xy", "nome!invalido"]) {
     const response = await app.inject(`/api/v1/profiles/${username}`);

@@ -37,7 +37,11 @@ export function useLobbyInvitations() {
     }
     async function refresh(){
       if(document.visibilityState!=="visible" || !socket.connected)return;
-      try{const data=await realtimeRequest({type:"presence"},presenceSnapshotSchema);receive({items:data.items});}
+      try {
+        const data = await realtimeRequest({ type: "presence" }, presenceSnapshotSchema);
+        receive({ items: data.items });
+        if (active) for (const emblem of data.emblems ?? []) toast.success(`Emblema atualizado: ${emblem.name}`);
+      }
       catch{/* Keep the last confirmed inbox while reconnecting. */}
     }
     socket.on("invitations",receive).on("connect",refresh);

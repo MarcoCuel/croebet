@@ -52,6 +52,7 @@ async function fixture(t) {
   let failUpload = false, active = true, failUpdate = false, attempts = 0;
   const query = async (sql, params) => {
     if (sql.includes("application_environment")) return { rows: [{ environment: "test" }] };
+    if (sql.includes("as has_emblems")) return { rows: [{ has_emblems: false, items: [] }] };
     if (sql.includes("with bounds as")) return { rows: Array.from({ length: 365 }, (_, index) => ({ date: new Date(Date.UTC(2025, 10, 21 + index)).toISOString().slice(0, 10), games: 0, wins: 0, dailyBonuses: 0, coupons: 0 })) };
     if (sql.includes("auth_rate_limits")) return { rows: [{ attempts: ++attempts }] };
     if (sql.startsWith("update sessions") || sql.startsWith("select u.*")) return { rows: active ? [{ ...user }] : [] };

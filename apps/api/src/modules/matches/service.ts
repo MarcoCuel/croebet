@@ -1,3 +1,5 @@
+import { recordEmblemPresence } from "../achievements/emblems.ts";
+import { reconcileOnlineAchievements } from "../achievements/service.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { z } from "zod";
 import type { Pool, PoolClient } from "pg";
@@ -526,7 +528,8 @@ export async function refreshPresence(pool: Pool, actor: string, sessionHash: st
     await client.query(`insert into user_presence(user_id,expires_at) values($1,clock_timestamp()+interval '75 seconds')
       on conflict(user_id) do update set expires_at=excluded.expires_at`, [actor]);
     const invitations = await readLobbyInvitations(client, actor);
-    return presenceSnapshotSchema.parse({ ...invitations, onlineCount: await readOnlineCount(client) });
+    const emblems = [...await recordEmblemPresence(client, actor), ...await reconcileOnlineAchievements(client, actor)];
+    return presenceSnapshotSchema.parse({ ...invitations, onlineCount: await readOnlineCount(client), ...(emblems.length ? { emblems } : {}) });
   });
 }
 export async function readLobbyInvitations(client: Client, actor: string) {

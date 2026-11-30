@@ -4,7 +4,7 @@ import { randomUUID } from "@/lib/uuid";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
-import { dailyStatusSchema, redeemCouponSchema } from "@croebet/shared";
+import { couponRedeemResultSchema, redeemCouponSchema } from "@croebet/shared";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -27,13 +27,14 @@ export function CouponDialog({ onRedeemed }: { onRedeemed: () => void }) {
       if (!input.success) return void toast.error(input.error.issues[0].message);
       setPending(true);
       try {
-        await managementRequest("/coupons/redeem", dailyStatusSchema, "POST", input.data);
+        const result = await managementRequest("/coupons/redeem", couponRedeemResultSchema, "POST", input.data);
         request.current = null;
         // Commit the dialog closure before updating any of the visible balances.
         flushSync(() => onRedeemed());
         await refreshWallet();
         router.refresh();
         toast.success("Cupom resgatado.");
+        for (const emblem of result.emblems ?? []) toast.success(`Emblema recebido: ${emblem.name}`);
       }
       catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível resgatar o cupom."); }
       finally { setPending(false); }

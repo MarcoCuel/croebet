@@ -1,3 +1,4 @@
+import { publicEmblemSchema } from "./emblems.js";
 import { z } from "zod";
 import { gameImageSchema } from "./games.js";
 import { matchCodeSchema } from "./matches.js";
@@ -55,9 +56,9 @@ export const profileActivitySchema = z.object({
 }).strict();
 export type ProfileActivity = z.infer<typeof profileActivitySchema>;
 export type ProfileActivityDay = z.infer<typeof profileActivityDaySchema>;
-export const publicProfileSchema = z.object({ username: usernameSchema, displayName: z.string(), avatarUrl: avatarUrlSchema, activity: profileActivitySchema }).strict();
+export const publicProfileSchema = z.object({ username: usernameSchema, displayName: z.string(), avatarUrl: avatarUrlSchema, activity: profileActivitySchema, emblems: z.array(publicEmblemSchema).max(5).default([]), hasEmblems: z.boolean().default(false) }).strict();
 export type PublicProfile = z.infer<typeof publicProfileSchema>;
-export const profilePreviewSchema = publicProfileSchema.omit({ activity: true }).extend({
+export const profilePreviewSchema = publicProfileSchema.omit({ activity: true, emblems: true, hasEmblems: true }).extend({
   joinedAt: z.iso.date(), matches: z.number().int().nonnegative(),
   wins: z.number().int().nonnegative(), achievements: z.number().int().nonnegative(),
 });
@@ -97,6 +98,7 @@ export const dailyStatusSchema = z.object({
   eligible: z.boolean(),
   serverNow: z.iso.datetime(),
 }).strict();
+export const couponRedeemResultSchema = dailyStatusSchema.extend({ emblems: z.array(z.object({ id: z.uuid(), name: z.string() })).optional() });
 export type DailyStatus = z.infer<typeof dailyStatusSchema>;
 export const dailyClaimSchema = z.object({ requestId: z.uuid() }).strict();
 // Coupon amounts are chosen per coupon, never drawn from a preset reward.
@@ -161,6 +163,7 @@ export * from "./media.js";
 
 export * from "./rankings.js";
 export * from "./achievements.js";
+export * from "./emblems.js";
 
 export * from "./love-letter.js";
 export * from "./solo.js";

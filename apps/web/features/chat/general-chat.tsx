@@ -20,7 +20,7 @@ import { useGeneralChat } from "./chat-context";
 const messageError=(error:unknown)=>error instanceof Error?error.message:"Não foi possível concluir. Tente novamente.";
 const time=(value:string)=>new Date(value).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
 
-const dateBadgeClass = "border border-contrast/6 bg-surface px-2.5 py-1 font-medium text-muted";
+const dateBadgeClass = "bg-contrast/6 backdrop-blur-xl";
 
 function localDay(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -180,7 +180,7 @@ function ChatPanel({ page = false }: { page?: boolean }) {
         {chat.hasMore && <Button variant="ghost" size="sm" className="mb-3 w-full" loading={loadingOlder} onClick={()=>void older()}>Carregar anteriores</Button>}
         {!chat.ready && !chat.error && <p className="py-8 text-center text-sm text-muted" role="status">Carregando conversa…</p>}
         {chat.ready && chat.items.length===0 && <p className="py-8 text-center text-sm text-muted">Nenhuma mensagem.</p>}
-        <div className="space-y-4">{days.map(day => <div key={day.date} className="space-y-3">
+        <div className="space-y-4">{days.map(day => <div key={day.date} className="space-y-4">
           <Badge className={cn(dateBadgeClass, "pointer-events-none mx-auto flex", open && scrolling && "sticky top-2 z-10")}>
             <time dateTime={day.date} data-chat-day>{dateLabel(day.date)}</time>
           </Badge>

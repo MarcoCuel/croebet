@@ -1,24 +1,32 @@
 import { z } from "zod";
 import { iconNameSchema, iconNodeSchema } from "./icons.js";
+import { emblemImageSchema } from "./emblems.js";
 
 export const achievementMetrics = {
   games: { label: "Partidas concluídas", unit: "partidas" },
   wins: { label: "Vitórias", unit: "vitórias" },
+  defeats: { label: "Derrotas", unit: "derrotas" },
+  accessDays: { label: "Dias de acesso", unit: "dias" },
+  accessStreak: { label: "Maior sequência de acesso", unit: "dias seguidos" },
   dailyDays: { label: "Dias com bônus resgatado", unit: "dias" },
   dailyStreak: { label: "Maior sequência de bônus diário", unit: "dias seguidos" },
   coupons: { label: "Cupons resgatados", unit: "cupons" },
   losingGames: { label: "Partidas com prejuízo em Croins", unit: "partidas" },
 } as const;
-export const achievementMetricSchema = z.enum(["games", "wins", "dailyDays", "dailyStreak", "coupons", "losingGames"]);
-const emblemImageSchema = z.string().regex(/^$|^\/api\/v1\/media\/[0-9a-f-]{36}\.webp$/, "Selecione uma imagem da biblioteca.").default("");
+export const achievementMetricSchema = z.enum(Object.keys(achievementMetrics) as (keyof typeof achievementMetrics)[]);
+export const gameScopedAchievementMetrics: ReadonlySet<AchievementMetric> = new Set(["games", "wins", "defeats"]);
+const gameIdSchema = z.uuid().nullable().default(null);
 const achievementColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use uma cor hexadecimal com seis dígitos.").nullable().default(null);
 const positive = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 export const achievementLevelWriteSchema = z.object({ id: z.uuid(), color: achievementColorSchema, imageUrl: emblemImageSchema, target: positive, description: z.string().trim().min(1).max(240) }).strict();
 export const achievementWriteSchema = z.object({
   name: z.string().trim().min(1).max(80), color: achievementColorSchema, icon: iconNameSchema, imageUrl: emblemImageSchema,
-  metric: achievementMetricSchema, active: z.boolean(), order: z.number().int().min(0).max(2147483647),
+  metric: achievementMetricSchema, gameId: gameIdSchema, active: z.boolean(), order: z.number().int().min(0).max(2147483647),
   version: z.number().int().nonnegative(), levels: z.array(achievementLevelWriteSchema).min(1, "Adicione pelo menos um nível."),
 }).strict().superRefine((input, ctx) => {
+  if (input.gameId && !gameScopedAchievementMetrics.has(input.metric)) {
+    ctx.addIssue({ code: "custom", path: ["gameId"], message: "Este critério não aceita filtro por jogo." });
+  }
   const ids = new Set<string>();
   input.levels.forEach((level, index) => {
     if (ids.has(level.id)) ctx.addIssue({ code: "custom", path: ["levels", index, "id"], message: "Há níveis duplicados." });
@@ -27,7 +35,7 @@ export const achievementWriteSchema = z.object({
   });
 });
 export const achievementDefinitionSchema = z.object({
-  id: z.uuid(), name: z.string(), color: achievementColorSchema, icon: iconNameSchema, imageUrl: emblemImageSchema, metric: achievementMetricSchema, active: z.boolean(),
+  id: z.uuid(), name: z.string(), color: achievementColorSchema, icon: iconNameSchema, imageUrl: emblemImageSchema, metric: achievementMetricSchema, gameId: gameIdSchema, active: z.boolean(),
   order: z.number().int().nonnegative(), version: z.number().int().positive(),
   levels: z.array(achievementLevelWriteSchema.extend({ locked: z.boolean() })),
 });

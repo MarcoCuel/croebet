@@ -1,3 +1,4 @@
+import { grantCouponEmblems } from "../achievements/emblems.ts";
 import type { Pool } from "pg";
 import type { z } from "zod";
 import type { redeemCouponSchema } from "@croebet/shared";
@@ -15,10 +16,12 @@ export async function redeemCoupon(pool: Pool, userId: string, hash: string, inp
     if (!user.rows.length) throw new ManagementError(401, "UNAUTHENTICATED", "Entre novamente.");
     const account = (await client.query("select id from wallet_accounts where user_id=$1", [userId])).rows[0];
     if (!account) throw new ManagementError(409, "ACCOUNT_UNAVAILABLE", "Carteira indisponível.");
-    const replay = (await client.query("select code_snapshot from coupon_redemptions where account_id=$1 and request_id=$2", [account.id, input.requestId])).rows[0];
+    const replay = (await client.query("select id,code_snapshot from coupon_redemptions where account_id=$1 and request_id=$2", [account.id, input.requestId])).rows[0];
     if (replay) {
       if (replay.code_snapshot !== input.code) throw new ManagementError(409, "IDEMPOTENCY_CONFLICT", "Este pedido já foi usado para outro cupom.");
-      const status = await readDailyStatus(client, userId); await client.query("commit"); return status;
+      const status = await readDailyStatus(client, userId);
+      const { rows: emblems } = await client.query("select e.id,e.name from emblem_grants g join emblems e on e.id=g.emblem_id where g.user_id=$1 and g.source='coupon' and g.source_id=$2 order by e.id", [userId, replay.id]);
+      await client.query("commit"); return emblems.length ? { ...status, emblems } : status;
     }
     const coupon = (await client.query("select * from coupons where code=$1 for update", [input.code])).rows[0];
     if (!coupon) throw new ManagementError(404, "COUPON_NOT_FOUND", "Cupom não encontrado.");
@@ -32,10 +35,11 @@ export async function redeemCoupon(pool: Pool, userId: string, hash: string, inp
     if (availability !== "Ativo") throw new ManagementError(409, "COUPON_UNAVAILABLE", `Cupom ${availability.toLowerCase()}.`);
     const receipt = await transferCroinsInTransaction(client, { scope: `coupon:${coupon.id}`, idempotencyKey: account.id,
       from: issuanceAccountId, to: account.id, actorAccountId: account.id, amount: Number(coupon.amount), reason: "Cupom resgatado", reference: input.code });
-    await client.query("insert into coupon_redemptions (coupon_id,code_snapshot,account_id,request_id,amount,operation_id) values ($1,$2,$3,$4,$5,$6)",
+    const { rows: [redemption] } = await client.query<{ id: string }>("insert into coupon_redemptions (coupon_id,code_snapshot,account_id,request_id,amount,operation_id) values ($1,$2,$3,$4,$5,$6) returning id",
       [coupon.id, input.code, account.id, input.requestId, coupon.amount, receipt.operationId]);
+    const emblems = await grantCouponEmblems(client, userId, coupon.id, redemption.id);
     const status = await readDailyStatus(client, userId);
-    await client.query("commit"); return status;
+    await client.query("commit"); return emblems.length ? { ...status, emblems } : status;
   } catch (error) { await client.query("rollback"); throw error; }
   finally { client.release(); }
 }

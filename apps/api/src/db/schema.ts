@@ -1,4 +1,4 @@
-import { pgTable, bigint, bigserial, integer, boolean, jsonb, text, check, uuid, timestamp, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, bigint, bigserial, date, integer, boolean, jsonb, text, check, uuid, timestamp, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 export const tableVisualSettings = pgTable("table_visual_settings", {
   id: integer("id").primaryKey(), data: jsonb("data").notNull(), version: integer("version").notNull().default(1),
@@ -289,9 +289,11 @@ export const achievementDefinitions = pgTable("achievement_definitions", {
   color: text("color"),
   imageUrl: text("image_url").notNull().default(""),
   id: uuid("id").primaryKey().defaultRandom(), name: text("name").notNull(), icon: text("icon").notNull(),
+  gameId: uuid("game_id").references(() => games.id),
   metric: text("metric").notNull(), active: boolean("active").notNull().default(true),
   order: integer("sort_order").notNull().default(0), version: integer("version").notNull().default(1),
-}, table => [check("achievement_metric_valid", sql`${table.metric} in ('games','wins','dailyDays','dailyStreak','coupons','losingGames')`),
+}, table => [check("achievement_metric_valid", sql`${table.metric} in ('games','wins','defeats','accessDays','accessStreak','dailyDays','dailyStreak','coupons','losingGames')`),
+  check("achievement_game_scope", sql`${table.gameId} is null or ${table.metric} in ('games','wins','defeats')`),
   check("achievement_definition_valid", sql`char_length(${table.name}) between 1 and 80 and ${table.order} >= 0 and ${table.version} > 0`)]);
 export const achievementLevels = pgTable("achievement_levels", {
   color: text("color"), imageUrl: text("image_url").notNull().default(""),
@@ -304,6 +306,43 @@ export const achievementUnlocks = pgTable("achievement_unlocks", {
   levelId: uuid("level_id").notNull().references(() => achievementLevels.id),
   unlockedAt: timestamp("unlocked_at", { withTimezone: true }).notNull().defaultNow(),
 }, table => [uniqueIndex("achievement_unlock_once").on(table.userId, table.levelId), index("achievement_unlock_level_idx").on(table.levelId)]);
+
+export const emblems = pgTable("emblems", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(), description: text("description").notNull(), imageUrl: text("image_url").notNull().default(""),
+  icon: text("icon").notNull(), active: boolean("active").notNull().default(false),
+  couponId: uuid("coupon_id").references(() => coupons.id, { onDelete: "restrict" }),
+  futureRedemptions: boolean("future_redemptions").notNull().default(false),
+  presenceStartsAt: timestamp("presence_starts_at", { withTimezone: true }),
+  presenceEndsAt: timestamp("presence_ends_at", { withTimezone: true }),
+  version: integer("version").notNull().default(1),
+}, table => [
+  index("emblems_coupon").on(table.couponId),
+  check("emblem_coupon_rule", sql`not ${table.futureRedemptions} or ${table.couponId} is not null`),
+  check("emblem_presence_window", sql`(${table.presenceStartsAt} is null and ${table.presenceEndsAt} is null)
+    or (${table.presenceStartsAt} is not null and ${table.presenceEndsAt} > ${table.presenceStartsAt} and ${table.presenceEndsAt} is not null)`),
+]);
+export const emblemGrants = pgTable("emblem_grants", {
+  emblemId: uuid("emblem_id").notNull().references(() => emblems.id),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  source: text("source").notNull(),
+  sourceId: uuid("source_id"),
+  earnedAt: timestamp("earned_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+}, table => [
+  primaryKey({ columns: [table.emblemId, table.userId] }),
+  index("emblem_grants_user").on(table.userId),
+  check("emblem_grant_source", sql`${table.source} in ('manual','coupon','couponHistory','presence')`),
+]);
+export const emblemPreferences = pgTable("emblem_preferences", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  showcase: uuid("showcase").array().notNull().default(sql`'{}'::uuid[]`),
+  seenAt: timestamp("seen_at", { withTimezone: true }),
+  reconciledAt: timestamp("reconciled_at", { withTimezone: true }),
+}, table => [check("emblem_showcase_size", sql`cardinality(${table.showcase}) <= 5`)]);
+export const memberAccessDays = pgTable("member_access_days", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+}, table => [primaryKey({ columns: [table.userId, table.day] })]);
 
 // Independent cancellation audit survives deletion of operational rooms/accounts.
 export const gameMatchCancellations=pgTable("game_match_cancellations",{

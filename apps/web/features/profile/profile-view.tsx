@@ -9,10 +9,12 @@ import { useSession } from "@/features/auth/session-context";
 import { AvatarSettings } from "@/features/settings/avatar-settings";
 import { ActivityHeatmap } from "@/features/profile/activity-heatmap";
 import { Card } from "@/components/ui/card";
+import { ProfileEmblems } from "./profile-emblems";
 import { ProfileLink } from "./profile-link";
 
 export function ProfileView({ profile }: { profile: PublicProfile }) {
   const { username: currentUsername } = useSession();
+  const own = currentUsername?.toLowerCase() === profile.username.toLowerCase();
   const identity = { username: profile.username, name: profile.displayName, avatarUrl: profile.avatarUrl };
 
   return (
@@ -24,12 +26,13 @@ export function ProfileView({ profile }: { profile: PublicProfile }) {
             <AvatarFallback className="text-3xl">{Array.from(profile.displayName)[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
           </UserAvatar>
         </ProfileLink>
-        {currentUsername?.toLowerCase() === profile.username.toLowerCase() && (
+        {own && (
           <AvatarSettings variant="profile" />
         )}
       </div>
       <h1 className="mt-5 max-w-full text-2xl font-semibold wrap-anywhere"><ProfileLink profile={identity}>{profile.displayName}</ProfileLink></h1>
       <p className="mt-2 max-w-full text-sm text-muted wrap-anywhere"><ProfileLink profile={identity}>@{profile.username}</ProfileLink></p>
+      <ProfileEmblems key={profile.username} profile={profile} own={own} />
       <ActivityHeatmap key={profile.username} activity={profile.activity} />
       <Card className="mt-10 w-full max-w-xl text-left">
         <ActivityHistoryPanel

@@ -14,7 +14,7 @@ test("perfil inicial consulta somente endpoint público sem cookies e sem cache"
     assert.ok(options.signal instanceof AbortSignal);
     return Response.json(profile);
   });
-  assert.deepEqual(result, { status: "ready", profile });
+  assert.deepEqual(result, { status: "ready", profile: { ...profile, emblems: [], hasEmblems: false } });
 });
 
 test("404 de perfil difere de falha do serviço; contratos inválidos não são renderizados", async () => {
