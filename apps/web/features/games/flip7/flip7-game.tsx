@@ -692,7 +692,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
       {waitingActions.map(action => <div key={action.card.id} data-flight-card={action.card.id} aria-label={`${cardLabel(action.card)} de ${displayGame.players[action.source].name} aguardando ação`} className={flight?.card.id === action.card.id && !landed ? "invisible" : undefined}>
         <PlayingCard card={action.card} />
       </div>)}
-      <div ref={revealRef} data-card-reveal aria-hidden="true" className="absolute top-0 left-full ml-2 h-32 w-20 sm:h-36 sm:w-24" />
+      <div ref={revealRef} data-card-reveal aria-hidden="true" className="absolute top-0 left-full ml-2 h-32 w-20 group-data-[position=right]/game-actions:right-full group-data-[position=right]/game-actions:left-auto group-data-[position=right]/game-actions:mr-2 group-data-[position=right]/game-actions:ml-0 sm:h-36 sm:w-24" />
     </div>
   );
 
@@ -813,7 +813,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
         player: entry.player === undefined ? undefined : playerProfile(tableParticipants, entry.player, visibleGame.players[entry.player].name),
         card: entry.card ? <PlayingCard card={entry.card} compact /> : undefined,
       }))}>
-        <div className={cn("min-w-0", tableView.view !== "3d" && "pb-68 sm:pb-72")}>
+        <div className={cn("min-w-0", tableView.view !== "3d" && "pb-60 sm:pb-64")}>
           {tableView.view === "classic" && <MatchHeader {...tableHeader}><div className="mb-4 flex flex-wrap items-center gap-3">{tableHeader.identity}{tableHeader.controls}</div></MatchHeader>}
           {!replay && matchInfo && <CancellationNotice match={matchInfo}/>}
           {tableView.view === "3d" ? <FlipScene header={tableHeader} actions={actionBar} key={replay?.epoch ?? "live"} game={displayGame} summaryGame={sceneAnimating ? presentationBefore ?? game : game} localPlayer={!spectator} participants={tableParticipants} viewer={ownSeat ?? 0}

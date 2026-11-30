@@ -7,7 +7,9 @@ export const actionBarPositions = [
   { id: "center", label: "Centro" },
   { id: "right", label: "Direita" },
 ] as const;
-export const gameShortcutKeys = ["Enter", "Escape", "Space", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", ..."0123456789"];
+const modifiers = ["Control", "Alt", "Shift", "Meta"] as const;
+const ignoredKeys = new Set<string>([...modifiers, "AltGraph", "Tab", "Dead", "Unidentified", "Process"]);
+const storedShortcut = /^(?:(?:Control|Alt|Shift|Meta)\+)*[^+\s]+$/u;
 const positionKey = "croebet:game-action-bar:position";
 const changeEvent = "croebet:game-action-bar";
 const volatilePreferences = new Map<string, string>();
@@ -47,10 +49,24 @@ function parseShortcuts(value: string | null): Record<string, unknown> {
   return {};
 }
 
-export function shortcutLabel(key: string) {
-  if (key === "Escape") return "Esc";
-  if (key === "Space") return "Espaço";
-  return key;
+export function readShortcut(event: KeyboardEvent) {
+  if (!event.key || ignoredKeys.has(event.key) || event.isComposing) return undefined;
+  const key = event.key === " " ? "Space" : event.key === "+" ? "Plus" : event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  return [
+    event.ctrlKey && "Control",
+    event.altKey && "Alt",
+    event.shiftKey && "Shift",
+    event.metaKey && "Meta",
+    key,
+  ].filter(Boolean).join("+");
+}
+
+const shortcutLabels: Record<string, string> = {
+  Alt: "Alt", Control: "Ctrl", Escape: "Esc", Meta: "Meta", Plus: "+", Shift: "Shift", Space: "Espaço",
+};
+
+export function shortcutLabel(shortcut: string) {
+  return shortcut.split("+").map(key => shortcutLabels[key] ?? key).join(" + ");
 }
 
 export function useGameActionBar(game: string, actions: readonly GameShortcut[]) {
@@ -62,7 +78,7 @@ export function useGameActionBar(game: string, actions: readonly GameShortcut[])
   const assigned = new Set<string>();
   const shortcuts = actions.map(action => {
     const override = preferences[action.id];
-    const preferred = override === "" || (typeof override === "string" && gameShortcutKeys.includes(override))
+    const preferred = override === "" || (typeof override === "string" && storedShortcut.test(override))
       ? override : action.defaultKey;
     const key = preferred && !assigned.has(preferred) ? preferred : undefined;
     if (key) assigned.add(key);
@@ -73,9 +89,9 @@ export function useGameActionBar(game: string, actions: readonly GameShortcut[])
   useLayoutEffect(() => { active.current = shortcuts; });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || document.visibilityState === "hidden") return;
-      const key = event.key === " " ? "Space" : event.key.length === 1 ? event.key.toUpperCase() : event.key;
-      if (key === "Escape" && document.fullscreenElement) return;
+      if (event.defaultPrevented || event.repeat || document.visibilityState === "hidden") return;
+      const key = readShortcut(event);
+      if (!key || (event.key === "Escape" && document.fullscreenElement)) return;
       const run = active.current.find(shortcut => shortcut.key === key)?.run;
       if (!run) return;
       const target = event.target;
@@ -96,8 +112,9 @@ export function useGameActionBar(game: string, actions: readonly GameShortcut[])
     setPosition: (value: Position) => save(positionKey, value),
     shortcuts,
     setShortcut: (id: string, key: string) => {
-      if (key && shortcuts.some(shortcut => shortcut.id !== id && shortcut.key === key)) return;
+      if (key && shortcuts.some(shortcut => shortcut.id !== id && shortcut.key === key)) return false;
       save(shortcutsKey, JSON.stringify({ ...preferences, [id]: key }));
+      return true;
     },
     resetShortcuts: () => save(shortcutsKey, "{}"),
   };

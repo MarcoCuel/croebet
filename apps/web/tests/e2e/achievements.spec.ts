@@ -80,7 +80,15 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>signedIn?user:null,as
   if(path==='/api/v1/me/achievements'){
     if(!signedIn){res.statusCode=401;res.end('{}');return true;}
     if(unavailable){res.statusCode=503;res.end('{}');return true;}
-    res.end(JSON.stringify({stats:{currentStreak:3,games:18,lostCroins:10},items:definitions.filter(d=>d.active).map(d=>({id:d.id,name:d.name,icon:d.icon,imageUrl:d.imageUrl,color:d.color,iconNode:[['path',{d:'M4 4h16v16H4z'}]],metric:d.metric,current:18,levels:d.levels.map(l=>({id:l.id,target:l.target,description:l.description,color:l.color,imageUrl:l.imageUrl,unlockedAt:l.locked?'2026-11-20T12:00:00.000Z':null}))}))}));return true;
+    return send({
+      stats: { currentStreak: 3, games: 18, lostCroins: 10 },
+      items: definitions.filter(item => item.active).map(({ id, name, icon, imageUrl, color, metric, gameId, levels }) => ({
+        id, name, icon, imageUrl, color, metric, gameId, iconNode: lucideIconNodes[icon], current: 18,
+        levels: levels.map(({ locked, ...level }) => ({
+          ...level, iconNode: level.icon ? lucideIconNodes[level.icon] : null, unlockedAt: locked ? '2026-11-20T12:00:00.000Z' : null,
+        })),
+      })),
+    });
   }
   if (req.method === "DELETE") {
     const entry = definitions.find(item => path.endsWith(item.id));
@@ -226,17 +234,19 @@ test('admin salva imagem, ícone e cor por nível conquistado; remoção restaur
   await expect(level.getByRole('button',{name:'Selecionar ícone'})).toContainText('heart');
   await page.goto('/conquistas');
   const card=page.getByRole('listitem').filter({has:page.getByRole('heading',{name:'Só mais uma'})});
-  await expect(card.getByRole('img').locator('..')).toHaveCSS('color','rgb(168, 255, 96)');
+  const image = card.getByRole('img',{name:'Emblema de Só mais uma'});
+  await expect(image).toHaveAttribute('src',url);
+  await expect(image.locator('..')).toHaveJSProperty('childElementCount',1);
+  await expect(image).toHaveCSS('filter','none');
   const fill = card.getByRole('progressbar').locator('div');
   const progressColor = await fill.evaluate(element => getComputedStyle(element).backgroundColor);
-  await expect(card.getByRole('img',{name:'Emblema de Só mais uma'})).toHaveAttribute('src',url);
   await page.goto(`/admin/conquistas/${id}`);
   await level.getByRole('button',{name:'Usar cor padrão',exact:true}).click();
   await level.getByRole('button',{name:'Remover imagem',exact:true}).click();
   await page.getByRole('button',{name:'Salvar conquista',exact:true}).click();
   await expect(page.getByText('Conquista salva.',{exact:true})).toBeVisible();
   await page.goto('/conquistas');
-  await expect(card.locator('span[style*="color:"]').first()).toHaveCSS('color','rgb(66, 192, 227)');
+  await expect(card.locator('svg.lucide').first()).toHaveCSS('color','rgb(66, 192, 227)');
   await expect(fill).toHaveCSS('background-color',progressColor);
   await expect(card.getByRole('img')).toHaveCount(0);
   await expect(card.locator('svg path').first()).toHaveAttribute('d', String(lucideIconNodes.heart[0][1].d));

@@ -296,25 +296,46 @@ test("barra de ações mantém o tamanho e aplica posição e atalhos personaliz
   await settings.click();
   await expect(dialog.getByRole("button", { name: "Centro" })).toHaveAttribute("aria-pressed", "true");
   await dialog.getByRole("button", { name: "Direita" }).click();
-  await dialog.getByLabel("Comprar", { exact: true }).selectOption("Q");
-  await expect(dialog.getByLabel("Parar", { exact: true }).locator('option[value="Q"]')).toBeDisabled();
-  await dialog.getByLabel("Parar", { exact: true }).selectOption("P");
-  await page.keyboard.press("q");
+  const buyShortcut = dialog.getByLabel("Comprar", { exact: true });
+  const stopShortcut = dialog.getByLabel("Parar", { exact: true });
+  await buyShortcut.click();
+  await page.keyboard.down("Shift");
+  await page.keyboard.down("KeyA");
+  await expect(buyShortcut).toHaveValue("Enter");
+  await page.keyboard.up("Shift");
+  await expect(buyShortcut).toHaveValue("Enter");
+  await page.keyboard.up("KeyA");
+  await expect(buyShortcut).toHaveValue("Shift + A");
+  await stopShortcut.click();
+  await page.keyboard.press("Shift+KeyA");
+  await expect(dialog.getByRole("alert")).toHaveText("Esse atalho já está em uso.");
+  await expect(stopShortcut).toHaveValue("Esc");
+  await page.keyboard.press("F8");
+  await expect(stopShortcut).toHaveValue("F8");
+  await page.keyboard.press("Shift+KeyA");
   expect(fixture.commands).toHaveLength(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await page.reload();
-  await expect(draw).toHaveAttribute("aria-keyshortcuts", "Q");
-  await expect(stop).toHaveAttribute("aria-keyshortcuts", "P");
-  await expect(page.getByRole("button", { name: "Comprar carta do baralho" })).toHaveAttribute("title", "Comprar carta (Q)");
+  await expect(draw).toHaveAttribute("aria-keyshortcuts", "Shift+A");
+  await expect(stop).toHaveAttribute("aria-keyshortcuts", "F8");
+  await expect(page.getByRole("button", { name: "Comprar carta do baralho" })).toHaveAttribute("title", "Comprar carta (Shift + A)");
   await expect(panel).toHaveCSS("align-self", "flex-end");
+  const deckCard = page.getByLabel(/cartas no baralho$/);
+  const center = async (item: typeof deckCard) => {
+    const box = (await item.boundingBox())!;
+    return box.x + box.width / 2;
+  };
+  const rightCenter = await center(panel);
+  expect(await center(deckCard)).toBeCloseTo(rightCenter, 0);
 
   const initial = await panel.boundingBox();
   await page.keyboard.press("Enter");
-  await page.keyboard.press("q");
+  await page.keyboard.press("a");
+  await page.keyboard.press("Shift+KeyA");
   await expect.poll(() => fixture.commands).toEqual([expect.objectContaining({ action: { type: "draw" } })]);
   await expect(stop).toBeEnabled();
-  await page.keyboard.press("p");
+  await page.keyboard.press("F8");
   await expect.poll(() => fixture.commands).toEqual([
     expect.objectContaining({ action: { type: "draw" } }),
     expect.objectContaining({ action: { type: "stay" } }),
@@ -325,14 +346,20 @@ test("barra de ações mantém o tamanho e aplica posição e atalhos personaliz
 
   await settings.click();
   await dialog.getByRole("button", { name: "Esquerda" }).click();
+  await stopShortcut.click();
+  await page.keyboard.press("Escape");
+  await expect(stopShortcut).toHaveValue("Esc");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Remover atalho de Parar" }).click();
+  await expect(stopShortcut).toHaveValue("");
   await dialog.getByRole("button", { name: "Restaurar atalhos" }).click();
-  await expect(dialog.getByLabel("Comprar", { exact: true })).toHaveValue("Enter");
-  await expect(dialog.getByLabel("Parar", { exact: true })).toHaveValue("Escape");
+  await expect(buyShortcut).toHaveValue("Enter");
+  await expect(stopShortcut).toHaveValue("Esc");
   await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
   await expect(panel).toHaveCSS("align-self", "flex-start");
-  if ((await bar.boundingBox())!.width > initial!.width + 32) {
-    expect((await panel.boundingBox())!.x).toBeLessThan(initial!.x);
-  }
+  const leftCenter = await center(panel);
+  expect(leftCenter).toBeLessThan(rightCenter);
+  expect(await center(deckCard)).toBeCloseTo(leftCenter, 0);
 });
 
 test("baralho fica acima da barra inferior e os jogadores ficam no aside, acima do histórico", async ({ page }) => {

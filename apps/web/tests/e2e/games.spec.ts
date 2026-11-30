@@ -1330,7 +1330,8 @@ test("Spyfall usa o lobby de desenvolvimento e apresenta sinal, votação e plac
   await expect(board.getByRole("timer")).toBeVisible();
   await board.getByRole("button", { name: "Configurar barra de ações" }).click();
   const actionSettings = page.getByRole("dialog", { name: "Barra de ações" });
-  await actionSettings.getByLabel("Enviar sinal", { exact: true }).selectOption("S");
+  await actionSettings.getByLabel("Enviar sinal", { exact: true }).click();
+  await page.keyboard.press("s");
   await actionSettings.getByRole("button", { name: "Fechar", exact: true }).click();
   await board.getByLabel("Escolha do sinal").selectOption("wave");
   const sendSignal = board.getByRole("button", { name: "Enviar sinal" });

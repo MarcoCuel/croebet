@@ -46,7 +46,7 @@ export function AdminAchievements({ items }: { items: AdminAchievementEntry[] })
       {visible.length ? <ul aria-label="Conquistas" className="divide-y divide-contrast/6">
         {visible.map(item => <li key={item.href}>
           <Link href={item.href} className="flex items-center gap-3 p-4 transition-colors hover:bg-contrast/4 focus-visible:bg-contrast/4 focus-visible:outline-none sm:gap-4 sm:p-5">
-            <EmblemArt emblem={{ ...item, level: null }} />
+            <EmblemArt emblem={item} />
             <div className="min-w-0 flex-1">
               <span className="block font-semibold wrap-anywhere">{item.name}</span>
               <span className="mt-1 block text-xs text-muted">{item.criterion}</span>

@@ -70,14 +70,14 @@ function SpyfallActions({ state, busy, play }: { state: SpyfallView; busy: boole
   return <GameActionBar contained status={status} settings={settings}>
     {state.legalActions.length > 0 && (
       <form className="flex min-w-0 flex-wrap items-center justify-center gap-2" onSubmit={event => { event.preventDefault(); submit(); }}>
-        <Select aria-label={ballot ? "Escolha do voto" : "Escolha do sinal"} className="min-w-40" value={selected} disabled={busy}
+        <Select aria-label={ballot ? "Escolha do voto" : "Escolha do sinal"} className="min-h-8 w-36 py-1.5 text-xs" value={selected} disabled={busy}
           onChange={event => setSelection({ phase, value: event.target.value })}>
           <option value="">{ballot ? "Selecione um jogador" : "Selecione um sinal"}</option>
           {state.legalActions.map(action => <option key={key(action)} value={key(action)}>
             {action.type === "signal-send" ? signalNames[action.signal] : action.target === null ? "Abster-se" : state.players[action.target].name}
           </option>)}
         </Select>
-        <GameShortcutButton type="submit" size="default" className="bg-tertiary text-white" disabled={busy || !action}
+        <GameShortcutButton type="submit" className="bg-tertiary text-white" disabled={busy || !action}
           label={ballot ? "Registrar voto" : "Enviar sinal"} shortcut={settings.shortcuts[ballot ? 1 : 0].key} />
       </form>
     )}
