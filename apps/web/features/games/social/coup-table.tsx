@@ -33,6 +33,12 @@ const turnActions = [
   { id: "kill", icon: Skull, role: "Assassino", description: <>Pague 3 Escolha um jogador para perder influência. <RoleBadge role="Condessa" /> pode bloquear.</> },
 ] as const;
 
+const turnActionIconColors: Partial<Record<(typeof turnActions)[number]["id"], string>> = {
+  tax: "text-quaternary",
+  steal: "text-secondary",
+  exchange: "text-tertiary",
+};
+
 const legacyActionLabels = new Map([
   ["Tributo", coupActionLabels.tax],
   ["Extorsão", coupActionLabels.steal],
@@ -125,7 +131,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
 
   return (
     <div className={cn("@container/coup grid min-w-0 gap-4", playing && "pb-48 sm:pb-40")}>
-      <div className="grid min-w-0 items-start gap-4 @[47rem]/coup:grid-cols-[17rem_minmax(0,1fr)]">
+      <div className="grid min-w-0 items-start gap-4 @[47rem]/coup:grid-cols-[20rem_minmax(0,1fr)]">
         <Card asChild>
           <section aria-label="Mesa de influências" className="grid min-w-0 gap-5 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1">
             <ul aria-label="Influências dos adversários" className="flex flex-wrap justify-center gap-2">
@@ -181,32 +187,33 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
         </Card>
         <div>
           <section id={guideId} aria-labelledby={`${guideId}-title`} data-lenis-prevent>
-            <h2 id={`${guideId}-title`} className="px-2 pb-2 text-sm font-semibold">Ações do turno</h2>
-            <ul className="grid gap-1">
+            <h2 id={`${guideId}-title`} className="font-muted mb-4">Ações do turno</h2>
+            <ul className="grid gap-2">
               {turnActions.map(({ id, role, icon: Icon, description }) => {
                 const direct = onTurn ? choices.find(choice => choice.key === id) : undefined;
                 const targeted = onTurn && choices.some(choice => choice.key.startsWith(id + ":"));
+                const disabled = busy || (!direct && !targeted);
                 const selected = action?.id === id;
                 return (
                   <li key={id}>
-                    <Button variant="flat" disabled={busy || (!direct && !targeted)}
+                    <Button variant="flat" disabled={disabled}
                       aria-pressed={targeted ? selected : undefined}
                       onClick={() => {
                         if (direct) choose(direct);
                         else setTargetPrompt(selected ? undefined : { step: state.step, action: id });
                       }}
-                      className={cn("grid w-full grid-cols-[2rem_minmax(0,1fr)] items-start gap-2 rounded-xl p-2 text-left text-foreground disabled:opacity-100 motion-reduce:transition-none",
+                      className={cn("grid w-full grid-cols-[3rem_minmax(0,1fr)] items-start gap-2 rounded-xl p-2 text-left text-foreground disabled:opacity-100 motion-reduce:transition-none",
                         "enabled:cursor-pointer enabled:hover:border-secondary/50 enabled:hover:bg-contrast/6 focus-visible:border-secondary",
-                        selected ? "border-secondary/60 bg-secondary/10" : "bg-contrast/3")}>
-                      <span className={cn("grid size-8 place-items-center rounded-lg bg-contrast/6 text-muted", (direct || targeted) && "text-secondary")}>
-                        <Icon className="size-4" aria-hidden="true" />
+                        selected ? "border-secondary/60 bg-secondary/12" : "bg-contrast/6")}>
+                      <span className="grid h-full place-items-center">
+                        <Icon className={cn("size-6", turnActionIconColors[id] ?? "text-muted", disabled ? "opacity-50" : "opacity-100")} aria-hidden="true" />
                       </span>
                       <span className="grid min-w-0 gap-1">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="text-sm font-medium">{coupActionLabels[id]}</span>
+                          <span className="text-sm font-semibold">{coupActionLabels[id]}</span>
                           {role && <RoleBadge role={role} />}
                         </span>
-                        <span className="text-xs leading-snug font-normal text-muted">{description}</span>
+                        <span className="text-xs font-normal text-muted">{description}</span>
                       </span>
                     </Button>
                   </li>
