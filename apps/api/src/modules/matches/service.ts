@@ -4,8 +4,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { z } from "zod";
 import type { Pool, PoolClient } from "pg";
 import { lobbyPlayersSchema, lobbyInvitationsSchema, lobbySchema, lobbyListSchema, lobbyActionResultSchema, updateLobbySchema, gameExecutionResultSchema, matchListSchema,  type CreateMatch, type GameCommand, type GameView, type GameEngineAction, type GameId, type GameRoom, type MatchParticipant, type Room, type UpdateLobby, type KickMatch } from "@croebet/shared";
-import { gameDriver } from "../games/registry.ts";
-import { cancellationProposalSchema, createMatchSchema, gameRoomSchema, gameRoomSyncSchema, gameMatchResultSchema, onlineUsersSchema, personalMatchesSchema, presenceSnapshotSchema, gameDefinitions } from "@croebet/shared";
+import { gameDriver, gameDriverForVersion, gameDriverVersions } from "../games/registry.ts";
+import { cancellationProposalSchema, createMatchSchema, gameRoomSchema, gameRoomSyncSchema, gameMatchResultSchema, onlineUsersSchema, personalMatchesSchema, presenceSnapshotSchema, gameDefinitions, gameDefinitionForVersion } from "@croebet/shared";
 
 import { avatarUrl } from "../avatars/storage.ts";
 import { cancellationApproved, hasExpiredCancellation, resolveCancellation } from "./cancellation.ts";
@@ -24,8 +24,8 @@ type ParticipantRow = { match_id: string; user_id: string; username: string; dis
 type Client = Pool | PoolClient;
 type Frame = {version:number;state:GameView;action:GameEngineAction|{type:"start"}|{type:"replace";seat:number}};
 function resolveDriver(row:Row) {
-  const driver=gameDriver(row.game_slug);
-  if(row.rules_version!==driver.rulesVersion)throw new MatchError("RULES_VERSION",409,"Versão de regras indisponível.");
+  const driver=gameDriverForVersion(row.game_slug,row.rules_version);
+  if(!driver)throw new MatchError("RULES_VERSION",409,"Versão de regras indisponível.");
   return driver;
 }
 
@@ -43,7 +43,7 @@ async function participants(client: Client, ids: string[]) {
 }
 function view(row: Row, members: MatchParticipant[], seat:number|null=null): GameRoom {
   const driver=resolveDriver(row);
-  const common={ development:row.development,bots:row.bots,onlyBots:row.only_bots, entryAmount:Number(row.entry_amount ?? 0), id:row.id,code:row.code,game:row.game_slug,rulesVersion:row.rules_version,version:row.version,hostId:row.owner_id,capacity:row.capacity,options:gameDefinitions[row.game_slug].options.parse(row.options),participants:members };
+  const common={ development:row.development,bots:row.bots,onlyBots:row.only_bots, entryAmount:Number(row.entry_amount ?? 0), id:row.id,code:row.code,game:row.game_slug,rulesVersion:row.rules_version,version:row.version,hostId:row.owner_id,capacity:row.capacity,options:gameDefinitionForVersion(row.game_slug,row.rules_version).options.parse(row.options),participants:members };
   return row.status==="lobby" ? lobbySchema.parse({ ...common,status:"lobby",state:null,lobbyExpiresAt:row.development?null:row.lobby_expires_at?.toISOString() }) : gameRoomSchema.parse({ ...common,status:row.status,state:driver.projectFor(driver.parse(row.state),seat) });
 }
 async function reservations(client: Client, id: string) {
@@ -370,7 +370,7 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
     const payloadHash=hash({actor,kind,input});
     const receipt=await client.query("select payload_hash,response from game_match_commands where match_id=$1 and actor_id=$2 and command_id=$3",[row.id,actor,input.commandId]);
     if(receipt.rows[0]) { if(receipt.rows[0].payload_hash!==payloadHash) throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Comando já utilizado."); return lobbyActionResultSchema.parse(receipt.rows[0].response); }
-    const driver=resolveDriver(row),definition=gameDefinitions[row.game_slug];
+    const driver=resolveDriver(row),definition=gameDefinitionForVersion(row.game_slug,row.rules_version);
     if(row.status!=="lobby") throw new MatchError("LOBBY_CLOSED",409,"Esta sala não está mais aberta.");
 
     await client.query("delete from game_match_players where match_id=$1 and user_id is null",[row.id]);
@@ -704,19 +704,21 @@ export async function trackTestPlayback(pool:Pool,actor:string,sessionHash:strin
  * Only-bot development playback remains controlled by test-step. */
 export async function advanceDeferredMatches(pool:Pool){
  for(const game of Object.keys(gameDefinitions) as GameId[]){
-  const driver=gameDriver(game),delay=driver.deferredAutomaticMs;if(!delay)continue;
-  const client=await pool.connect();
-  try{
-   await client.query("begin");
-   const rooms=await client.query<Row>("select * from game_matches where game_slug=$1 and rules_version=$2 and status='playing' and not only_bots and updated_at<=clock_timestamp()-($3 * interval '1 millisecond') order by updated_at for update skip locked",[game,driver.rulesVersion,delay]);
-   for(const row of rooms.rows){
-    const current=driver.parse(row.state),action=driver.automatic(current);if(!action)continue;
-    const state=driver.apply(current,action);driver.parse(state);const status=driver.finished(state)?"finished":"playing";
-    if(!row.development)await settleMatch(client,row.id,row.code,status,driver.outcome(state));
-    await recordFrames(client,row.id,[{action:driver.eventAction(action),state:driver.project(state),version:row.version+1}]);
-    await client.query("update game_matches set state=$2,status=$3,version=version+1,updated_at=clock_timestamp() where id=$1",[row.id,JSON.stringify(state),status]);
-   }
-   await client.query("commit");
-  }catch(error){await client.query("rollback");throw error;}finally{client.release();}
+  for(const driver of gameDriverVersions(game)){
+   const delay=driver.deferredAutomaticMs;if(!delay)continue;
+   const client=await pool.connect();
+   try{
+    await client.query("begin");
+    const rooms=await client.query<Row>("select * from game_matches where game_slug=$1 and rules_version=$2 and status='playing' and not only_bots and updated_at<=clock_timestamp()-($3 * interval '1 millisecond') order by updated_at for update skip locked",[game,driver.rulesVersion,delay]);
+    for(const row of rooms.rows){
+     const current=driver.parse(row.state),action=driver.automatic(current);if(!action)continue;
+     const state=driver.apply(current,action);driver.parse(state);const status=driver.finished(state)?"finished":"playing";
+     if(!row.development)await settleMatch(client,row.id,row.code,status,driver.outcome(state));
+     await recordFrames(client,row.id,[{action:driver.eventAction(action),state:driver.project(state),version:row.version+1}]);
+     await client.query("update game_matches set state=$2,status=$3,version=version+1,updated_at=clock_timestamp() where id=$1",[row.id,JSON.stringify(state),status]);
+    }
+    await client.query("commit");
+   }catch(error){await client.query("rollback");throw error;}finally{client.release();}
+  }
  }
 }

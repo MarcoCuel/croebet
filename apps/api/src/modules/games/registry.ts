@@ -1,20 +1,37 @@
-import {gameDefinitions, type GameId, type GameView, type GameEngineAction} from "@croebet/shared";
+import {gameDefinitions, spyfallViewSchema, type GameId, type GameView, type GameEngineAction} from "@croebet/shared";
 import type { MatchDriver } from "../matches/driver.ts";
 import { matchDriver as flip7 } from "./flip7/driver.ts";
 import { soloDriver } from "./solo/driver.ts";
 import { loveDriver } from "./love-letter/driver.ts";
 import { spyfallDriver } from "./spyfall/driver.ts";
+import { socialDriver } from "./social/driver.ts";
+import { spyfall } from "./social/spyfall.ts";
+import { coup } from "./social/coup.ts";
+import { dixit } from "./social/dixit.ts";
+import { government } from "./social/government.ts";
 
 const drivers: Record<GameId,MatchDriver<GameView,GameEngineAction>> = {
   flip7,
   solo:soloDriver,
   "love-letter":loveDriver,
-  spyfall:spyfallDriver,
+  spyfall:socialDriver(spyfall, 2),
+  coup:socialDriver(coup),
+  dixit:socialDriver(dixit),
+  "secret-hitler":socialDriver(government),
 };
 export function gameDriver(game:GameId) { return drivers[game]; }
+
+export function gameDriverVersions(game: GameId) {
+  return game === "spyfall" ? [drivers.spyfall, spyfallDriver] : [drivers[game]];
+}
+
+export function gameDriverForVersion(game: GameId, rulesVersion: number) {
+  return gameDriverVersions(game).find(driver => driver.rulesVersion === rulesVersion);
+}
 
 /** Legacy archives contain the public projection but no game slug. */
 export function archivedGame(state:unknown):GameId {
   for(const [id,definition] of Object.entries(gameDefinitions))if(definition.view.safeParse(state).success)return id as GameId;
+  if (spyfallViewSchema.safeParse(state).success) return "spyfall";
   throw Error("Estado público de jogo inválido.");
 }

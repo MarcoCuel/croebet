@@ -1,19 +1,19 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {gameDefinitions,createMatchSchema,gameRoomSchema,realtimeRequestSchema} from '@croebet/shared';
-import {gameDriver} from '../dist/modules/games/registry.js';
+import {gameDefinitions,gameDefinitionForVersion,socialIds,createMatchSchema,gameRoomSchema,realtimeRequestSchema} from '@croebet/shared';
+import {gameDriver,gameDriverForVersion} from '../dist/modules/games/registry.js';
 import {execute} from '../dist/modules/matches/execution.js';
 import {commandMatch,getRoomSync} from '../dist/modules/matches/service.js';
 import {legalSolo} from '../dist/modules/games/solo/engine.js';
 import {legalLove} from '../dist/modules/games/love-letter/engine.js';
 import {botAction} from '../dist/modules/games/flip7/engine.js';
 
-function fixture(game){
- const driver=gameDriver(game),capacity=gameDefinitions[game].minPlayers;
+function fixture(game, rulesVersion=gameDriver(game).rulesVersion){
+ const driver=gameDriverForVersion(game,rulesVersion),definition=gameDefinitionForVersion(game,rulesVersion),capacity=definition.minPlayers;
  const ids=Array.from({length:capacity},()=>randomUUID());
- const initial=driver.create({setup:ids.map((_,seat)=>({name:`Pessoa ${seat+1}`,kind:'human'})),options:gameDefinitions[game].defaults},'Ana');
- const row={id:randomUUID(),game_id:randomUUID(),code:'ABCDEF123456',game_slug:game,rules_version:1,version:1,status:'playing',state:execute(driver,initial,1).state,owner_id:ids[0],capacity,options:gameDefinitions[game].defaults,development:true,bots:0,only_bots:false,entry_amount:'0'};
+ const initial=driver.create({setup:ids.map((_,seat)=>({name:`Pessoa ${seat+1}`,kind:'human'})),options:definition.defaults},'Ana');
+ const row={id:randomUUID(),game_id:randomUUID(),code:'ABCDEF123456',game_slug:game,rules_version:rulesVersion,version:1,status:'playing',state:execute(driver,initial,1).state,owner_id:ids[0],capacity,options:definition.defaults,development:true,bots:0,only_bots:false,entry_amount:'0'};
  const receipts=new Map(),events=[];
  const client={release(){},async query(sql,values=[]){
   if(sql.includes('select u.username from users'))return {rows:[{username:'Ana'}]};
@@ -46,10 +46,12 @@ for(const game of Object.keys(gameDefinitions)){
  });
  test(`${game}: comandos comuns autorizam o turno, deduplicam e recusam versão obsoleta`,async()=>{
   const f=fixture(game),seat=(f.driver.decisionFor?.(f.row.state,0) ?? f.driver.decision(f.row.state)).seat;
-  const action=game==='flip7'?botAction(f.row.state):game==='solo'?legalSolo(f.row.state,seat).find(a=>a.type==='solo-draw'):game==='spyfall'?f.driver.projectFor(f.row.state,seat).legalActions[0]:legalLove(f.row.state)[0];
+  const action=socialIds.includes(game)
+    ? f.driver.automatic({...f.row.state,players:f.row.state.players.map((player,i)=>i===seat?{...player,kind:'normal'}:player)})
+    : game==='flip7'?botAction(f.row.state):game==='solo'?legalSolo(f.row.state,seat).find(a=>a.type==='solo-draw'):legalLove(f.row.state)[0];
   const input={commandId:randomUUID(),expectedVersion:f.row.version,action};
   assert.equal(realtimeRequestSchema.safeParse({type:'command',code:f.row.code,input}).success,true);
-  await assert.rejects(commandMatch(f.pool,f.ids[1-seat],'session',f.row.code,input),{code:'NOT_YOUR_TURN'});
+  await assert.rejects(commandMatch(f.pool,f.ids[(seat+1)%f.ids.length],'session',f.row.code,input),{code:'NOT_YOUR_TURN'});
   const reply=await commandMatch(f.pool,f.ids[seat],'session',f.row.code,input);
   const count=f.events.length;
   assert.deepEqual(await commandMatch(f.pool,f.ids[seat],'session',f.row.code,input),reply);
@@ -68,7 +70,7 @@ for(const game of Object.keys(gameDefinitions)){
   const sync=await getRoomSync(f.pool,f.ids[0],f.row.code);
   assert.equal(gameRoomSchema.safeParse(sync.room).success,true);
   if(game==='love-letter'){assert.equal(sync.reset,true);assert.deepEqual(sync.room.state.privateInfo,[]);assert.deepEqual(sync.room.state.legalActions,[]);assert.equal(sync.room.state.players[0].hand,null);}
-  if(game==='spyfall'){assert.equal(sync.reset,true);assert.equal(sync.room.state.briefing,null);assert.deepEqual(sync.room.state.legalActions,[]);}
+  if(socialIds.includes(game)){assert.equal(sync.reset,true);assert.deepEqual(sync.room.state.notes,[]);assert.deepEqual(sync.room.state.hand,[]);assert.deepEqual(sync.room.state.choices,[]);}
  });
 }
 test('registro recusa configurações cruzadas e capacidade incompatível com o jogo',()=>{
@@ -79,8 +81,8 @@ test('registro recusa configurações cruzadas e capacidade incompatível com o 
  assert.equal(createMatchSchema.safeParse({...base,game:'love-letter',capacity:6,options:{mode:'modern'}}).success,true);
 });
 
-test('Spyfall aceita envios da mesma etapa com versão anterior e rejeita uma etapa encerrada',async()=>{
- const f=fixture('spyfall');
+test('Spyfall v1 aceita envios da mesma etapa com versão anterior e rejeita uma etapa encerrada',async()=>{
+ const f=fixture('spyfall',1);
  const commands=f.ids.map((_,seat)=>({commandId:randomUUID(),expectedVersion:f.row.version,action:f.driver.projectFor(f.row.state,seat).legalActions[0]}));
  for(const [seat,command] of commands.entries()){
   assert.deepEqual(await commandMatch(f.pool,f.ids[seat],'session',f.row.code,command),{ok:true});

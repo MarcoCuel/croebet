@@ -1,4 +1,6 @@
-/** Shared decision rule for games that expose the standard `legalActions` projection. */
+import { socialViewSchema } from "@croebet/shared";
+
+/** Shared decision rule for games with private, server-confirmed actions. */
 type DecisionView = {
   phase?: unknown;
   stage?: unknown;
@@ -11,6 +13,12 @@ type DecisionView = {
 
 export function standardDecision(state: unknown): { seat: number; key: string } | null {
   if (!state || typeof state !== "object") return null;
+  if ("choices" in state) {
+    const social = socialViewSchema.safeParse(state);
+    return social.success && social.data.choices.length > 0
+      ? { seat: social.data.turn, key: `${social.data.round}:${social.data.step}` }
+      : null;
+  }
   const view = state as DecisionView;
   if (view.phase !== "playing" || !Array.isArray(view.legalActions) || view.legalActions.length === 0) return null;
   const inspection = view.inspection && typeof view.inspection === "object" ? view.inspection : null;

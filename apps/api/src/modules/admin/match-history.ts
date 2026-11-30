@@ -1,8 +1,7 @@
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
-import { matchHistoryItemSchema, matchHistoryListSchema, gameReplaySchema, type matchHistoryQuerySchema } from "@croebet/shared";
-import {gameDriver,archivedGame} from "../games/registry.ts";
-import {gameDefinitions} from "@croebet/shared";
+import { matchHistoryItemSchema, matchHistoryListSchema, gameReplaySchema, gameDefinitionForVersion, legacyGameIdentity, type matchHistoryQuerySchema } from "@croebet/shared";
+import {gameDriver,gameDriverForVersion,archivedGame} from "../games/registry.ts";
 import { avatarUrl } from "../avatars/storage.ts";
 import { adminTransaction, audit, ManagementError } from "./service.ts";
 const identities = z.array(z.object({ seat: z.number().int(), userId: z.uuid().nullable(), name: z.string() }));
@@ -10,7 +9,8 @@ type ArchiveRow = { development?:boolean; valid_for_stats?:boolean; duration_sec
 type Profiles = ReadonlyMap<string, { avatarUrl: string | null; name: string; username?: string }>;
 export function historyItem(row: ArchiveRow, profiles?: Profiles) {
   const game=archivedGame(row.state);
-  const players=gameDriver(game).summarize(row.state);
+  const driver = gameDriverForVersion(game, row.rules_version) ?? gameDriver(game);
+  const players=driver.summarize(row.state);
   const people = identities.parse(row.participants);
   return matchHistoryItemSchema.parse({
     entryAmount:Number(row.entry_amount ?? 0),potTotal:Number(row.pot_total ?? 0),payouts:row.payouts ?? [],settlement:row.settlement ?? null,
@@ -101,7 +101,9 @@ async function readReplay(pool: Pool, matchId: string, offset: number, limit: nu
     if (!rows.rows[0]) throw new ManagementError(404,"NOT_FOUND","Partida não encontrada.");
     const frames = await client.query<{event: unknown}>(`select event from ${development?"game_test_archive_frames":"game_match_archive_frames"} where match_id=$1 order by version limit $2 offset $3`, [rows.rows[0].id,limit+1,offset]);
     const profiles = await readParticipantProfiles(client, rows.rows);
-    const result = gameReplaySchema.parse({ match: historyItem(rows.rows[0], profiles), finalState: gameDefinitions[archivedGame(rows.rows[0].state)].view.parse(rows.rows[0].state), frames: frames.rows.slice(0,limit).map(f=>f.event), offset, hasMore: frames.rows.length>limit });
+    const match = historyItem(rows.rows[0], profiles);
+    const definition = gameDefinitionForVersion(match.game ?? legacyGameIdentity.id, match.rulesVersion);
+    const result = gameReplaySchema.parse({ match, finalState: definition.view.parse(rows.rows[0].state), frames: frames.rows.slice(0,limit).map(f=>f.event), offset, hasMore: frames.rows.length>limit });
     await client.query("commit");
     return result;
   } catch (error) { await client.query("rollback"); throw error; } finally { client.release(); }

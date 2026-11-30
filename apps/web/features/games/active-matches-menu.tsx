@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Bot, ChevronRight, Play, PlayingCardsFan } from "lucide-react";
+import { Bot, ChevronRight, PlayingCardsFan } from "lucide-react";
 import { toast } from "sonner";
 import { getGameDefinition, personalMatchesSchema, type PersonalMatches } from "@croebet/shared";
 import { useSession } from "@/features/auth/session-context";
@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { realtimeSocket, retainRealtimeSocket } from "@/lib/realtime";
+import { GameCover } from "./game-cover";
+import { useGameLinks } from "./game-links";
 import { gameUrl } from "./game-url";
 import { useLobbyExpiration } from "./lobby-expiration";
 import { useGameAudio } from "./use-game-audio";
@@ -22,6 +24,10 @@ const toastId = (code: string) => `match-turn:${code}`;
 
 export function ActiveMatchesMenu() {
   const { userId } = useSession();
+  const games = useGameLinks();
+  const getGameCoverUrl = useEffectEvent((gameId: Item["game"]) =>
+    games.find(game => (game.moduleId ?? game.slug) === gameId)?.imageUrl ?? null,
+  );
   const { play } = useGameAudio("notifications");
   const pathname = usePathname();
   const search = useSearchParams();
@@ -49,8 +55,14 @@ export function ActiveMatchesMenu() {
           const sameGame = items.some(other => other.code !== item.code && other.game === item.game && other.status === "playing");
           const title = sameGame ? `${item.gameName} #${item.code.slice(-6)}` : item.gameName;
           if (location.current !== item.code) {
-            toast(<Link href={destination(item)} prefetch={false} onClick={() => toast.dismiss(toastId(item.code))} className="flex w-full items-center gap-4 text-sm font-medium">
-              <Play className="size-5 shrink-0 text-brand" aria-hidden="true" />
+            toast(<Link href={destination(item)} prefetch={false} onClick={() => toast.dismiss(toastId(item.code))} className="flex w-full items-center gap-3 text-sm font-medium">
+              <GameCover
+                imageUrl={getGameCoverUrl(item.game)}
+                name={item.gameName}
+                alt=""
+                className="size-8 shrink-0 rounded-md"
+                iconClassName="size-4"
+              />
               Sua vez em {title}
             </Link>, { id: toastId(item.code), duration: 6000, closeButton: true });
           }

@@ -2,9 +2,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { gameReplaySchema, matchValiditySchema } from "@croebet/shared";
+import { gameReplaySchema, matchValiditySchema, socialSettings } from "@croebet/shared";
 import { SoloTable } from "@/features/games/solo/solo-table";
 import { LoveTable } from "@/features/games/love-letter/love-table";
+import { SocialBoard } from "@/features/games/social/module";
 import { SpyfallBoard } from "@/features/games/spyfall/module";
 import { resultDuration } from "@/features/games/game-result";
 import { ReplayControls } from "@/features/games/replay-controls";
@@ -81,7 +82,7 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
           <h2 className="font-semibold">Reprodução</h2>
           <ReplayControls index={index} count={match.frameCount} playing={playing && index < match.frameCount - 1} delay={delay} loading={loading} error={error} seek={seek} toggle={() => setPlaying(value => !value)} setDelay={setDelay} />
         </Card>
-        {error ? <Card role="alert" className="grid justify-items-start gap-4 text-sm">{error}<Button variant="secondary" size="sm" onClick={() => { setError(""); setRetry(value => value + 1); }}>Tentar novamente</Button></Card> : loading || !frame ? <Card role="status" className="text-sm text-muted">Carregando jogadas…</Card> : <>
+        {error ? <Card role="alert" className="grid justify-items-start gap-4 text-sm">{error}<Button variant="secondary" size="sm" onClick={() => { setError(""); setRetry(value => value + 1); }}>Tentar novamente</Button></Card> : loading || !frame ? <Card role="status" className="text-sm text-muted">Carregando jogadas…</Card> : "choices" in frame.state ? <SocialBoard state={frame.state} name={socialSettings[frame.state.game].title} participants={match.players}/> : <>
           {"game" in frame.state && frame.state.game==="spyfall" ? <SpyfallBoard state={frame.state} participants={match.players}/> : "game" in frame.state && frame.state.game==="solo" ? <SoloTable state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={participants}/> : !("brutal" in frame.state) && !("game" in frame.state) ? <LoveTable state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={participants} /> : "brutal" in frame.state ? <Card className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Rodada {frame.state.round}</h2><Badge variant="secondary">{frame.state.phase === "over" ? "Fim da partida" : frame.state.phase === "summary" ? "Fim da rodada" : `Vez de ${match.players.find(player => player.seat === frame.state.turn)?.name ?? frame.state.players[frame.state.turn].name}`}</Badge></div>
             <div className="divide-y divide-contrast/6">{frame.state.players.map((player, seat) => {

@@ -1,7 +1,8 @@
+import { gameDriver } from "../../../api/src/modules/games/registry";
 import { flip7Driver } from "../../../api/src/modules/games/flip7/driver";
 import { applySpyfall, createSpyfall, legalSignals, projectSpyfall } from "../../../api/src/modules/games/spyfall/engine";
 import { Server as SocketServer } from "socket.io";
-import { gameRoomSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
+import { gameDefinitions, socialIds, socialSettings, socialViewSchema, gameRoomSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
 import { createServer, type Server } from "node:http";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import type { GameRecord, LoveView } from "@croebet/shared";
@@ -952,6 +953,8 @@ test("estados de teste não recriam assinaturas e sair remove a observação",as
 
 test("navbar acompanha partidas e avisa turno fora da mesa sem repetir alertas", async ({page,isMobile}) => {
  await page.route("**/avatar-fixture.svg",route=>route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="pink"/></svg>'}));
+ await page.route("**/cover-fixture.svg",route=>route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="purple"/></svg>'}));
+ game={...game,imageUrl:"/cover-fixture.svg"};
  const flip={code:"ABCDEF123456",game:"flip7" as const,gameName:"Flip 7",status:"playing" as const,development:false,yourTurn:false,turnKey:null,participants:[{userId:id,username:"ana",displayName:"Ana",avatarUrl:null,seat:0},{userId:matchId,username:"beto",displayName:"Beto",avatarUrl:"/avatar-fixture.svg",seat:1}]};
  const love={...flip,code:"ABCDEF654321",game:"love-letter" as const,gameName:"Love Letter",status:"lobby" as const,development:true,participants:[...flip.participants,...Array.from({length:6},(_,i)=>({userId:null,seat:i+2,username:`Bot ${i+1}`,displayName:`Bot ${i+1}`,avatarUrl:null,bot:true}))]};
  personalMatches={items:[flip]};
@@ -976,6 +979,9 @@ test("navbar acompanha partidas e avisa turno fora da mesa sem repetir alertas",
  sockets.emit("personal-matches",personalMatches);
  const alert=page.getByRole("link",{name:"Sua vez em Flip 7"});
  await expect(alert).toBeVisible();
+ const cover=alert.locator("img");
+ await expect(cover).toHaveAttribute("src","/cover-fixture.svg");
+ await expect(cover).toHaveJSProperty("naturalWidth",32);
  sockets.emit("personal-matches",personalMatches);
  await expect(alert).toHaveCount(1);
  await page.getByRole("button",{name:"Fechar notificação",exact:true}).click();
@@ -1290,7 +1296,7 @@ test("Solo continua em breve para contas comuns e o lobby dev limita a dez pesso
  await expect(page.getByRole("dialog").getByLabel("Duração",{exact:true})).toBeVisible();
 });
 
-test("Spyfall usa o lobby de desenvolvimento e apresenta sinal, votação e placar", async ({ page }) => {
+test("Spyfall abre as configurações novas e mantém a apresentação das salas de sinais já abertas", async ({ page }) => {
   upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", moduleId: "spyfall", slug: "spyfall", name: "Spyfall" };
   sessionRole = "user";
   await page.goto("/jogos/spyfall");
@@ -1303,7 +1309,7 @@ test("Spyfall usa o lobby de desenvolvimento e apresenta sinal, votação e plac
   const count = settings.getByLabel("Número de jogadores");
   await expect(count.locator("option").first()).toHaveText("3");
   await count.selectOption("12");
-  await expect(settings.getByLabel("Modo", { exact: true })).toHaveValue("extended");
+  await expect(settings.getByLabel("Modo", { exact: true })).toHaveValue("investigation-expanded");
 
   const code = "ABCDEF654321";
   const options = { mode: "standard", phaseSeconds: "60" };
@@ -1359,3 +1365,75 @@ test("Spyfall usa o lobby de desenvolvimento e apresenta sinal, votação e plac
   await expect(board.getByRole("heading", { name: "Placar final" })).toBeVisible();
   await expect(board.getByLabel("Escolha do voto")).toHaveCount(0);
 });
+
+for (const moduleId of socialIds) {
+  test(`${socialSettings[moduleId].title}: mesa social usa a lateral do Flip 7 e confirma ações`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const name = socialSettings[moduleId].title;
+    const definition = gameDefinitions[moduleId];
+    const driver = gameDriver(moduleId);
+    upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", moduleId, slug: moduleId, name };
+    const code = "ABCDEF654321";
+    const options = definition.defaults;
+    const setup = Array.from({ length: definition.minPlayers }, (_, index) => ({
+      name: index === 0 ? "Ana" : `Bot ${index}`,
+      kind: "human" as const,
+    }));
+    let state = driver.create({ setup, options }, "Ana");
+    const seat = driver.decision(state)!.seat;
+    for (const index of setup.keys()) if (index !== seat) state = driver.replace(state, index);
+    const projection = socialViewSchema.parse(driver.projectFor(state, seat));
+    projection.log.push("Ana entrou na mesa.");
+    loveRoom = gameRoomSchema.parse({
+      id: matchId, code, game: moduleId, rulesVersion: driver.rulesVersion, version: 2,
+      capacity: setup.length, options, hostId: id, development: true, status: "playing", bots: setup.length - 1,
+      participants: [{ userId: id, username: "Admin", displayName: setup[seat].name, avatarUrl: null, seat }],
+      state: projection,
+    });
+    await page.goto(`/jogos/${moduleId}?partida=${code}`);
+    const board = page.getByTestId(`${moduleId}-table`);
+    const players = page.getByRole("region", { name: "Jogadores da mesa" });
+    const history = page.getByRole("complementary", { name: "Histórico da partida" });
+    await expect(players.getByRole("listitem")).toHaveCount(setup.length);
+    await expect(players.getByText("você", { exact: true })).toBeVisible();
+    await expect(history).toContainText("Ana entrou na mesa.");
+    const [boardBox, playersBox, historyBox] = await Promise.all([board.boundingBox(), players.boundingBox(), history.boundingBox()]);
+    expect(playersBox!.x).toBeGreaterThan(boardBox!.x + boardBox!.width);
+    expect(historyBox!.x).toBe(playersBox!.x);
+    expect(historyBox!.y).toBeGreaterThan(playersBox!.y);
+    await openMatchOptions(page);
+    await page.getByRole("button", { name: "Esconder histórico", exact: true }).click();
+    await expect(history).toHaveCount(0);
+    await expect(players).toBeVisible();
+    await closeMatchOptions(page);
+
+    const choices = board.getByRole("form", { name: "Ações da partida" });
+    let expectedKey = projection.choices[0].key;
+    let text: string | undefined;
+    if (moduleId === "spyfall") {
+      await expect(board.getByRole("timer")).toBeVisible();
+      text = "O que você vê ao chegar?";
+      await choices.getByLabel("Pergunta", { exact: true }).fill(text);
+      expectedKey = "ask:1";
+      await choices.getByLabel("Perguntar a", { exact: true }).selectOption(expectedKey);
+      await choices.getByRole("button", { name: "Perguntar", exact: true }).click();
+    } else if (moduleId === "dixit") {
+      const card = choices.getByRole("button", { name: /Contar com esta imagem/ }).first();
+      await expect(card).toBeDisabled();
+      text = "Entre dois mundos";
+      await choices.getByLabel("Sua pista").fill(text);
+      await expect(card.getByRole("img")).toBeVisible();
+      await card.click();
+    } else {
+      await choices.getByRole("button", { name: projection.choices[0].label, exact: true }).first().click();
+    }
+    await expect.poll(() => gameCommands[0]).toEqual({
+      type: "social-choice", game: moduleId, seat, key: expectedKey, ...(text ? { text } : {}),
+    });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const [mobileBoard, mobilePlayers] = await Promise.all([board.boundingBox(), players.boundingBox()]);
+    expect(mobilePlayers!.y).toBeGreaterThanOrEqual(mobileBoard!.y + mobileBoard!.height);
+    expect(mobilePlayers!.x).toBeCloseTo(mobileBoard!.x, -1);
+  });
+}

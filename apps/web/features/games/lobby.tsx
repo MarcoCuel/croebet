@@ -375,7 +375,7 @@ export function LobbyScreen({
   );
 
   const settings = gameOptionsSchema.parse(
-    definition.options.parse(room?.options ?? options)
+    getGameDefinition(gameId, room?.options)!.options.parse(room?.options ?? options)
   );
 
   const newSettings = gameOptionsSchema.parse(
@@ -951,7 +951,7 @@ export function LobbyScreen({
                       )}
 
                       {gameSettingBadges(
-                        definition,
+                        getGameDefinition(gameId, lobby.options)!,
                         lobby.options
                       ).map((badge) => (
                         <Badge
@@ -1316,7 +1316,7 @@ export function LobbyScreen({
                     </p>
 
                     {gameSettingBadges(
-                      definition,
+                      getGameDefinition(gameId, match.options)!,
                       match.options
                     ).map((badge) => (
                       <Badge
@@ -1368,10 +1368,11 @@ export function LobbyScreen({
     : null;
 
   const setupEditing = setup === "edit" && !!editRoom;
+  const editDefinition = getGameDefinition(gameId, editRoom?.options)!;
 
   const editSettings = editRoom
     ? gameOptionsSchema.parse(
-        definition.options.parse(editRoom.options)
+        editDefinition.options.parse(editRoom.options)
       )
     : newSettings;
 
@@ -1424,7 +1425,7 @@ export function LobbyScreen({
             setEditCode(null);
           }
         }}
-        definition={definition}
+        definition={setupEditing ? editDefinition : definition}
         settings={setupEditing ? editSettings : newSettings}
         capacity={setupEditing ? editCapacity : capacity}
         entry={setupEditing ? editEntry : entryAmount}

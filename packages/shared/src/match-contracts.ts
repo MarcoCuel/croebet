@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { gameIdSchema, gameOptionsSchema, gameActionSchema, gameViewSchema, gameEventActionSchema, gameDefinitions, legacyGameIdentity } from "./game-registry.js";
+import { gameIdSchema, gameOptionsSchema, gameActionSchema, gameViewSchema, gameEventActionSchema, gameDefinitions, gameDefinitionForVersion, legacyGameIdentity } from "./game-registry.js";
 
 const integer = z.number().int().safe();
 const seat = integer.min(0).max(11);
@@ -30,7 +30,7 @@ export const matchRoomFields = { cancellation:cancellationProposalSchema.nullabl
 export const lobbySchema = z.object({ ...matchRoomFields, status: z.literal("lobby"), state: z.null(), lobbyExpiresAt:z.iso.datetime().nullable().optional(), pendingInvitations: z.array(z.object({userId:z.uuid(),username:z.string(),displayName:z.string().optional(),avatarUrl:z.string().nullable()}).strict()).default([]), onlineUserIds:z.array(z.uuid()).default([]), confirmedUserIds:z.array(z.uuid()).default([]) }).strict();
 export type LobbyList = z.infer<typeof lobbyListSchema>;
 export const gameMatchSchema=z.object({...matchRoomFields,status:z.enum(["playing","finished","abandoned"]),state:gameViewSchema,activeDurationSeconds: z.number().int().min(0).nullable().default(null), durationSeconds:integer.min(0).nullable().default(null)}).strict().superRefine((room,ctx)=>{
-  const definition=gameDefinitions[room.game];
+  const definition=gameDefinitionForVersion(room.game, room.rulesVersion);
   if(!definition.options.safeParse(room.options).success)ctx.addIssue({code:"custom",path:["options"],message:"Configuração inválida para este jogo."});
   if(!definition.view.safeParse(room.state).success)ctx.addIssue({code:"custom",path:["state"],message:"Estado inválido para este jogo."});
 });

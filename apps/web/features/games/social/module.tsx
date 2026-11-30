@@ -1,0 +1,251 @@
+"use client";
+
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Bot, CircleHelp, CircleX, Trophy } from "lucide-react";
+import { gameSettingLabels, getGameDefinition, socialSettings, socialViewSchema, type Choice, type SocialView } from "@croebet/shared";
+import { MatchHeader } from "@/components/layout/match-navbar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
+import { cn } from "@/lib/utils";
+import { GameActionBar } from "../game-action-bar";
+import { GameControls } from "../game-controls";
+import { GameTableLayout } from "../game-table-layout";
+import type { GamePresentation, GameTableProps } from "../game-module";
+import { playerProfile } from "../player-name";
+import { DixitCard } from "./face";
+
+const rules = {
+  coup: [
+    "Reivindique uma influência para agir ou use a renda da corte. A mesa pode desafiar uma reivindicação ou bloquear certas ações.",
+    "Quem perde um desafio revela uma influência. Com sete moedas você pode dar um golpe e, a partir de dez, ele é obrigatório.",
+    "Vence quem conservar a última influência.",
+  ],
+  dixit: [
+    "O narrador escolhe uma imagem da mão e dá uma pista. Cada adversário envia uma imagem que combina com ela, duas numa mesa de três pessoas.",
+    "As imagens são embaralhadas. Adivinhe a do narrador. Se todos ou ninguém acertar, o narrador fica sem pontos; cada adversário recebe dois, além dos bônus por voto.",
+    "Vence quem somar mais pontos quando alguém chegar a 30 ou o monte acabar.",
+  ],
+  "secret-hitler": [
+    "O presidente indica o chanceler e a mesa vota no governo. Um governo aprovado promulga uma política a partir de três cartas.",
+    "O tabuleiro indica os poderes liberados. Três eleições rejeitadas seguidas promulgam a política do topo do monte.",
+    "Liberais vencem com cinco políticas liberais ou se eliminarem Hitler. Fascistas vencem com seis políticas fascistas ou se Hitler for eleito chanceler com três ou mais políticas fascistas promulgadas.",
+  ],
+  spyfall: [
+    "Quem conhece o local faz perguntas sem entregá-lo. Quem responde escolhe a próxima pessoa, sem devolver a pergunta a quem acabou de perguntar.",
+    "Cada pessoa pode iniciar uma acusação durante o relógio. O acusado se abstém e a decisão exige unanimidade. Quando o tempo acaba, há uma última oportunidade de acusar.",
+    "Espiões também podem arriscar um palpite sobre o local. No Expandido com seis pessoas ou mais, os dois espiões se conhecem e a investigação segue enquanto um deles permanecer na rodada.",
+  ],
+} satisfies Record<SocialView["game"], string[]>;
+
+function TableRules({ game, name }: { game: SocialView["game"]; name: string }) {
+  return <Dialog>
+    <DialogTrigger asChild><Button variant="ghost" size="icon" aria-label="Como jogar" title="Como jogar"><CircleHelp className="size-4" /></Button></DialogTrigger>
+    <DialogContent aria-describedby={undefined} className="w-[min(32rem,calc(100%-2rem))]">
+      <DialogTitle>Como jogar {name}</DialogTitle>
+      <p className="mt-3 text-sm text-muted">{socialSettings[game].purpose}</p>
+      <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">{rules[game].map(rule => <li key={rule}>{rule}</li>)}</ol>
+      {game === "secret-hitler" && <p className="mt-3 text-xs text-muted">
+        Jogo original de Goat, Wolf &amp; Cabbage. Adaptação da Croebet sob <a className="underline" href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. <a className="underline" href="https://www.secrethitler.com/">Créditos do original</a>.
+      </p>}
+    </DialogContent>
+  </Dialog>;
+}
+
+function PhaseClock({ deadline }: { deadline: number }) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    const initial = window.setTimeout(update, 0);
+    const timer = window.setInterval(update, 250);
+    return () => { window.clearTimeout(initial); window.clearInterval(timer); };
+  }, []);
+  if (now === null) return null;
+  const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
+  return <span role="timer" aria-label="Tempo restante" className="shrink-0 text-sm tabular-nums text-muted">
+    {seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : "Encerrando…"}
+  </span>;
+}
+
+function Players({ state, participants, ownSeat, playing }: {
+  state: SocialView; participants: readonly { seat: number; username?: string; avatarUrl: string | null }[]; ownSeat?: number; playing: boolean;
+}) {
+  return <section aria-label="Jogadores da mesa" className="max-h-[min(45dvh,23rem)] shrink-0 overflow-y-auto overscroll-contain rounded-panel bg-surface p-2" data-lenis-prevent>
+    <ul className="space-y-1">
+      {state.players.map((player, seat) => {
+        const current = playing && state.turn === seat;
+        const profile = playerProfile(participants, seat, player.name);
+        return <li key={seat} data-player-seat={seat} className="flex min-w-0 items-center gap-2 rounded-panel p-2" aria-current={current || undefined}>
+          <div className="relative shrink-0">
+            <ProfileLink profile={profile} aria-label={player.name} className="block">
+              <ProfileAvatar profile={profile} className={cn("size-9", current && "ring-2 ring-brand", !player.active && "opacity-50")} />
+            </ProfileLink>
+            {player.kind !== "human" && <span role="img" aria-label="Bot" title="Bot" className="absolute -top-1 -left-1 rounded-full bg-surface">
+              <Bot className="size-4" aria-hidden="true" />
+            </span>}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <ProfileLink profile={profile} className={cn("truncate text-sm font-medium", current && "text-brand")}>{player.name}</ProfileLink>
+              {seat === ownSeat && <span className="shrink-0 text-xs text-muted">você</span>}
+            </div>
+            <p className="break-words text-xs text-muted">{player.detail}</p>
+          </div>
+          {state.winners.includes(seat) ? <Trophy aria-label="Venceu" className="size-4 shrink-0 text-tertiary" />
+            : !player.active && <CircleX aria-label="Fora da rodada" className="size-4 shrink-0 text-muted" />}
+        </li>;
+      })}
+    </ul>
+  </section>;
+}
+
+function TableChoices({ state, seat, busy, play }: { state: SocialView; seat: number; busy: boolean; play: GameTableProps["play"] }) {
+  const [message, setMessage] = useState("");
+  const [selection, setSelection] = useState("");
+  const groups = state.game === "spyfall" ? [
+    { prefix: "ask:", label: "Perguntar a", action: "Perguntar" },
+    { prefix: "accuse:", label: "Acusar jogador", action: "Acusar" },
+    { prefix: "guess:", label: "Palpitar o local", action: "Palpitar" },
+  ] : [];
+  const isGrouped = (choice: Choice) => groups.some(group => choice.key.startsWith(group.prefix));
+  const textLabel = state.choices.find(choice => choice.input)?.input;
+  const cards = state.phase === "vote" ? [] : state.choices.filter(choice => choice.art !== undefined);
+  const options = state.choices.filter(choice => choice.art === undefined && !isGrouped(choice));
+  const submit = (choice: Choice) => {
+    if (busy || (choice.input && !message.trim())) return;
+    void play({ type: "social-choice", game: state.game, seat, key: choice.key, ...(choice.input ? { text: message.trim() } : {}) });
+  };
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const choice = state.choices.find(option => option.key === selection);
+    if (choice) submit(choice);
+    else if (options.length === 1 && options[0].input) submit(options[0]);
+  };
+  return <form onSubmit={onSubmit} className="grid min-w-0 gap-4" aria-label="Ações da partida">
+    {textLabel && <Input aria-label={textLabel} placeholder={textLabel} value={message} disabled={busy}
+      maxLength={180} onChange={event => setMessage(event.target.value)} />}
+    {cards.length > 0 && <div className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
+      {cards.map(choice => <Button variant="flat" key={choice.key}
+        className="grid w-full gap-0 rounded-lg p-0 text-foreground hover:ring-2 hover:ring-secondary focus-visible:outline-2 focus-visible:outline-secondary disabled:opacity-60"
+        onClick={() => submit(choice)} disabled={busy || (!!choice.input && !message.trim())}>
+        <DixitCard index={choice.art!} />
+        <span className="block px-1 py-1.5 text-center text-xs">{choice.label}</span>
+      </Button>)}
+    </div>}
+    {state.game === "dixit" && state.phase === "vote" && <ol aria-label="Galeria da rodada" className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
+      {state.images.map((image, index) => {
+        const vote = state.choices.find(choice => choice.art === image);
+        return <li key={image}>
+          <Button variant="flat" onClick={() => { if (vote) submit(vote); }} disabled={busy || !vote}
+            className="grid w-full gap-0 rounded-lg p-0 text-foreground enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:outline-2 focus-visible:outline-secondary">
+            <DixitCard index={image} />
+            <span className="block px-1 py-1.5 text-center text-xs">{vote?.label ?? `Sua imagem ${index + 1}`}</span>
+          </Button>
+        </li>;
+      })}
+    </ol>}
+    <div className="flex flex-wrap items-start gap-2">
+      {options.map(choice => <Button key={choice.key} type="button" variant="secondary" onClick={() => submit(choice)} disabled={busy || (!!choice.input && !message.trim())}>
+        {choice.label}
+      </Button>)}
+      {groups.map(group => {
+        const choices = state.choices.filter(choice => choice.key.startsWith(group.prefix));
+        if (!choices.length) return null;
+        const selected = choices.find(choice => choice.key === selection);
+        return <div key={group.prefix} className="flex min-w-0 max-w-full gap-2">
+          <Select aria-label={group.label} value={selected?.key ?? ""} disabled={busy} onChange={event => setSelection(event.target.value)}>
+            <option value="">{group.label}</option>
+            {choices.map(choice => <option key={choice.key} value={choice.key}>{choice.label}</option>)}
+          </Select>
+          <Button type="submit" variant="secondary" disabled={busy || !selected || (!!selected.input && !message.trim())}>{group.action}</Button>
+        </div>;
+      })}
+    </div>
+  </form>;
+}
+
+export function SocialBoard({ state, name, participants, ownSeat, playing = false, busy = false, header, replayControls, play }: {
+  state: SocialView; name: string; participants: Parameters<typeof Players>[0]["participants"];
+  ownSeat?: number; playing?: boolean; busy?: boolean; header?: ReactNode; replayControls?: ReactNode;
+  play?: GameTableProps["play"];
+}) {
+  const hasChoices = playing && play && ownSeat !== undefined && state.choices.length > 0;
+  const history = [...state.log].reverse().map(message => {
+    const seat = state.players.findIndex(player => message.startsWith(player.name + " "));
+    return { message, player: seat < 0 ? undefined : playerProfile(participants, seat, state.players[seat].name) };
+  });
+  const votingWithCards = hasChoices && state.game === "dixit" && state.phase === "vote";
+
+  return <GameTableLayout aside={<Players state={state} participants={participants} ownSeat={ownSeat} playing={playing} />} history={history}>
+    <section aria-label={`Mesa de ${name}`} className="grid min-w-0 gap-4" data-testid={`${state.game}-table`}>
+      {header}
+      {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
+      <Card className="grid min-w-0 gap-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-semibold">{state.heading}</h2>
+          {playing && state.deadline !== null && <PhaseClock deadline={state.deadline} />}
+        </div>
+        {state.board.length > 0 && <ul className="grid gap-1 text-sm text-muted">
+          {state.board.map((line, index) => <li key={index} className="wrap-anywhere">{line}</li>)}
+        </ul>}
+        {state.images.length > 0 && !votingWithCards && <ol aria-label="Galeria da rodada" className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
+          {state.images.map((image, index) => <li key={image}>
+            <DixitCard index={image} /><span className="block text-center text-xs text-muted">{index + 1}</span>
+          </li>)}
+        </ol>}
+        {ownSeat !== undefined && state.notes.length > 0 && <div aria-label="Informações privadas" className="grid gap-1 rounded-lg bg-contrast/6 p-3 text-sm">
+          {state.notes.map((note, index) => <p className="wrap-anywhere" key={index}>{note}</p>)}
+        </div>}
+        {ownSeat !== undefined && state.hand.length > 0 && !(hasChoices && state.choices.some(choice => choice.key.startsWith("card:"))) && <details className="text-sm">
+          <summary className="cursor-pointer font-medium">Sua mão · {state.hand.length} imagens</summary>
+          <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
+            {state.hand.map(image => <DixitCard key={image} index={image} />)}
+          </div>
+        </details>}
+        {state.locations.length > 0 && <details className="text-sm">
+          <summary className="cursor-pointer font-medium">Locais possíveis</summary>
+          <ul className="mt-2 columns-2 gap-4 text-muted sm:columns-3">
+            {state.locations.map(location => <li className="break-inside-avoid py-0.5" key={location}>{location}</li>)}
+          </ul>
+        </details>}
+        {hasChoices && <TableChoices key={state.step} state={state} seat={ownSeat} busy={busy} play={play} />}
+      </Card>
+      {playing && !hasChoices && <GameActionBar contained status={`Aguardando ${state.players[state.turn].name}.`} />}
+    </section>
+  </GameTableLayout>;
+}
+
+function Table({ game, room, viewerId, busy, controls, exit, play, replayControls, audio }: GameTableProps) {
+  const state = socialViewSchema.parse(room.state);
+  const ownSeat = room.participants.find(person => person.userId === viewerId)?.seat;
+  const labels = gameSettingLabels(getGameDefinition(room.game)!, room.options);
+  const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>
+    {labels.map(label => <Badge key={label} variant="secondary">{label}</Badge>)}
+    {room.development && <Badge>Desenvolvimento</Badge>}
+  </>;
+  const controlsInHeader = <GameControls audio={audio} exit={exit} developmentControls={controls}><TableRules game={state.game} name={game.name} /></GameControls>;
+  return <SocialBoard state={state} name={game.name} participants={room.participants}
+    ownSeat={ownSeat} playing={room.status === "playing" && !replayControls} busy={busy}
+    play={play} replayControls={replayControls} header={<MatchHeader identity={identity} controls={controlsInHeader}>
+      <div className="flex flex-wrap items-center gap-2">{identity}{controlsInHeader}</div>
+    </MatchHeader>} />;
+}
+
+export const presentation: GamePresentation = {
+  managesLive: false,
+  Table,
+  result: room => {
+    const state = socialViewSchema.parse(room.state);
+    return {
+      round: state.round,
+      scoreLabel: "pts",
+      players: state.players.map((player, seat) => ({
+        seat, name: player.name, score: player.score, winner: state.winners.includes(seat),
+      })),
+    };
+  },
+};

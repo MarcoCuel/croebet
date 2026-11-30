@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { createMatchSchema, gameCommandSchema, gameDefinitions, gameFrameSchema, gameOptionsForPlayers } from "@croebet/shared";
+import { createMatchSchema, gameCommandSchema, gameDefinitions, gameDefinitionForVersion, gameFrameSchema, gameOptionsForPlayers } from "@croebet/shared";
 import { applySpyfall, automaticSignal, createSpyfall, detainedSeats, legalSignals, projectSpyfall } from "../dist/modules/games/spyfall/engine.js";
 import { spyfallDriver } from "../dist/modules/games/spyfall/driver.js";
 import { execute } from "../dist/modules/matches/execution.js";
@@ -19,7 +19,9 @@ test("modos respeitam limites e dois infiltrados aparecem a partir de seis pesso
   const definition = gameDefinitions.spyfall;
   assert.equal(definition.developmentOnly, true);
   assert.equal(definition.croins, false);
-  assert.equal(gameOptionsForPlayers(definition, definition.defaults, 9).mode, "extended");
+  assert.equal(gameOptionsForPlayers(definition, definition.defaults, 9).mode, "investigation-expanded");
+  const legacy = gameDefinitionForVersion("spyfall", 1);
+  assert.equal(gameOptionsForPlayers(legacy, legacy.defaults, 9).mode, "extended");
   assert.throws(() => makeState(2), /ILLEGAL_ACTION/);
   assert.throws(() => makeState(9), /ILLEGAL_ACTION/);
   assert.throws(() => makeState(13, "extended"), /ILLEGAL_ACTION/);

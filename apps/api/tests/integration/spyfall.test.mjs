@@ -8,7 +8,7 @@ import {
   advanceDeferredMatches, commandMatch, createMatch, getRoomSync, inviteLobbyPlayer, lobbyAction,
 } from "../../dist/modules/matches/service.js";
 
-test("PostgreSQL Spyfall preserva escolhas lacradas em concorrência, retomada e replay", async t => {
+test("PostgreSQL Spyfall v1 preserva escolhas lacradas em concorrência, retomada e replay", async t => {
   assert.ok(process.env.TEST_DATABASE_URL, "Configure TEST_DATABASE_URL exclusivo de test.");
   const { pool } = createDatabase(process.env.TEST_DATABASE_URL);
   t.after(() => pool.end());
@@ -27,10 +27,13 @@ test("PostgreSQL Spyfall preserva escolhas lacradas em concorrência, retomada e
     accounts.push([id, session]);
   }
   const [host, first, second, outsider] = accounts;
-  const input = { requestId: randomUUID(), game: "spyfall", capacity: 3, options: { mode: "standard", phaseSeconds: "60" }, development: true };
+  const input = { requestId: randomUUID(), game: "spyfall", capacity: 3, options: { mode: "investigation", brutal: false }, development: true };
   await assert.rejects(createMatch(pool, ...host, { ...input, development: false }), { code: "DEVELOPMENT_ONLY" });
   await assert.rejects(createMatch(pool, ...first, input), { code: "ADMIN_ONLY" });
   const lobby = await createMatch(pool, ...host, input);
+  assert.equal(lobby.rulesVersion, 2);
+  // Simulate a lobby that was already open before the release.
+  await pool.query("update game_matches set rules_version=1, options=$2 where id=$1", [lobby.id, { mode: "standard", phaseSeconds: "60" }]);
   const start = version => lobbyAction(pool, ...host, lobby.code, "start", { commandId: randomUUID(), expectedVersion: version });
   await assert.rejects(start(lobby.version), { code: "NOT_ENOUGH_PLAYERS" });
   for (const [id, session] of [first, second]) {

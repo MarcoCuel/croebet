@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { investigationMaxPlayers, investigationOptionsSchema, socialActionSchema, socialOptionsSchema, socialSettings, socialViewSchema, type SocialId } from "./sala-social.js";
 import { flip7OptionsSchema, flip7ActionSchema, flip7EventActionSchema, flip7ViewSchema } from "./flip7.js";
 import { soloOptionsSchema, soloActionSchema, soloViewSchema } from "./solo.js";
 import { loveOptionsSchema, loveActionSchema, loveViewSchema } from "./love-letter.js";
@@ -27,6 +28,30 @@ export type GameDefinition = {
   settings: SettingField[];
 };
 
+function socialDefinition(id: SocialId): GameDefinition {
+  const settings = socialSettings[id];
+  return {
+    options: socialOptionsSchema,
+    action: socialActionSchema.refine(action => action.game === id),
+    view: socialViewSchema.refine(view => view.game === id),
+    defaults: { mode: "social", brutal: false },
+    developmentOnly: true, croins: false, replay: true, kickDuringPlay: false,
+    media: { card: true, turn: true },
+    minPlayers: settings.min, maxPlayers: () => settings.max, settings: [],
+  };
+}
+
+const legacySpyfallDefinition: GameDefinition = {
+  options:spyfallOptionsSchema,action:spyfallActionSchema,view:spyfallViewSchema,
+  defaults:{mode:"standard",phaseSeconds:"60"},developmentOnly:true,croins:false,replay:true,kickDuringPlay:false,
+  media:{card:false,turn:true,reason:"As transmissões usam sinais digitais, sem movimentos de carta."},
+  minPlayers:3,maxPlayers:(options:unknown)=>spyfallOptionsSchema.parse(options).mode==="standard"?8:12,
+  settings:[
+    {key:"mode",label:"Modo",type:"select",choices:[{value:"standard",label:"Clássico"},{value:"extended",label:"Expandido"}]},
+    {key:"phaseSeconds",label:"Tempo por etapa",type:"select",choices:[{value:"30",label:"30 segundos"},{value:"60",label:"60 segundos"},{value:"90",label:"90 segundos"}]},
+  ],
+};
+
 // Explicit registration keeps unreviewed catalog entries from executing code.
 export const gameDefinitions = {
   flip7: {
@@ -51,27 +76,34 @@ export const gameDefinitions = {
     settings:[{key:"mode",label:"Duração",type:"select",choices:[{value:"single",label:"Uma rodada"},{value:"rounds3",label:"3 rodadas"},{value:"rounds4",label:"4 rodadas"},{value:"points100",label:"100 pontos"},{value:"points250",label:"250 pontos"},{value:"points500",label:"500 pontos"}]}],
   },
   spyfall: {
-    options:spyfallOptionsSchema,action:spyfallActionSchema,view:spyfallViewSchema,
-    defaults:{mode:"standard",phaseSeconds:"60"},developmentOnly:true,croins:false,replay:true,kickDuringPlay:false,
-    media:{card:false,turn:true,reason:"As transmissões usam sinais digitais, sem movimentos de carta."},
-    minPlayers:3,maxPlayers:(options:unknown)=>spyfallOptionsSchema.parse(options).mode==="standard"?8:12,
-    settings:[
-      {key:"mode",label:"Modo",type:"select",choices:[{value:"standard",label:"Clássico"},{value:"extended",label:"Expandido"}]},
-      {key:"phaseSeconds",label:"Tempo por etapa",type:"select",choices:[{value:"30",label:"30 segundos"},{value:"60",label:"60 segundos"},{value:"90",label:"90 segundos"}]},
-    ],
+    ...socialDefinition("spyfall"),
+    options: investigationOptionsSchema,
+    defaults: { mode: "investigation", brutal: false },
+    media: { card: false, turn: true, reason: "A investigação usa perguntas e respostas, sem movimentos de carta." },
+    maxPlayers: (options: unknown) => investigationMaxPlayers(investigationOptionsSchema.parse(options).mode),
+    settings: [{ key: "mode", label: "Modo", type: "select", choices: [
+      { value: "investigation", label: "Clássico" }, { value: "investigation-expanded", label: "Expandido" },
+    ] }],
   },
+  coup: socialDefinition("coup"),
+  dixit: socialDefinition("dixit"),
+  "secret-hitler": socialDefinition("secret-hitler"),
 } satisfies Record<string,GameDefinition>;
 export const gameIdSchema=z.enum(Object.keys(gameDefinitions) as [keyof typeof gameDefinitions,...(keyof typeof gameDefinitions)[]]);
 export type GameId=z.infer<typeof gameIdSchema>;
-export const gameOptionsSchema=z.union([flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,spyfallOptionsSchema]);
-export const gameActionSchema=z.union([flip7ActionSchema,loveActionSchema,soloActionSchema,spyfallActionSchema]);
+export const gameOptionsSchema=z.union([flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,spyfallOptionsSchema,socialOptionsSchema,investigationOptionsSchema]);
+export const gameActionSchema=z.union([flip7ActionSchema,loveActionSchema,soloActionSchema,spyfallActionSchema,socialActionSchema]);
 export type GameOptions=z.infer<typeof gameOptionsSchema>;
 export type GameAction=z.infer<typeof gameActionSchema>;
 export type GameEngineAction=GameAction|{type:"step"|"draw"|"stay"|"next"}|{type:"signal-expire"};
-export const gameViewSchema=z.union([flip7ViewSchema,loveViewSchema,soloViewSchema,spyfallViewSchema]);
+export const gameViewSchema=z.union([flip7ViewSchema,loveViewSchema,soloViewSchema,spyfallViewSchema,socialViewSchema]);
 export const gameEventActionSchema=z.union([flip7EventActionSchema,loveActionSchema,soloActionSchema]);
 export type GameView=z.infer<typeof gameViewSchema>;
-export function getGameDefinition(slug:string):GameDefinition|null {
+export function gameDefinitionForVersion(game: GameId, rulesVersion: number): GameDefinition {
+  return game === "spyfall" && rulesVersion === 1 ? legacySpyfallDefinition : gameDefinitions[game];
+}
+export function getGameDefinition(slug:string, options?: unknown):GameDefinition|null {
+  if (slug === "spyfall" && spyfallOptionsSchema.safeParse(options).success) return legacySpyfallDefinition;
   return Object.hasOwn(gameDefinitions,slug)?gameDefinitions[slug as GameId]:null;
 }
 /** Standard media applied when a game does not override a slot. */

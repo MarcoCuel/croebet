@@ -1,0 +1,26 @@
+# Jogos sociais
+
+Coup, Dixit, Secret Hitler e [Spyfall](spyfall.md) usam a [base compartilhada de partidas](backend-architecture.md#base-compartilhada-dos-jogos). O modo Desenvolvimento permite salas com convites ou bots, com histórico e replay administrativo. As mesas usam o layout do Flip 7, com jogadores acima do histórico na lateral em telas largas e abaixo do jogo em telas estreitas.
+
+| Jogo | Jogadores | Condição de vitória |
+| --- | --- | --- |
+| Coup | 2–6 | Conservar a última influência |
+| Dixit | 3–6 | Ter o maior placar ao atingir 30 pontos ou esgotar o monte |
+| Secret Hitler | 5–10 | Cumprir a condição da facção |
+| Spyfall | 3–8 ou 3–12 | Ter o maior placar após cinco investigações |
+
+## Coup
+
+Cada pessoa recebe duas influências. Renda, ajuda e tributo dão uma, duas e três moedas da mesa. Golpe custa sete e é obrigatório a partir de dez. A corte resolve reivindicação, desafio, bloqueio e desafio do bloqueio em etapas. Quem perde influência escolhe qual carta revelar. Um papel comprovado volta ao monte e é substituído. Trocar cartas conserva o número de influências. O tesouro fica na mesa de teste.
+
+## Dixit
+
+O narrador envia uma pista e uma imagem. Os demais enviam imagens e votam na que acreditam ser do narrador. Em três pessoas, cada adversário envia duas imagens. Se parte da mesa acerta, o narrador e quem acertou ganham três pontos. Se todos ou ninguém acertam, os adversários recebem dois. Cada voto numa contribuição adversária rende um ponto a quem a enviou. Após a apuração, a mesa revela a autoria e os votos por imagem. O [baralho de 84 ilustrações](../apps/web/public/games/dixit) acompanha o jogo.
+
+## Secret Hitler
+
+O presidente indica um chanceler elegível. Os vivos votam e a eleição exige maioria absoluta. O presidente descarta uma de três políticas, e o chanceler promulga uma das duas restantes. Três eleições frustradas promulgam a política do topo e suspendem os limites de mandato. A quantidade inicial de participantes determina os papéis e a trilha de poderes.
+
+Liberais vencem com cinco políticas ou com a eliminação de Hitler. Fascistas vencem com seis políticas ou com a eleição de Hitler para chanceler a partir da terceira política fascista. A investigação e as políticas ainda nas mãos dos governantes são privadas. Os votos à eleição aparecem juntos depois do último voto.
+
+Jogo original de Goat, Wolf & Cabbage. A adaptação da Croebet segue a licença CC BY-NC-SA 4.0. [Créditos do original](https://www.secrethitler.com/) · [Licença](https://creativecommons.org/licenses/by-nc-sa/4.0/).
