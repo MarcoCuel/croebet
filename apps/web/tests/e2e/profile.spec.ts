@@ -74,9 +74,11 @@ test("perfil é público e distingue conta inexistente de serviço indisponível
   await expect(page.getByRole("button", { name: "Entrar", exact: true }).last()).toBeVisible();
 });
 
-test("edição da foto aparece apenas no próprio perfil e abre a seleção diretamente", async ({ page }, testInfo) => {
+test("avatar principal não é um link e a edição da foto abre diretamente no próprio perfil", async ({ page }, testInfo) => {
   await page.route("**/api/v1/me", route => route.fulfill({ json: { user } }));
   await page.goto("/perfil/tonho");
+  await expect(page.locator("main [data-slot=avatar]")).toBeVisible();
+  await expect(page.locator("main a [data-slot=avatar]")).toHaveCount(0);
   const edit = page.getByRole("button", { name: "Alterar foto de perfil", exact: true });
   if (testInfo.project.name === "desktop") {
     await expect(edit).toHaveCSS("opacity", "0");

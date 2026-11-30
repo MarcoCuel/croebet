@@ -6,7 +6,7 @@ import { grantInitialBalance } from "../../dist/modules/economy/service.js";
 import { saveCoupon, readAudit } from "../../dist/modules/admin/service.js";
 import { redeemCoupon } from "../../dist/modules/admin/redeem.js";
 import { readOwnAchievements, saveAchievement } from "../../dist/modules/achievements/service.js";
-import { readEmblemCollection, readEmblemRecipients, readEmblemShowcase, readPublicEmblemGallery, saveEmblem, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../../dist/modules/achievements/emblems.js";
+import { readEmblemCollection, readEmblemRecipients, readEmblemShowcase, readPublicEmblemGallery, saveEmblem, deleteEmblem, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../../dist/modules/achievements/emblems.js";
 import { refreshPresence } from "../../dist/modules/matches/service.js";
 
 test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual compartilham a coleção", async t => {
@@ -45,6 +45,8 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
   const emblemInput = { name: "Beta Tester", description: "Participou do Beta.", imageUrl: "", icon: "award", active: true,
     couponId, futureRedemptions: true, presenceWindow: null, version: 0 };
   await assert.rejects(saveEmblem(pool, earlier.id, earlier.hash, null, emblemInput), { code: "NOT_FOUND" });
+  const accidental = await saveEmblem(pool, admin.id, admin.hash, null, { ...emblemInput, name: "Criado por engano", active: false });
+  assert.deepEqual(await deleteEmblem(pool, admin.id, admin.hash, accidental.id, accidental.version), { ok: true });
   const beta = await saveEmblem(pool, admin.id, admin.hash, null, emblemInput);
   const preview = await readEmblemRecipients(pool, beta.id, 0, true, null);
   assert.equal(preview.pending, 1);
@@ -53,6 +55,7 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
   const historical = { type: "couponHistory", before: preview.before, version: beta.version };
   assert.equal((await distributeEmblem(pool, admin.id, admin.hash, beta.id, historical)).granted, 1);
   assert.equal((await distributeEmblem(pool, admin.id, admin.hash, beta.id, historical)).granted, 0);
+  await assert.rejects(deleteEmblem(pool, admin.id, admin.hash, beta.id, beta.version), { code: "EMBLEM_AWARDED" });
   const firstBadge = (await readEmblemCollection(pool, earlier.id)).items.find(item => item.id === beta.id);
   assert.ok(firstBadge?.isNew);
   await markEmblemsSeen(pool, earlier.id, firstBadge.earnedAt);

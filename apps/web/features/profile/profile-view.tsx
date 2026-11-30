@@ -20,12 +20,10 @@ export function ProfileView({ profile }: { profile: PublicProfile }) {
   return (
     <section className="mx-auto flex w-full max-w-5xl min-w-0 flex-col items-center py-12 text-center sm:py-16">
       <div className="group/avatar relative">
-        <ProfileLink profile={identity} aria-label={profile.displayName} className="block rounded-full">
-          <UserAvatar username={profile.username} className="size-24" aria-hidden="true">
-            <AccountAvatarImage name={profile.username} src={profile.avatarUrl} />
-            <AvatarFallback className="text-3xl">{Array.from(profile.displayName)[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
-          </UserAvatar>
-        </ProfileLink>
+        <UserAvatar username={profile.username} className="size-24" aria-hidden="true">
+          <AccountAvatarImage name={profile.username} src={profile.avatarUrl} />
+          <AvatarFallback className="text-3xl">{Array.from(profile.displayName)[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
+        </UserAvatar>
         {own && (
           <AvatarSettings variant="profile" />
         )}

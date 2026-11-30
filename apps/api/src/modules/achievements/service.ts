@@ -61,6 +61,23 @@ export async function saveAchievement(pool: Pool, actorId: string, hash: string,
   });
 }
 
+export async function deleteAchievement(pool: Pool, actorId: string, hash: string, id: string, version: number) {
+  return adminTransaction(pool, actorId, hash, null, async client => {
+    await client.query("select pg_advisory_xact_lock(47851235)");
+    const { rows: [row] } = await client.query(`${selection} where d.id=$1 for update of d`, [id]);
+    if (!row) throw new ManagementError(404, "NOT_FOUND", "Conquista não encontrada.");
+    const before = project(row);
+    if (before.version !== version) throw new ManagementError(409, "VERSION_CONFLICT", "A conquista foi alterada. Recarregue antes de excluir.");
+    if (before.levels.some(level => level.locked)) {
+      throw new ManagementError(409, "ACHIEVEMENT_AWARDED", "Esta conquista já tem desbloqueios. Desative-a para preservar o histórico.");
+    }
+    await client.query("delete from achievement_levels where achievement_id=$1", [id]);
+    await client.query("delete from achievement_definitions where id=$1", [id]);
+    await audit(client, actorId, id, "achievement.deleted", "", { before });
+    return { ok: true };
+  });
+}
+
 export async function readOwnAchievements(pool: Pool, userId: string, hash: string) {
   const client = await pool.connect();
   try {

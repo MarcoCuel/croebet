@@ -44,6 +44,9 @@ test('rotas de conquistas mantêm progresso privado e exigem admin e CSRF para e
   assert.equal((await app.inject({ url: '/api/v1/me/emblems/showcase', method: 'PATCH', payload: { ids: [] } })).statusCode,403);
   assert.equal((await app.inject('/api/v1/admin/achievements')).statusCode,404);
   assert.equal((await app.inject(`/api/v1/admin/achievements/${randomUUID()}`)).statusCode,404);
+  for (const resource of ["achievements", "emblems"]) {
+    assert.equal((await app.inject({ url: `/api/v1/admin/${resource}/${randomUUID()}`, method: "DELETE", payload: { version: 1 } })).statusCode, 403);
+  }
   for(const method of ['POST','PATCH']) assert.equal((await app.inject({url:`/api/v1/admin/achievements${method==='PATCH'?'/'+randomUUID():''}`,method,payload:input()})).statusCode,403);
 });
 

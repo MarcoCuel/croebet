@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { DeleteAwardButton } from "./delete-award-button";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, LockKeyhole } from "lucide-react";
@@ -80,6 +81,7 @@ export function AdminAchievementEditor({ initial, games }: { initial?: Achieveme
         <div><EditableRow label="Níveis" value={levels.length}/><EditableRow label="Critério" value={achievementMetrics[metric].label}/></div>
         <Button type="submit" loading={saving}>Salvar conquista</Button>
         <Button asChild variant="secondary"><Link href="/admin/conquistas">Voltar para conquistas</Link></Button>
+        {initial && <DeleteAwardButton kind="achievement" award={initial} disabled={saving} />}
       </Card>
     </form>
   </>;

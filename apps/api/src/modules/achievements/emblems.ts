@@ -53,6 +53,22 @@ export async function saveEmblem(pool: Pool, actorId: string, hash: string, id: 
   });
 }
 
+export async function deleteEmblem(pool: Pool, actorId: string, hash: string, id: string, version: number) {
+  return adminTransaction(pool, actorId, hash, null, async client => {
+    // Automatic grants lock the eligible catalog rows before inserting.
+    const { rows: [row] } = await client.query<EmblemRow>("select * from emblems where id=$1 for update", [id]);
+    if (!row) throw new ManagementError(404, "NOT_FOUND", "Emblema não encontrado.");
+    const before = project(row);
+    if (before.version !== version) throw new ManagementError(409, "VERSION_CONFLICT", "O emblema foi alterado. Recarregue antes de excluir.");
+    if ((await client.query("select 1 from emblem_grants where emblem_id=$1 limit 1", [id])).rows.length) {
+      throw new ManagementError(409, "EMBLEM_AWARDED", "Este emblema já tem concessões. Pause a distribuição para preservar o histórico.");
+    }
+    await client.query("delete from emblems where id=$1", [id]);
+    await audit(client, actorId, id, "emblem.deleted", "", { before });
+    return { ok: true };
+  });
+}
+
 export async function readEmblemRecipients(pool: Pool, id: string, offset: number, couponHistory: boolean, before: string | null) {
   const emblem = await readEmblem(pool, id);
   const cutoff = before ?? (await pool.query<{ now: Date }>("select clock_timestamp() as now")).rows[0].now.toISOString();
@@ -109,7 +125,7 @@ async function grantCouponHistory(client: PoolClient, emblem: z.infer<typeof emb
 export async function grantCouponEmblems(client: PoolClient, userId: string, couponId: string, redemptionId: string) {
   const { rows } = await client.query<{ id: string; name: string }>(`with granted as (
     insert into emblem_grants(emblem_id,user_id,source,source_id)
-    select id,$1,'coupon',$3 from emblems where coupon_id=$2 and active and future_redemptions order by id
+    select id,$1,'coupon',$3 from emblems where coupon_id=$2 and active and future_redemptions order by id for key share
     on conflict do nothing returning emblem_id
   ) select e.id,e.name from granted join emblems e on e.id=granted.emblem_id order by e.id`, [userId, couponId, redemptionId]);
   return rows;
@@ -122,7 +138,7 @@ export async function recordEmblemPresence(client: PoolClient, userId: string) {
   ), granted as (
     insert into emblem_grants(emblem_id,user_id,source)
     select e.id,$1,'presence' from emblems e cross join pulse
-    where e.active and pulse.at >= e.presence_starts_at and pulse.at < e.presence_ends_at order by e.id
+    where e.active and pulse.at >= e.presence_starts_at and pulse.at < e.presence_ends_at order by e.id for key share of e
     on conflict do nothing returning emblem_id
   ) select e.id,e.name from granted join emblems e on e.id=granted.emblem_id order by e.id`, [userId]);
   return rows;

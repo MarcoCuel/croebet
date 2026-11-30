@@ -1,8 +1,8 @@
-import { readEmblem, readEmblemCatalog, readEmblemCollection, readEmblemRecipients, saveEmblem, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../achievements/emblems.ts";
+import { readEmblem, readEmblemCatalog, readEmblemCollection, readEmblemRecipients, saveEmblem, deleteEmblem, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../achievements/emblems.ts";
 import { tableVisualPresetSchema } from "@croebet/shared";
 import { readTableVisualSettings, saveTableVisualSettings } from "./table-visual-settings.ts";
 import { achievementWriteSchema, emblemWriteSchema, distributeEmblemSchema, showcaseSchema } from "@croebet/shared";
-import { readAchievementDefinitions, readAchievementDefinition, saveAchievement, readOwnAchievements } from "../achievements/service.ts";
+import { readAchievementDefinitions, readAchievementDefinition, saveAchievement, deleteAchievement, readOwnAchievements } from "../achievements/service.ts";
 import { mediaQuerySchema, mediaMaxBytes, mediaContentTypes, mediaUpdateSchema } from "@croebet/shared";
 import type { ImageStorage } from "../storage/images.ts";
 import { validImageKey } from "../storage/images.ts";
@@ -114,6 +114,11 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
     gamePlaytestInterest(pool, id(request), actor.id)));
   app.patch("/api/v1/games/:id/playtest", (request, reply) => run(request, reply, false, actor =>
     gamePlaytestInterest(pool, id(request), actor.id, playtestInterestSchema.parse(request.body).interested)));
+  const deleteAwardSchema = z.object({ version: z.number().int().positive() }).strict();
+  app.delete("/api/v1/admin/achievements/:id", (request, reply) => run(request, reply, true, (actor, hash) =>
+    deleteAchievement(pool, actor.id, hash, id(request), deleteAwardSchema.parse(request.body).version)));
+  app.delete("/api/v1/admin/emblems/:id", (request, reply) => run(request, reply, true, (actor, hash) =>
+    deleteEmblem(pool, actor.id, hash, id(request), deleteAwardSchema.parse(request.body).version)));
   app.get("/api/v1/me/achievements", (request, reply) => run(request, reply, false, async (actor, hash) => readOwnAchievements(pool, actor.id, hash)));
   app.get("/api/v1/admin/achievements", (request, reply) => run(request, reply, true, async () => readAchievementDefinitions(pool)));
   app.get("/api/v1/admin/achievements/:id", (request, reply) => run(request, reply, true, async () => readAchievementDefinition(pool, id(request))));

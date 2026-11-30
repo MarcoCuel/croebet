@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createDatabase } from '../../dist/db/client.js';
 import { readAchievementMetrics } from '../../dist/modules/achievements/metrics.js';
-import { readOwnAchievements, saveAchievement } from '../../dist/modules/achievements/service.js';
+import { readOwnAchievements, saveAchievement, deleteAchievement } from '../../dist/modules/achievements/service.js';
 
 // Temporary read models and a rolled-back transaction; never resets or modifies real accounts.
 test('PostgreSQL: conquistas usam histórico real, Brasília, empates, bots, prejuízos e concessão idempotente protegida',async t=>{
@@ -74,6 +74,11 @@ test('PostgreSQL: conquistas usam histórico real, Brasília, empates, bots, pre
     assert.equal((await readOwnAchievements(transactionPool,user,hash)).items.length,0);
     assert.equal((await client.query('select count(*)::int as count from achievement_unlocks')).rows[0].count,2);
     await assert.rejects(saveAchievement(transactionPool,user,hash,definition.id,{...toWrite(),version:1}),{code:'VERSION_CONFLICT'});
+    await assert.rejects(deleteAchievement(transactionPool,user,hash,definition.id,definition.version),{code:'ACHIEVEMENT_AWARDED'});
+    const accidental=await saveAchievement(transactionPool,user,hash,null,{name:'Criada por engano',icon:'award',metric:'wins',active:false,order:0,version:0,levels:[{id:randomUUID(),target:99,description:'Vença 99 partidas.'}]});
+    await assert.rejects(deleteAchievement(transactionPool,user,hash,accidental.id,accidental.version+1),{code:'VERSION_CONFLICT'});
+    assert.deepEqual(await deleteAchievement(transactionPool,user,hash,accidental.id,accidental.version),{ok:true});
+    assert.equal((await client.query('select id from achievement_levels where achievement_id=$1',[accidental.id])).rows.length,0);
     const winLevels=[1,2,3].map(target=>({id:randomUUID(),target,description:`Vença ${target} partidas.`}));
     const wins=await saveAchievement(transactionPool,user,hash,null,{name:'Foi habilidade',icon:'award',metric:'wins',active:true,order:0,version:0,levels:winLevels});
     const readWins=async()=> (await readOwnAchievements(transactionPool,user,hash)).items.find(item=>item.id===wins.id);

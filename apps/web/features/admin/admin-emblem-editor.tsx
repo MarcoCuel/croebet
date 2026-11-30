@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { DeleteAwardButton } from "./delete-award-button";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -109,7 +110,8 @@ export function AdminEmblemEditor({ initial, initialCoupon }: { initial?: Emblem
         </fieldset>
         <Field className="flex items-center justify-between gap-3">Distribuição ativa<Switch name="active" defaultChecked={initial?.active ?? false} disabled={saving} /></Field>
         <div className="flex flex-wrap gap-2"><Button type="submit" loading={saving}>Salvar emblema</Button>
-          <Button asChild variant="secondary"><Link href="/admin/conquistas?aba=emblemas">Voltar para emblemas</Link></Button></div>
+          <Button asChild variant="secondary"><Link href="/admin/conquistas?aba=emblemas">Voltar para emblemas</Link></Button>
+          {initial && <DeleteAwardButton kind="emblem" award={initial} disabled={saving} />}</div>
       </form>
     </Card>
     {initial && <EmblemDistribution emblem={initial} />}

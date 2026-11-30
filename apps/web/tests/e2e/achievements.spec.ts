@@ -65,6 +65,16 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>signedIn?user:null,as
     if(unavailable){res.statusCode=503;res.end('{}');return true;}
     res.end(JSON.stringify({stats:{currentStreak:3,games:18,lostCroins:10},items:definitions.filter(d=>d.active).map(d=>({id:d.id,name:d.name,icon:d.icon,imageUrl:d.imageUrl,color:d.color,iconNode:[['path',{d:'M4 4h16v16H4z'}]],metric:d.metric,current:18,levels:d.levels.map(l=>({id:l.id,target:l.target,description:l.description,color:l.color,imageUrl:l.imageUrl,unlockedAt:l.locked?'2026-11-20T12:00:00.000Z':null}))}))}));return true;
   }
+  if (req.method === "DELETE") {
+    const entry = definitions.find(item => path.endsWith(item.id));
+    const payload = await readBody(req);
+    if (!entry || payload.version !== entry.version || entry.levels.some(level => level.locked)) {
+      res.statusCode = 409;
+      return send({ error: { message: "Esta conquista já tem desbloqueios." } });
+    }
+    definitions = definitions.filter(item => item !== entry);
+    return send({ ok: true });
+  }
   if(req.method==='GET'){
     const item=definitions.find(d=>path.endsWith(d.id));res.end(JSON.stringify(path==='/api/v1/admin/achievements'?{items:definitions}:item));return true;
   }
@@ -228,4 +238,20 @@ test("admin distribui Beta Tester para resgates anteriores e jogador destaca no 
   await page.goto("/perfil/Tonho");
   await page.getByRole("button", { name: "Beta Tester" }).click();
   await expect(page.getByText("Participou do Beta do Croebet.", { exact: true })).toBeVisible();
+});
+
+test("admin confirma exclusão de conquista criada por engano", async ({ page }) => {
+  const item = definitions[0];
+  item.levels.forEach(level => { level.locked = false; });
+  await page.goto(`/admin/conquistas/${item.id}`);
+  const trigger = page.getByRole("button", { name: "Excluir conquista", exact: true });
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Excluir conquista?" });
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  await expect(dialog).toBeHidden();
+  expect(definitions).toHaveLength(1);
+  await trigger.click();
+  await dialog.getByRole("button", { name: "Confirmar exclusão" }).click();
+  await expect(page).toHaveURL("/admin/conquistas");
+  await expect(page.getByText(item.name, { exact: true })).toHaveCount(0);
 });
