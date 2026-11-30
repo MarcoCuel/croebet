@@ -210,7 +210,10 @@ test("diretório online busca, acompanha presença e abre perfis com mouse ou to
     expect(previewRequests).toBe(0);
   } else {
     const card = page.locator('[data-slot="hover-card-content"]');
+    const linkColor = await profile.evaluate(link => getComputedStyle(link).color);
     await profile.hover();
+    await expect(profile).toHaveCSS("text-decoration-line", "none");
+    await expect(profile).toHaveCSS("color", linkColor);
     await expect(card).toContainText("Partidas válidas");
     await expect(card.getByText("27", { exact: true })).toBeVisible();
     await expect(card.locator(avatarPresence)).toBeVisible();

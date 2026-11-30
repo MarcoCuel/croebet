@@ -7,7 +7,6 @@ import { AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
 import { cachedProfilePreview, loadProfilePreview } from "./profile-preview-cache";
 import { UserAvatar } from "./user-avatar";
 
@@ -29,7 +28,7 @@ type ProfileLinkProps = Omit<ComponentProps<typeof Link>, "href" | "prefetch" | 
 export function ProfileLink({ profile, onNavigate, children, className, onClick, ...props }: ProfileLinkProps) {
   if (!profile.username || !usernameSchema.safeParse(profile.username).success) return <span className={className}>{children}</span>;
   return <ProfileHover profile={profile} onNavigate={onNavigate}>
-    <Link href={profileHref(profile.username)} prefetch={false} className={cn("hover:text-brand", className)} onNavigate={onNavigate}
+    <Link href={profileHref(profile.username)} prefetch={false} className={className} onNavigate={onNavigate}
       onClick={event => { event.stopPropagation(); onClick?.(event); }} {...props}>{children}</Link>
   </ProfileHover>;
 }

@@ -31,7 +31,7 @@ export function AdminCoupons({ initial, query }: { initial: ReturnType<typeof co
         {initial.items.map(c => <li key={c.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-5">
           <div className="min-w-0 flex-1 basis-48">
             <div className="flex flex-wrap items-center gap-2">
-              <Link className="break-all font-semibold hover:underline" href={`/admin/cupons/${c.id}`}>{c.code}</Link>
+              <Link className="break-all font-semibold" href={`/admin/cupons/${c.id}`}>{c.code}</Link>
               <Status coupon={c} />
             </div>
             <p className="mt-1 text-sm text-muted"><span className="tabular-nums">{formatBalance.format(c.amount)}</span> Croins por resgate</p>

@@ -18,7 +18,7 @@ export const buttonVariants = cva(
           "bg-transparent text-muted hover:bg-contrast/10 hover:text-foreground backdrop-blur-2xl",
         flat: "bg-transparent text-muted hover:bg-contrast/10 hover:text-foreground",
         destructive: "bg-destructive text-white hover:bg-destructive-hover",
-        link: "h-auto rounded-sm bg-transparent p-0 text-brand underline-offset-4 hover:underline",
+        link: "h-auto rounded-sm bg-transparent p-0 text-brand",
       },
       size: {
         default: "min-h-11 rounded-panel px-4 py-2 text-sm",

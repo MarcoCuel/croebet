@@ -66,7 +66,7 @@ export function AdminPages({ pages }: { pages: SitePageRecord[] }) {
         {visible.map(page => <li key={page.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-5">
           <div className="min-w-0 flex-1 basis-48">
             <div className="flex flex-wrap items-center gap-2">
-              {page.status === "trash" ? <span className="break-words font-semibold">{page.title}</span> : <Link className="break-words font-semibold hover:underline" href={`/admin/paginas/${page.id}`}>{page.title}</Link>}
+              {page.status === "trash" ? <span className="break-words font-semibold">{page.title}</span> : <Link className="break-words font-semibold" href={`/admin/paginas/${page.id}`}>{page.title}</Link>}
               <Badge variant={page.published ? "default" : "secondary"}>{statusLabels[page.status]}</Badge>
             </div>
             <p className="mt-1 break-all text-sm text-muted">/{page.slug}</p>
