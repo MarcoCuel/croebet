@@ -75,7 +75,7 @@ export function ActiveMatchesMenu() {
   const items = confirmed?.userId === userId ? confirmed.items : [];
   useLobbyExpiration(items);
   if (!items.length) return null;
-  const icon = <><PlayingCardsFan className="size-5" aria-hidden="true" />{items.some(item => item.yourTurn) && <span className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-foreground" />}</>;
+  const icon = <><PlayingCardsFan className="size-5" aria-hidden="true" />{items.some(item => item.yourTurn) && <span className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-tertiary" />}</>;
   if (items.length === 1) return <Button asChild variant="default" size="icon" className="relative bg-brand">
     <Link href={destination(items[0])} prefetch={false} aria-label={`Voltar à partida de ${items[0].gameName}`}>{icon}</Link>
   </Button>;
