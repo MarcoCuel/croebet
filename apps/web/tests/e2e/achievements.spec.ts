@@ -79,17 +79,19 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>signedIn?user:null,as
 test.afterAll(async()=>{await closeApi?.();});
 test.beforeEach(async({context})=>{signedIn=true;unavailable=false;definitions=[definition()];beta=null;earned=[];showcase=[];await context.addCookies([{name:'croebet-session',value:'achievement-fixture',url:'http://127.0.0.1:3100'}]);});
 
-test('conquistas mantêm cards, emblemas, níveis e progresso real',async({page,isMobile})=>{
+test('conquistas reúne coleção e progresso confirmado na mesma página',async({page,isMobile})=>{
   await page.goto('/conquistas');
   if(isMobile)await page.getByRole('button',{name:'Abrir menu',exact:true}).click();
   await expect(page.getByRole('navigation',{name:'Navegação principal'}).filter({visible:true}).getByRole('link',{name:'Conquistas',exact:true})).toBeVisible();
   if(isMobile)await page.keyboard.press('Escape');
-  await expect(page.getByText('Conquistas liberadas',{exact:true})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Minha coleção'})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Progresso'})).toBeVisible();
   const progress=page.getByRole('progressbar',{name:'Só mais uma'});
   await expect(progress).toHaveAttribute('aria-valuenow','18');await expect(progress).toHaveAttribute('aria-valuemax','25');
   await expect(page.getByRole('heading',{name:'Só mais uma'})).toBeVisible();
   await expect(page.getByText('Nível 1',{exact:true})).toBeVisible();
-  await expect(page.getByText('Complete 25 partidas.')).toBeVisible();
+  await page.getByText('Ver níveis',{exact:true}).click();
+  await expect(page.getByText('Nível 2 · Complete 25 partidas.')).toBeVisible();
 });
 test('admin cria conquista com níveis livres, edita e desativa sem trocar o design público',async({page})=>{
   await page.goto('/admin/conquistas');
@@ -125,7 +127,8 @@ test('visitante redireciona e falha de serviço permite retentativa sem zerar o 
   signedIn=false;await page.goto('/conquistas');await expect(page).toHaveURL('/');
   signedIn=true;unavailable=true;await page.goto('/conquistas');
   await expect(page.getByText('Não foi possível carregar suas conquistas.',{exact:true})).toBeVisible();
-  await expect(page.getByText('Conquistas liberadas',{exact:true})).toHaveCount(0);
+  await expect(page.getByRole('progressbar')).toHaveCount(0);
+  await expect(page.getByRole('region',{name:'Minha coleção'})).toBeVisible();
   unavailable=false;await page.getByRole('button',{name:'Tentar novamente',exact:true}).click();
   await expect(page.getByRole('progressbar',{name:'Só mais uma'})).toBeVisible();
 });
@@ -166,7 +169,9 @@ test('admin salva cor padrão e imagem/cor do nível conquistado; remoção rest
   await expect(page.getByRole('img',{name:'Imagem do nível 1',exact:true})).toHaveAttribute('src',url);
   await page.goto('/conquistas');
   const card=page.getByRole('listitem').filter({has:page.getByRole('heading',{name:'Só mais uma'})});
-  await expect(card).toHaveCSS('--achievement-color','#a8ff60');
+  await expect(card.getByRole('img').locator('..')).toHaveCSS('color','rgb(168, 255, 96)');
+  const fill = card.getByRole('progressbar').locator('div');
+  const progressColor = await fill.evaluate(element => getComputedStyle(element).backgroundColor);
   await expect(card.getByRole('img',{name:'Emblema de Só mais uma'})).toHaveAttribute('src',url);
   await page.goto(`/admin/conquistas/${id}`);
   const level=page.getByRole('group',{name:/^Nível 1(?: |$)/});
@@ -175,12 +180,13 @@ test('admin salva cor padrão e imagem/cor do nível conquistado; remoção rest
   await page.getByRole('button',{name:'Salvar conquista',exact:true}).click();
   await expect(page.getByText('Conquista salva.',{exact:true})).toBeVisible();
   await page.goto('/conquistas');
-  await expect(card).toHaveCSS('--achievement-color','#42c0e3');
+  await expect(card.locator('span[style*="color:"]').first()).toHaveCSS('color','rgb(66, 192, 227)');
+  await expect(fill).toHaveCSS('background-color',progressColor);
   await expect(card.getByRole('img')).toHaveCount(0);
   await expect(page.getByRole('progressbar',{name:'Só mais uma'})).toHaveAttribute('aria-valuenow','18');
 });
 
-test("admin distribui Beta Tester para resgates anteriores e jogador destaca no perfil", async ({ page }) => {
+test("admin distribui Beta Tester para resgates anteriores e jogador destaca no perfil", async ({ page, isMobile }) => {
   await page.goto("/admin/conquistas");
   await page.getByRole("link", { name: "Emblemas", exact: true }).click();
   await page.getByRole("link", { name: "Criar emblema", exact: true }).click();
@@ -199,11 +205,26 @@ test("admin distribui Beta Tester para resgates anteriores e jogador destaca no 
   await page.getByRole("button", { name: "Confirmar distribuição retroativa" }).click();
   await expect(page.getByText("Distribuição concluída: 1 conta(s).")).toBeVisible();
 
-  await page.goto("/conquistas?aba=emblemas");
-  await expect(page.getByText("Novo", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Destacar Beta Tester" }).click();
+  await page.goto("/conquistas");
+  await expect(page.getByRole("button", { name: "Marcar como vistos" })).toBeVisible();
+  const tile = page.getByRole("button", { name: "Destacar Beta Tester" });
+  if (!isMobile) {
+    await tile.hover();
+    await expect(page.getByRole("tooltip")).toContainText("Participou do Beta do Croebet.");
+  }
+  await tile.click();
   await page.getByRole("button", { name: "Salvar destaques" }).click();
   await expect(page.getByText("Destaques do perfil salvos.")).toBeVisible();
+  const highlight = page.getByRole("list", { name: "Destaques do perfil" }).getByRole("button", { name: "Beta Tester" });
+  await expect(highlight).toBeVisible();
+  await expect(highlight).toHaveText("");
+  if (!isMobile) {
+    await highlight.hover();
+    await expect(page.getByRole("tooltip")).toContainText("Participou do Beta do Croebet.");
+  }
+  await highlight.click();
+  await expect(page.getByRole("menuitem", { name: "Remover destaque" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.goto("/perfil/Tonho");
   await page.getByRole("button", { name: "Beta Tester" }).click();
   await expect(page.getByText("Participou do Beta do Croebet.", { exact: true })).toBeVisible();

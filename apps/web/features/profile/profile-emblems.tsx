@@ -24,7 +24,7 @@ export function ProfileEmblems({ profile, own }: { profile: PublicProfile; own: 
     </ul>}
     {active && <div className="max-w-xs"><EmblemDetails emblem={active} /></div>}
     {own
-      ? <Button asChild variant="ghost" size="sm"><Link href="/conquistas?aba=emblemas">{emblems.length ? "Editar destaques" : "Minha coleção de emblemas"}</Link></Button>
+      ? <Button asChild variant="ghost" size="sm"><Link href="/conquistas#colecao">{emblems.length ? "Editar destaques" : "Minha coleção de emblemas"}</Link></Button>
       : <PublicEmblemGallery username={username} />}
   </section>;
 }

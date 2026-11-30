@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Star } from "lucide-react";
 import { toast } from "sonner";
-import { commandResultSchema, showcaseSchema, type EmblemCollectionData } from "@croebet/shared";
+import { commandResultSchema, showcaseSchema, type EmblemCollectionData, type EarnedEmblem } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState } from "@/components/shared/empty-state";
-import { Badge } from "@/components/ui/badge";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { ReactElement } from "react";
 import { managementRequest } from "@/features/admin/management-api";
 import { EmblemArt, EmblemDetails } from "./emblem-art";
 
@@ -48,42 +48,71 @@ export function EmblemCollection({ data }: { data: EmblemCollectionData }) {
     } finally { setBusy(false); }
   }
 
-  if (!items.length) return <EmptyState title="Sua coleção ainda está vazia." description="Seus emblemas aparecem aqui quando você os ganha." />;
-  return <div className="grid gap-4">
-    <Card className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Destaques do perfil <span className="text-sm font-normal text-muted">{selected.length}/5</span></h2>
-        <Button size="sm" disabled={busy || !dirty} onClick={() => void save()}>Salvar destaques</Button></div>
-      {selected.length ? <ol className="divide-y divide-contrast/6">
+  function toggle(emblem: EarnedEmblem) {
+    if (selected.includes(emblem.id)) {
+      setSelected(ids => ids.filter(id => id !== emblem.id));
+    } else if (selected.length < 5) {
+      setSelected(ids => [...ids, emblem.id]);
+    } else {
+      toast.info("Você pode destacar até cinco emblemas.");
+    }
+  }
+
+  return <Card className="grid gap-4 p-4 sm:p-4">
+    <div className="grid gap-2">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">Destaques do perfil <span className="ml-1 text-xs tabular-nums text-muted">{selected.length}/5</span></h3>
+        {dirty && <Button size="sm" disabled={busy} onClick={() => void save()}>Salvar destaques</Button>}
+      </div>
+      {selected.length > 0 ? <ol aria-label="Destaques do perfil" className="flex flex-wrap gap-2">
         {selected.map((id, index) => {
           const emblem = items.find(item => item.id === id);
           if (!emblem) return null;
-          return <li key={id} className="flex items-center gap-3 py-2">
-            <EmblemArt emblem={emblem} className="size-8" />
-            <span className="min-w-0 flex-1 text-sm">{emblem.name}</span>
-            <Button variant="ghost" size="icon-sm" aria-label={`Subir ${emblem.name}`} disabled={busy || index === 0} onClick={() => move(index, -1)}><ArrowUp className="size-4" /></Button>
-            <Button variant="ghost" size="icon-sm" aria-label={`Descer ${emblem.name}`} disabled={busy || index === selected.length - 1} onClick={() => move(index, 1)}><ArrowDown className="size-4" /></Button>
+          return <li key={id}>
+            <DropdownMenu>
+              <EmblemTooltip emblem={emblem}>
+                <DropdownMenuTrigger asChild>
+                  <Button size={null} variant="flat" className="rounded-panel" aria-label={emblem.name} disabled={busy}>
+                    <EmblemArt emblem={emblem} className="size-10" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </EmblemTooltip>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem disabled={index === 0} onSelect={() => move(index, -1)}>Mover à esquerda</DropdownMenuItem>
+                <DropdownMenuItem disabled={index === selected.length - 1} onSelect={() => move(index, 1)}>Mover à direita</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => toggle(emblem)}>Remover destaque</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </li>;
         })}
-      </ol> : <p className="text-sm text-muted">Escolha na coleção os emblemas que quer mostrar.</p>}
-    </Card>
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="font-semibold">Minha coleção</h2>
-      {newItems.length > 0 && <Button variant="secondary" size="sm" disabled={busy} onClick={() => void markSeen()}>Marcar como vistos</Button>}
+      </ol> : <p className="text-sm text-muted">Sem destaques.</p>}
     </div>
-    <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {items.map(emblem => {
-        const featured = selected.includes(emblem.id);
-        return <li key={emblem.id}><Card className="flex h-full items-start gap-3 p-4 sm:p-4">
-          <EmblemArt emblem={emblem} />
-          <div className="min-w-0 flex-1"><EmblemDetails emblem={emblem} />{emblem.isNew && <Badge variant="secondary" className="mt-1">Novo</Badge>}</div>
-          <Button variant="ghost" size="icon-sm" aria-label={`Destacar ${emblem.name}`} aria-pressed={featured}
-            disabled={busy || (!featured && selected.length === 5)}
-            onClick={() => setSelected(ids => featured ? ids.filter(id => id !== emblem.id) : [...ids, emblem.id])}>
-            <Star aria-hidden="true" className={featured ? "size-4 fill-current text-brand" : "size-4"} />
-          </Button>
-        </Card></li>;
-      })}
-    </ul>
-  </div>;
+    <div className="grid gap-2 border-t border-contrast/6 pt-3">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">Emblemas <span className="ml-1 text-xs tabular-nums text-muted">{items.length}</span></h3>
+        {newItems.length > 0 && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void markSeen()}>Marcar como vistos</Button>}
+      </div>
+      {items.length > 0 ? <ul aria-label="Emblemas da coleção" className="flex flex-wrap gap-2">
+        {items.map(emblem => <li key={emblem.id}>
+          <EmblemTooltip emblem={emblem}>
+            <Button size={null} variant="flat" className="relative rounded-panel aria-pressed:border-foreground/40"
+              aria-label={`Destacar ${emblem.name}`} aria-pressed={selected.includes(emblem.id)} disabled={busy} onClick={() => toggle(emblem)}>
+              <EmblemArt emblem={emblem} className="size-10" />
+              {emblem.isNew && <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-foreground" aria-hidden="true" />}
+            </Button>
+          </EmblemTooltip>
+        </li>)}
+      </ul> : <p className="text-sm text-muted">Coleção vazia.</p>}
+    </div>
+  </Card>;
 }
 
+function EmblemTooltip({ emblem, children }: { emblem: EarnedEmblem; children: ReactElement }) {
+  return <Tooltip>
+    <TooltipTrigger asChild>{children}</TooltipTrigger>
+    <TooltipContent>
+      <EmblemDetails emblem={emblem} />
+      {emblem.isNew && <p className="mt-1 text-muted">Novo</p>}
+    </TooltipContent>
+  </Tooltip>;
+}
