@@ -10,9 +10,10 @@ import { actionBarPositions, readShortcut, shortcutLabel, type useGameActionBar 
 
 type ActionBarPreferences = ReturnType<typeof useGameActionBar>;
 
-export function GameActionBar({ children, status, wide = false, contained = false, above, settings }: {
+export function GameActionBar({ children, status, inlineStatus = false, wide = false, contained = false, above, settings }: {
   children?: ReactNode;
   status?: ReactNode;
+  inlineStatus?: boolean;
   wide?: boolean;
   contained?: boolean;
   above?: ReactNode;
@@ -33,7 +34,7 @@ export function GameActionBar({ children, status, wide = false, contained = fals
         alignment,
         settings
           ? cn(compactWidth, "grid h-[5.25rem] grid-cols-[minmax(0,1fr)_auto] grid-rows-[2rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 p-1.5 @[25rem]/game-actions:h-14 @[25rem]/game-actions:grid-cols-[minmax(0,1fr)_auto_auto] @[25rem]/game-actions:grid-rows-1")
-          : cn("flex flex-wrap items-center justify-center gap-4 [&:not(:has(button,summary))_h2]:p-2", wide ? "w-xl" : "w-fit"),
+          : cn("flex flex-wrap items-center justify-center [&:not(:has(button,summary))_h2]:p-2", inlineStatus ? "gap-2" : "gap-4", wide ? "w-xl" : "w-fit"),
       )}>
         {settings ? <>
           <div className="col-start-1 row-start-1 max-h-full min-w-0 overflow-auto text-center text-sm leading-4 font-medium" data-lenis-prevent>
@@ -46,7 +47,11 @@ export function GameActionBar({ children, status, wide = false, contained = fals
           </div>
           <ActionBarSettings settings={settings} />
         </> : <>
-          {status && <div role="status" className="basis-full px-2 py-1 text-center text-sm font-medium wrap-anywhere">{status}</div>}
+          {status && (
+            <div role="status" className={cn("px-2 py-1 text-center text-sm font-medium wrap-anywhere", inlineStatus ? "min-w-0 max-w-full" : "basis-full")}>
+              {status}
+            </div>
+          )}
           {children}
         </>}
       </div>

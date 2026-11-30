@@ -176,15 +176,16 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
 }) {
   const hasChoices = playing && play && ownSeat !== undefined && state.choices.length > 0;
   const history = [...state.log].reverse().map(message => {
-    const declaringSeat = state.game === "coup"
-      ? state.players.findIndex(player => message.startsWith(`${player.name} declarou `))
+    const coupSeat = state.game === "coup"
+      ? state.players.findIndex(({ name }) =>
+        ["declarou", "revelou", "bloqueou como", "desafiou"].some(action => message.startsWith(`${name} ${action} `)),
+      )
       : -1;
-    const seat = declaringSeat >= 0 ? declaringSeat : state.players.findIndex(player => message.startsWith(player.name + " "));
-    if (seat < 0) return { message };
-    const player = state.players[seat].name;
+    const seat = coupSeat >= 0 ? coupSeat : state.players.findIndex(player => message.startsWith(player.name + " "));
+    const name = state.players[seat]?.name;
     return {
-      message: state.game === "coup" ? formatCoupHistory(message, player) : message,
-      player: playerProfile(participants, seat, player),
+      ...(state.game === "coup" ? formatCoupHistory(message, name) : { message }),
+      player: name === undefined ? undefined : playerProfile(participants, seat, name),
     };
   });
   const court = state.game === "coup" ? state.coup : undefined;

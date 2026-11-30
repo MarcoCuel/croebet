@@ -1384,7 +1384,17 @@ for (const moduleId of socialIds) {
     for (const index of setup.keys()) if (index !== seat) state = driver.replace(state, index);
     const projection = socialViewSchema.parse(driver.projectFor(state, seat));
     projection.log.push("Ana entrou na mesa.");
-    if (moduleId === "coup") projection.log.push("Ana declarou Extorsão contra Bot 1.");
+    if (moduleId === "coup") projection.log.push(
+      "Ana declarou Extorsão contra Bot 1.",
+      "Bot 1 bloqueou como Embaixador.",
+      "Reivindicação comprovada: Embaixador.",
+      "Ana declarou a ação Imposto.",
+      "Bot 1 bloqueou como Duque.",
+      "Reivindicação comprovada: Capitão.",
+      "Ana revelou Assassino.",
+      "Bot 1 revelou Condessa.",
+      "Bot 1 declarou a ação Renda.",
+    );
     loveRoom = gameRoomSchema.parse({
       id: matchId, code, game: moduleId, rulesVersion: driver.rulesVersion, version: 2,
       capacity: setup.length, options, hostId: id, development: true, status: "playing", bots: setup.length - 1,
@@ -1398,7 +1408,34 @@ for (const moduleId of socialIds) {
     await expect(players.getByRole("listitem")).toHaveCount(setup.length);
     await expect(players.getByText("você", { exact: true })).toBeVisible();
     await expect(history).toContainText("Ana entrou na mesa.");
-    if (moduleId === "coup") await expect(history).toContainText("Ana declarou a ação Roubar contra Bot 1.");
+    if (moduleId === "coup") {
+      const cards = history.getByRole("img");
+      const expectedCards = [
+        ["Bot 1 revelou", "Condessa", "bg-brand"],
+        ["Ana revelou", "Assassino", "bg-contrast/12"],
+        ["Reivindicação comprovada:", "Capitão", "bg-secondary"],
+        ["Bot 1 bloqueou como", "Duque", "bg-quaternary"],
+        ["Reivindicação comprovada:", "Embaixador", "bg-tertiary"],
+        ["Bot 1 bloqueou como", "Embaixador", "bg-tertiary"],
+      ];
+      for (const message of ["Bot 1 declarou a ação Renda.", "Ana declarou a ação Imposto.", "Ana declarou a ação Roubar contra Bot 1."]) {
+        const action = history.getByRole("listitem").filter({ hasText: message });
+        await expect(action).toBeVisible();
+        await expect(action.getByRole("img")).toHaveCount(0);
+      }
+      const reveal = history.getByRole("listitem").filter({ hasText: "Ana revelou" });
+      await expect(reveal.getByRole("link", { name: "Ana", exact: true }).locator('[data-slot="avatar"]')).toBeVisible();
+      await expect(cards).toHaveCount(expectedCards.length);
+      for (const [index, [message, role, color]] of expectedCards.entries()) {
+        const row = history.getByRole("listitem").filter({
+          hasText: message,
+          has: page.getByRole("img", { name: role, exact: true }),
+        });
+        await expect(row).not.toContainText(role);
+        await expect(row.getByRole("img")).toHaveClass(["block", color].join(" "));
+        await expect(cards.nth(index)).toHaveAccessibleName(role);
+      }
+    }
     const [boardBox, playersBox, historyBox] = await Promise.all([board.boundingBox(), players.boundingBox(), history.boundingBox()]);
     expect(playersBox!.x).toBeGreaterThan(boardBox!.x + boardBox!.width);
     expect(historyBox!.x).toBe(playersBox!.x);
@@ -1472,7 +1509,8 @@ for (const moduleId of socialIds) {
       const challenge = socialViewSchema.parse(driver.projectFor(state, seat));
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 4, state: challenge });
       await page.reload();
-      await expect(bar.getByRole("status")).toContainText("Bot 1 declarou a ação Imposto como Duque.");
+      await expect(bar.getByRole("status")).toHaveText("Bot 1 · Imposto");
+      await expect(bar.getByRole("button", { name: /^Desafiar/ }).locator('[data-slot="badge"]')).toHaveText("Duque");
       await expect(board.getByRole("region", { name: "Ações do turno" }).getByRole("listitem")).toHaveCount(7);
       await bar.getByRole("button", { name: "Aceitar", exact: true }).click();
       await expect.poll(() => gameCommands[1]).toEqual({ type: "social-choice", game: "coup", seat, key: "pass" });
@@ -1486,9 +1524,30 @@ for (const moduleId of socialIds) {
       const loss = socialViewSchema.parse(driver.projectFor(state, seat));
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 8, state: loss });
       await page.reload();
-      await expect(bar.getByRole("status")).toContainText("Escolha a influência que será revelada");
+      await expect(bar.getByRole("status")).toHaveText("Escolha uma carta para revelar");
       await ownHand.getByRole("button").nth(1).click();
       await expect.poll(() => gameCommands[2]).toEqual({ type: "social-choice", game: "coup", seat, key: "card:1" });
+
+      state = driver.replace(driver.create({ setup, options }, "Ana"), 1);
+      move(0, "income");
+      move(1, "steal:0");
+      move(0, "pass");
+      const block = socialViewSchema.parse(driver.projectFor(state, seat));
+      loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 9, state: block });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.reload();
+      const status = bar.getByRole("status");
+      const captain = bar.getByRole("button", { name: /Bloquear com Capitão/ });
+      const ambassador = bar.getByRole("button", { name: /Bloquear com Embaixador/ });
+      await expect(status).toHaveText("Bot 1 · Roubar contra você");
+      await expect(captain.locator('[data-slot="badge"]')).toHaveClass(/\bbg-secondary\b/);
+      await expect(ambassador.locator('[data-slot="badge"]')).toHaveClass(/\bbg-tertiary\b/);
+      const [statusBox, ambassadorBox] = await Promise.all([status.boundingBox(), ambassador.boundingBox()]);
+      expect(statusBox!.x + statusBox!.width).toBeLessThan(ambassadorBox!.x);
+      expect(statusBox!.y + statusBox!.height / 2).toBeCloseTo(ambassadorBox!.y + ambassadorBox!.height / 2);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await ambassador.click();
+      await expect.poll(() => gameCommands[3]).toEqual({ type: "social-choice", game: "coup", seat, key: "block:Embaixador" });
     }
   });
 }

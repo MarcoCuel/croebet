@@ -13,9 +13,9 @@ Coup, Dixit, Secret Hitler e [Spyfall](spyfall.md) usam a [base compartilhada de
 
 Cada pessoa recebe duas influências. Renda, Ajuda externa e Imposto dão uma, duas e três moedas da mesa. Roubar transfere até duas moedas de outro jogador. Assassinar custa três moedas e, se a ação for concluída, o alvo perde uma influência. Golpe custa sete moedas e é obrigatório a partir de dez. A corte resolve declaração, desafio, bloqueio e desafio do bloqueio em etapas. Um papel comprovado volta ao baralho e é substituído. A ação Trocar conserva o número de influências.
 
-A mesa mantém o guia das sete ações à vista, com ícones, efeitos, custos e possíveis bloqueios. O guia também inicia as ações permitidas no turno; a barra de ações informa o andamento e recebe as escolhas de alvo, aceites, desafios e bloqueios. Em telas estreitas, o atalho na barra leva ao guia.
+A mesa mantém o guia das sete ações à vista, com ícones, efeitos, custos e possíveis bloqueios. O guia também inicia as ações permitidas no turno. A barra mostra o andamento ao lado dos alvos e das respostas quando há espaço. Os botões de desafio e bloqueio exibem um badge com a cor da influência declarada. Em telas estreitas, a barra quebra linha e oferece um atalho para o guia.
 
-O baralho e as influências dos assentos usam cartas de texto provisórias. Os rótulos do guia e as cartas com o papel visível usam as mesmas cores por personagem. Na perda de influência ou na troca, o jogador seleciona a carta diretamente na mão. A projeção pública, usada também no replay, recebe apenas a quantidade de influências ocultas por assento.
+O baralho e as influências dos assentos usam cartas de texto provisórias. Os rótulos do guia e as cartas com o papel visível usam as mesmas cores por personagem. O histórico da mesa e do replay mantém as mensagens e os avatares. Quando uma mensagem cita uma influência bloqueada, comprovada ou revelada, o nome do personagem dá lugar à miniatura colorida à direita, com o nome acessível para leitores de tela. Na perda de influência ou na troca, o jogador seleciona a carta diretamente na mão. A projeção pública, usada também no replay, recebe apenas a quantidade de influências ocultas por assento.
 
 ## Dixit
 
