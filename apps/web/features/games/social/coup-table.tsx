@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
 import { ArrowLeftRight, Banknote, Coins, Gift, HandCoins, MessageCircleQuestion, Shield, Skull, Sword, ThumbsUp } from "lucide-react";
 import { coupActionLabels, type Choice, type SocialView } from "@croebet/shared";
@@ -125,7 +125,7 @@ export function formatCoupHistory(message: string, player?: string): Pick<GameHi
   };
 }
 
-const cardShape = "relative aspect-[586/888] w-(--coup-card-width) shrink-0 rounded-[14%]";
+const cardShape = "relative aspect-[586/888] w-(--coup-card-width) shrink-0 rounded-[14%] flex flex-col justify-between items-center p-2";
 const cardBack = "/games/coup/card.png";
 
 function InfluenceArt({ role }: { role?: string }) {
@@ -162,7 +162,10 @@ const seatPositions: readonly (readonly [row: number, column: number])[][] = [
   [[3, 1], [2, 1], [1, 3], [1, 7], [2, 9], [3, 9]],
 ];
 const treasuryCoins = [[5, 45], [19, 27], [32, 43], [45, 15], [50, 44], [64, 28], [69, 48], [15, 62], [36, 70], [58, 62], [69, 73]];
-const coinPiece = "absolute h-2 w-3.5 rounded-[50%] border border-quaternary bg-quaternary/75 shadow-[0_2px_0_var(--color-quaternary)] sm:h-2.5 sm:w-4";
+function CoinPiece({ style }: { style: CSSProperties }) {
+  return <Image src="/games/coup/coin.png" alt="" width={300} height={192} unoptimized
+    className="pointer-events-none absolute h-auto w-6 select-none" style={style} />;
+}
 
 function CoupSeat({ state, participants, seat, coins, playing, play, children }: {
   state: SocialView;
@@ -189,9 +192,9 @@ function CoupSeat({ state, participants, seat, coins, playing, play, children }:
         <CoinCount coins={coins} />
       </div>
       <div className="flex items-end justify-center gap-1">
-        <span aria-hidden="true" data-coup-coins={seat} className="relative h-6 w-3.5 shrink-0 sm:w-4">
+        <span aria-hidden="true" data-coup-coins={seat} className="relative h-10 w-7 shrink-0">
           {Array.from({ length: Math.min(coins, 6) }, (_, index) =>
-            <span key={index} className={coinPiece} style={{ bottom: 2 + index * 3 }} />)}
+            <CoinPiece key={index} style={{ bottom: 2 + index * 5 }} />)}
         </span>
         <div data-coup-seat={seat} className="flex justify-center gap-2">{children}</div>
       </div>
@@ -284,14 +287,15 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
   ) : undefined;
 
   return (
-    <section ref={boardRef} aria-label="Mesa de influências" className={cn("@container/coup relative min-w-0", playing && "pb-56 sm:pb-60")}>
-      <div className="grid min-w-0 gap-4 [--coup-card-width:clamp(1.75rem,min(8.5vw,11dvh),3.25rem)] @[66rem]/coup:[--coup-card-width:clamp(3.25rem,min(5vw,11dvh),5.75rem)]">
+    <section ref={boardRef} aria-label="Mesa de influências" className="@container/coup relative min-w-0">
+      <div className={cn("grid min-w-0 gap-4 [--coup-card-width:clamp(1.75rem,min(8.5vw,11dvh),3.25rem)] @[66rem]/coup:[--coup-card-width:clamp(3.25rem,min(5vw,11dvh),5.75rem)]",
+        playing && "pb-56 sm:pb-60 @[47rem]/coup:pb-0")}>
         <div className="grid min-w-0 items-start gap-4 @[47rem]/coup:grid-cols-[clamp(15rem,25cqi,20rem)_minmax(0,1fr)]">
           <div className={cn("min-w-0 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1",
             playing && "min-h-[calc(100dvh-var(--header-height))] @[47rem]/coup:min-h-0")}>
-            <div className={cn("relative grid min-h-72 w-full grid-cols-12 grid-rows-[auto_1fr_auto] items-center gap-y-6 px-1 pt-14 pb-10",
-              playing && "min-h-[max(19rem,calc(100dvh-22rem))] @[47rem]/coup:min-h-[max(25rem,calc(100dvh-16rem))]")}>
-              <div aria-hidden="true" className="pointer-events-none absolute inset-x-[4%] top-[10%] bottom-0 my-auto max-h-[min(74cqi,18rem)] rounded-full @[47rem]/coup:top-[22%] @[47rem]/coup:max-h-none bg-contrast/6" />
+            <div className={cn("relative grid min-h-72 w-full grid-cols-12 grid-rows-[auto_1fr_auto] items-center gap-y-6 px-1 py-14",
+              playing && "min-h-[max(19rem,calc(100dvh-22rem))] @[47rem]/coup:min-h-[max(25rem,calc(100dvh-12.5rem))]")}>
+              <div aria-hidden="true" data-coup-surface className="pointer-events-none absolute inset-x-[4%] top-[10%] bottom-0 my-auto max-h-[min(74cqi,18rem)] rounded-full @[47rem]/coup:top-[20%] @[47rem]/coup:max-h-none bg-contrast/6" />
               <ul aria-label="Assentos da mesa" role="list" className="contents">
                 {otherSeats.map((seat, index) => {
                   const { coins, hiddenCount, revealed } = court.seats[seat];
@@ -310,19 +314,24 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
               </ul>
               <div className="relative col-start-5 col-end-9 row-start-2 flex items-center justify-center gap-2 sm:gap-4">
                 <div className="grid shrink-0 justify-items-center gap-1">
-                  <p className="text-center text-xs whitespace-nowrap tabular-nums text-muted">Baralho <span className="block">{court.deckCount} {court.deckCount === 1 ? "carta" : "cartas"}</span></p>
-                  <span role="img" aria-label="Baralho" data-coup-deck className={cardShape}><InfluenceArt /></span>
+                  <span role="img" aria-label="Baralho" data-coup-deck className={cardShape}>
+                    <InfluenceArt />
+
+                    <div  className="relative z-2">Baralho</div>
+                    <div className="relative z-2 text-6xl">{court.deckCount} </div>
+                  </span>
                 </div>
                 <div className="grid shrink-0 justify-items-center gap-1 text-xs text-muted">
                   <div role="img" aria-label="Tesouro da corte" data-coup-treasury className="relative h-10 w-10 sm:h-20 sm:w-16">
-                    {treasuryCoins.map(([x, y]) => <span key={`${x},${y}`} className={coinPiece} style={{ left: `${x}%`, top: `${y}%` }} />)}
+                    {treasuryCoins.map(([x, y]) => <CoinPiece key={`${x},${y}`} style={{ left: `${x}%`, top: `${y}%` }} />)}
                   </div>
                 </div>
               </div>
             </div>
           </div>
           <div>
-            <section id={guideId} aria-labelledby={`${guideId}-title`} data-lenis-prevent>
+            <section id={guideId} aria-labelledby={`${guideId}-title`} data-lenis-prevent
+              className={playing ? "@[47rem]/coup:max-h-[calc(100dvh-var(--header-height)-1.5rem)] @[47rem]/coup:overflow-y-auto" : undefined}>
               <h2 id={`${guideId}-title`} className="text-sm text-muted mb-4">Ações do turno</h2>
               <ul className="grid gap-2">
                 {turnActions.map(({ id, role, icon: Icon, description }) => {

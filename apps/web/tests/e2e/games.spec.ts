@@ -1639,6 +1639,14 @@ test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async
       expect(treasury.x).toBeGreaterThan(deck.x + deck.width);
       await expect(hand.getByText("Ana", { exact: true })).toBeVisible();
 
+      if (width === 1440) {
+        const surface = (await table.locator("[data-coup-surface]").boundingBox())!;
+        const localCards = (await hand.locator("[data-coup-seat]").boundingBox())!;
+        expect(surface.y + surface.height).toBeGreaterThan(localCards.y);
+        expect(surface.y + surface.height).toBeLessThan(actions.y);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
+      }
+
       const hands = await Promise.all(setup.map(async ({ name }, index) => {
         const seat = index === 0 ? hand : seats.nth(index - 1);
         const coins = seat.getByText("2 moedas", { exact: true });
@@ -1704,10 +1712,10 @@ test("Coup: receber renda e pagar assassinato movimentam moedas do tesouro", asy
   move(0, "income");
   await expect(hand.getByText("3 moedas", { exact: true })).toBeVisible();
   await expect(layer).toHaveAttribute("data-observed-coins", "1");
-  await expect(layer.locator("span")).toHaveCount(0);
+  await expect(layer.locator("img")).toHaveCount(0);
 
   move(1, "kill:0");
   await expect(board.getByRole("list", { name: "Assentos da mesa" }).getByText("0 moedas", { exact: true })).toBeVisible();
   await expect(layer).toHaveAttribute("data-observed-coins", "4");
-  await expect(layer.locator("span")).toHaveCount(0);
+  await expect(layer.locator("img")).toHaveCount(0);
 });
