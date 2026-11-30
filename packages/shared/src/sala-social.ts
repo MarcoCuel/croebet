@@ -67,6 +67,11 @@ const coupPlaySchema = z.object({
   role: z.string().optional(),
   block: z.object({ seat, role: z.string() }).optional(),
 });
+export const coupCardEventSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("proof"), seat, role: z.string() }),
+  z.object({ kind: z.literal("loss"), seat }),
+  z.object({ kind: z.literal("draw"), seat }),
+]);
 export const socialActionSchema = z
   .object({
     type: z.literal("social-choice"),
@@ -106,6 +111,8 @@ export const socialViewSchema = z
       ownHand: z.array(z.string()),
       pending: coupPlaySchema.optional(),
       lastPlay: coupPlaySchema.extend({ reactions: z.array(coupReactionSchema) }).optional(),
+      cardEvents: z.array(coupCardEventSchema).optional(),
+      proofSlot: z.number().int().nonnegative().optional(),
       seats: z.array(z.object({
         coins: z.number().int().nonnegative(),
         hiddenCount: z.number().int().nonnegative(),

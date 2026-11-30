@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { coupActionLabels, coupReactionSchema } from "@croebet/shared";
+import { coupActionLabels, coupCardEventSchema, coupReactionSchema } from "@croebet/shared";
 import {
   base,
   initial,
@@ -39,6 +39,8 @@ const schema = base.extend({
   blockRole: z.string(),
   after: z.enum(["end", "resolve", "blocked", "block", "retry"]),
   keep: z.number(),
+  cardEvents: z.array(coupCardEventSchema).optional(),
+  proofSlot: z.number().int().nonnegative().optional(),
   lastPlay: z.object({
     actor: z.number(),
     reactions: z.array(coupReactionSchema),
@@ -101,6 +103,7 @@ function resolve(s: S) {
   if (k === "exchange") {
     s.keep = s.hands[a].length;
     s.hands[a].push(...s.deck.splice(-2));
+    s.cardEvents?.push({ kind: "draw", seat: a });
     s.phase = "exchange";
     s.turn = a;
     return;
@@ -136,6 +139,8 @@ function challenge(s: S, seat: number) {
   if (at >= 0) {
     s.deck = shuffled([...s.deck, role]);
     s.hands[owner][at] = s.deck.pop()!;
+    s.cardEvents?.push({ kind: "proof", seat: owner, role });
+    s.proofSlot = at;
     log(s, "Reivindicação comprovada: " + role + ".");
     lose(s, seat, counter ? "blocked" : "block");
   } else {
@@ -188,6 +193,8 @@ export const coup: Rules<S> = {
     coup: {
       deckCount: s.deck.length,
       ownHand: i === null ? [] : s.hands[i],
+      ...(s.cardEvents?.length && { cardEvents: s.cardEvents }),
+      ...(s.proofSlot !== undefined && s.cardEvents?.some(event => event.kind === "proof" && event.seat === i) && { proofSlot: s.proofSlot }),
       ...(s.action && s.phase !== "action" && s.phase !== "over" ? {
         pending: playDetails(s, s.actor),
       } : {}),
@@ -245,6 +252,8 @@ export const coup: Rules<S> = {
   },
   move: (s, i, key) => {
     const [k, arg] = key.split(":");
+    s.cardEvents = [];
+    delete s.proofSlot;
     if (s.phase === "action") {
       s.action = k;
       s.target = arg === undefined ? -1 : Number(arg);
@@ -267,6 +276,7 @@ export const coup: Rules<S> = {
     if (s.phase === "loss") {
       const [role] = s.hands[i].splice(Number(arg), 1);
       s.shown[i].push(role);
+      s.cardEvents.push({ kind: "loss", seat: i });
       log(s, s.players[i].name + " revelou " + role + ".");
       if (!s.hands[i].length) {
         s.players[i].active = false;
