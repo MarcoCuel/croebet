@@ -2,6 +2,16 @@ import { z } from "zod";
 export const socialIds = ["coup", "dixit", "secret-hitler", "spyfall"] as const;
 export const socialIdSchema = z.enum(socialIds);
 export type SocialId = z.infer<typeof socialIdSchema>;
+export const coupActionLabels = {
+  income: "Renda",
+  aid: "Ajuda externa",
+  coup: "Golpe",
+  tax: "Imposto",
+  steal: "Roubar",
+  exchange: "Trocar",
+  kill: "Assassinar",
+} as const;
+
 export const socialSettings = {
   coup: {
     min: 2,

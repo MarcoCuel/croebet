@@ -17,12 +17,12 @@ import { GameControls } from "../game-controls";
 import { GameTableLayout } from "../game-table-layout";
 import type { GamePresentation, GameTableProps } from "../game-module";
 import { playerProfile } from "../player-name";
-import { CoupTable } from "./coup-table";
+import { CoupTable, formatCoupHistory } from "./coup-table";
 import { DixitCard } from "./face";
 
 const rules = {
   coup: [
-    "Reivindique uma influência para agir ou use a renda da corte. A mesa pode desafiar uma reivindicação ou bloquear certas ações.",
+    "Use Renda, Ajuda externa ou Golpe, ou declare uma ação de personagem. A mesa pode desafiar a influência declarada ou bloquear certas ações.",
     "Quem perde um desafio revela uma influência. Com sete moedas você pode dar um golpe e, a partir de dez, ele é obrigatório.",
     "Vence quem conservar a última influência.",
   ],
@@ -176,8 +176,16 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
 }) {
   const hasChoices = playing && play && ownSeat !== undefined && state.choices.length > 0;
   const history = [...state.log].reverse().map(message => {
-    const seat = state.players.findIndex(player => message.startsWith(player.name + " "));
-    return { message, player: seat < 0 ? undefined : playerProfile(participants, seat, state.players[seat].name) };
+    const declaringSeat = state.game === "coup"
+      ? state.players.findIndex(player => message.startsWith(`${player.name} declarou `))
+      : -1;
+    const seat = declaringSeat >= 0 ? declaringSeat : state.players.findIndex(player => message.startsWith(player.name + " "));
+    if (seat < 0) return { message };
+    const player = state.players[seat].name;
+    return {
+      message: state.game === "coup" ? formatCoupHistory(message, player) : message,
+      player: playerProfile(participants, seat, player),
+    };
   });
   const court = state.game === "coup" ? state.coup : undefined;
   const votingWithCards = hasChoices && state.game === "dixit" && state.phase === "vote";

@@ -54,7 +54,7 @@ for (const id of socialIds)
       }
     },
   );
-test("Coup: o custo do assassinato e duas perdas no desafio incorreto", () => {
+test("Coup: Assassinar custa três moedas e desafiar por engano pode custar duas influências", () => {
   const driver = gameDriver("coup");
   let s = setup("coup");
   s.hands = [
@@ -62,12 +62,16 @@ test("Coup: o custo do assassinato e duas perdas no desafio incorreto", () => {
     ["Capitão", "Condessa"],
   ];
   s.coins[0] = 3;
+  assert.deepEqual(driver.projectFor(s, 0).choices.map(choice => choice.label), [
+    "Renda", "Ajuda externa", "Imposto · Duque", "Trocar · Embaixador", "Roubar · Pessoa 1", "Assassinar · Pessoa 1",
+  ]);
   s = act(s, "coup", "kill:1");
+  assert.ok(driver.project(s).log.includes("Pessoa 0 declarou a ação Assassinar contra Pessoa 1."));
   s = act(s, "coup", "challenge");
   s = act(s, "coup", "card:1");
   const court = driver.project(s).coup;
   assert.deepEqual(court.ownHand, []);
-  assert.deepEqual(court.pending, { action: "Assassinato", actor: 0, target: 1, role: "Assassino" });
+  assert.deepEqual(court.pending, { action: "Assassinar", actor: 0, target: 1, role: "Assassino" });
   assert.equal(court.deckCount, s.deck.length);
   assert.deepEqual(court.seats[1], { coins: 2, hiddenCount: 1, revealed: ["Condessa"] });
   assert.deepEqual(driver.projectFor(s, 0).coup, { ...court, ownHand: s.hands[0] });

@@ -1384,6 +1384,7 @@ for (const moduleId of socialIds) {
     for (const index of setup.keys()) if (index !== seat) state = driver.replace(state, index);
     const projection = socialViewSchema.parse(driver.projectFor(state, seat));
     projection.log.push("Ana entrou na mesa.");
+    if (moduleId === "coup") projection.log.push("Ana declarou Extorsão contra Bot 1.");
     loveRoom = gameRoomSchema.parse({
       id: matchId, code, game: moduleId, rulesVersion: driver.rulesVersion, version: 2,
       capacity: setup.length, options, hostId: id, development: true, status: "playing", bots: setup.length - 1,
@@ -1397,6 +1398,7 @@ for (const moduleId of socialIds) {
     await expect(players.getByRole("listitem")).toHaveCount(setup.length);
     await expect(players.getByText("você", { exact: true })).toBeVisible();
     await expect(history).toContainText("Ana entrou na mesa.");
+    if (moduleId === "coup") await expect(history).toContainText("Ana declarou a ação Roubar contra Bot 1.");
     const [boardBox, playersBox, historyBox] = await Promise.all([board.boundingBox(), players.boundingBox(), history.boundingBox()]);
     expect(playersBox!.x).toBeGreaterThan(boardBox!.x + boardBox!.width);
     expect(historyBox!.x).toBe(playersBox!.x);
@@ -1470,7 +1472,7 @@ for (const moduleId of socialIds) {
       const challenge = socialViewSchema.parse(driver.projectFor(state, seat));
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 4, state: challenge });
       await page.reload();
-      await expect(bar.getByRole("status")).toContainText("Bot 1 declarou tributo como Duque.");
+      await expect(bar.getByRole("status")).toContainText("Bot 1 declarou a ação Imposto como Duque.");
       await expect(board.getByRole("region", { name: "Ações do turno" }).getByRole("listitem")).toHaveCount(7);
       await bar.getByRole("button", { name: "Aceitar", exact: true }).click();
       await expect.poll(() => gameCommands[1]).toEqual({ type: "social-choice", game: "coup", seat, key: "pass" });

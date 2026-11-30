@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { ArrowLeftRight, Banknote, Coins, Crown, Gift, HandCoins, Skull, Swords } from "lucide-react";
-import type { Choice, SocialView } from "@croebet/shared";
+import { coupActionLabels, type Choice, type SocialView } from "@croebet/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,26 +11,43 @@ import type { GameTableProps } from "../game-module";
 import { playerProfile } from "../player-name";
 
 const roleStyles: Partial<Record<string, { badge: string; card: string }>> = {
-  Duque: { badge: "bg-quaternary text-quaternary-foreground", card: "border-quaternary/50 bg-quaternary/12" },
-  Embaixador: { badge: "bg-tertiary text-tertiary-foreground", card: "border-tertiary/50 bg-tertiary/12" },
-  Capitão: { badge: "bg-secondary text-secondary-foreground", card: "border-secondary/50 bg-secondary/12" },
-  Condessa: { badge: "bg-brand text-black", card: "border-brand/50 bg-brand/12" },
-  Assassino: { badge: "bg-contrast/12 text-foreground", card: "border-contrast/20 bg-contrast/8" },
+  Duque: { badge: "bg-quaternary", card: "border-quaternary/50 bg-quaternary/12" },
+  Embaixador: { badge: "bg-tertiary", card: "border-tertiary/50 bg-tertiary/12" },
+  Capitão: { badge: "bg-secondary", card: "border-secondary/50 bg-secondary/12" },
+  Condessa: { badge: "bg-brand", card: "border-brand/50 bg-brand/12" },
+  Assassino: { badge: "bg-contrast/12 ", card: "border-contrast/20 bg-contrast/8" },
 };
 
 function RoleBadge({ role }: { role: string }) {
-  return <Badge variant="secondary" size="sm" className={roleStyles[role]?.badge}>{role}</Badge>;
+  return <Badge size="sm" className={roleStyles[role]?.badge}>{role}</Badge>;
 }
 
 const turnActions = [
-  { id: "income", label: "Renda", icon: Banknote, description: "Receba 1 moeda. Sem bloqueio." },
-  { id: "aid", label: "Ajuda externa", icon: Gift, description: <>Receba 2 moedas. O <RoleBadge role="Duque" /> pode bloquear.</> },
-  { id: "coup", label: "Golpe", icon: Swords, description: "Pague 7 moedas para um alvo perder influência. Obrigatório com 10 ou mais. Sem bloqueio." },
-  { id: "tax", label: "Imposto", icon: Crown, role: "Duque", description: "Receba 3 moedas. Sem bloqueio." },
-  { id: "steal", label: "Roubar", icon: HandCoins, role: "Capitão", description: <>Roube até 2 moedas de um alvo. <RoleBadge role="Capitão" /> ou <RoleBadge role="Embaixador" /> podem bloquear.</> },
-  { id: "exchange", label: "Trocar", icon: ArrowLeftRight, role: "Embaixador", description: "Compre 2 cartas e devolva 2 à corte. Sem bloqueio." },
-  { id: "kill", label: "Assassinar", icon: Skull, role: "Assassino", description: <>Pague 3 moedas para um alvo perder influência. A <RoleBadge role="Condessa" /> pode bloquear.</> },
-];
+  { id: "income", icon: Banknote, role: undefined, description: "Receba 1 moeda. Não pode ser bloqueada." },
+  { id: "aid", icon: Gift, role: undefined, description: <>Receba 2 moedas. O <RoleBadge role="Duque" /> pode bloquear.</> },
+  { id: "coup", icon: Swords, role: undefined, description: "Pague 7 moedas e escolha quem vai perder uma influência. Obrigatório com 10 moedas ou mais. Não pode ser bloqueado." },
+  { id: "tax", icon: Crown, role: "Duque", description: "Receba 3 moedas. Não pode ser bloqueado." },
+  { id: "steal", icon: HandCoins, role: "Capitão", description: <>Roube até 2 moedas de outro jogador. <RoleBadge role="Capitão" /> ou <RoleBadge role="Embaixador" /> podem bloquear.</> },
+  { id: "exchange", icon: ArrowLeftRight, role: "Embaixador", description: "Pegue 2 cartas do baralho e devolva 2. Não pode ser bloqueada." },
+  { id: "kill", icon: Skull, role: "Assassino", description: <>Pague 3 moedas e escolha quem vai perder uma influência. A <RoleBadge role="Condessa" /> pode bloquear.</> },
+] as const;
+
+const legacyActionLabels = new Map([
+  ["Tributo", coupActionLabels.tax],
+  ["Extorsão", coupActionLabels.steal],
+  ["Troca", coupActionLabels.exchange],
+  ["Assassinato", coupActionLabels.kill],
+]);
+
+export function formatCoupHistory(message: string, player: string) {
+  const prefix = `${player} declarou `;
+  if (!message.startsWith(prefix)) return message;
+  const action = /^(\S+?)(?= contra |\.$)/.exec(message.slice(prefix.length))?.[0];
+  const label = action && legacyActionLabels.get(action);
+  return action && label
+    ? `${prefix}a ação ${label}${message.slice(prefix.length + action.length)}`
+    : message;
+}
 
 const cardShape = "grid aspect-[3/4] w-16 shrink-0 place-items-center rounded-lg border px-0.5 text-center text-[0.6875rem] font-semibold sm:w-20 sm:text-xs";
 const neutralCard = "border-contrast/10 bg-contrast/6";
@@ -82,16 +99,17 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
   const status = playing && !choices.length
     ? waiting[state.phase] ?? `Aguardando resposta de ${turnName}`
     : action && targets.length
-      ? `Escolha o alvo de ${action.label.toLowerCase()}`
+      ? `Escolha o alvo para a ação ${coupActionLabels[action.id]}`
       : onTurn
         ? "Sua vez · escolha uma ação"
         : state.phase === "exchange" && choices.length
           ? "Escolha uma carta para devolver à corte"
           : state.heading;
+  const pendingLabel = pending && (legacyActionLabels.get(pending.action) ?? pending.action);
   const context = pending?.block
-    ? `${state.players[pending.block.seat].name} bloqueou ${pending.action.toLowerCase()} como ${pending.block.role}.`
+    ? `${state.players[pending.block.seat].name} bloqueou a ação ${pendingLabel} como ${pending.block.role}.`
     : pending
-      ? `${state.players[pending.actor].name} declarou ${pending.action.toLowerCase()}${pending.target === undefined ? "" : " contra " + state.players[pending.target].name}${pending.role ? " como " + pending.role : ""}.`
+      ? `${state.players[pending.actor].name} declarou a ação ${pendingLabel}${pending.target === undefined ? "" : " contra " + state.players[pending.target].name}${pending.role ? " como " + pending.role : ""}.`
       : undefined;
 
   return (
@@ -154,7 +172,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
           <section id={guideId} aria-labelledby={`${guideId}-title`} data-lenis-prevent>
             <h2 id={`${guideId}-title`} className="px-2 pb-2 text-sm font-semibold">Ações do turno</h2>
             <ul className="grid gap-1">
-              {turnActions.map(({ id, label, role, icon: Icon, description }) => {
+              {turnActions.map(({ id, role, icon: Icon, description }) => {
                 const direct = onTurn ? choices.find(choice => choice.key === id) : undefined;
                 const targeted = onTurn && choices.some(choice => choice.key.startsWith(id + ":"));
                 const selected = action?.id === id;
@@ -174,7 +192,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
                       </span>
                       <span className="grid min-w-0 gap-1">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="text-sm font-medium">{label}</span>
+                          <span className="text-sm font-medium">{coupActionLabels[id]}</span>
                           {role && <RoleBadge role={role} />}
                         </span>
                         <span className="text-xs leading-snug font-normal text-muted">{description}</span>

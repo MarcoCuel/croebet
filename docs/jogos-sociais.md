@@ -11,7 +11,7 @@ Coup, Dixit, Secret Hitler e [Spyfall](spyfall.md) usam a [base compartilhada de
 
 ## Coup
 
-Cada pessoa recebe duas influências. Renda, ajuda e tributo dão uma, duas e três moedas da mesa. Golpe custa sete e é obrigatório a partir de dez. A corte resolve reivindicação, desafio, bloqueio e desafio do bloqueio em etapas. Um papel comprovado volta ao monte e é substituído. Trocar cartas conserva o número de influências.
+Cada pessoa recebe duas influências. Renda, Ajuda externa e Imposto dão uma, duas e três moedas da mesa. Roubar transfere até duas moedas de outro jogador. Assassinar custa três moedas e, se a ação for concluída, o alvo perde uma influência. Golpe custa sete moedas e é obrigatório a partir de dez. A corte resolve declaração, desafio, bloqueio e desafio do bloqueio em etapas. Um papel comprovado volta ao baralho e é substituído. A ação Trocar conserva o número de influências.
 
 A mesa mantém o guia das sete ações à vista, com ícones, efeitos, custos e possíveis bloqueios. O guia também inicia as ações permitidas no turno; a barra de ações informa o andamento e recebe as escolhas de alvo, aceites, desafios e bloqueios. Em telas estreitas, o atalho na barra leva ao guia.
 

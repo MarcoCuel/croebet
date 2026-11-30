@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { coupActionLabels } from "@croebet/shared";
 import {
   base,
   initial,
@@ -24,15 +25,7 @@ const claim: Record<string, string> = {
   kill: "Assassino",
   exchange: "Embaixador",
 };
-const names: Record<string, string> = {
-  income: "Renda",
-  aid: "Ajuda externa",
-  tax: "Tributo",
-  steal: "Extorsão",
-  kill: "Assassinato",
-  exchange: "Troca",
-  coup: "Golpe",
-};
+const names: Readonly<Record<string, string>> = coupActionLabels;
 const schema = base.extend({
   deck: z.array(z.string()),
   hands: z.array(z.array(z.string())),
@@ -171,7 +164,7 @@ export const coup: Rules<S> = {
       "Tesouro da corte · moedas desta mesa",
       s.action && s.phase !== "action"
         ? "Última ação: " + names[s.action]
-        : "Reivindique um personagem ou use uma ação de renda.",
+        : "Use Renda, Ajuda externa ou Golpe, ou declare uma ação de personagem.",
     ],
     privateInfo: i === null ? [] : s.hands[i].map((v) => "Influência · " + v),
     coup: {
@@ -245,7 +238,7 @@ export const coup: Rules<S> = {
       log(
         s,
         s.players[i].name +
-          " declarou " +
+          " declarou a ação " +
           names[k] +
           (s.target >= 0 ? " contra " + s.players[s.target].name : "") +
           ".",
