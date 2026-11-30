@@ -1,6 +1,6 @@
 # Croebet
 
-Plataforma da comunidade Cromunismo, com jogos multiplayer e economia fictícia em **Croins**, sem dinheiro real. Este guia reúne os comandos de instalação, desenvolvimento, validação e operação.
+Projeto interno e não comercial, inspirado em uma piada do Cromunismo. A Croebet reúne jogos multiplayer e uma economia fictícia em **Croins**, sem dinheiro real. Este guia reúne os comandos de instalação, desenvolvimento, validação e operação.
 
 ## Stack e estrutura
 

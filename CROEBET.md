@@ -6,7 +6,7 @@
 
 ## 1. Resumo do projeto
 
-A **Croebet** é uma plataforma de jogos e apostas fictícias, criada pela comunidade da streamer **Croezinha**. Nasceu de uma piada: a streamer era contra as bets, mas a comunidade passou a brincar que ela tinha sua própria casa de apostas e jogava nela. A piada cresceu, a Croezinha entrou na brincadeira e, dentro desse universo, virou a dona da Croebet.
+A **Croebet** é um projeto interno e não comercial de jogos multiplayer e apostas fictícias, Nasceu de uma piada do Cromunismo, a comunidade da streamer **Croezinha**. A comunidade brincava que ela tinha a própria casa de apostas e jogava nela. A Croezinha entrou na brincadeira e, dentro desse universo, virou a dona da Croebet.
 
 Apesar da origem satírica, a plataforma deve **funcionar de verdade**: ter jogos jogáveis, apostas organizadas, saldos, rankings e sistemas de participação. A diferença fundamental é que tudo acontece com **Croins**, uma moeda fictícia, sem apostas ou perdas de dinheiro real.
 
@@ -14,7 +14,7 @@ Apesar da origem satírica, a plataforma deve **funcionar de verdade**: ter jogo
 
 ## 2. Propósito e proposta
 
-- Oferecer entretenimento e competição para a comunidade da Croezinha.
+- Oferecer entretenimento e competição entre amigos.
 - Reproduzir a experiência de uma plataforma de cassino/apostas, **sem depósitos nem perdas de dinheiro real**.
 - Permitir que as pessoas joguem, apostem, ganhem, percam e disputem posições usando Croins.
 - Dar vida à piada de uma “bet” administrada por uma casa descaradamente gananciosa.
@@ -22,10 +22,10 @@ Apesar da origem satírica, a plataforma deve **funcionar de verdade**: ter jogo
 
 A crítica não é necessariamente aos jogos de azar em si: o ponto principal é o **vício em apostas e o prejuízo que a perda de dinheiro real pode causar**. Na Croebet, as moedas não têm valor monetário.
 
-## 3. Público e acesso
+## 3. Participantes e acesso
 
-- Público principal: quem acompanha ou participa das lives da Croezinha.
-- O cadastro não é fechado: qualquer pessoa pode participar. Solicita apenas nome de usuário e senha, digitada duas vezes para confirmação, sem e-mail. Depois, o onboarding pede Nome e foto; nome e foto podem ser salvos separadamente e, enquanto faltar um deles, a etapa volta a aparecer. “Agora não” ou fechar adia por 48 horas, com prazo persistido na conta.
+- O uso da Croebet é restrito a membros.
+- O formulário de cadastro solicita nome de usuário e senha, digitada duas vezes para confirmação, sem e-mail. Depois, o onboarding pede Nome e foto; nome e foto podem ser salvos separadamente e, enquanto faltar um deles, a etapa volta a aparecer. “Agora não” ou fechar adia por 48 horas, com prazo persistido na conta.
 - Nome de exibição e nome de usuário são distintos: o nome aparece publicamente e pode se repetir; o usuário é único, identifica a conta no login e nos endereços de perfil. O usuário mantém as letras maiúsculas e minúsculas escolhidas no cadastro, mas o login e a disponibilidade do usuário não distinguem essa diferença: `Tonho`, `tonho` e `TONHO` identificam a mesma conta.
 - A primeira alteração de usuário é livre; após cada alteração bem-sucedida, a próxima fica disponível 30 dias depois. Trocar somente maiúsculas e minúsculas também conta. O nome de exibição continua independente desse prazo.
 - Exclusão pelo admin inativa a conta imediatamente e agenda a remoção permanente para 30 dias depois. Reativar pelo status nesse período cancela a exclusão. Históricos de partidas, movimentações e auditoria permanecem preservados. O último administrador ativo não pode ser excluído.
@@ -57,7 +57,7 @@ A lista é indicativa; não significa que todos já estejam implementados.
 
 ### 4.2. Apostas
 
-As apostas em eventos ficam fora da primeira versão e estão temporariamente desabilitadas para o público. O menu exibe “Em breve”, a home apresenta apenas jogos e o acesso direto a `/apostas` redireciona ao início. A implementação administrativa permanece disponível para preparação e futura reativação.
+As apostas em eventos ficam fora da primeira versão e estão temporariamente desabilitadas para os participantes. O menu exibe “Em breve”, a home apresenta apenas jogos e o acesso direto a `/apostas` redireciona ao início. A implementação administrativa permanece disponível para preparação e futura reativação.
 
 Além dos jogos de cassino, haverá uma área de **apostas em acontecimentos ou eventos**. As apostas poderão envolver situações da comunidade, lives e outros temas escolhidos pelos responsáveis.
 
@@ -205,13 +205,13 @@ O título deve apresentar a Croebet como uma casa de apostas com atitude; não c
 
 ### Destaques da plataforma
 
-**Seu dinheiro não nos interessa**  
+**Seu dinheiro não nos interessa**
 Aceitamos apenas Croins. Seu dinheiro de verdade não vale nada aqui. O nosso também não.
 
-**A casa torce contra você**  
+**A casa torce contra você**
 Temos roleta, caça-níqueis e blackjack. Você tem esperança. Achamos uma troca justa.
 
-**Até perder merece reconhecimento**  
+**Até perder merece reconhecimento**
 Dispute rankings, conquiste emblemas e prove que você consegue ser o pior apostador da comunidade.
 
 ### Microcopy
