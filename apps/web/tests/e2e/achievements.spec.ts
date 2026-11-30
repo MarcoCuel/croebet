@@ -44,14 +44,21 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>signedIn?user:null,as
     beta = { ...beta, archivedAt: archive ? date : null, active: !archive, version: version + 1 };
     return send({ ok: true });
   }
-  if (beta && path === `/api/v1/admin/emblems/${beta.id}`) return send(beta);
+  if (beta && path === `/api/v1/admin/emblems/${beta.id}`) {
+    if (req.method === "PATCH") {
+      const input = emblemWriteSchema.parse(await readBody(req));
+      if (input.version !== beta.version) throw Error("Versão esperada para salvar emblema.");
+      beta = { ...beta, ...input, color: input.color ?? null, version: beta.version + 1 };
+    }
+    return send(beta);
+  }
   if (beta && path === `/api/v1/admin/emblems/${beta.id}/recipients`) {
     return send({ items: [{ id: user.id, username: user.username, earnedAt: earned[0]?.earnedAt ?? null, source: earned.length ? "couponHistory" : null }],
       total: 1, pending: earned.length ? 0 : 1, before: date, hasMore: false });
   }
   if (beta && path === `/api/v1/admin/emblems/${beta.id}/distribute`) {
     const input = await readBody(req);
-    if (input.type !== "couponHistory" || input.version !== beta.version || input.before !== date) throw Error("Prévia esperada para distribuir.");
+    if (!beta.active || input.type !== "couponHistory" || input.version !== beta.version || input.before !== date) throw Error("Prévia esperada para distribuir.");
     beta.hasGrants = true;
     earned = [{ id: beta.id, name: beta.name, description: beta.description, imageUrl: beta.imageUrl, earnedAt: date, isNew: true,
       color: beta.color, level: null, iconNode: [["path", { d: "M4 4h16v16H4z" }]] }];
@@ -252,11 +259,9 @@ test("admin distribui Beta Tester para resgates anteriores e jogador destaca no 
   await page.getByLabel("Código", { exact: true }).fill("BETA");
   await page.getByRole("button", { name: "Buscar cupons" }).click();
   await page.getByLabel("Cupom vinculado").selectOption(couponId);
-  await page.getByRole("switch", { name: "Conceder em novos resgates" }).click();
-  await page.getByRole("switch", { name: "Conquista ativa" }).click();
   await page.getByRole("button", { name: "Salvar conquista" }).click();
   await expect(page.getByRole("button", { name: "Prévia da distribuição" })).toBeVisible();
-  expect(beta?.futureRedemptions).toBe(true);
+  expect(beta?.futureRedemptions).toBe(false);
   await expect(page.getByLabel("Cor padrão", { exact: true })).toHaveValue("#42c0e3");
   await page.getByRole("link", { name: "Voltar para conquistas", exact: true }).click();
   const betaLink = page.getByRole("link", { name: /Beta Tester/ });
@@ -265,7 +270,18 @@ test("admin distribui Beta Tester para resgates anteriores e jogador destaca no 
   await betaLink.click();
   await page.getByRole("button", { name: "Prévia da distribuição" }).click();
   await expect(page.getByText("1 a receber · 0 já receberam")).toBeVisible();
-  await page.getByRole("button", { name: "Confirmar distribuição retroativa" }).click();
+  const confirmDistribution = page.getByRole("button", { name: "Confirmar distribuição retroativa" });
+  await expect(confirmDistribution).toBeDisabled();
+  await expect(page.getByText(/A conquista está pausada/)).toBeVisible();
+  await page.getByRole("switch", { name: "Conquista ativa" }).click();
+  await expect(confirmDistribution).toBeDisabled();
+  await page.getByRole("button", { name: "Salvar conquista" }).click();
+  await expect(page.getByText("Conquista salva.", { exact: true })).toBeVisible();
+  await expect(confirmDistribution).toHaveCount(0);
+  await page.getByRole("button", { name: "Prévia da distribuição" }).click();
+  await expect(confirmDistribution).toBeEnabled();
+  expect(beta?.futureRedemptions).toBe(false);
+  await confirmDistribution.click();
   await expect(page.getByText("Distribuição concluída: 1 conta(s).")).toBeVisible();
 
   await page.reload();

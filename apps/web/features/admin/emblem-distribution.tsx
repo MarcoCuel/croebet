@@ -65,6 +65,9 @@ export function EmblemDistribution({ id, emblem }: { id: string; emblem?: Emblem
       {preview && <div className="grid gap-3">
         <p role="status" className="text-sm">{preview.pending} a receber · {preview.total - preview.pending} já receberam</p>
         <RecipientList data={preview} />
+        {!emblem.active && preview.pending > 0 && <p className="text-sm text-muted">
+          A conquista está pausada. Em Publicação, ligue “Conquista ativa” e salve para liberar a distribuição retroativa.
+        </p>}
         <div className="flex flex-wrap gap-2">
           {preview.hasMore && <Button variant="secondary" disabled={busy} onClick={() => void run(() => loadRecipients("coupon", preview))}>Mostrar mais destinatários</Button>}
           <Button disabled={busy || !emblem.active || !preview.pending} onClick={() => void run(() =>
