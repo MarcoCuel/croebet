@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Maximize, MessageCircle, MoreHorizontal, X } from "lucide-react";
@@ -8,6 +8,7 @@ import type { ChatMessage } from "@croebet/shared";
 import { cn } from "@/lib/utils";
 import { randomUUID } from "@/lib/uuid";
 import { useSession } from "@/features/auth/session-context";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { OnlineUsersAvatars } from "@/features/profile/online-users-dialog";
@@ -18,6 +19,31 @@ import { useGeneralChat } from "./chat-context";
 
 const messageError=(error:unknown)=>error instanceof Error?error.message:"Não foi possível concluir. Tente novamente.";
 const time=(value:string)=>new Date(value).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+
+const dateBadgeClass = "border border-contrast/6 bg-surface px-2.5 py-1 font-medium text-muted";
+
+function localDay(date: Date) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function groupMessages(items: ChatMessage[]) {
+  const days: { date: string; groups: ChatMessage[][] }[] = [];
+  for (const message of items) {
+    const date = localDay(new Date(message.createdAt));
+    let day = days.at(-1);
+    if (day?.date !== date) {
+      day = { date, groups: [] };
+      days.push(day);
+    }
+    const group = day.groups.at(-1);
+    if (group && message.userId && group[0].userId === message.userId) group.push(message);
+    else day.groups.push([message]);
+  }
+  return days;
+}
+
 export function GeneralChat() {
   const state = useGeneralChat();
   const pathname = usePathname();
@@ -52,9 +78,36 @@ function ChatPanel({ page = false }: { page?: boolean }) {
   const [mutationError,setMutationError]=useState<string|null>(null);
   const [away,setAway]=useState(false);
   const list=useRef<HTMLDivElement>(null);
+  const scrollTop = useRef(0);
+  const dateHideTimer = useRef<number | undefined>(undefined);
+  const [scrolling, setScrolling] = useState(false);
+  const days = useMemo(() => groupMessages(chat.items), [chat.items]);
   const bottom=useRef(true);
   const previousHeight=useRef<number|null>(null);
   const input=useRef<HTMLTextAreaElement>(null);
+
+  const yesterday = new Date();
+  const today = localDay(yesterday);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const previousDay = localDay(yesterday);
+  function dateLabel(date: string) {
+    if (date === today) return "Hoje";
+    if (date === previousDay) return "Ontem";
+    return date.split("-").reverse().join("/");
+  }
+
+  function onScroll() {
+    readBottom();
+    const element = list.current;
+    if (!open || !element || element.scrollTop === scrollTop.current) return;
+    scrollTop.current = element.scrollTop;
+    window.clearTimeout(dateHideTimer.current);
+    setScrolling(true);
+    dateHideTimer.current = window.setTimeout(() => setScrolling(false), 1200);
+  }
+
+  useEffect(() => () => window.clearTimeout(dateHideTimer.current), []);
+
   function readBottom() {
     const element=list.current;
     if(!element)return;
@@ -82,9 +135,18 @@ function ChatPanel({ page = false }: { page?: boolean }) {
     if(!open || !element)return;
     if(previousHeight.current!==null) {
       element.scrollTop+=element.scrollHeight-previousHeight.current;previousHeight.current=null;
-    } else if(bottom.current)element.scrollTop=element.scrollHeight;
+    } else if(bottom.current) element.scrollTop=element.scrollHeight;
+    else return;
+    scrollTop.current = element.scrollTop;
   },[open,chat.items]);
-  function jump() { if(list.current)list.current.scrollTop=list.current.scrollHeight;bottom.current=true;chat.setViewing(true);setAway(false);chat.markRead(); }
+  function jump() {
+    if (list.current) {
+      list.current.scrollTop = list.current.scrollHeight;
+      scrollTop.current = list.current.scrollTop;
+    }
+    setScrolling(false);
+    bottom.current=true;chat.setViewing(true);setAway(false);chat.markRead();
+  }
   async function submit() {
     const value=text.trim();
     if(!value || sending || !chat.ready || !chat.connected || chat.mutedUntil)return;
@@ -103,6 +165,7 @@ function ChatPanel({ page = false }: { page?: boolean }) {
   }
   function close() {
     setAway(false);
+    setScrolling(false);
     changeOpen(false, true);
   }
   const content = <aside id={page ? "general-chat-page" : "general-chat-sidebar"} inert={!open} aria-hidden={!open} aria-label={page ? "Chat geral" : undefined} aria-labelledby={page ? undefined : "general-chat-title"} onKeyDown={event => {
@@ -113,23 +176,23 @@ function ChatPanel({ page = false }: { page?: boolean }) {
         {open && <OnlineUsersAvatars onNavigate={page ? undefined : close} />}
         {!page && <div className="flex items-center gap-1"><Button asChild variant="ghost" size="icon-sm"><Link href="/chat" aria-label="Expandir chat" onClick={() => changeOpen(false)}><Maximize className="size-4" aria-hidden="true" /></Link></Button><Button variant="ghost" size="icon-sm" onClick={close} aria-label="Fechar chat"><X className="size-4" aria-hidden="true" /></Button></div>}
       </div>
-      <div ref={list} onScroll={readBottom} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2" data-lenis-prevent aria-label="Mensagens do chat">
+      <div ref={list} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2" data-lenis-prevent aria-label="Mensagens do chat">
         {chat.hasMore && <Button variant="ghost" size="sm" className="mb-3 w-full" loading={loadingOlder} onClick={()=>void older()}>Carregar anteriores</Button>}
         {!chat.ready && !chat.error && <p className="py-8 text-center text-sm text-muted" role="status">Carregando conversa…</p>}
         {chat.ready && chat.items.length===0 && <p className="py-8 text-center text-sm text-muted">Nenhuma mensagem.</p>}
-        <div className="space-y-3">{chat.items.reduce<ChatMessage[][]>((groups, message) => {
-          const group = groups.at(-1);
-          if (group && message.userId && group[0].userId === message.userId) group.push(message);
-          else groups.push([message]);
-          return groups;
-        }, []).map(group => {
-          const first = group[0];
-          const own = !!userId && first.userId === userId;
-          return <div key={first.id} className="flex items-stretch gap-2" data-chat-group>
-            {!own && <ProfileLink profile={first} className="sticky bottom-0 shrink-0 self-end" aria-label={first.name} onNavigate={() => changeOpen(false)}><ProfileAvatar profile={first} /></ProfileLink>}
-            <ol className="min-w-0 flex-1">{group.map((message, index) => <Message key={message.id} message={message} grouped={index > 0} admin={permissions.canManageSite} own={own} refresh={chat.refresh} close={()=>changeOpen(false)}/>)}</ol>
-          </div>;
-        })}</div>
+        <div className="space-y-4">{days.map(day => <div key={day.date} className="space-y-3">
+          <Badge className={cn(dateBadgeClass, "pointer-events-none mx-auto flex", open && scrolling && "sticky top-2 z-10")}>
+            <time dateTime={day.date} data-chat-day>{dateLabel(day.date)}</time>
+          </Badge>
+          {day.groups.map(group => {
+            const first = group[0];
+            const own = !!userId && first.userId === userId;
+            return <div key={first.id} className="flex items-stretch gap-2" data-chat-group>
+              {!own && <ProfileLink profile={first} className="sticky bottom-0 shrink-0 self-end" aria-label={first.name} onNavigate={() => changeOpen(false)}><ProfileAvatar profile={first} /></ProfileLink>}
+              <ol className="min-w-0 flex-1">{group.map((message, index) => <Message key={message.id} message={message} grouped={index > 0} admin={permissions.canManageSite} own={own} refresh={chat.refresh} close={()=>changeOpen(false)}/>)}</ol>
+            </div>;
+          })}
+        </div>)}</div>
       </div>
       {away && <Button variant="secondary" size="sm" className="mx-auto my-2" onClick={jump}>{chat.unread?`Novas mensagens (${chat.unread})`:"Ir para o final"}</Button>}
       <div className="shrink-0 p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]">

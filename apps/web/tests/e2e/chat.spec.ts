@@ -175,6 +175,42 @@ test("agrupa mensagens consecutivas por pessoa nas duas visualizações", async 
 });
 
 
+test.describe("datas da conversa", () => {
+  test.use({ timezoneId: "America/Sao_Paulo" });
+
+  test("separa os dias locais e mostra a data no topo só durante a rolagem", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-11-30T03:30:00Z"));
+    messages = messages.map((message, index) => ({
+      ...message,
+      createdAt: index < 20 ? "2026-11-24T17:00:00Z" : index < 40 ? "2026-11-30T02:59:00Z" : "2026-11-30T03:00:00Z",
+    }));
+    await page.goto("/");
+    await page.getByRole("button", { name: "Chat geral", exact: true }).filter({ visible: true }).click();
+    const chat = page.getByRole("complementary", { name: "Chat geral" });
+    const scroll = chat.getByLabel("Mensagens do chat");
+    const separators = scroll.locator("time[data-chat-day]");
+    const badge = separators.nth(1).locator("..");
+    await expect(separators).toHaveText(["24/11/2026", "Ontem", "Hoje"]);
+    await expect(chat.locator('li[data-message-id="41"]')).toHaveText(/Ana da comunidade/);
+    await expect(badge).toHaveCSS("position", "static");
+
+    await separators.nth(1).evaluate(element => {
+      const list = element.closest<HTMLElement>('[aria-label="Mensagens do chat"]')!;
+      list.scrollTop += element.getBoundingClientRect().top - list.getBoundingClientRect().top + 112;
+    });
+    await expect(badge).toHaveCSS("position", "sticky");
+    expect((await badge.boundingBox())!.y - (await scroll.boundingBox())!.y).toBeCloseTo(8, 0);
+    await expect(scroll.getByText("Ontem", { exact: true })).toHaveCount(1);
+    await expect(badge).toHaveCSS("position", "static");
+    await expect(badge).not.toBeInViewport();
+
+    await chat.getByRole("link", { name: "Expandir chat" }).click();
+    await expect(page).toHaveURL(/\/chat$/);
+    await expect(separators).toHaveText(["24/11/2026", "Ontem", "Hoje"]);
+    await expect(badge).toHaveCSS("position", "static");
+  });
+});
+
 test("expandir mantém a conversa e o rascunho na página de chat", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Chat geral", exact: true }).filter({ visible: true }).click();
