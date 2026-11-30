@@ -1554,13 +1554,30 @@ for (const moduleId of socialIds) {
       await ambassador.click();
       await expect.poll(() => gameCommands[3]).toEqual({ type: "social-choice", game: "coup", seat, key: "block:Embaixador" });
       move(0, "block:Embaixador");
+      loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 10, state: driver.projectFor(state, seat) });
+      sockets.emit("room", { room: loveRoom, frames: [], reset: false });
+      const blocked = ownHand.getByText("Bloqueou com");
+      await expect(blocked).toBeVisible();
+      await expect(ownHand.getByText("Aceitou a ação", { exact: true })).toHaveCount(0);
       move(1, "pass");
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 11, state: driver.projectFor(state, seat) });
+      sockets.emit("room", { room: loveRoom, frames: [], reset: false });
+      const acceptance = opponent.getByText("Aceitou o bloqueio", { exact: true });
+      await expect(status).toHaveText("Sua vez");
+      await expect(acceptance).toBeVisible();
+      await expect(acceptance).toHaveCount(0);
+      await expect(declaration).toHaveCount(0);
+      await expect(blocked).toHaveCount(0);
+
+      move(0, "income");
+      loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 12, state: driver.projectFor(state, seat) });
+      sockets.emit("room", { room: loveRoom, frames: [], reset: false });
+      const income = ownHand.getByText("Renda", { exact: true });
+      await expect(income).toBeVisible();
+      await expect(income).toHaveCount(0);
       await page.reload();
-      await expect(declaration).toBeVisible();
-      await expect(opponent.getByText("Aceitou o bloqueio", { exact: true })).toBeVisible();
-      await expect(ownHand.getByText("Bloqueou com")).toBeVisible();
-      await expect(ownHand.getByText("Aceitou a ação", { exact: true })).toHaveCount(0);
+      await expect(status).toHaveText("Vez de Bot 1");
+      await expect(income).toHaveCount(0);
     }
   });
 }

@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ArrowLeftRight, Banknote, Coins, Gift, HandCoins, MessageCircleQuestion, Shield, Skull, Sword, ThumbsUp } from "lucide-react";
 import { coupActionLabels, type Choice, type SocialView } from "@croebet/shared";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +48,7 @@ const legacyActionLabels = new Map([
 
 type Court = NonNullable<SocialView["coup"]>;
 type LastPlay = NonNullable<Court["lastPlay"]>;
+const completedPlayBubbleMs = 1500;
 
 const reactionLabels: Record<LastPlay["reactions"][number]["kind"], string> = {
   accept: "Aceitou a ação",
@@ -150,6 +151,20 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
 }) {
   const guideId = useId();
   const [targetPrompt, setTargetPrompt] = useState<{ step: number; action: string }>();
+  const [bubbleStep, setBubbleStep] = useState({ step: state.step, showCompleted: false });
+  if (bubbleStep.step !== state.step) {
+    setBubbleStep({
+      step: state.step,
+      showCompleted: playing && state.phase === "action" && state.step === bubbleStep.step + 1,
+    });
+  }
+  useEffect(() => {
+    if (!bubbleStep.showCompleted) return;
+    const timer = window.setTimeout(() => {
+      setBubbleStep(current => current === bubbleStep ? { ...current, showCompleted: false } : current);
+    }, completedPlayBubbleMs);
+    return () => window.clearTimeout(timer);
+  }, [bubbleStep]);
   const ownPlayer = ownSeat === undefined ? undefined : court.seats[ownSeat];
   const choices = playing && play && ownSeat !== undefined ? state.choices : [];
   const onTurn = state.phase === "action" && choices.length > 0;
@@ -157,7 +172,9 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
   const targets = action ? choices.filter(choice => choice.key.startsWith(action.id + ":")) : [];
   const responses = state.phase === "action" ? [] : choices.filter(choice => !choice.key.startsWith("card:"));
   const pending = court.pending;
-  const lastPlay = court.lastPlay ?? (pending && { ...pending, reactions: [] });
+  const visiblePlay = pending
+    ? court.lastPlay ?? { ...pending, reactions: [] }
+    : playing && bubbleStep.showCompleted ? court.lastPlay : undefined;
   const choose = (choice: Choice) => {
     if (play && ownSeat !== undefined && !busy) {
       void play({ type: "social-choice", game: "coup", seat: ownSeat, key: choice.key });
@@ -198,7 +215,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
                   <li key={seat} aria-current={current || undefined}
                     className={cn("grid w-36 grid-rows-[1fr_auto_auto] justify-items-center rounded-xl border border-transparent px-1 py-2 sm:w-44",
                       current && "border-brand/40 bg-brand/6")}>
-                    <CoupSpeechBubble play={lastPlay} players={state.players} seat={seat} />
+                    <CoupSpeechBubble play={visiblePlay} players={state.players} seat={seat} />
                     <div className="mb-2 flex min-w-0 max-w-full items-center gap-2">
                       <ProfileAvatar profile={profile} className={cn("size-7 shrink-0", !player.active && "opacity-50")} />
                       <div className="min-w-0">
@@ -221,7 +238,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
             {ownSeat !== undefined && ownPlayer && (
               <section aria-label="Sua mão" className="grid justify-items-center gap-2 border-t border-contrast/6 pt-4">
                 <div className="grid min-w-0 max-w-full justify-items-center">
-                  <CoupSpeechBubble play={lastPlay} players={state.players} seat={ownSeat} />
+                  <CoupSpeechBubble play={visiblePlay} players={state.players} seat={ownSeat} />
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     <h2 className="text-sm font-medium">Sua mão</h2>
                     <CoinCount coins={ownPlayer.coins} />
