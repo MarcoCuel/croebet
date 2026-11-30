@@ -12,7 +12,7 @@ let user = { ...baseUser };
 let balance = 30;
 let unavailable = false;
 let adminRole = "admin";
-let coupon: { id: string; code: string; amount: number; limit: number | null; startsAt: string | null; endsAt: string | null; paused: boolean; version: number; redeemed: number; distributed: number; status: string } | null = null;
+let coupon: { id: string; code: string; amount: number; limit: number | null; startsAt: string | null; endsAt: string | null; paused: boolean; version: number; redeemed: number; distributed: number; linkedToEmblem: boolean; status: string } | null = null;
 let transactions: { id: string; description: string; amount: number; balance: number; createdAt: string; reference?: string; claimOrder: number | null }[] = [];
 let audit: { id: string; actorId: string; actorUsername: string; action: string; reason: string; createdAt: string; details: Record<string, unknown> }[] = [];
 let lastBody: Record<string, unknown> = {};
@@ -66,10 +66,24 @@ function respond(method: string, url: string, body: Record<string, unknown> = {}
   if (path === "/api/v1/admin/coupons" && method === "POST" || path === `/api/v1/admin/coupons/${couponId}` && method === "PATCH") {
     lastBody = body;
     coupon = { id: couponId, code: String(body.code), amount: Number(body.amount), limit: body.limit === null ? null : Number(body.limit), startsAt: body.startsAt as string | null,
-      endsAt: body.endsAt as string | null, paused: Boolean(body.paused), version: (coupon?.version ?? -1) + 1, redeemed: 0, distributed: 0, status: body.paused ? "Pausado" : "Ativo" };
+      endsAt: body.endsAt as string | null, paused: Boolean(body.paused), version: (coupon?.version ?? -1) + 1, redeemed: 0, distributed: 0, linkedToEmblem: false, status: body.paused ? "Pausado" : "Ativo" };
     return { id: couponId };
   }
-  if (path === "/api/v1/admin/coupons") return { items: coupon ? [coupon] : [], total: coupon ? 1 : 0, hasMore: false, counts: { Todos: coupon ? 1 : 0, Ativo: coupon?.status === "Ativo" ? 1 : 0, Agendado: 0, Pausado: coupon?.status === "Pausado" ? 1 : 0, Expirado: 0, Esgotado: 0 } };
+  if (coupon && path === `/api/v1/admin/coupons/${couponId}/archive` && method === "POST") {
+    lastBody = body;
+    coupon = { ...coupon, status: "Arquivado", version: coupon.version + 1 };
+    return { ok: true };
+  }
+  if (path === `/api/v1/admin/coupons/${couponId}` && method === "DELETE") {
+    lastBody = body;
+    coupon = null;
+    return { ok: true };
+  }
+  if (path === "/api/v1/admin/coupons") {
+    const status = new URL(url, "http://api").searchParams.get("status") ?? "Todos";
+    const items = coupon && (status === coupon.status || status === "Todos" && coupon.status !== "Arquivado") ? [coupon] : [];
+    return { items, total: items.length, hasMore: false, counts: { Todos: coupon && coupon.status !== "Arquivado" ? 1 : 0, Ativo: coupon?.status === "Ativo" ? 1 : 0, Agendado: 0, Pausado: coupon?.status === "Pausado" ? 1 : 0, Expirado: 0, Esgotado: 0, Arquivado: coupon?.status === "Arquivado" ? 1 : 0 } };
+  }
   if (path === `/api/v1/admin/coupons/${couponId}`) return { coupon, redemptions: page, audit: page };
   return page;
 }
@@ -219,7 +233,7 @@ test("conta comum recebe 404 nas páginas administrativas", async ({ page }) => 
   }
 });
 test("pausa do cupom envia versão e motivo e permanece após reload", async ({ page }) => {
-  coupon = { id: couponId, code: "PAUSA7", amount: 7, limit: null, startsAt: null, endsAt: null, paused: false, version: 0, redeemed: 0, distributed: 0, status: "Ativo" };
+  coupon = { id: couponId, code: "PAUSA7", amount: 7, limit: null, startsAt: null, endsAt: null, paused: false, version: 0, redeemed: 0, distributed: 0, linkedToEmblem: false, status: "Ativo" };
   await page.goto(`/admin/cupons/${couponId}`);
   await page.getByLabel("Cupom pausado").check(); await page.getByLabel("Motivo").fill("Pausa da live");
   await page.getByRole("button", { name: "Salvar cupom", exact: true }).click();
@@ -301,4 +315,29 @@ test("admin altera senha com confirmação, validação e auditoria", async ({ p
   expect(lastBody).toEqual({ newPassword: password });
   await page.getByRole("button", { name: "Editar senha", exact: true }).click();
   await expect(dialog.getByLabel("Nova senha", { exact: true })).toHaveValue("");
+});
+
+
+test("admin exclui cupom sem uso e arquiva cupom resgatado", async ({ page }) => {
+  respond("POST", "/api/v1/admin/coupons", { code: "ENGANO", amount: 7, limit: null });
+  await page.goto(`/admin/cupons/${couponId}`);
+  await page.getByRole("button", { name: "Excluir cupom" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirmar exclusão" }).click();
+  await expect(page).toHaveURL("/admin/cupons");
+  await expect(page.getByText("Nenhum cupom encontrado.")).toBeVisible();
+  expect(lastBody).toEqual({ version: 0 });
+
+  respond("POST", "/api/v1/admin/coupons", { code: "RESGATADO", amount: 7, limit: null });
+  if (coupon) { coupon.redeemed = 1; coupon.distributed = 7; }
+  await page.goto(`/admin/cupons/${couponId}`);
+  await expect(page.getByRole("button", { name: "Excluir cupom" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Arquivar cupom" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirmar arquivamento" }).click();
+  await expect(page).toHaveURL("/admin/cupons");
+  await expect(page.getByText("Nenhum cupom encontrado.")).toBeVisible();
+  await page.getByRole("link", { name: "Arquivados" }).click();
+  await page.getByRole("link", { name: "Gerenciar RESGATADO" }).click();
+  await expect(page.getByText("Arquivado", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Histórico de resgates" })).toBeVisible();
+  await expect(page.getByLabel("Código do cupom")).toBeDisabled();
 });

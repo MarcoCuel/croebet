@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createDatabase } from "../../dist/db/client.js";
 import { grantInitialBalance } from "../../dist/modules/economy/service.js";
-import { saveCoupon, readAudit } from "../../dist/modules/admin/service.js";
+import { saveCoupon, removeCoupon, readAudit } from "../../dist/modules/admin/service.js";
 import { redeemCoupon } from "../../dist/modules/admin/redeem.js";
 import { readOwnAchievements, saveAchievement } from "../../dist/modules/achievements/service.js";
-import { readEmblemCollection, readEmblemRecipients, readEmblemShowcase, readPublicEmblemGallery, saveEmblem, deleteEmblem, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../../dist/modules/achievements/emblems.js";
+import { readAchievementRecipients, readEmblemCollection, readEmblemRecipients, readEmblemShowcase, readPublicEmblemGallery, saveEmblem, readEmblem, removeEmblem, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../../dist/modules/achievements/emblems.js";
 import { refreshPresence } from "../../dist/modules/matches/service.js";
 
 test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual compartilham a coleção", async t => {
@@ -46,8 +46,9 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
     couponId, futureRedemptions: true, presenceWindow: null, version: 0 };
   await assert.rejects(saveEmblem(pool, earlier.id, earlier.hash, null, emblemInput), { code: "NOT_FOUND" });
   const accidental = await saveEmblem(pool, admin.id, admin.hash, null, { ...emblemInput, name: "Criado por engano", active: false });
-  assert.deepEqual(await deleteEmblem(pool, admin.id, admin.hash, accidental.id, accidental.version), { ok: true });
-  const beta = await saveEmblem(pool, admin.id, admin.hash, null, emblemInput);
+  assert.deepEqual(await removeEmblem(pool, admin.id, admin.hash, accidental.id, accidental.version, false), { ok: true });
+  const beta = await saveEmblem(pool, admin.id, admin.hash, null, { ...emblemInput, color: "#42c0e3" });
+  assert.equal(beta.color, "#42c0e3");
   const preview = await readEmblemRecipients(pool, beta.id, 0, true, null);
   assert.equal(preview.pending, 1);
   assert.deepEqual(preview.items.map(item => item.id), [earlier.id]);
@@ -55,9 +56,10 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
   const historical = { type: "couponHistory", before: preview.before, version: beta.version };
   assert.equal((await distributeEmblem(pool, admin.id, admin.hash, beta.id, historical)).granted, 1);
   assert.equal((await distributeEmblem(pool, admin.id, admin.hash, beta.id, historical)).granted, 0);
-  await assert.rejects(deleteEmblem(pool, admin.id, admin.hash, beta.id, beta.version), { code: "EMBLEM_AWARDED" });
+  await assert.rejects(removeEmblem(pool, admin.id, admin.hash, beta.id, beta.version, false), { code: "EMBLEM_AWARDED" });
   const firstBadge = (await readEmblemCollection(pool, earlier.id)).items.find(item => item.id === beta.id);
   assert.ok(firstBadge?.isNew);
+  assert.equal(firstBadge.color, "#42c0e3");
   await markEmblemsSeen(pool, earlier.id, firstBadge.earnedAt);
   assert.equal((await readEmblemCollection(pool, earlier.id)).items.find(item => item.id === beta.id).isNew, false);
   await assert.rejects(saveEmblemShowcase(pool, manual.id, [beta.id]), { code: "EMBLEM_NOT_OWNED" });
@@ -82,6 +84,8 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
     levels: [1, 2].map(target => ({ id: randomUUID(), target, description: `Acesse por ${target} dia(s).`, color: target === 1 ? "#123456" : "#abcdef" })),
   });
   await readOwnAchievements(pool, earlier.id, earlier.hash);
+  const firstRecipient = (await readAchievementRecipients(pool, achievement.id, 0)).items[0];
+  assert.deepEqual({ id: firstRecipient.id, source: firstRecipient.source }, { id: earlier.id, source: "progress" });
   const featured = [achievement.id, beta.id, happyHour.id];
   await saveEmblemShowcase(pool, earlier.id, featured);
   assert.equal((await readEmblemShowcase(pool, earlier.id)).emblems[0].color, "#123456");
@@ -91,9 +95,28 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
   assert.deepEqual(emblems.map(item => item.id), featured);
   assert.equal(emblems[0].level, 2);
   assert.equal(emblems[0].color, "#abcdef");
+  const recipients = await readAchievementRecipients(pool, achievement.id, 0);
+  assert.equal(recipients.total, 1);
+  assert.deepEqual(recipients.items, [firstRecipient]);
+  assert.deepEqual((await readAchievementRecipients(pool, achievement.id, 1)).items, []);
   assert.equal((await readPublicEmblemGallery(pool, earlier.username)).items.filter(item => item.id === achievement.id).length, 1);
   assert.equal((await readAudit(pool, beta.id)).items.filter(item => item.action === "emblem.distributed").length, 2);
 
-  await saveEmblem(pool, admin.id, admin.hash, beta.id, { ...emblemInput, version: beta.version, active: false });
+  await removeEmblem(pool, admin.id, admin.hash, beta.id, beta.version, true);
+  const archived = await readEmblem(pool, beta.id);
+  assert.ok(archived.archivedAt);
+  assert.equal(archived.hasGrants, true);
+  assert.equal(archived.active, false);
+  assert.equal((await readEmblemRecipients(pool, beta.id, 0, false, null)).total, 3);
+  await assert.rejects(distributeEmblem(pool, admin.id, admin.hash, beta.id,
+    { type: "manual", ids: [admin.id], reason: "Teste" }), { code: "EMBLEM_ARCHIVED" });
+  const afterArchive = await redeemCoupon(pool, admin.id, admin.hash, { code: renamed, requestId: randomUUID() });
+  assert.deepEqual(afterArchive.emblems, []);
+  assert.equal((await readAudit(pool, beta.id)).items[0].action, "emblem.archived");
+
+  const linkedCoupon = await saveCoupon(pool, admin.id, admin.hash, null, { ...coupon, code: `LINK_${randomUUID().slice(0, 8).toUpperCase()}` });
+  await saveEmblem(pool, admin.id, admin.hash, null, { ...emblemInput, couponId: linkedCoupon });
+  await assert.rejects(removeCoupon(pool, admin.id, admin.hash, linkedCoupon, 0, false), { code: "COUPON_IN_USE" });
+  await removeCoupon(pool, admin.id, admin.hash, linkedCoupon, 0, true);
   assert.ok((await readEmblemShowcase(pool, earlier.id)).emblems.some(item => item.id === beta.id && item.earnedAt === firstBadge.earnedAt));
 });

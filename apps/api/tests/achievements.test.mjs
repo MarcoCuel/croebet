@@ -71,6 +71,9 @@ test("emblemas validam vínculo com cupom, janela e destaques únicos", () => {
   const value = { name: "Beta Tester", description: "Participou do beta.", icon: "award", active: true,
     couponId: null, futureRedemptions: false, presenceWindow: null, version: 0 };
   assert.equal(emblemWriteSchema.safeParse(value).success, true);
+  assert.equal(emblemWriteSchema.parse({ ...value, color: "#42c0e3" }).color, "#42c0e3");
+  assert.equal(emblemWriteSchema.parse({ ...value, color: null }).color, null);
+  assert.equal(emblemWriteSchema.safeParse({ ...value, color: "url(x)" }).success, false);
   assert.equal(emblemWriteSchema.safeParse({ ...value, futureRedemptions: true }).success, false);
   assert.equal(emblemWriteSchema.safeParse({ ...value, presenceWindow: { start: "2026-11-29T22:00:00Z", end: "2026-11-29T21:00:00Z" } }).success, false);
   const ids = Array.from({ length: 5 }, () => randomUUID());

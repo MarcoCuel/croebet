@@ -1,0 +1,1 @@
+ALTER TABLE "emblems" ADD COLUMN "color" text;

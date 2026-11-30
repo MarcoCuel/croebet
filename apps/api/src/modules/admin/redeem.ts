@@ -31,7 +31,7 @@ export async function redeemCoupon(pool: Pool, userId: string, hash: string, inp
     await client.query("select id from wallet_accounts where id=any($1::uuid[]) order by id for update", [[issuanceAccountId, account.id]]);
     const count = await client.query("select count(*)::int as total,clock_timestamp() as now from coupon_redemptions where coupon_id=$1", [coupon.id]);
     const availability = couponAvailability({ startsAt: coupon.starts_at?.toISOString() ?? null, endsAt: coupon.ends_at?.toISOString() ?? null,
-      paused: coupon.paused, limit: coupon.redemption_limit === null ? null : Number(coupon.redemption_limit), redeemed: count.rows[0].total }, count.rows[0].now);
+      paused: coupon.paused, archived: coupon.archived_at !== null, limit: coupon.redemption_limit === null ? null : Number(coupon.redemption_limit), redeemed: count.rows[0].total }, count.rows[0].now);
     if (availability !== "Ativo") throw new ManagementError(409, "COUPON_UNAVAILABLE", `Cupom ${availability.toLowerCase()}.`);
     const receipt = await transferCroinsInTransaction(client, { scope: `coupon:${coupon.id}`, idempotencyKey: account.id,
       from: issuanceAccountId, to: account.id, actorAccountId: account.id, amount: Number(coupon.amount), reason: "Cupom resgatado", reference: input.code });

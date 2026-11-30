@@ -26,7 +26,7 @@ function respond(url: string) {
   if (parsed.pathname === "/api/v1/rewards/daily") return { balance: 37, lastClaimAt: null, nextClaimAt: null, eligible: true, serverNow: "2026-11-19T15:00:00.000Z" };
   if (parsed.pathname === "/api/v1/admin/overview") return overview(Number(parsed.searchParams.get("days") ?? 7) as 1 | 7 | 30);
   if (parsed.pathname === "/api/v1/admin/users") return { items: [], total: 0, hasMore: false, counts: { all: 0, active: 0, suspended: 0 } };
-  if (parsed.pathname === "/api/v1/admin/coupons") return { items: [], total: 0, hasMore: false, counts: { Todos: 0, Ativo: 0, Agendado: 0, Pausado: 0, Expirado: 0, Esgotado: 0 } };
+  if (parsed.pathname === "/api/v1/admin/coupons") return { items: [], total: 0, hasMore: false, counts: { Todos: 0, Ativo: 0, Agendado: 0, Pausado: 0, Expirado: 0, Esgotado: 0, Arquivado: 0 } };
   return { items: [] };
 }
 test.beforeAll(async () => {

@@ -7,27 +7,31 @@ import { validateMediaReferences } from "../media/service.ts";
 
 type Client = Pick<Pool | PoolClient, "query">;
 type EmblemRow = {
-  id: string; name: string; description: string; image_url: string; icon: IconName; active: boolean;
+  id: string; name: string; description: string; image_url: string; icon: IconName; color: string | null; active: boolean;
+  archived_at: Date | null; has_grants: boolean;
   coupon_id: string | null; future_redemptions: boolean; presence_starts_at: Date | null; presence_ends_at: Date | null; version: number;
 };
 
 function project(row: EmblemRow) {
   return emblemSchema.parse({
-    id: row.id, name: row.name, description: row.description, imageUrl: row.image_url, icon: row.icon,
-    active: row.active, couponId: row.coupon_id, futureRedemptions: row.future_redemptions, version: row.version,
+    id: row.id, name: row.name, description: row.description, imageUrl: row.image_url, icon: row.icon, color: row.color,
+    active: row.active && !row.archived_at, archivedAt: row.archived_at?.toISOString() ?? null, hasGrants: row.has_grants,
+    couponId: row.coupon_id, futureRedemptions: row.future_redemptions, version: row.version,
     presenceWindow: row.presence_starts_at && row.presence_ends_at
       ? { start: row.presence_starts_at.toISOString(), end: row.presence_ends_at.toISOString() }
       : null,
   });
 }
 
+const emblemProjection = "select e.*, exists(select 1 from emblem_grants where emblem_id=e.id) as has_grants from emblems e";
+
 export async function readEmblemCatalog(pool: Pool) {
-  const { rows } = await pool.query<EmblemRow>("select * from emblems order by lower(name),id");
+  const { rows } = await pool.query<EmblemRow>(`${emblemProjection} order by lower(name),id`);
   return emblemCatalogSchema.parse({ items: rows.map(project) });
 }
 
 export async function readEmblem(client: Client, id: string) {
-  const { rows: [row] } = await client.query<EmblemRow>("select * from emblems where id=$1", [id]);
+  const { rows: [row] } = await client.query<EmblemRow>(`${emblemProjection} where e.id=$1`, [id]);
   if (!row) throw new ManagementError(404, "NOT_FOUND", "Emblema não encontrado.");
   return project(row);
 }
@@ -36,35 +40,43 @@ export async function saveEmblem(pool: Pool, actorId: string, hash: string, id: 
   return adminTransaction(pool, actorId, hash, null, async client => {
     const before = id ? await readEmblem(client, id) : null;
     if ((before?.version ?? 0) !== input.version) throw new ManagementError(409, "VERSION_CONFLICT", "O emblema mudou. Recarregue antes de salvar.");
+    if (before?.archivedAt) throw new ManagementError(409, "EMBLEM_ARCHIVED", "Este emblema está arquivado.");
     if (input.couponId && !(await client.query("select 1 from coupons where id=$1 for share", [input.couponId])).rows.length) {
       throw new ManagementError(404, "COUPON_NOT_FOUND", "Cupom não encontrado.");
     }
     await validateMediaReferences(client, [input.imageUrl]);
+    const color = input.color === undefined ? before?.color ?? null : input.color;
     const fields = [input.name, input.description, input.imageUrl, input.icon, input.active, input.couponId,
-      input.futureRedemptions, input.presenceWindow?.start ?? null, input.presenceWindow?.end ?? null];
-    const { rows: [row] } = await client.query<EmblemRow>(id
+      input.futureRedemptions, input.presenceWindow?.start ?? null, input.presenceWindow?.end ?? null, color];
+    const { rows: [row] } = await client.query<{ id: string }>(id
       ? `update emblems set name=$1,description=$2,image_url=$3,icon=$4,active=$5,coupon_id=$6,future_redemptions=$7,
-          presence_starts_at=$8,presence_ends_at=$9,version=version+1 where id=$10 returning *`
-      : `insert into emblems(name,description,image_url,icon,active,coupon_id,future_redemptions,presence_starts_at,presence_ends_at)
-          values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning *`, id ? [...fields, id] : fields);
-    const after = project(row);
+          presence_starts_at=$8,presence_ends_at=$9,color=$10,version=version+1 where id=$11 returning id`
+      : `insert into emblems(name,description,image_url,icon,active,coupon_id,future_redemptions,presence_starts_at,presence_ends_at,color)
+          values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`, id ? [...fields, id] : fields);
+    const after = await readEmblem(client, row.id);
     await audit(client, actorId, after.id, id ? "emblem.updated" : "emblem.created", "", { before, after });
     return after;
   });
 }
 
-export async function deleteEmblem(pool: Pool, actorId: string, hash: string, id: string, version: number) {
+export async function removeEmblem(pool: Pool, actorId: string, hash: string, id: string, version: number, archive: boolean) {
   return adminTransaction(pool, actorId, hash, null, async client => {
-    // Automatic grants lock the eligible catalog rows before inserting.
-    const { rows: [row] } = await client.query<EmblemRow>("select * from emblems where id=$1 for update", [id]);
-    if (!row) throw new ManagementError(404, "NOT_FOUND", "Emblema não encontrado.");
-    const before = project(row);
-    if (before.version !== version) throw new ManagementError(409, "VERSION_CONFLICT", "O emblema foi alterado. Recarregue antes de excluir.");
-    if ((await client.query("select 1 from emblem_grants where emblem_id=$1 limit 1", [id])).rows.length) {
-      throw new ManagementError(409, "EMBLEM_AWARDED", "Este emblema já tem concessões. Pause a distribuição para preservar o histórico.");
+    // Lock against automatic grants before reading the distribution history.
+    await client.query("select id from emblems where id=$1 for update", [id]);
+    const before = await readEmblem(client, id);
+    if (before.version !== version) throw new ManagementError(409, "VERSION_CONFLICT", "O emblema foi alterado. Recarregue a página.");
+    if (archive) {
+      if (before.archivedAt) return { ok: true };
+      await client.query("update emblems set archived_at=clock_timestamp(),active=false,version=version+1 where id=$1", [id]);
+      const after = await readEmblem(client, id);
+      await audit(client, actorId, id, "emblem.archived", "", { before, after });
+    } else {
+      if (before.hasGrants) {
+        throw new ManagementError(409, "EMBLEM_AWARDED", "Este emblema já tem concessões. Arquive-o para preservar o histórico.");
+      }
+      await client.query("delete from emblems where id=$1", [id]);
+      await audit(client, actorId, id, "emblem.deleted", "", { before });
     }
-    await client.query("delete from emblems where id=$1", [id]);
-    await audit(client, actorId, id, "emblem.deleted", "", { before });
     return { ok: true };
   });
 }
@@ -79,6 +91,19 @@ export async function readEmblemRecipients(pool: Pool, id: string, offset: numbe
        where r.coupon_id=$2 and r.created_at <= $3 and u.status='active'`
     : `select u.id,u.username,g.earned_at,g.source from emblem_grants g join users u on u.id=g.user_id where g.emblem_id=$1`;
   const values = couponHistory ? [id, emblem.couponId, cutoff] : [id];
+  return readRecipientPage(pool, candidates, values, offset, cutoff);
+}
+
+export async function readAchievementRecipients(pool: Pool, id: string, offset: number) {
+  const { rows: [definition] } = await pool.query<{ now: Date }>(
+    "select statement_timestamp() as now from achievement_definitions where id=$1", [id]);
+  if (!definition) throw new ManagementError(404, "NOT_FOUND", "Conquista não encontrada.");
+  return readRecipientPage(pool, `select u.id,u.username,min(a.unlocked_at) as earned_at,'progress' as source
+    from achievement_unlocks a join achievement_levels l on l.id=a.level_id join users u on u.id=a.user_id
+    where l.achievement_id=$1 group by u.id,u.username`, [id], offset, definition.now.toISOString());
+}
+
+async function readRecipientPage(pool: Pool, candidates: string, values: (string | null)[], offset: number, cutoff: string) {
   const paging = values.length + 1;
   const { rows: [row] } = await pool.query(`with candidates as (${candidates})
     select count(*)::int as total,count(*) filter (where earned_at is null)::int as pending,
@@ -95,6 +120,7 @@ export async function readEmblemRecipients(pool: Pool, id: string, offset: numbe
 export async function distributeEmblem(pool: Pool, actorId: string, hash: string, id: string, input: z.infer<typeof distributeEmblemSchema>) {
   return adminTransaction(pool, actorId, hash, null, async client => {
     const emblem = await readEmblem(client, id);
+    if (emblem.archivedAt) throw new ManagementError(409, "EMBLEM_ARCHIVED", "Este emblema está arquivado.");
     if (!emblem.active) throw new ManagementError(409, "EMBLEM_PAUSED", "Ative o emblema antes de distribuir.");
     const result = input.type === "manual"
       ? await client.query<{ user_id: string }>(`insert into emblem_grants(emblem_id,user_id,source)
@@ -125,7 +151,7 @@ async function grantCouponHistory(client: PoolClient, emblem: z.infer<typeof emb
 export async function grantCouponEmblems(client: PoolClient, userId: string, couponId: string, redemptionId: string) {
   const { rows } = await client.query<{ id: string; name: string }>(`with granted as (
     insert into emblem_grants(emblem_id,user_id,source,source_id)
-    select id,$1,'coupon',$3 from emblems where coupon_id=$2 and active and future_redemptions order by id for key share
+    select id,$1,'coupon',$3 from emblems where coupon_id=$2 and active and archived_at is null and future_redemptions order by id for key share
     on conflict do nothing returning emblem_id
   ) select e.id,e.name from granted join emblems e on e.id=granted.emblem_id order by e.id`, [userId, couponId, redemptionId]);
   return rows;
@@ -138,14 +164,14 @@ export async function recordEmblemPresence(client: PoolClient, userId: string) {
   ), granted as (
     insert into emblem_grants(emblem_id,user_id,source)
     select e.id,$1,'presence' from emblems e cross join pulse
-    where e.active and pulse.at >= e.presence_starts_at and pulse.at < e.presence_ends_at order by e.id for key share of e
+    where e.active and e.archived_at is null and pulse.at >= e.presence_starts_at and pulse.at < e.presence_ends_at order by e.id for key share of e
     on conflict do nothing returning emblem_id
   ) select e.id,e.name from granted join emblems e on e.id=granted.emblem_id order by e.id`, [userId]);
   return rows;
 }
 
 const collection = `with earned as (
-  select e.id,e.name,e.description,e.image_url,e.icon,null::text as color,null::int as level,g.earned_at
+  select e.id,e.name,e.description,e.image_url,e.icon,e.color,null::int as level,g.earned_at
   from emblem_grants g join emblems e on e.id=g.emblem_id where g.user_id=$1
   union all
   (select distinct on (d.id) d.id,d.name,l.description,coalesce(nullif(d.image_url,''),

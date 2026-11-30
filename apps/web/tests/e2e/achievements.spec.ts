@@ -10,7 +10,7 @@ let unavailable=false;
 let closeApi:(()=>Promise<void>)|undefined;
 const couponId = "93089d02-0b34-4b78-9d3e-f2679c190b5c";
 const date = "2026-11-29T15:00:00.000Z";
-const coupon = { id: couponId, code: "BETA", amount: 4, limit: null, startsAt: null, endsAt: null, paused: false, version: 1, redeemed: 1, distributed: 4, status: "Ativo" };
+const coupon = { id: couponId, code: "BETA", amount: 4, limit: null, startsAt: null, endsAt: null, paused: false, version: 1, redeemed: 1, distributed: 4, linkedToEmblem: true, status: "Ativo" };
 let beta: Emblem | null;
 let earned: EarnedEmblem[];
 let showcase: string[];
@@ -28,12 +28,19 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>signedIn?user:null,as
   const send = (value: unknown) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(value)); return true; };
   if (path.startsWith("/api/v1/admin/audit/")) return send({ items: [], hasMore: false });
   if (path === "/api/v1/admin/games") return send({ items: [] });
-  if (path === "/api/v1/admin/coupons") return send({ items: [coupon], hasMore: false, total: 1, counts: { Todos: 1, Ativo: 1, Agendado: 0, Pausado: 0, Expirado: 0, Esgotado: 0 } });
+  if (path === "/api/v1/admin/coupons") return send({ items: [coupon], hasMore: false, total: 1, counts: { Todos: 1, Ativo: 1, Agendado: 0, Pausado: 0, Expirado: 0, Esgotado: 0, Arquivado: 0 } });
   if (path === `/api/v1/admin/coupons/${couponId}`) return send({ coupon, redemptions: { items: [], hasMore: false }, audit: { items: [], hasMore: false } });
   if (path === "/api/v1/admin/emblems") {
     if (req.method === "GET") return send({ items: beta ? [beta] : [] });
-    beta = { ...emblemWriteSchema.parse(await readBody(req)), id: randomUUID(), version: 1 };
+    const input = emblemWriteSchema.parse(await readBody(req));
+    beta = { ...input, color: input.color ?? null, id: randomUUID(), version: 1, archivedAt: null, hasGrants: false };
     return send(beta);
+  }
+  if (beta && path === `/api/v1/admin/emblems/${beta.id}/archive` && req.method === "POST") {
+    const { version } = await readBody(req);
+    if (version !== beta.version) throw Error("Versão esperada para arquivar.");
+    beta = { ...beta, archivedAt: date, active: false, version: version + 1 };
+    return send({ ok: true });
   }
   if (beta && path === `/api/v1/admin/emblems/${beta.id}`) return send(beta);
   if (beta && path === `/api/v1/admin/emblems/${beta.id}/recipients`) {
@@ -43,8 +50,9 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>signedIn?user:null,as
   if (beta && path === `/api/v1/admin/emblems/${beta.id}/distribute`) {
     const input = await readBody(req);
     if (input.type !== "couponHistory" || input.version !== beta.version || input.before !== date) throw Error("Prévia esperada para distribuir.");
+    beta.hasGrants = true;
     earned = [{ id: beta.id, name: beta.name, description: beta.description, imageUrl: beta.imageUrl, earnedAt: date, isNew: true,
-      color: null, level: null, iconNode: [["path", { d: "M4 4h16v16H4z" }]] }];
+      color: beta.color, level: null, iconNode: [["path", { d: "M4 4h16v16H4z" }]] }];
     return send({ granted: 1 });
   }
   if (path === "/api/v1/me/emblems") return send({ items: earned, showcase });
@@ -74,6 +82,10 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>signedIn?user:null,as
     }
     definitions = definitions.filter(item => item !== entry);
     return send({ ok: true });
+  }
+  if (path === `/api/v1/admin/achievements/${definitions[0]?.id}/recipients`) {
+    return send({ items: [{ id: user.id, username: user.username, earnedAt: date, source: "progress" }],
+      total: 1, pending: 0, before: date, hasMore: false });
   }
   if(req.method==='GET'){
     const item=definitions.find(d=>path.endsWith(d.id));res.end(JSON.stringify(path==='/api/v1/admin/achievements'?{items:definitions}:item));return true;
@@ -107,12 +119,12 @@ test('admin cria conquista com níveis livres, edita e desativa sem trocar o des
   await page.goto('/admin/conquistas');
   await page.getByRole('link',{name:'Criar conquista',exact:true}).click();
   await page.getByLabel('Nome',{exact:true}).fill('Volto amanhã');
-  await page.getByRole('combobox',{name:/^Critério/}).selectOption('dailyStreak');
+  await page.getByRole('combobox',{name:/^Métrica/}).selectOption('dailyStreak');
   await page.getByLabel('Meta',{exact:true}).fill('3');await page.getByLabel('Descrição',{exact:true}).fill('Resgate por 3 dias seguidos.');
   for(let i=1;i<=4;i++){
     await page.getByRole('button',{name:'Adicionar nível',exact:true}).click();
     await page.getByLabel('Meta',{exact:true}).nth(i).fill(String((i+1)*3));
-    await page.getByLabel('Descrição',{exact:true}).nth(i).fill(`Resgate por ${(i+1)*3} dias seguidos.`);
+    await page.getByLabel('Descrição do nível',{exact:true}).nth(i-1).fill(`Resgate por ${(i+1)*3} dias seguidos.`);
   }
   await page.getByRole('button',{name:'Salvar conquista',exact:true}).click();
   await expect(page).toHaveURL(/\/admin\/conquistas\/[a-f0-9-]+$/);
@@ -126,10 +138,13 @@ test('admin cria conquista com níveis livres, edita e desativa sem trocar o des
 });
 test('admin protege metas já conquistadas e mantém inclusão de níveis',async({page})=>{
   await page.goto(`/admin/conquistas/${definitions[0].id}`);
-  await expect(page.getByRole('combobox',{name:/^Critério/})).toBeDisabled();
+  await expect(page.getByRole('combobox',{name:/^Métrica/})).toBeDisabled();
   await expect(page.getByLabel('Meta',{exact:true}).first()).toBeDisabled();
   await expect(page.getByRole('button',{name:'Remover nível 1'})).toBeDisabled();
   await expect(page.getByLabel('Descrição',{exact:true}).first()).toBeEditable();
+  await page.getByRole('button', { name: 'Consultar histórico' }).click();
+  await expect(page.getByRole('list', { name: 'Destinatários' })).toContainText('@Tonho');
+  await expect(page.getByRole('list', { name: 'Destinatários' })).toContainText('Progresso');
   await page.getByRole('button',{name:'Adicionar nível',exact:true}).click();
   await expect(page.getByLabel('Meta',{exact:true})).toHaveCount(4);
 });
@@ -153,6 +168,8 @@ test('admin seleciona, salva e remove o emblema do card',async({page})=>{
   await expect(page.getByText('Conquista salva.',{exact:true})).toBeVisible();
   await page.reload();
   await expect(page.getByRole('img',{name:'Emblema da conquista',exact:true})).toHaveAttribute('src',url);
+  await page.goto('/admin/conquistas');
+  await expect(page.getByRole('link', { name: /Só mais uma/ }).locator('img')).toHaveAttribute('src', url);
   await page.goto('/conquistas');
   await expect(page.getByRole('img',{name:'Emblema de Só mais uma',exact:true})).toHaveAttribute('src',url);
   await page.goto(`/admin/conquistas/${definitions[0].id}`);
@@ -197,23 +214,48 @@ test('admin salva cor padrão e imagem/cor do nível conquistado; remoção rest
 });
 
 test("admin distribui Beta Tester para resgates anteriores e jogador destaca no perfil", async ({ page, isMobile }) => {
-  await page.goto("/admin/conquistas");
-  await page.getByRole("link", { name: "Emblemas", exact: true }).click();
-  await page.getByRole("link", { name: "Criar emblema", exact: true }).click();
+  await page.goto("/admin/conquistas?aba=emblemas");
+  await expect(page).toHaveURL("/admin/conquistas");
+  await page.getByRole("link", { name: "Criar conquista", exact: true }).click();
+  await page.getByLabel("Como se ganha?").selectOption("manual");
+  await expect(page.getByLabel("Meta", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Como se ganha?").selectOption("presence");
+  await expect(page.getByLabel("Início (Brasília)")).toBeVisible();
+  await page.getByLabel("Como se ganha?").selectOption("coupon");
+  await expect(page.getByLabel("Início (Brasília)")).toHaveCount(0);
+  await page.getByLabel("Cor padrão", { exact: true }).fill("#42c0e3");
   await page.getByLabel("Nome", { exact: true }).fill("Beta Tester");
   await page.getByLabel("Descrição", { exact: true }).fill("Participou do Beta do Croebet.");
   await page.getByLabel("Código", { exact: true }).fill("BETA");
   await page.getByRole("button", { name: "Buscar cupons" }).click();
   await page.getByLabel("Cupom vinculado").selectOption(couponId);
   await page.getByRole("switch", { name: "Conceder em novos resgates" }).click();
-  await page.getByRole("switch", { name: "Distribuição ativa" }).click();
-  await page.getByRole("button", { name: "Salvar emblema" }).click();
+  await page.getByRole("switch", { name: "Conquista ativa" }).click();
+  await page.getByRole("button", { name: "Salvar conquista" }).click();
   await expect(page.getByRole("button", { name: "Prévia da distribuição" })).toBeVisible();
   expect(beta?.futureRedemptions).toBe(true);
+  await expect(page.getByLabel("Cor padrão", { exact: true })).toHaveValue("#42c0e3");
+  await page.getByRole("link", { name: "Voltar para conquistas", exact: true }).click();
+  const betaLink = page.getByRole("link", { name: /Beta Tester/ });
+  await expect(betaLink.locator("svg")).toHaveCSS("color", "rgb(66, 192, 227)");
+  await expect(page.getByRole("link", { name: /Só mais uma/ }).locator("svg")).toBeVisible();
+  await betaLink.click();
   await page.getByRole("button", { name: "Prévia da distribuição" }).click();
   await expect(page.getByText("1 a receber · 0 já receberam")).toBeVisible();
   await page.getByRole("button", { name: "Confirmar distribuição retroativa" }).click();
   await expect(page.getByText("Distribuição concluída: 1 conta(s).")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Excluir conquista" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Arquivar conquista" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirmar arquivamento" }).click();
+  await expect(page).toHaveURL("/admin/conquistas");
+  await expect(page.getByRole("link", { name: /Beta Tester/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /Arquivadas/ }).click();
+  await page.getByRole("link", { name: /Beta Tester/ }).click();
+  await expect(page.getByRole("heading", { name: "Conquista arquivada" })).toBeVisible();
+  await page.getByRole("button", { name: "Consultar histórico" }).click();
+  await expect(page.getByText("Resgate anterior", { exact: false })).toBeVisible();
 
   await page.goto("/conquistas");
   await expect(page.getByRole("button", { name: "Marcar como vistos" })).toBeVisible();

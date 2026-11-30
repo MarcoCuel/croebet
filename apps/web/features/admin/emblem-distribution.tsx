@@ -14,9 +14,9 @@ import { managementRequest } from "./management-api";
 
 type Recipients = EmblemRecipientPage;
 type Distribution = EmblemDistributionInput;
-const sources = { manual: "Manual", coupon: "Cupom", couponHistory: "Resgate anterior", presence: "Presença" };
+const sources = { manual: "Manual", coupon: "Cupom", couponHistory: "Resgate anterior", presence: "Presença", progress: "Progresso" };
 
-export function EmblemDistribution({ emblem }: { emblem: Emblem }) {
+export function EmblemDistribution({ id, emblem }: { id: string; emblem?: Emblem }) {
   const [preview, setPreview] = useState<Recipients | null>(null);
   const [audit, setAudit] = useState<ReturnType<typeof auditPageSchema.parse> | null>(null);
   const [history, setHistory] = useState<Recipients | null>(null);
@@ -25,11 +25,12 @@ export function EmblemDistribution({ emblem }: { emblem: Emblem }) {
   const [selected, setSelected] = useState<AdminUser[]>([]);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const path = `/admin/emblems/${emblem.id}`;
+  const path = `/admin/${emblem ? "emblems" : "achievements"}/${id}`;
   const visibleUsers = [...selected, ...users.filter(user => !selected.some(item => item.id === user.id))];
 
   async function loadRecipients(mode: "coupon" | "history", previous: Recipients | null = null) {
-    const params = new URLSearchParams({ mode, offset: String(previous?.items.length ?? 0) });
+    const params = new URLSearchParams({ offset: String(previous?.items.length ?? 0) });
+    if (emblem) params.set("mode", mode);
     if (previous && mode === "coupon") params.set("before", previous.before);
     const result = await managementRequest(`${path}/recipients?${params}`, emblemRecipientsSchema);
     (mode === "coupon" ? setPreview : setHistory)({ ...result, items: [...previous?.items ?? [], ...result.items] });
@@ -38,7 +39,7 @@ export function EmblemDistribution({ emblem }: { emblem: Emblem }) {
   async function loadHistory() {
     await Promise.all([
       loadRecipients("history"),
-      managementRequest(`/admin/audit/${emblem.id}`, auditPageSchema).then(setAudit),
+      managementRequest(`/admin/audit/${id}`, auditPageSchema).then(setAudit),
     ]);
   }
 
@@ -58,7 +59,7 @@ export function EmblemDistribution({ emblem }: { emblem: Emblem }) {
   }
 
   return <div className="grid gap-4">
-    {emblem.couponId && <Card className="grid gap-3">
+    {emblem?.couponId && !emblem.archivedAt && <Card className="grid gap-3">
       <h2 className="font-semibold">Resgates anteriores</h2>
       <Button variant="secondary" className="justify-self-start" disabled={busy} onClick={() => void run(() => loadRecipients("coupon"))}>Prévia da distribuição</Button>
       {preview && <div className="grid gap-3">
@@ -71,7 +72,7 @@ export function EmblemDistribution({ emblem }: { emblem: Emblem }) {
         </div>
       </div>}
     </Card>}
-    <Card className="grid gap-4">
+    {emblem && !emblem.archivedAt && <Card className="grid gap-4">
       <h2 className="font-semibold">Distribuição manual</h2>
       {!emblem.active && <p className="text-sm text-muted">Ative o emblema para distribuir.</p>}
       <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
@@ -96,20 +97,20 @@ export function EmblemDistribution({ emblem }: { emblem: Emblem }) {
       <Field>Motivo<Input value={reason} maxLength={256} onChange={event => setReason(event.target.value)} disabled={busy} /></Field>
       <Button className="justify-self-start" disabled={busy || !emblem.active || !selected.length || !reason.trim()}
         onClick={() => void run(() => distribute({ type: "manual", ids: selected.map(user => user.id), reason }))}>Distribuir a {selected.length} conta(s)</Button>
-    </Card>
+    </Card>}
     <Card className="grid gap-3">
-      <h2 className="font-semibold">Histórico de concessões</h2>
+      <h2 className="font-semibold">Quem recebeu</h2>
       <Button variant="secondary" className="justify-self-start" disabled={busy} onClick={() => void run(loadHistory)}>Consultar histórico</Button>
       {history && <RecipientList data={history} />}
       {history?.hasMore && <Button variant="secondary" className="justify-self-start" disabled={busy} onClick={() => void run(() => loadRecipients("history", history))}>Mostrar mais concessões</Button>}
     </Card>
-    {audit && <AuditHistory key={audit.items[0]?.id} targetId={emblem.id} initial={audit} />}
+    {audit && <AuditHistory key={audit.items[0]?.id} targetId={id} initial={audit} />}
   </div>;
 }
 
 function RecipientList({ data }: { data: Recipients }) {
   if (!data.items.length) return <p className="text-sm text-muted">Nenhuma conta encontrada.</p>;
-  return <ul className="max-h-56 divide-y divide-contrast/6 overflow-y-auto">
+  return <ul aria-label="Destinatários" className="max-h-56 divide-y divide-contrast/6 overflow-y-auto">
     {data.items.map(item => <li key={item.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
       <span>@{item.username}</span><span className="text-muted">{item.earnedAt && item.source ? `${sources[item.source]} · ${adminDate(item.earnedAt)}` : "A receber"}</span>
     </li>)}

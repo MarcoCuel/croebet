@@ -1,4 +1,4 @@
-import { readEmblem, readEmblemCatalog, readEmblemCollection, readEmblemRecipients, saveEmblem, deleteEmblem, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../achievements/emblems.ts";
+import { readEmblem, readEmblemCatalog, readEmblemCollection, readEmblemRecipients, readAchievementRecipients, saveEmblem, removeEmblem, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../achievements/emblems.ts";
 import { tableVisualPresetSchema } from "@croebet/shared";
 import { readTableVisualSettings, saveTableVisualSettings } from "./table-visual-settings.ts";
 import { achievementWriteSchema, emblemWriteSchema, distributeEmblemSchema, showcaseSchema } from "@croebet/shared";
@@ -24,7 +24,7 @@ import { readBonusWindowSettings } from "../economy/settings.ts";
 import { saveBonusWindowSettings } from "./bonus-windows.ts";
 import { tokenHash } from "../auth/security.ts";
 import { WalletError } from "../wallet/service.ts";
-import { ManagementError, readAdminUser, readAdminUsers, readAdminTransactions, readAudit, changeUser, adjustBalance, readCoupon, readCoupons, readRedemptions, saveCoupon } from "./service.ts";
+import { ManagementError, readAdminUser, readAdminUsers, readAdminTransactions, readAudit, changeUser, adjustBalance, readCoupon, readCoupons, readRedemptions, saveCoupon, removeCoupon } from "./service.ts";
 import { redeemCoupon } from "./redeem.ts";
 import { pageSlugSchema, pageWriteSchema, pageDeleteSchema } from "@croebet/shared";
 import { readPageLinks, readPage, readPages, savePage, deletePage, readPageAuthors } from "../pages/service.ts";
@@ -114,14 +114,20 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
     gamePlaytestInterest(pool, id(request), actor.id)));
   app.patch("/api/v1/games/:id/playtest", (request, reply) => run(request, reply, false, actor =>
     gamePlaytestInterest(pool, id(request), actor.id, playtestInterestSchema.parse(request.body).interested)));
-  const deleteAwardSchema = z.object({ version: z.number().int().positive() }).strict();
+  const catalogActionSchema = z.object({ version: z.number().int().nonnegative() }).strict();
   app.delete("/api/v1/admin/achievements/:id", (request, reply) => run(request, reply, true, (actor, hash) =>
-    deleteAchievement(pool, actor.id, hash, id(request), deleteAwardSchema.parse(request.body).version)));
+    deleteAchievement(pool, actor.id, hash, id(request), catalogActionSchema.parse(request.body).version)));
   app.delete("/api/v1/admin/emblems/:id", (request, reply) => run(request, reply, true, (actor, hash) =>
-    deleteEmblem(pool, actor.id, hash, id(request), deleteAwardSchema.parse(request.body).version)));
+    removeEmblem(pool, actor.id, hash, id(request), catalogActionSchema.parse(request.body).version, false)));
+  app.post("/api/v1/admin/emblems/:id/archive", (request, reply) => run(request, reply, true, (actor, hash) =>
+    removeEmblem(pool, actor.id, hash, id(request), catalogActionSchema.parse(request.body).version, true)));
   app.get("/api/v1/me/achievements", (request, reply) => run(request, reply, false, async (actor, hash) => readOwnAchievements(pool, actor.id, hash)));
   app.get("/api/v1/admin/achievements", (request, reply) => run(request, reply, true, async () => readAchievementDefinitions(pool)));
   app.get("/api/v1/admin/achievements/:id", (request, reply) => run(request, reply, true, async () => readAchievementDefinition(pool, id(request))));
+  app.get("/api/v1/admin/achievements/:id/recipients", (request, reply) => run(request, reply, true, () => {
+    const { offset } = z.object({ offset: z.coerce.number().int().min(0).max(1000000).default(0) }).strict().parse(request.query);
+    return readAchievementRecipients(pool, id(request), offset);
+  }));
   app.post("/api/v1/admin/achievements", { bodyLimit: 1048576 }, (request, reply) => run(request, reply, true, async (actor, hash) => saveAchievement(pool, actor.id, hash, null, achievementWriteSchema.parse(request.body))));
   app.patch("/api/v1/admin/achievements/:id", { bodyLimit: 1048576 }, (request, reply) => run(request, reply, true, async (actor, hash) => saveAchievement(pool, actor.id, hash, id(request), achievementWriteSchema.parse(request.body))));
   app.get("/api/v1/me/emblems", (request, reply) => run(request, reply, false, async (actor, hash) => {
@@ -226,5 +232,9 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
   app.patch("/api/v1/admin/coupons/:id", (request, reply) => run(request, reply, true, async (actor, hash) => {
     const couponId = await saveCoupon(pool, actor.id, hash, id(request), couponWriteSchema.parse(request.body)); return { id: couponId };
   }));
+  app.delete("/api/v1/admin/coupons/:id", (request, reply) => run(request, reply, true, (actor, hash) =>
+    removeCoupon(pool, actor.id, hash, id(request), catalogActionSchema.parse(request.body).version, false)));
+  app.post("/api/v1/admin/coupons/:id/archive", (request, reply) => run(request, reply, true, (actor, hash) =>
+    removeCoupon(pool, actor.id, hash, id(request), catalogActionSchema.parse(request.body).version, true)));
   app.post("/api/v1/coupons/redeem", (request, reply) => run(request, reply, false, async (actor, hash) => redeemCoupon(pool, actor.id, hash, redeemCouponSchema.parse(request.body))));
 }

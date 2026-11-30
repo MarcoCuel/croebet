@@ -1,8 +1,6 @@
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { AdminEmblems } from "@/features/admin/admin-emblems";
-import { achievementDefinitionsSchema, emblemCatalogSchema } from "@croebet/shared";
-import { AdminAchievements } from "@/features/admin/admin-achievements";
+import { achievementDefinitionsSchema, achievementMetrics, emblemCatalogSchema } from "@croebet/shared";
+import { lucideIconNodes } from "@croebet/shared/lucide-icon-nodes";
+import { AdminAchievements, type AdminAchievementEntry } from "@/features/admin/admin-achievements";
 import { AdminMedia } from "@/features/admin/admin-media";
 import { catalogMarketsSchema } from "@croebet/shared";
 import { AdminMarkets } from "@/features/admin/admin-markets";
@@ -78,19 +76,30 @@ export default async function AdminSectionPage({
     return <AdminAccess section="markets" content={data ? <AdminMarkets markets={data.items} /> : <ManagementUnavailable />} />;
   }
   if (section === "conquistas") {
-    const emblems = (await searchParams).aba === "emblemas";
-    const [data, catalog] = await Promise.all([
+    if ((await searchParams).aba === "emblemas") redirect(adminRoutes.achievements);
+    const [definitions, catalog] = await Promise.all([
       getManagement("/admin/achievements", achievementDefinitionsSchema),
-      emblems ? getManagement("/admin/emblems", emblemCatalogSchema) : null,
+      getManagement("/admin/emblems", emblemCatalogSchema),
     ]);
-    return <AdminAccess section="achievements" content={<>
-      <nav aria-label="Conquistas e emblemas do admin" className="mb-4 flex gap-2">
-        <Button asChild size="sm" variant={emblems ? "ghost" : "secondary"}><Link href="/admin/conquistas" aria-current={!emblems ? "page" : undefined}>Conquistas</Link></Button>
-        <Button asChild size="sm" variant={emblems ? "secondary" : "ghost"}><Link href="/admin/conquistas?aba=emblemas" aria-current={emblems ? "page" : undefined}>Emblemas</Link></Button>
-      </nav>
-      {emblems && catalog && data ? <AdminEmblems items={catalog.items} achievements={data.items} />
-        : !emblems && data ? <AdminAchievements items={data.items} /> : <ManagementUnavailable />}
-    </>} />;
+    if (!definitions || !catalog) return <AdminAccess section="achievements" content={<ManagementUnavailable />} />;
+    const items: AdminAchievementEntry[] = [
+      ...definitions.items.map((item): AdminAchievementEntry => ({
+        name: item.name, color: item.color, iconNode: lucideIconNodes[item.icon],
+        imageUrl: item.imageUrl || item.levels.find(level => level.imageUrl)?.imageUrl || "",
+        href: `${adminRoutes.achievements}/${item.id}`,
+        status: item.active ? "active" : "paused",
+        criterion: item.levels.length > 1 ? `${achievementMetrics[item.metric].label} · ${item.levels.length} níveis`
+          : achievementMetrics[item.metric].label,
+      })),
+      ...catalog.items.map((item): AdminAchievementEntry => ({
+        name: item.name, color: item.color, iconNode: lucideIconNodes[item.icon], imageUrl: item.imageUrl,
+        href: `${adminRoutes.achievements}/emblemas/${item.id}`,
+        status: item.archivedAt ? "archived" : item.active ? "active" : "paused",
+        criterion: [item.couponId && "Cupom", item.presenceWindow && "Presença"].filter(Boolean).join(" · ") || "Manual",
+      })),
+    ];
+    items.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    return <AdminAccess section="achievements" content={<AdminAchievements items={items} />} />;
   }
   if (section === "jogos") {
     const data = await getManagement("/admin/games", gamesSchema);

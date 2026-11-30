@@ -150,9 +150,11 @@ export async function adjustBalance(pool: Pool, actorId: string, hash: string, t
     await audit(client, actorId, targetId, "wallet.adjustment", input.reason, { requestId: input.requestId, payloadHash, direction: input.direction, amount: input.amount, operationId: receipt.operationId });
   });
 }
-const couponProjection = `select c.*, r.redeemed,r.distributed,clock_timestamp() as now from coupons c
+const couponProjection = `select c.*, r.redeemed,r.distributed,clock_timestamp() as now,
+  exists(select 1 from emblems where coupon_id=c.id) as linked_to_emblem from coupons c
   cross join lateral (select count(*)::int as redeemed,coalesce(sum(amount),0)::text as distributed from coupon_redemptions where coupon_id=c.id) r`;
-export function couponAvailability(coupon: { endsAt: string | null; startsAt: string | null; limit: number | null; redeemed: number; paused: boolean }, now: Date) {
+export function couponAvailability(coupon: { endsAt: string | null; startsAt: string | null; limit: number | null; redeemed: number; paused: boolean; archived: boolean }, now: Date) {
+  if (coupon.archived) return "Arquivado";
   if (coupon.endsAt && Date.parse(coupon.endsAt) <= now.getTime()) return "Expirado";
   if (coupon.limit !== null && coupon.redeemed >= coupon.limit) return "Esgotado";
   if (coupon.paused) return "Pausado";
@@ -162,8 +164,8 @@ export function couponAvailability(coupon: { endsAt: string | null; startsAt: st
 function couponData(row: Record<string, unknown>) {
   const value = { id: row.id, code: row.code, amount: Number(row.amount), limit: row.redemption_limit === null ? null : Number(row.redemption_limit),
     startsAt: row.starts_at ? (row.starts_at as Date).toISOString() : null, endsAt: row.ends_at ? (row.ends_at as Date).toISOString() : null,
-    paused: row.paused as boolean, version: row.version, redeemed: Number(row.redeemed), distributed: Number(row.distributed) };
-  return couponSchema.parse({ ...value, status: couponAvailability(value, row.now as Date) });
+    paused: row.paused as boolean, version: row.version, redeemed: Number(row.redeemed), distributed: Number(row.distributed), linkedToEmblem: row.linked_to_emblem };
+  return couponSchema.parse({ ...value, status: couponAvailability({ ...value, archived: row.archived_at !== null }, row.now as Date) });
 }
 export async function readCoupon(pool: Pool, id: string) {
   const result = await pool.query(`${couponProjection} where c.id=$1`, [id]);
@@ -172,20 +174,20 @@ export async function readCoupon(pool: Pool, id: string) {
 }
 export async function readCoupons(pool: Pool, query: z.infer<typeof couponsQuerySchema>) {
   // Status predicates are evaluated by PostgreSQL before pagination, using one server instant.
-  const base = `with listed as (select p.*, case when ends_at <= now then 'Expirado'
+  const base = `with listed as (select p.*, case when archived_at is not null then 'Arquivado' when ends_at <= now then 'Expirado'
     when redemption_limit is not null and redeemed >= redemption_limit then 'Esgotado' when paused then 'Pausado'
     when starts_at > now then 'Agendado' else 'Ativo' end as state from (${couponProjection}) p)
     `;
-  const where = "where code ilike $1 and ($2='Todos' or state=$2)";
+  const where = "where code ilike $1 and (state=$2 or ($2='Todos' and archived_at is null))";
   const params = [`%${query.q}%`, query.status];
   const [rows, count] = await Promise.all([
     pool.query(`${base} select * from listed ${where} order by created_at desc,id desc limit $3 offset $4`, [...params, query.limit + 1, query.offset]),
     pool.query(`${base} select state, count(*)::int as total from listed where code ilike $1 group by state`, [params[0]]),
   ]);
-  const counts = { Todos: 0, Ativo: 0, Agendado: 0, Pausado: 0, Expirado: 0, Esgotado: 0 };
+  const counts = { Todos: 0, Ativo: 0, Agendado: 0, Pausado: 0, Expirado: 0, Esgotado: 0, Arquivado: 0 };
   for (const row of count.rows) {
     counts[row.state as keyof typeof counts] = row.total;
-    counts.Todos += row.total;
+    if (row.state !== "Arquivado") counts.Todos += row.total;
   }
   return couponsSchema.parse({ items: rows.rows.slice(0, query.limit).map(couponData), hasMore: rows.rows.length > query.limit, total: counts[query.status], counts });
 }
@@ -195,13 +197,38 @@ export async function readRedemptions(pool: Pool, couponId: string, q = "", offs
     where r.coupon_id=$1 and ($2='' or u.username ilike $3) order by r.created_at desc,r.id desc limit $4 offset $5`, [couponId, q, `%${q}%`, limit + 1, offset]);
   return redemptionsSchema.parse({ items: result.rows.slice(0, limit).map(row => ({ id: row.id, username: row.username ?? null, amount: Number(row.amount), createdAt: row.created_at.toISOString() })), hasMore: result.rows.length > limit });
 }
+async function lockCoupon(client: PoolClient, id: string, version: number) {
+  const { rows: [coupon] } = await client.query("select * from coupons where id=$1 for update", [id]);
+  if (!coupon) throw new ManagementError(404, "NOT_FOUND", "Cupom não encontrado.");
+  if (coupon.version !== version) throw new ManagementError(409, "VERSION_CONFLICT", "O cupom foi alterado. Recarregue a página.");
+  return coupon;
+}
+
+export async function removeCoupon(pool: Pool, actorId: string, hash: string, id: string, version: number, archive: boolean) {
+  return adminTransaction(pool, actorId, hash, null, async client => {
+    const coupon = await lockCoupon(client, id, version);
+    const before = couponData((await client.query(`${couponProjection} where c.id=$1`, [id])).rows[0]);
+    if (archive) {
+      if (coupon.archived_at) return { ok: true };
+      const { rows: [after] } = await client.query("update coupons set archived_at=clock_timestamp(),paused=true,version=version+1 where id=$1 returning archived_at,version", [id]);
+      await audit(client, actorId, id, "coupon.archived", "", { before, archivedAt: after.archived_at, version: after.version });
+    } else {
+      if (before.redeemed || before.linkedToEmblem) {
+        throw new ManagementError(409, "COUPON_IN_USE", "Este cupom tem resgates ou está vinculado a um emblema. Arquive-o para preservar o histórico.");
+      }
+      await client.query("delete from coupons where id=$1", [id]);
+      await audit(client, actorId, id, "coupon.deleted", "", { before });
+    }
+    return { ok: true };
+  });
+}
+
 export async function saveCoupon(pool: Pool, actorId: string, hash: string, id: string | null, input: z.infer<typeof couponWriteSchema>) {
   return adminTransaction(pool, actorId, hash, null, async client => {
     let before;
     if (id) {
-      const locked = await client.query("select * from coupons where id=$1 for update", [id]); before = locked.rows[0];
-      if (!before) throw new ManagementError(404, "NOT_FOUND", "Cupom não encontrado.");
-      if (before.version !== input.version) throw new ManagementError(409, "VERSION_CONFLICT", "O cupom foi alterado. Recarregue antes de salvar.");
+      before = await lockCoupon(client, id, input.version);
+      if (before.archived_at) throw new ManagementError(409, "COUPON_ARCHIVED", "Este cupom está arquivado.");
       const count = await client.query("select count(*)::int as total from coupon_redemptions where coupon_id=$1", [id]);
       if (input.limit !== null && input.limit < count.rows[0].total) throw new ManagementError(409, "INVALID_LIMIT", "O limite não pode ser menor que os resgates realizados.");
     } else if (input.version !== 0) throw new ManagementError(400, "INVALID_INPUT", "Versão inválida.");

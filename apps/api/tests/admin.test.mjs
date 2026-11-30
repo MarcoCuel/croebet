@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { createApp } from '../dist/app.js';
 import { authRoutes } from '../dist/modules/auth/routes.js';
-import { changeUserIdentity, readAdminUsers, readCoupons, protectLastAdmin, adminTransaction, changeUser, saveCoupon, couponAvailability, adjustBalance } from '../dist/modules/admin/service.js';
+import { changeUserIdentity, readAdminUsers, readCoupons, protectLastAdmin, adminTransaction, changeUser, saveCoupon, removeCoupon, couponAvailability, adjustBalance } from '../dist/modules/admin/service.js';
 import { redeemCoupon } from '../dist/modules/admin/redeem.js';
 import { adminUserIdentitySchema, couponWriteSchema, redeemCouponSchema, balanceAdjustmentSchema, userChangeSchema, adminUserSchema, adminTransactionSchema, adminTransactionsSchema, transactionsSchema } from '@croebet/shared';
 
@@ -41,13 +41,14 @@ test('extrato administrativo expõe a ordem do resgate; extrato do jogador não'
 });
 test('validade usa instante do servidor, início inclusivo, término exclusivo e limite global', () => {
   const now = new Date('2026-11-19T12:00:00Z');
-  const active = { startsAt: null, endsAt: null, limit: null, redeemed: 0, paused: false };
+  const active = { startsAt: null, endsAt: null, limit: null, redeemed: 0, paused: false, archived: false };
   assert.equal(couponAvailability(active, now), 'Ativo');
   assert.equal(couponAvailability({ ...active, startsAt: now.toISOString() }, now), 'Ativo');
   assert.equal(couponAvailability({ ...active, startsAt: new Date(+now + 1).toISOString() }, now), 'Agendado');
   assert.equal(couponAvailability({ ...active, endsAt: now.toISOString() }, now), 'Expirado');
   assert.equal(couponAvailability({ ...active, paused: true }, now), 'Pausado');
   assert.equal(couponAvailability({ ...active, limit: 1, redeemed: 1 }, now), 'Esgotado');
+  assert.equal(couponAvailability({ ...active, limit: 1, redeemed: 1, archived: true }, now), 'Arquivado');
 });
 test('último administrador ativo não pode ser removido nem suspenso', async () => {
   const client = { query: async () => ({ rows: [{ total: 1 }] }) };
@@ -79,6 +80,26 @@ test('cupom recusa alteração concorrente e limite abaixo dos resgates', async 
   await assert.rejects(saveCoupon(db.pool, actor, 'hash', target, coupon), { code: 'VERSION_CONFLICT' });
   await assert.rejects(saveCoupon(db.pool, actor, 'hash', target, { ...coupon, version: 2, limit: 4 }), { code: 'INVALID_LIMIT' });
   assert.equal(db.calls.some(([sql]) => sql.startsWith('update coupons')), false);
+});
+test('cupom resgatado ou vinculado só pode ser arquivado com auditoria', async () => {
+  const now = new Date();
+  const row = { id: target, code: coupon.code, amount: '7', redemption_limit: null, starts_at: null, ends_at: null,
+    version: 0, paused: false, archived_at: null, now };
+  for (const dependencies of [{ redeemed: 1, distributed: '7', linked_to_emblem: false }, { redeemed: 0, distributed: '0', linked_to_emblem: true }]) {
+    const db = database(async sql => {
+      if (sql.startsWith('select * from coupons')) return { rows: [row] };
+      if (sql.startsWith('select c.*')) return { rows: [{ ...row, ...dependencies }] };
+      if (sql.startsWith('update coupons')) return { rows: [{ archived_at: now, version: 1 }] };
+      if (sql.startsWith('insert into admin_audit')) return { rows: [] };
+      assert.fail(sql);
+    });
+    await assert.rejects(removeCoupon(db.pool, actor, 'hash', target, 0, false), { code: 'COUPON_IN_USE' });
+    assert.equal(db.calls.at(-2)[0], 'rollback');
+    assert.deepEqual(await removeCoupon(db.pool, actor, 'hash', target, 0, true), { ok: true });
+    const audit = db.calls.find(([sql]) => sql.startsWith('insert into admin_audit'));
+    assert.deepEqual(audit[1].slice(0, 3), [actor, target, 'coupon.archived']);
+    assert.equal(db.calls.at(-2)[0], 'commit');
+  }
 });
 test('ajuste reutiliza recibo com o mesmo conteúdo e recusa chave reaproveitada para outro valor', async () => {
   const { createHash } = await import('node:crypto');
@@ -115,7 +136,7 @@ test('rotas administrativas escondem recursos de visitantes e usuários comuns e
   await app.register(authRoutes, { pool, config: { APP_ENV: 'test', WEB_ORIGIN: 'http://localhost:3000', CSRF_SECRET: 'x'.repeat(40) } });
   for (const currentRole of [null, 'user']) {
     role = currentRole;
-    for (const path of ['/api/v1/admin/overview', '/api/v1/admin/users', '/api/v1/admin/coupons', `/api/v1/admin/users/${target}`, `/api/v1/admin/audit/${target}`]) assert.equal((await app.inject({ url: path, cookies: { 'croebet-session': 'a'.repeat(43) } })).statusCode, 404);
+    for (const path of ['/api/v1/admin/overview', '/api/v1/admin/users', '/api/v1/admin/coupons', `/api/v1/admin/users/${target}`, `/api/v1/admin/audit/${target}`, `/api/v1/admin/achievements/${target}/recipients`]) assert.equal((await app.inject({ url: path, cookies: { 'croebet-session': 'a'.repeat(43) } })).statusCode, 404);
   }
   role = 'admin';
   for (const url of ['/api/v1/admin/overview?days=2', '/api/v1/admin/overview?days=7&userId=outro']) {
@@ -151,10 +172,10 @@ test('contagens de cupons incluem status vazios e não dependem da página selec
   const calls = [];
   const pool = { query: async (sql, params) => {
     calls.push([sql, params]);
-    return { rows: sql.includes('group by state') ? [{ state: 'Ativo', total: 25 }, { state: 'Pausado', total: 3 }] : [] };
+    return { rows: sql.includes('group by state') ? [{ state: 'Ativo', total: 25 }, { state: 'Pausado', total: 3 }, { state: 'Arquivado', total: 4 }] : [] };
   } };
   const result = await readCoupons(pool, { q: 'CROE', status: 'Pausado', offset: 20, limit: 20 });
-  assert.deepEqual(result.counts, { Todos: 28, Ativo: 25, Agendado: 0, Pausado: 3, Expirado: 0, Esgotado: 0 });
+  assert.deepEqual(result.counts, { Todos: 28, Ativo: 25, Agendado: 0, Pausado: 3, Expirado: 0, Esgotado: 0, Arquivado: 4 });
   assert.equal(result.total, 3);
   assert.deepEqual(calls[1][1], ['%CROE%']);
   assert.ok(!calls[1][0].includes('$2'));

@@ -20,12 +20,13 @@ import { Switch } from "@/components/ui/switch";
 import { formatBalance } from "@/features/wallet/wallet";
 import { managementRequest } from "@/features/admin/management-api";
 import { adminDate, AuditHistory, ManagementSearch, ListPagination, listHref, type ListQuery } from "@/features/admin/management-shared";
+import { CatalogActionButton } from "./catalog-action-button";
 
 function Status({ coupon }: { coupon: Coupon }) { return <Badge variant={coupon.status === "Ativo" ? "default" : "secondary"}>{coupon.status}</Badge>; }
 export function AdminCoupons({ initial, query }: { initial: ReturnType<typeof couponsSchema.parse>; query: ListQuery }) {
   return <div className="grid min-w-0 gap-4">
     <h1 className="sr-only">Cupons</h1>
-    <AdminListHeader create={{ href: "/admin/cupons/novo", label: "Criar cupom" }} filterLabel="Status dos cupons" filters={<>{["Todos", "Ativo", "Agendado", "Pausado", "Expirado", "Esgotado"].map(status => <Button key={status} size="sm" variant={query.status === status ? "secondary" : "ghost"} asChild><Link href={listHref("/admin/cupons", { ...query, status, offset: 0 })} aria-current={query.status === status ? "page" : undefined}>{status} {query.status === status && <AdminFilterCount count={initial.counts[status as keyof typeof initial.counts]} />}</Link></Button>)}</>} search={<ManagementSearch base="/admin/cupons" query={query} label="Buscar cupons" placeholder="Buscar por código" />} />
+    <AdminListHeader create={{ href: "/admin/cupons/novo", label: "Criar cupom" }} filterLabel="Status dos cupons" filters={<>{["Todos", "Ativo", "Agendado", "Pausado", "Expirado", "Esgotado", "Arquivado"].map(status => <Button key={status} size="sm" variant={query.status === status ? "secondary" : "ghost"} asChild><Link href={listHref("/admin/cupons", { ...query, status, offset: 0 })} aria-current={query.status === status ? "page" : undefined}>{status === "Arquivado" ? "Arquivados" : status} {query.status === status && <AdminFilterCount count={initial.counts[status as keyof typeof initial.counts]} />}</Link></Button>)}</>} search={<ManagementSearch base="/admin/cupons" query={query} label="Buscar cupons" placeholder="Buscar por código" />} />
     <Card className="overflow-hidden p-0 sm:p-0">
       {initial.items.length ? <ul aria-label="Cupons" className="divide-y divide-contrast/6">
         {initial.items.map(c => <li key={c.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-5">
@@ -53,6 +54,8 @@ const inputDate = (value: string | null | undefined) => value ? new Intl.DateTim
 const utcDate = (value: string) => value ? new Date(`${value}:00-03:00`).toISOString() : null;
 export function AdminCouponEditor({ initial }: { initial: ReturnType<typeof couponDetailSchema.parse> | null }) {
   const coupon = initial?.coupon;
+  const archived = coupon?.status === "Arquivado";
+  const catalogItem = coupon && { id: coupon.id, version: coupon.version, name: coupon.code };
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
@@ -72,7 +75,7 @@ export function AdminCouponEditor({ initial }: { initial: ReturnType<typeof coup
     <h1 className="sr-only">{coupon ? "Gerenciar cupom" : "Novo cupom"}</h1>
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
       <Card><h2 className="mb-5 font-semibold">Configuração</h2><form className="grid gap-5" onSubmit={async event => {
-        event.preventDefault(); if (saving) return;
+        event.preventDefault(); if (saving || archived) return;
         const form = new FormData(event.currentTarget);
         let dates;
         try { dates = { startsAt: utcDate(String(form.get("startsAt") ?? "")), endsAt: utcDate(String(form.get("endsAt") ?? "")) }; }
@@ -87,12 +90,19 @@ export function AdminCouponEditor({ initial }: { initial: ReturnType<typeof coup
         } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível salvar o cupom."); }
         finally { setSaving(false); }
       }}>
-        <Field>Código do cupom<Input name="code" required minLength={3} maxLength={32} defaultValue={coupon?.code} placeholder="Ex.: CROELIVE" autoCapitalize="characters" autoComplete="off" spellCheck={false} className="uppercase" disabled={saving} /></Field>
-        <div className="grid gap-4 sm:grid-cols-2"><Field>Croins por resgate<Input type="number" name="amount" required min={1} step={1} max={Number.MAX_SAFE_INTEGER} defaultValue={coupon?.amount} disabled={saving} /></Field><Field>Limite total de resgates<Input type="number" name="limit" min={Math.max(1, coupon?.redeemed ?? 0)} step={1} max={Number.MAX_SAFE_INTEGER} defaultValue={coupon?.limit ?? ""} placeholder="Ilimitado" disabled={saving} /></Field></div>
-        <div className="grid gap-4 sm:grid-cols-2"><Field>Início (Brasília, UTC−03)<Input type="datetime-local" name="startsAt" defaultValue={inputDate(coupon?.startsAt)} disabled={saving} /></Field><Field>Término (Brasília, UTC−03)<Input type="datetime-local" name="endsAt" defaultValue={inputDate(coupon?.endsAt)} disabled={saving} /></Field></div>
-        <Field className="flex items-center justify-between">Cupom pausado<Switch name="paused" defaultChecked={coupon?.paused} disabled={saving} /></Field>
-        <Field>Motivo (opcional)<Input name="reason" maxLength={256} disabled={saving} /></Field>
-        <div className="flex flex-wrap gap-2"><Button type="submit" loading={saving}>Salvar cupom</Button><Button asChild variant="secondary"><Link href="/admin/cupons">Voltar para cupons</Link></Button></div>
+        <fieldset className="grid gap-5" disabled={saving || archived}>
+          <Field>Código do cupom<Input name="code" required minLength={3} maxLength={32} defaultValue={coupon?.code} placeholder="Ex.: CROELIVE" autoCapitalize="characters" autoComplete="off" spellCheck={false} className="uppercase" disabled={saving} /></Field>
+          <div className="grid gap-4 sm:grid-cols-2"><Field>Croins por resgate<Input type="number" name="amount" required min={1} step={1} max={Number.MAX_SAFE_INTEGER} defaultValue={coupon?.amount} disabled={saving} /></Field><Field>Limite total de resgates<Input type="number" name="limit" min={Math.max(1, coupon?.redeemed ?? 0)} step={1} max={Number.MAX_SAFE_INTEGER} defaultValue={coupon?.limit ?? ""} placeholder="Ilimitado" disabled={saving} /></Field></div>
+          <div className="grid gap-4 sm:grid-cols-2"><Field>Início (Brasília, UTC−03)<Input type="datetime-local" name="startsAt" defaultValue={inputDate(coupon?.startsAt)} disabled={saving} /></Field><Field>Término (Brasília, UTC−03)<Input type="datetime-local" name="endsAt" defaultValue={inputDate(coupon?.endsAt)} disabled={saving} /></Field></div>
+          <Field className="flex items-center justify-between">Cupom pausado<Switch name="paused" defaultChecked={coupon?.paused} disabled={saving} /></Field>
+          {!archived && <Field>Motivo (opcional)<Input name="reason" maxLength={256} disabled={saving} /></Field>}
+        </fieldset>
+        <div className="flex flex-wrap gap-2">
+          {!archived && <Button type="submit" loading={saving}>Salvar cupom</Button>}
+          <Button asChild variant="secondary"><Link href={archived ? "/admin/cupons?status=Arquivado" : "/admin/cupons"}>Voltar para cupons</Link></Button>
+          {coupon && catalogItem && !coupon.redeemed && !coupon.linkedToEmblem && <CatalogActionButton kind="coupon" item={catalogItem} disabled={saving} />}
+          {catalogItem && !archived && <CatalogActionButton kind="coupon" item={catalogItem} disabled={saving} action="archive" />}
+        </div>
       </form></Card>
       <Card className="grid gap-5"><div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Resumo</h2>{coupon && <Status coupon={coupon} />}</div><dl className="grid gap-4 text-sm"><div><dt className="text-muted">Resgates realizados</dt><dd className="mt-1 text-xl font-semibold">{coupon?.redeemed ?? 0}</dd></div><div><dt className="text-muted">Croins distribuídos</dt><dd className="mt-1 text-xl font-semibold">{formatBalance.format(coupon?.distributed ?? 0)}</dd></div><div><dt className="text-muted">Limite por usuário</dt><dd className="mt-1">1 resgate</dd></div></dl></Card>
     </div>

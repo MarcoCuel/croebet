@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createDatabase } from '../../dist/db/client.js';
 import { grantInitialBalance, claimDailyReward } from '../../dist/modules/economy/service.js';
 import { readWallet, readTransactions } from '../../dist/modules/wallet/service.js';
-import { changeUser, adjustBalance, saveCoupon, readCoupon, readCoupons, readAdminUsers, readAudit, readRedemptions } from '../../dist/modules/admin/service.js';
+import { changeUser, adjustBalance, saveCoupon, removeCoupon, readCoupon, readCoupons, readAdminUsers, readAudit, readRedemptions } from '../../dist/modules/admin/service.js';
 import { redeemCoupon } from '../../dist/modules/admin/redeem.js';
 import { readGame, saveGame } from '../../dist/modules/games/service.js';
 import { adminQuerySchema, couponsQuerySchema, gameWriteSchema } from '@croebet/shared';
@@ -79,6 +79,25 @@ test('PostgreSQL: administração, cupons concorrentes, ajustes auditáveis, rol
   await assert.rejects(saveCoupon(pool, a.id, a.hash, couponId, { ...config, version: 1, limit: 1 }), { code: 'INVALID_LIMIT' });
   const list = await readCoupons(pool, couponsQuerySchema.parse({ q: config.code, limit: 1 }));
   assert.equal(list.total, 1); assert.equal(list.items[0].distributed, 18);
+  await assert.rejects(removeCoupon(pool, a.id, a.hash, couponId, 0, true), { code: 'VERSION_CONFLICT' });
+  await assert.rejects(removeCoupon(pool, a.id, a.hash, couponId, changed.version, false), { code: 'COUPON_IN_USE' });
+  assert.deepEqual(await removeCoupon(pool, a.id, a.hash, couponId, changed.version, true), { ok: true });
+  assert.equal((await readCoupons(pool, couponsQuerySchema.parse({ q: config.code }))).total, 0);
+  const archived = (await readCoupons(pool, couponsQuerySchema.parse({ q: config.code, status: 'Arquivado' }))).items[0];
+  assert.equal(archived.status, 'Arquivado');
+  assert.equal(archived.distributed, 18);
+  await assert.rejects(saveCoupon(pool, a.id, a.hash, couponId, { ...config, version: archived.version }), { code: 'COUPON_ARCHIVED' });
+  await assert.rejects(redeemCoupon(pool, b.id, b.hash, { code: config.code, requestId: randomUUID() }), { code: 'COUPON_UNAVAILABLE' });
+  assert.equal((await redeemCoupon(pool, winner.id, winner.hash, { code: config.code, requestId: requests[winnerIndex] })).balance, 37);
+  assert.equal((await readRedemptions(pool, couponId)).items.length, 2);
+  assert.equal((await readAudit(pool, couponId)).items[0].action, 'coupon.archived');
+
+  const unused = await saveCoupon(pool, a.id, a.hash, null, { ...config, code: `UNUSED_${randomUUID().slice(0, 8).toUpperCase()}` });
+  await assert.rejects(removeCoupon(pool, u.id, u.hash, unused, 0, false), { code: 'NOT_FOUND' });
+  assert.deepEqual(await removeCoupon(pool, a.id, a.hash, unused, 0, false), { ok: true });
+  await assert.rejects(readCoupon(pool, unused), { code: 'NOT_FOUND' });
+  assert.equal((await readAudit(pool, unused)).items[0].action, 'coupon.deleted');
+
   const users = await readAdminUsers(pool, adminQuerySchema.parse({ q: winner.username }));
   assert.equal(users.total, 1); assert.equal(users.items[0].balance, 37); assert.equal('passwordHash' in users.items[0], false);
 

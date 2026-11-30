@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { iconNameSchema, iconNodeSchema } from "./icons.js";
-import { emblemImageSchema } from "./emblems.js";
+import { emblemColorSchema, emblemImageSchema } from "./emblems.js";
 
 export const achievementMetrics = {
   games: { label: "Partidas concluídas", unit: "partidas" },
@@ -16,7 +16,7 @@ export const achievementMetrics = {
 export const achievementMetricSchema = z.enum(Object.keys(achievementMetrics) as (keyof typeof achievementMetrics)[]);
 export const gameScopedAchievementMetrics: ReadonlySet<AchievementMetric> = new Set(["games", "wins", "defeats"]);
 const gameIdSchema = z.uuid().nullable().default(null);
-const achievementColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use uma cor hexadecimal com seis dígitos.").nullable().default(null);
+const achievementColorSchema = emblemColorSchema.default(null);
 const positive = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 export const achievementLevelWriteSchema = z.object({ id: z.uuid(), color: achievementColorSchema, imageUrl: emblemImageSchema, target: positive, description: z.string().trim().min(1).max(240) }).strict();
 export const achievementWriteSchema = z.object({

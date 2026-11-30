@@ -121,6 +121,7 @@ export const coupons = pgTable("coupons", {
   startsAt: timestamp("starts_at", { withTimezone: true }),
   endsAt: timestamp("ends_at", { withTimezone: true }),
   paused: boolean("paused").notNull().default(false),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
   version: integer("version").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, table => [check("coupon_code", sql`${table.code} ~ '^[A-Z0-9_-]{3,32}$'`),
@@ -310,7 +311,8 @@ export const achievementUnlocks = pgTable("achievement_unlocks", {
 export const emblems = pgTable("emblems", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(), description: text("description").notNull(), imageUrl: text("image_url").notNull().default(""),
-  icon: text("icon").notNull(), active: boolean("active").notNull().default(false),
+  icon: text("icon").notNull(), color: text("color"), active: boolean("active").notNull().default(false),
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
   couponId: uuid("coupon_id").references(() => coupons.id, { onDelete: "restrict" }),
   futureRedemptions: boolean("future_redemptions").notNull().default(false),
   presenceStartsAt: timestamp("presence_starts_at", { withTimezone: true }),

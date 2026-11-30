@@ -1,21 +1,34 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { achievementDefinitionSchema, achievementDefinitionsSchema, gamesSchema, resourceIdSchema } from "@croebet/shared";
+import { achievementDefinitionSchema, gamesSchema, resourceIdSchema } from "@croebet/shared";
 import { getManagement } from "@/features/admin/server-management";
 import { AdminAccess } from "@/features/admin/admin-access";
 import { AdminAchievementEditor } from "@/features/admin/admin-achievement-editor";
 import { ManagementUnavailable } from "@/features/admin/management-shared";
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
-  return {title:`${(await params).id==="nova"?"Criar conquista":"Editar conquista"} · Admin · Croebet`};
+  const { id } = await params;
+  return { title: `${id === "nova" ? "Criar conquista" : "Editar conquista"} · Admin · Croebet` };
 }
-export default async function AdminAchievementPage({ params }: { params: Promise<{id:string}> }) {
-  const {id}=await params;
-  const games = (await getManagement("/admin/games", gamesSchema))?.items ?? [];
-  if(id==="nova"){
-    const authorized=await getManagement("/admin/achievements",achievementDefinitionsSchema);
-    return <AdminAccess section="achievements" content={authorized?<AdminAchievementEditor games={games}/>:<ManagementUnavailable/>}/>;
+
+export default async function AdminAchievementPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ criterio?: string }>;
+}) {
+  const { id } = await params;
+  if (id !== "nova" && !resourceIdSchema.safeParse(id).success) notFound();
+  if (id === "nova") {
+    const manual = (await searchParams).criterio === "manual";
+    const games = await getManagement("/admin/games", gamesSchema);
+    return <AdminAccess section="achievements" content={games
+      ? <AdminAchievementEditor key={manual ? "manual" : "progress"} games={games.items} manual={manual} />
+      : <ManagementUnavailable />} />;
   }
-  if(!resourceIdSchema.safeParse(id).success)notFound();
-  const data=await getManagement(`/admin/achievements/${id}`,achievementDefinitionSchema);
-  return <AdminAccess section="achievements" content={data?<AdminAchievementEditor key={`${id}:${data.version}`} initial={data} games={games}/>:<ManagementUnavailable/>}/>;
+  const [achievement, games] = await Promise.all([
+    getManagement(`/admin/achievements/${id}`, achievementDefinitionSchema),
+    getManagement("/admin/games", gamesSchema),
+  ]);
+  return <AdminAccess section="achievements" content={achievement && games
+    ? <AdminAchievementEditor key={`${id}:${achievement.version}`} achievement={achievement} games={games.items} />
+    : <ManagementUnavailable />} />;
 }

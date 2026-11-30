@@ -41,7 +41,7 @@ export async function saveAchievement(pool: Pool, actorId: string, hash: string,
       throw new ManagementError(404, "GAME_NOT_FOUND", "Jogo não encontrado.");
     }
     await validateMediaReferences(client, [input.imageUrl, ...input.levels.map(level=>level.imageUrl)]);
-    const row = id ? (await client.query("update achievement_definitions set name=$2,icon=$3,metric=$4,active=$5,sort_order=$6,image_url=$7,color=$8,version=version+1 where id=$1 returning id", [id,input.name,input.icon,input.metric,input.active,input.order,input.imageUrl ?? "",input.color ?? null])).rows[0]
+    const row = id ? (await client.query("update achievement_definitions set name=$2,icon=$3,metric=$4,active=$5,sort_order=$6,image_url=$7,color=$8,game_id=$9,version=version+1 where id=$1 returning id", [id,input.name,input.icon,input.metric,input.active,input.order,input.imageUrl ?? "",input.color ?? null,input.gameId ?? null])).rows[0]
       : (await client.query("insert into achievement_definitions(name,icon,metric,active,sort_order,image_url,color,game_id) values($1,$2,$3,$4,$5,$6,$7,$8) returning id", [input.name,input.icon,input.metric,input.active,input.order,input.imageUrl ?? "",input.color ?? null,input.gameId ?? null])).rows[0];
     const definitionId: string = row.id;
     // Existing level identities cannot be moved between achievements.

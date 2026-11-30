@@ -106,7 +106,7 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
   if (path === "/api/v1/navigation") return { status: 200, data: { main: [], footer: [] } };
   if (failure && path.includes("games")) return { status: 503, data: {} };
   if (path === "/api/v1/admin/pages" || path === "/api/v1/admin/markets") return {status:200,data:{items:[]}};
-  if (path === "/api/v1/admin/coupons") return {status:200,data:{items:[],hasMore:false,total:0,counts:{Todos:0,Ativo:0,Agendado:0,Pausado:0,Expirado:0,Esgotado:0}}};
+  if (path === "/api/v1/admin/coupons") return {status:200,data:{items:[],hasMore:false,total:0,counts:{Todos:0,Ativo:0,Agendado:0,Pausado:0,Expirado:0,Esgotado:0,Arquivado:0}}};
   if (path === "/api/v1/admin/games") {
     if (method === "POST") {
       upcoming = {...body,id:"93089d02-0b34-4b78-9d3e-f2679c190b5e",version:1} as GameRecord;
