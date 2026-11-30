@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
+import { UsersRound } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { SearchInput } from "@/components/ui/search-input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -8,25 +9,51 @@ import { Button } from "@/components/ui/button";
 import { useOnlineUsers } from "./online-users-provider";
 import { ProfileAvatar, ProfileLink } from "./profile-link";
 
-export function OnlineUsersDialog({ count, loading = false, onNavigate }: {
-  count: number | null; loading?: boolean; onNavigate?: () => void;
+export function OnlineUsersDialog({ count, loading = false, onNavigate, trigger }: {
+  count: number | null; loading?: boolean; onNavigate?: () => void; trigger?: ReactElement;
 }) {
   const [open, setOpen] = useState(false);
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild>
-      <Button type="button" variant="ghost" size="sm" aria-label={count === null ? "Usuários online" : `Usuários online (${count})`}
+      {trigger ?? <Button type="button" variant="ghost" size="sm" aria-label={count === null ? "Usuários online" : `Usuários online (${count})`}
         className="flex min-h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-2 text-sm text-muted hover:bg-contrast/6 hover:text-foreground">
         {loading ? <Skeleton className="h-4 w-16" /> : <>
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-tertiary" />
           <span className="tabular-nums">{count === null ? "Online" : `${count} online`}</span>
         </>}
-      </Button>
+      </Button>}
     </DialogTrigger>
     <DialogContent className="flex max-h-[min(34rem,calc(100dvh-2rem))] flex-col overflow-visible">
       <DialogDescription className="sr-only">Busque usuários online e abra seus perfis.</DialogDescription>
       {open && <OnlineUsersList count={count} close={() => { setOpen(false); onNavigate?.(); }} />}
     </DialogContent>
   </Dialog>;
+}
+
+const visibleAvatarCount = 6;
+
+export function OnlineUsersAvatars({ onNavigate }: { onNavigate?: () => void }) {
+  const { items, unavailable } = useOnlineUsers();
+  const count = items?.length ?? null;
+  const remaining = (count ?? 0) - visibleAvatarCount;
+
+  return <OnlineUsersDialog count={count} onNavigate={onNavigate} trigger={
+    <Button variant="flat" size="sm" className="min-h-9 rounded-lg px-1.5"
+      aria-label={count === null ? "Usuários online" : `Usuários online (${count})`}>
+      {items?.length ? <span className="isolate flex items-center -space-x-3" aria-hidden="true">
+        {items.slice(0, visibleAvatarCount).map(user =>
+          <ProfileAvatar key={user.username} profile={{ ...user, name: user.displayName }} className="size-6 bg-surface ring-2 ring-surface" />
+        )}
+        {remaining > 0 && <span className="relative grid h-6 min-w-6 place-items-center rounded-full bg-surface ring-2 ring-surface">
+          <span className="grid size-full place-items-center rounded-full bg-contrast/10 px-1 text-[0.625rem] tabular-nums">+{remaining}</span>
+        </span>}
+      </span> : !items && !unavailable ? <Skeleton className="h-6 w-12 rounded-full" /> :
+        <span className="flex items-center gap-1.5 tabular-nums" aria-hidden="true">
+          <UsersRound className="size-4" />
+          {count}
+        </span>}
+    </Button>
+  } />;
 }
 
 function OnlineUsersList({ count, close }: { count: number | null; close: () => void }) {

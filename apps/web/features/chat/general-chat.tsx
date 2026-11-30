@@ -10,6 +10,7 @@ import { randomUUID } from "@/lib/uuid";
 import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { OnlineUsersAvatars } from "@/features/profile/online-users-dialog";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { deleteChat, muteChat, sendChat } from "./api";
@@ -107,10 +108,11 @@ function ChatPanel({ page = false }: { page?: boolean }) {
   const content = <aside id={page ? "general-chat-page" : "general-chat-sidebar"} inert={!open} aria-hidden={!open} aria-label={page ? "Chat geral" : undefined} aria-labelledby={page ? undefined : "general-chat-title"} onKeyDown={event => {
     if (!page && event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); close(); }
   }} className={cn("flex flex-col overflow-hidden bg-surface", page ? "min-h-0 w-full flex-1 rounded-panel" : "pointer-events-auto absolute right-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] h-[min(32rem,calc(100dvh-6rem))] w-[min(22.5rem,calc(100vw-1.5rem))] rounded-panel shadow-xl transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none sm:right-6 sm:bottom-6", !page && !open && "pointer-events-none invisible translate-y-4 opacity-0 transition-[opacity,translate,visibility]")} data-lenis-prevent>
-      {!page && <div className="flex shrink-0 items-center justify-between p-2 pl-4 border-b border-contrast/6">
-        <h2 ref={heading} tabIndex={-1} id="general-chat-title" className="text-sm font-semibold outline-none">Chat geral</h2>
+      <div className="flex shrink-0 items-center gap-1 border-b border-contrast/6 p-2 pl-4">
+        {!page && <h2 ref={heading} tabIndex={-1} id="general-chat-title" className="mr-auto text-sm font-semibold outline-none">Chat geral</h2>}
+        {open && <OnlineUsersAvatars onNavigate={page ? undefined : close} />}
         {!page && <div className="flex items-center gap-1"><Button asChild variant="ghost" size="icon-sm"><Link href="/chat" aria-label="Expandir chat" onClick={() => changeOpen(false)}><Maximize className="size-4" aria-hidden="true" /></Link></Button><Button variant="ghost" size="icon-sm" onClick={close} aria-label="Fechar chat"><X className="size-4" aria-hidden="true" /></Button></div>}
-      </div>}
+      </div>
       <div ref={list} onScroll={readBottom} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2" data-lenis-prevent aria-label="Mensagens do chat">
         {chat.hasMore && <Button variant="ghost" size="sm" className="mb-3 w-full" loading={loadingOlder} onClick={()=>void older()}>Carregar anteriores</Button>}
         {!chat.ready && !chat.error && <p className="py-8 text-center text-sm text-muted" role="status">Carregando conversa…</p>}

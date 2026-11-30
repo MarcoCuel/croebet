@@ -8,6 +8,9 @@ const otherId="93089d02-0b34-4b78-9d3e-f2679c190b5c";
 const user={id,username:"Tonho",displayName:"Tonho",role:"admin",avatarUrl:null,usernameChangeAvailableAt:null,onboarding:{nameProvided:true,remindAt:"2099-01-01T00:00:00.000Z"}};
 let closeApi:(()=>Promise<void>)|undefined;
 let sockets:Server;
+const onlineUsers = Array.from({ length: 29 }, (_, index) => ({
+  username: `Pessoa${index + 1}`, displayName: `Pessoa ${index + 1}`, avatarUrl: null,
+}));
 let messages:ChatMessage[]=[];
 let events:{id:string;kind:"message"|"delete"|"mute";message:ChatMessage|null}[]=[];
 let mutedUntil:string|null=null;
@@ -55,7 +58,11 @@ test.beforeAll(async()=>{
     return false;
   },server=>{
     sockets=new Server(server,{path:"/api/v1/realtime",addTrailingSlash:false,transports:["websocket"]});
-    sockets.on("connection",socket=>{socket.emit("personal-matches",{items:[]});socket.emit("invitations",{items:[]});});
+    sockets.on("connection",socket=>{
+      socket.emit("personal-matches",{items:[]});
+      socket.emit("invitations",{items:[]});
+      socket.on("watch-online-users", () => socket.emit("online-users", onlineUsers));
+    });
     return ()=>{sockets.disconnectSockets(true);sockets.engine.close();};
   });
 });
@@ -192,6 +199,31 @@ test("expandir mantém a conversa e o rascunho na página de chat", async ({ pag
   await expanded.getByLabel("Mensagem", { exact: true }).press("Enter");
   await expect(expanded.getByText("Rascunho da conversa", { exact: true })).toBeVisible();
   await expect.poll(() => sockets.sockets.sockets.size).toBe(1);
+});
+
+test("os avatares online abrem o diretório no chat flutuante e em /chat", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Chat geral", exact: true }).filter({ visible: true }).click();
+  const chat = page.getByRole("complementary", { name: "Chat geral" });
+  const preview = chat.getByRole("button", { name: "Usuários online (29)", exact: true });
+  await expect(preview.locator('[data-slot="avatar"]')).toHaveCount(6);
+  await expect(preview.getByText("+23", { exact: true })).toBeVisible();
+  await preview.click();
+  const dialog = page.getByRole("dialog", { name: /^Usuários online/ });
+  await expect(dialog.getByRole("listitem")).toHaveCount(29);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(preview).toBeFocused();
+
+  await chat.getByRole("link", { name: "Expandir chat" }).click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(preview.getByText("+23", { exact: true })).toBeVisible();
+  sockets.emit("online-users", onlineUsers.slice(0, 4));
+  const updated = chat.getByRole("button", { name: "Usuários online (4)", exact: true });
+  await expect(updated.locator('[data-slot="avatar"]')).toHaveCount(4);
+  await expect(updated.getByText(/^\+/)).toHaveCount(0);
+  await updated.click();
+  await expect(dialog.getByRole("listitem")).toHaveCount(4);
 });
 
 
