@@ -20,7 +20,7 @@ export async function redeemCoupon(pool: Pool, userId: string, hash: string, inp
     if (replay) {
       if (replay.code_snapshot !== input.code) throw new ManagementError(409, "IDEMPOTENCY_CONFLICT", "Este pedido já foi usado para outro cupom.");
       const status = await readDailyStatus(client, userId);
-      const { rows: emblems } = await client.query("select e.id,e.name from emblem_grants g join emblems e on e.id=g.emblem_id where g.user_id=$1 and g.source='coupon' and g.revoked_at is null and g.source_id=$2 order by e.id", [userId, replay.id]);
+      const { rows: emblems } = await client.query("select e.id,e.name from emblem_grants g join emblems e on e.id=g.emblem_id where g.user_id=$1 and g.source='coupon' and g.revoked_at is null and e.archived_at is null and g.source_id=$2 order by e.id", [userId, replay.id]);
       await client.query("commit"); return emblems.length ? { ...status, emblems } : status;
     }
     const coupon = (await client.query("select * from coupons where code=$1 for update", [input.code])).rows[0];

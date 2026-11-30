@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createDatabase } from '../../dist/db/client.js';
 import { readAchievementMetrics } from '../../dist/modules/achievements/metrics.js';
-import { readOwnAchievements, saveAchievement, deleteAchievement } from '../../dist/modules/achievements/service.js';
+import { readOwnAchievements, saveAchievement, changeAchievementStatus } from '../../dist/modules/achievements/service.js';
 
 // Temporary read models and a rolled-back transaction; never resets or modifies real accounts.
 test('PostgreSQL: conquistas usam histórico real, Brasília, empates, bots, prejuízos e concessão idempotente protegida',async t=>{
@@ -68,18 +68,15 @@ test('PostgreSQL: conquistas usam histórico real, Brasília, empates, bots, pre
     assert.ok(colored.items[0].levels[1].iconNode?.length);
     assert.deepEqual(colored.items[0].levels.map(l=>l.unlockedAt),first.items[0].levels.map(l=>l.unlockedAt));
     const toWrite=()=>({...definition,levels:definition.levels.map(({id,target,description})=>({id,target,description}))});
-    await assert.rejects(saveAchievement(transactionPool,user,hash,definition.id,{...toWrite(),levels:levels.slice(1)}),{code:'AWARDED_LEVEL'});
-    await assert.rejects(saveAchievement(transactionPool,user,hash,definition.id,{...toWrite(),metric:'wins'}),{code:'AWARDED_METRIC'});
-    await assert.rejects(saveAchievement(transactionPool,user,hash,definition.id,{...toWrite(),gameId:null}),{code:'AWARDED_METRIC'});
-    // Description edits, adding levels and deactivation preserve earned dates.
-    definition=await saveAchievement(transactionPool,user,hash,definition.id,{...toWrite(),active:false,levels:[...levels,{id:randomUUID(),target:20,description:'Mais uma etapa.'}]});
+    definition=await saveAchievement(transactionPool,user,hash,definition.id,{...toWrite(),active:false,
+      levels:[...toWrite().levels,{id:randomUUID(),target:20,description:'Mais uma etapa.'}]});
     assert.equal((await readOwnAchievements(transactionPool,user,hash)).items.length,0);
     assert.equal((await client.query('select count(*)::int as count from achievement_unlocks')).rows[0].count,2);
     await assert.rejects(saveAchievement(transactionPool,user,hash,definition.id,{...toWrite(),version:1}),{code:'VERSION_CONFLICT'});
-    await assert.rejects(deleteAchievement(transactionPool,user,hash,definition.id,definition.version),{code:'ACHIEVEMENT_AWARDED'});
+    await assert.rejects(changeAchievementStatus(transactionPool,user,hash,definition.id,definition.version,'delete'),{code:'ACHIEVEMENT_AWARDED'});
     const accidental=await saveAchievement(transactionPool,user,hash,null,{name:'Criada por engano',icon:'award',metric:'wins',active:false,order:0,version:0,levels:[{id:randomUUID(),target:99,description:'Vença 99 partidas.'}]});
-    await assert.rejects(deleteAchievement(transactionPool,user,hash,accidental.id,accidental.version+1),{code:'VERSION_CONFLICT'});
-    assert.deepEqual(await deleteAchievement(transactionPool,user,hash,accidental.id,accidental.version),{ok:true});
+    await assert.rejects(changeAchievementStatus(transactionPool,user,hash,accidental.id,accidental.version+1,"delete"),{code:'VERSION_CONFLICT'});
+    assert.deepEqual(await changeAchievementStatus(transactionPool,user,hash,accidental.id,accidental.version,"delete"),{ok:true});
     assert.equal((await client.query('select id from achievement_levels where achievement_id=$1',[accidental.id])).rows.length,0);
     const winLevels=[1,2,3].map(target=>({id:randomUUID(),target,description:`Vença ${target} partidas.`}));
     const wins=await saveAchievement(transactionPool,user,hash,null,{name:'Foi habilidade',icon:'award',metric:'wins',active:true,order:0,version:0,levels:winLevels});

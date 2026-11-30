@@ -18,22 +18,38 @@ export function CatalogActionButton({ kind, item, disabled, action = "delete" }:
   kind: keyof typeof catalog;
   item: { id: string; version: number; name: string };
   disabled: boolean;
-  action?: "archive" | "delete";
+  action?: "archive" | "restore" | "delete";
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const { label, resource, back, deleted } = catalog[kind];
-  const archive = action === "archive";
-  const title = `${archive ? "Arquivar" : "Excluir"} ${label}`;
+  const copy = {
+    archive: {
+      verb: "Arquivar", confirm: "Confirmar arquivamento",
+      message: kind === "coupon" ? "Cupom arquivado." : "Conquista arquivada.",
+      description: kind === "coupon" ? "deixará de aceitar resgates. O histórico e os Croins distribuídos serão preservados."
+        : "sairá do progresso, da coleção e dos destaques de todos. O histórico será preservado.",
+    },
+    restore: {
+      verb: "Reativar", confirm: "Confirmar reativação", message: "Conquista reativada.",
+      description: "voltará a ser distribuída e reaparecerá na coleção de quem já ganhou.",
+    },
+    delete: {
+      verb: "Excluir", confirm: "Confirmar exclusão", message: deleted,
+      description: kind === "coupon" ? "será excluído definitivamente." : "será excluída definitivamente.",
+    },
+  }[action];
+  const title = `${copy.verb} ${label}`;
 
-  async function remove() {
+  async function submit() {
     setPending(true);
     try {
-      await managementRequest(`/admin/${resource}/${item.id}${archive ? "/archive" : ""}`, commandResultSchema, archive ? "POST" : "DELETE", { version: item.version });
-      toast.success(archive ? (kind === "coupon" ? "Cupom arquivado." : "Conquista arquivada.") : deleted);
+      const command = action === "delete" ? "" : `/${action}`;
+      await managementRequest(`/admin/${resource}/${item.id}${command}`, commandResultSchema, command ? "POST" : "DELETE", { version: item.version });
+      toast.success(copy.message);
       setOpen(false);
-      router.replace(back);
+      if (action !== "restore") router.replace(back);
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível concluir a operação.");
@@ -46,13 +62,10 @@ export function CatalogActionButton({ kind, item, disabled, action = "delete" }:
     <DialogTrigger asChild><Button variant="outline" disabled={disabled}>{title}</Button></DialogTrigger>
     <DialogContent>
       <DialogTitle>{title}?</DialogTitle>
-      <DialogDescription>“{item.name}” {archive
-        ? kind === "coupon" ? "deixará de aceitar resgates. O histórico e os Croins distribuídos serão preservados."
-          : "deixará de ser distribuída e continuará na coleção de quem já recebeu."
-        : kind === "coupon" ? "será excluído definitivamente." : "será excluída definitivamente."}</DialogDescription>
+      <DialogDescription>“{item.name}” {copy.description}</DialogDescription>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <Button variant="outline" disabled={pending} onClick={() => setOpen(false)}>Cancelar</Button>
-        <Button variant={archive ? "default" : "destructive"} loading={pending} disabled={pending} onClick={() => void remove()}>{archive ? "Confirmar arquivamento" : "Confirmar exclusão"}</Button>
+        <Button variant={action === "delete" ? "destructive" : "default"} loading={pending} disabled={pending} onClick={() => void submit()}>{copy.confirm}</Button>
       </div>
     </DialogContent>
   </Dialog>;

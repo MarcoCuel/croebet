@@ -2,8 +2,7 @@ import type { Pool, PoolClient } from "pg";
 import type { AchievementMetric } from "@croebet/shared";
 import { finalMatchSeats, finishedMatchForStats, humanMatchSeat } from "../matches/statistics.ts";
 
-export async function readAchievementMetrics(client: Pick<Pool | PoolClient, "query">, userId: string) {
-  const result = await client.query(`with days as (
+export const achievementMetricsQuery = `with days as (
     select distinct (d.claimed_at at time zone 'America/Sao_Paulo')::date as day
     from daily_claims d join wallet_accounts w on w.id=d.account_id
     where w.user_id=$1 and d.claimed_at<=now()
@@ -40,7 +39,10 @@ export async function readAchievementMetrics(client: Pick<Pool | PoolClient, "qu
     coalesce((select max(length) from streaks where last_day >= (now() at time zone 'America/Sao_Paulo')::date-1),0) as "currentStreak",
     (select count(*) from coupon_redemptions c join wallet_accounts w on w.id=c.account_id where w.user_id=$1 and c.created_at<=now()) as coupons,
     (select count(*) from losses where loss>0) as "losingGames",
-    coalesce((select sum(loss) from losses where loss>0),0) as "lostCroins"`, [userId]);
+    coalesce((select sum(loss) from losses where loss>0),0) as "lostCroins"`;
+
+export async function readAchievementMetrics(client: Pick<Pool | PoolClient, "query">, userId: string) {
+  const result = await client.query(achievementMetricsQuery, [userId]);
   const row = result.rows[0];
   const count = (key: string) => {
     const value = Number(row[key]);

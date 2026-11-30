@@ -6,7 +6,8 @@ import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { TableViewport, type TableViewportHeader } from "@/three/table/table-viewport";
 import type { TablePresentation } from "@/three/table/table-scene";
 import { Button } from "@/components/ui/button";
-import { GameActionBar, GameDrawActions, GameActionShortcuts } from "../game-action-bar";
+import { GameActionBar, GameShortcutButton } from "../game-action-bar";
+import { useGameActionBar } from "../use-game-action-bar";
 import { SoloCard } from "./solo-card";
 import { soloArtwork, soloPalette } from "./artwork";
 import { soloTableState } from "./table-model";
@@ -38,16 +39,20 @@ export function SoloTable({state:view,busy,play,viewerSeat,participants,header,r
  <div className="flex flex-wrap justify-center gap-2">{hand.map(card=><Button variant="ghost" className="h-auto rounded-md p-0 disabled:opacity-60" key={card.id} disabled={!plays.some(a=>a.cardId===card.id)} aria-label={labels[state.mapping[card.id]] ?? soloCardLabel(card)} onClick={()=>choose(state.mapping[card.id])}><SoloCard card={card}/></Button>)}</div>
  {targets.map(seat=><Button key={seat} onClick={()=>chooseSeat(seat)}>{view.players[seat].name}</Button>)}
  </div>;
- const actionBar=<GameActionBar contained wide={!!replayControls}>{replayControls ?? <>
- <span role="status" className="text-sm font-medium">{status}</span>
+ const actionBarSettings = useGameActionBar("solo", [
+  { id: "draw", label: "Comprar", defaultKey: "Enter", run: !replayControls && draw && !selected ? () => submit(draw) : undefined },
+  { id: "pass", label: "Passar", run: !replayControls && pass ? () => submit(pass) : undefined },
+ ]);
+ const [drawShortcut, passShortcut] = actionBarSettings.shortcuts.map(shortcut => shortcut.key);
+ const actionBar = <GameActionBar contained wide={!!replayControls} settings={replayControls ? undefined : actionBarSettings} status={status}>{replayControls ?? <>
  {selectedActions.some(a=>a.color) && <div className="flex gap-2">{soloColors.map(color=><Button key={color} size="icon-sm" aria-label={`Escolher ${soloColorNames[color].toLowerCase()}`} style={{background:soloPalette[color].background,color:soloPalette[color].number}} onClick={()=>{const action=selectedActions.find(a=>a.color===color);if(action)submit(action);}}>{soloColorNames[color][0]}</Button>)}</div>}
  {selected && <Button size="icon-sm" variant="secondary" aria-label="Cancelar escolha" onClick={()=>setSelected(null)}><X className="size-4"/></Button>}
- {pass && <Button size="sm" variant="secondary" onClick={()=>submit(pass)}>Passar</Button>}
- {draw && (view.penalty?<Button size="sm" onClick={()=>submit(draw)}>Comprar {view.penalty}</Button>:<GameDrawActions onDraw={()=>submit(draw)}/>)}
+ {pass && <GameShortcutButton label="Passar" shortcut={passShortcut} variant="secondary" onClick={() => submit(pass)} />}
+ {draw && <GameShortcutButton className={view.penalty ? undefined : "min-w-24"} label={view.penalty ? `Comprar ${view.penalty}` : "Comprar"} shortcut={selected ? undefined : drawShortcut} onClick={() => submit(draw)} />}
  {next && <Button size="sm" onClick={()=>submit(next)}>Próxima rodada</Button>}
  {call?<Button size="sm" onClick={()=>submit(call)}>Solo!</Button>:hand.length===2 && !!plays.length && <Button size="sm" variant={announce?"default":"secondary"} aria-pressed={announce} onClick={()=>setAnnounce(!announce)}>Anunciar Solo!</Button>}
  </>}</GameActionBar>;
- return <section aria-label="Mesa do Solo"><GameActionShortcuts onDraw={draw && !selected?()=>submit(draw):undefined}/><TableViewport testId="solo-table-scene" state={state} presentation={presentation} viewer={viewerSeat ?? 0} turn={view.turn} localPlayer={viewerSeat!==undefined} canDraw={!!draw} onDraw={()=>draw && submit(draw)} onCard={choose} onSeat={chooseSeat} status="" header={header} actions={actionBar} fallback={fallback} onAnimating={onAnimating}>
+ return <section aria-label="Mesa do Solo"><TableViewport testId="solo-table-scene" state={state} presentation={presentation} viewer={viewerSeat ?? 0} turn={view.turn} localPlayer={viewerSeat!==undefined} canDraw={!!draw} onDraw={()=>draw && submit(draw)} onCard={choose} onSeat={chooseSeat} status="" header={header} actions={actionBar} fallback={fallback} onAnimating={onAnimating}>
  <span className="flex items-center gap-2 text-xs text-muted">{view.direction===1?<ArrowRight className="size-3.5"/>:<ArrowLeft className="size-3.5"/>}Rodada {view.round}{view.activeColor && <span className="rounded-md px-2 py-1" style={{background:soloPalette[view.activeColor].background,color:soloPalette[view.activeColor].number}}>{soloColorNames[view.activeColor]}</span>}{view.penalty>0 && <span>+{view.penalty} acumulado</span>}</span>
  </TableViewport></section>;
 }

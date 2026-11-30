@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { LockKeyhole, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   achievementDefinitionSchema, achievementMetrics, achievementWriteSchema, couponsSchema,
@@ -62,7 +62,7 @@ export function AdminAchievementEditor({ achievement, emblem, games = [], initia
 }) {
   const router = useRouter();
   const initial = achievement ?? emblem;
-  const archived = Boolean(emblem?.archivedAt);
+  const archived = Boolean(initial?.archivedAt);
   const [saving, setSaving] = useState(false);
   const [criterion, setCriterion] = useState<Criterion>(manual ? "manual" : initialCriterion(emblem));
   const [name, setName] = useState(initial?.name ?? "");
@@ -86,8 +86,10 @@ export function AdminAchievementEditor({ achievement, emblem, games = [], initia
   const active = activeOverride ?? progress;
   const disabled = saving || archived;
   const scoped = gameScopedAchievementMetrics.has(metric);
-  const lockedIds = new Set(achievement?.levels.filter(level => level.locked).map(level => level.id));
-  const locked = lockedIds.size > 0;
+  const hasGrants = Boolean(achievement?.hasGrants || achievement?.levels.some(level => level.locked) || emblem?.hasGrants);
+  const kind = achievement ? "achievement" : "emblem";
+  const changedRule = achievement && (metric !== achievement.metric || (scoped ? gameId : "") !== (achievement.gameId ?? "")
+    || achievement.levels.some(level => levels.find(item => item.id === level.id)?.target !== level.target));
 
   function updateLevel(index: number, patch: Partial<Level>) {
     setLevels(items => items.map((level, position) => position === index ? { ...level, ...patch } : level));
@@ -147,10 +149,11 @@ export function AdminAchievementEditor({ achievement, emblem, games = [], initia
               <option key={value} value={value}>{label}</option>)}
           </Select></Field>
           {progress && <>
-            <Field>Métrica<Select value={metric} disabled={disabled || locked} onChange={event => setMetric(event.target.value as AchievementMetric)}>
+            {changedRule && hasGrants && <p className="text-sm text-muted">Ao salvar, os níveis exibidos serão recalculados com as novas metas e a métrica selecionada.</p>}
+            <Field>Métrica<Select value={metric} disabled={disabled} onChange={event => setMetric(event.target.value as AchievementMetric)}>
               {Object.entries(achievementMetrics).map(([value, item]) => <option key={value} value={value}>{item.label}</option>)}
             </Select></Field>
-            {scoped && <Field>Jogo<Select value={gameId} disabled={disabled || locked} onChange={event => setGameId(event.target.value)}>
+            {scoped && <Field>Jogo<Select value={gameId} disabled={disabled} onChange={event => setGameId(event.target.value)}>
               <option value="">Todos os jogos</option>
               {gameId && !games.some(game => game.id === gameId) && <option value={gameId}>Jogo vinculado</option>}
               {games.map(game => <option key={game.id} value={game.id}>{game.name}</option>)}
@@ -159,10 +162,9 @@ export function AdminAchievementEditor({ achievement, emblem, games = [], initia
               {levels.length > 1 && <legend className="pr-2 text-sm font-semibold">Nível {index + 1}</legend>}
               <div className="flex items-end gap-3">
                 <Field className="flex-1">Meta<Input type="number" min={1} max={Number.MAX_SAFE_INTEGER} step={1} required
-                  value={level.target || ""} disabled={lockedIds.has(level.id)} onChange={event => updateLevel(index, { target: Number(event.target.value) })} /></Field>
-                {lockedIds.has(level.id) && <LockKeyhole className="mb-2.5 size-4 text-muted" aria-label="Meta já conquistada" />}
+                  value={level.target || ""} onChange={event => updateLevel(index, { target: Number(event.target.value) })} /></Field>
                 {levels.length > 1 && <Button variant="ghost" size="icon" aria-label={`Remover nível ${index + 1}`}
-                  disabled={lockedIds.has(level.id)} onClick={() => {
+                  onClick={() => {
                     if (index === 0) setDescription(levels[1].description);
                     setLevels(items => items.filter(item => item.id !== level.id));
                   }}><Trash2 className="size-4" aria-hidden="true" /></Button>}
@@ -196,10 +198,8 @@ export function AdminAchievementEditor({ achievement, emblem, games = [], initia
           onChange={event => setOrder(Number(event.target.value))} disabled={disabled} /></Field>}
         {!archived && <Button type="submit" loading={saving}>Salvar conquista</Button>}
         <Button asChild variant="secondary"><Link href="/admin/conquistas">Voltar para conquistas</Link></Button>
-        {achievement && <CatalogActionButton kind="achievement" item={achievement} disabled={saving || locked} />}
-        {(locked || emblem?.hasGrants) && <p className="text-xs text-muted">Para excluir, revogue as concessões em “Quem recebeu”.</p>}
-        {emblem && !emblem.hasGrants && <CatalogActionButton kind="emblem" item={emblem} disabled={saving} />}
-        {emblem && !archived && <CatalogActionButton kind="emblem" item={emblem} disabled={saving} action="archive" />}
+        {initial && <CatalogActionButton kind={kind} item={initial} disabled={saving} action={archived ? "restore" : "archive"} />}
+        {initial && !hasGrants && <CatalogActionButton kind={kind} item={initial} disabled={saving} />}
       </Card>
     </form>
     {initial && <EmblemDistribution id={initial.id} emblem={emblem} />}

@@ -87,7 +87,7 @@ export default async function AdminSectionPage({
         name: item.name, color: item.color, iconNode: lucideIconNodes[item.icon],
         imageUrl: item.imageUrl,
         href: `${adminRoutes.achievements}/${item.id}`,
-        status: item.active ? "active" : "paused",
+        status: item.archivedAt ? "archived" : item.active ? "active" : "paused",
         criterion: item.levels.length > 1 ? `${achievementMetrics[item.metric].label} · ${item.levels.length} níveis`
           : achievementMetrics[item.metric].label,
       })),

@@ -11,7 +11,7 @@ export async function readProfilePreview(pool: Pick<Pool, "query">, username: st
       (select count(*)::int from achievement_unlocks unlocked
         join achievement_levels level on level.id=unlocked.level_id
         join achievement_definitions definition on definition.id=level.achievement_id
-        where unlocked.user_id=u.id and definition.active) as achievements
+        where unlocked.user_id=u.id and definition.archived_at is null and level.retired_at is null) as achievements
     from users u
     cross join lateral (
       select count(*)::int as matches, count(*) filter (where outcome.won)::int as wins

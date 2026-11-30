@@ -683,8 +683,17 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
   expect(controlsBox.y + controlsBox.height).toBeLessThanOrEqual(action.y);
   await assertActionsAboveScene();
  }
+ const panel = actions.locator("[data-game-action-panel]");
+ await panel.getByRole("button", { name: "Configurar barra de ações" }).click();
+ const settings = page.getByRole("dialog", { name: "Barra de ações" });
+ await expect(settings.getByLabel("Continuar", { exact: true })).toHaveValue("");
+ await settings.getByRole("button", { name: "Direita", exact: true }).click();
+ await settings.getByRole("button", { name: "Fechar", exact: true }).click();
+ await expect(panel).toHaveCSS("align-self", "flex-end");
+ const originalPanel = await panel.boundingBox();
  await selectLoveCard(page, "Descartar 1 · Guarda");
  await expect(actions.getByRole("status")).toHaveText("Toque no jogador que receberá a carta.");
+ expect(await panel.boundingBox()).toEqual(originalPanel);
  await expect(actions.getByRole("button", { name: "Cancelar escolha" })).toBeVisible();
  await expect(table.getByText("Toque no jogador que receberá a carta.", { exact: true })).toHaveCount(1);
  await assertActionsAboveScene();
@@ -1319,8 +1328,15 @@ test("Spyfall usa o lobby de desenvolvimento e apresenta sinal, votação e plac
   await page.reload();
   await expect(board.getByRole("heading", { name: "Equipe da estação" })).toBeVisible();
   await expect(board.getByRole("timer")).toBeVisible();
+  await board.getByRole("button", { name: "Configurar barra de ações" }).click();
+  const actionSettings = page.getByRole("dialog", { name: "Barra de ações" });
+  await actionSettings.getByLabel("Enviar sinal", { exact: true }).selectOption("S");
+  await actionSettings.getByRole("button", { name: "Fechar", exact: true }).click();
   await board.getByLabel("Escolha do sinal").selectOption("wave");
-  await board.getByRole("button", { name: "Enviar sinal" }).click();
+  const sendSignal = board.getByRole("button", { name: "Enviar sinal" });
+  await expect(sendSignal).toHaveAttribute("aria-keyshortcuts", "S");
+  await sendSignal.focus();
+  await page.keyboard.press("s");
   await expect.poll(() => gameCommands[0]).toEqual({ type: "signal-send", seat: 0, transmission: 1, signal: "wave" });
 
   for (let index = 0; index < 3; index++) {

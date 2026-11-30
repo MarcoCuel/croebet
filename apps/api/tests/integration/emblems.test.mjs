@@ -6,8 +6,8 @@ import { createDatabase } from "../../dist/db/client.js";
 import { grantInitialBalance } from "../../dist/modules/economy/service.js";
 import { saveCoupon, removeCoupon, readAudit } from "../../dist/modules/admin/service.js";
 import { redeemCoupon } from "../../dist/modules/admin/redeem.js";
-import { readOwnAchievements, saveAchievement, revokeAchievement, deleteAchievement } from "../../dist/modules/achievements/service.js";
-import { readAchievementRecipients, readEmblemCollection, readEmblemRecipients, readEmblemShowcase, readPublicEmblemGallery, saveEmblem, readEmblem, removeEmblem, revokeEmblem, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../../dist/modules/achievements/emblems.js";
+import { readOwnAchievements, saveAchievement, changeAchievementStatus, readAchievementDefinition } from "../../dist/modules/achievements/service.js";
+import { readAchievementRecipients, readEmblemCollection, readEmblemRecipients, readEmblemShowcase, readPublicEmblemGallery, saveEmblem, readEmblem, changeEmblemStatus, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../../dist/modules/achievements/emblems.js";
 import { refreshPresence } from "../../dist/modules/matches/service.js";
 
 test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual compartilham a coleção", async t => {
@@ -47,7 +47,7 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
     couponId, futureRedemptions: true, presenceWindow: null, version: 0 };
   await assert.rejects(saveEmblem(pool, earlier.id, earlier.hash, null, emblemInput), { code: "NOT_FOUND" });
   const accidental = await saveEmblem(pool, admin.id, admin.hash, null, { ...emblemInput, name: "Criado por engano", active: false });
-  assert.deepEqual(await removeEmblem(pool, admin.id, admin.hash, accidental.id, accidental.version, false), { ok: true });
+  assert.deepEqual(await changeEmblemStatus(pool, admin.id, admin.hash, accidental.id, accidental.version, "delete"), { ok: true });
   const beta = await saveEmblem(pool, admin.id, admin.hash, null, { ...emblemInput, color: "#42c0e3" });
   assert.equal(beta.color, "#42c0e3");
   const preview = await readEmblemRecipients(pool, beta.id, 0, true, null);
@@ -57,7 +57,7 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
   const historical = { type: "couponHistory", before: preview.before, version: beta.version };
   assert.equal((await distributeEmblem(pool, admin.id, admin.hash, beta.id, historical)).granted, 1);
   assert.equal((await distributeEmblem(pool, admin.id, admin.hash, beta.id, historical)).granted, 0);
-  await assert.rejects(removeEmblem(pool, admin.id, admin.hash, beta.id, beta.version, false), { code: "EMBLEM_AWARDED" });
+  await assert.rejects(changeEmblemStatus(pool, admin.id, admin.hash, beta.id, beta.version, "delete"), { code: "EMBLEM_AWARDED" });
   const firstBadge = (await readEmblemCollection(pool, earlier.id)).items.find(item => item.id === beta.id);
   assert.ok(firstBadge?.isNew);
   assert.equal(firstBadge.color, "#42c0e3");
@@ -104,7 +104,7 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
   assert.equal((await readPublicEmblemGallery(pool, earlier.username)).items.filter(item => item.id === achievement.id).length, 1);
   assert.equal((await readAudit(pool, beta.id)).items.filter(item => item.action === "emblem.distributed").length, 2);
 
-  await removeEmblem(pool, admin.id, admin.hash, beta.id, beta.version, true);
+  await changeEmblemStatus(pool, admin.id, admin.hash, beta.id, beta.version, "archive");
   const archived = await readEmblem(pool, beta.id);
   assert.ok(archived.archivedAt);
   assert.equal(archived.hasGrants, true);
@@ -120,27 +120,54 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
   await saveEmblem(pool, admin.id, admin.hash, null, { ...emblemInput, couponId: linkedCoupon });
   await assert.rejects(removeCoupon(pool, admin.id, admin.hash, linkedCoupon, 0, false), { code: "COUPON_IN_USE" });
   await removeCoupon(pool, admin.id, admin.hash, linkedCoupon, 0, true);
+  assert.equal((await readEmblemShowcase(pool, earlier.id)).emblems.some(item => item.id === beta.id), false);
+  assert.equal((await readPublicEmblemGallery(pool, earlier.username)).items.some(item => item.id === beta.id), false);
+  assert.deepEqual((await readEmblemCollection(pool, earlier.id)).showcase, [achievement.id, happyHour.id]);
+  assert.equal((await redeemCoupon(pool, later.id, later.hash, request)).emblems, undefined);
+  await changeEmblemStatus(pool, admin.id, admin.hash, beta.id, archived.version, "restore");
   assert.ok((await readEmblemShowcase(pool, earlier.id)).emblems.some(item => item.id === beta.id && item.earnedAt === firstBadge.earnedAt));
 
-  await assert.rejects(deleteAchievement(pool, admin.id, admin.hash, achievement.id, achievement.version), { code: "ACHIEVEMENT_AWARDED" });
-  await assert.rejects(revokeAchievement(pool, earlier.id, earlier.hash, achievement.id, earlier.id, "Teste"), { code: "NOT_FOUND" });
-  await revokeAchievement(pool, admin.id, admin.hash, achievement.id, earlier.id, "Critério errado");
-  await revokeAchievement(pool, admin.id, admin.hash, achievement.id, earlier.id, "Repetição");
-  assert.equal((await readAchievementRecipients(pool, achievement.id, 0)).total, 0);
+  const write = ({ name, icon, imageUrl, color, metric, gameId, active, order, version, levels }) => ({
+    name, icon, imageUrl, color, metric, gameId, active, order, version,
+    levels: levels.map(level => ({ id: level.id, target: level.target, description: level.description,
+      color: level.color, icon: level.icon, imageUrl: level.imageUrl })),
+  });
+  const original = write(achievement);
+  const oldLevel = original.levels[1];
+  const { rows: [originalUnlock] } = await pool.query(
+    "select unlocked_at from achievement_unlocks where level_id=$1 and user_id=$2", [oldLevel.id, earlier.id]);
+  const raised = await saveAchievement(pool, admin.id, admin.hash, achievement.id, {
+    ...original, levels: [original.levels[0], { ...original.levels[1], target: 3 }],
+  });
+  assert.equal((await readEmblemShowcase(pool, earlier.id)).emblems[0].level, 1);
+  assert.equal((await readEmblemShowcase(pool, earlier.id)).emblems[0].earnedAt, firstRecipient.earnedAt);
+  assert.deepEqual((await readAchievementRecipients(pool, achievement.id, 0)).items, [firstRecipient]);
+  const { rows: [historicalLevel] } = await pool.query(`select l.retired_at, l.target, u.unlocked_at
+    from achievement_levels l join achievement_unlocks u on u.level_id=l.id
+    where l.id=$1 and u.user_id=$2`, [oldLevel.id, earlier.id]);
+  assert.ok(historicalLevel.retired_at);
+  assert.equal(Number(historicalLevel.target), 2);
+  assert.deepEqual(historicalLevel.unlocked_at, originalUnlock.unlocked_at);
+  const changedMetric = await saveAchievement(pool, admin.id, admin.hash, achievement.id, { ...write(raised), metric: "coupons" });
+  assert.equal((await readEmblemShowcase(pool, earlier.id)).emblems[0].level, 1);
+  assert.equal((await readEmblemShowcase(pool, earlier.id)).emblems[0].earnedAt, firstRecipient.earnedAt);
+  const paused = await saveAchievement(pool, admin.id, admin.hash, achievement.id, { ...write(changedMetric), active: false });
   assert.ok(!(await readOwnAchievements(pool, earlier.id, earlier.hash)).items.some(item => item.id === achievement.id));
+  assert.deepEqual((await readEmblemCollection(pool, earlier.id)).showcase, featured);
+  await assert.rejects(changeAchievementStatus(pool, admin.id, admin.hash, achievement.id, paused.version, "delete"), { code: "ACHIEVEMENT_AWARDED" });
+  await changeAchievementStatus(pool, admin.id, admin.hash, achievement.id, paused.version, "archive");
   assert.deepEqual((await readEmblemCollection(pool, earlier.id)).showcase, [beta.id, happyHour.id]);
-  assert.equal((await readAudit(pool, achievement.id)).items.filter(item => item.action === "achievement.revoked").length, 1);
-  await deleteAchievement(pool, admin.id, admin.hash, achievement.id, achievement.version);
-  assert.ok((await readAudit(pool, achievement.id)).items.some(item => item.action === "achievement.revoked"));
+  assert.ok(!(await readPublicEmblemGallery(pool, earlier.username)).items.some(item => item.id === achievement.id));
+  assert.deepEqual((await readAchievementRecipients(pool, achievement.id, 0)).items, [firstRecipient]);
+  const archivedAchievement = await readAchievementDefinition(pool, achievement.id);
+  assert.ok(archivedAchievement.archivedAt);
+  await changeAchievementStatus(pool, admin.id, admin.hash, achievement.id, archivedAchievement.version, "restore");
+  assert.deepEqual((await readEmblemCollection(pool, earlier.id)).showcase, featured);
+  assert.equal((await readAudit(pool, achievement.id)).items[0].action, "achievement.restored");
 
-  await revokeEmblem(pool, admin.id, admin.hash, happyHour.id, earlier.id, "Concessão de teste");
-  assert.equal((await readEmblemRecipients(pool, happyHour.id, 0, false, null)).total, 0);
-  assert.ok(!(await refreshPresence(pool, earlier.id, earlier.hash)).emblems?.some(item => item.id === happyHour.id));
-  assert.equal((await distributeEmblem(pool, admin.id, admin.hash, happyHour.id,
-    { type: "manual", ids: [earlier.id], reason: "Não pode conceder novamente" })).granted, 0);
-  assert.deepEqual((await readEmblemCollection(pool, earlier.id)).showcase, [beta.id]);
-  assert.ok(!(await readPublicEmblemGallery(pool, earlier.username)).items.some(item => item.id === happyHour.id));
-  await removeEmblem(pool, admin.id, admin.hash, happyHour.id, happyHour.version, false);
-  assert.ok((await readAudit(pool, happyHour.id)).items.some(item => item.action === "emblem.revoked"));
-
+  const singleRecipient = await saveEmblem(pool, admin.id, admin.hash, null, { ...emblemInput, couponId: null, futureRedemptions: false });
+  await distributeEmblem(pool, admin.id, admin.hash, singleRecipient.id, { type: "manual", ids: [manual.id], reason: "Teste de histórico" });
+  await pool.query("delete from users where id=$1", [manual.id]);
+  assert.equal((await readEmblemRecipients(pool, singleRecipient.id, 0, false, null)).total, 0);
+  await assert.rejects(changeEmblemStatus(pool, admin.id, admin.hash, singleRecipient.id, singleRecipient.version, "delete"), { code: "EMBLEM_AWARDED" });
 });

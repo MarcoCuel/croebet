@@ -36,6 +36,7 @@ export const achievementWriteSchema = z.object({
 });
 export const achievementDefinitionSchema = z.object({
   id: z.uuid(), name: z.string(), color: achievementColorSchema, icon: iconNameSchema, imageUrl: emblemImageSchema, metric: achievementMetricSchema, gameId: gameIdSchema, active: z.boolean(),
+  archivedAt: z.iso.datetime().nullable().optional(), hasGrants: z.boolean().optional(),
   order: z.number().int().nonnegative(), version: z.number().int().positive(),
   levels: z.array(achievementLevelWriteSchema.extend({ locked: z.boolean() })),
 });

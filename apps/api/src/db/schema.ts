@@ -287,6 +287,8 @@ export const gameMatchStakes = pgTable("game_match_stakes", {
   check("match_stake_amounts", sql`${table.entryAmount}>0 and ${table.potTotal}>=${table.entryAmount} and ${table.potTotal}<=9007199254740991`)]);
 
 export const achievementDefinitions = pgTable("achievement_definitions", {
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  hasGrants: boolean("has_grants").notNull().default(false),
   color: text("color"),
   imageUrl: text("image_url").notNull().default(""),
   id: uuid("id").primaryKey().defaultRandom(), name: text("name").notNull(), icon: text("icon").notNull(),
@@ -297,11 +299,12 @@ export const achievementDefinitions = pgTable("achievement_definitions", {
   check("achievement_game_scope", sql`${table.gameId} is null or ${table.metric} in ('games','wins','defeats')`),
   check("achievement_definition_valid", sql`char_length(${table.name}) between 1 and 80 and ${table.order} >= 0 and ${table.version} > 0`)]);
 export const achievementLevels = pgTable("achievement_levels", {
+  retiredAt: timestamp("retired_at", { withTimezone: true }),
   icon: text("icon"),
   color: text("color"), imageUrl: text("image_url").notNull().default(""),
   id: uuid("id").primaryKey().defaultRandom(), achievementId: uuid("achievement_id").notNull().references(() => achievementDefinitions.id),
   target: bigint("target", { mode: "number" }).notNull(), description: text("description").notNull(),
-}, table => [uniqueIndex("achievement_level_target_unique").on(table.achievementId, table.target),
+}, table => [uniqueIndex("achievement_level_target_unique").on(table.achievementId, table.target).where(sql`${table.retiredAt} is null`),
   check("achievement_level_valid", sql`${table.target} between 1 and 9007199254740991 and char_length(${table.description}) between 1 and 240`)]);
 export const achievementUnlocks = pgTable("achievement_unlocks", {
   id: uuid("id").primaryKey().defaultRandom(), userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -318,6 +321,7 @@ export const achievementRevocations = pgTable("achievement_revocations", {
 ]);
 
 export const emblems = pgTable("emblems", {
+  hasGrants: boolean("has_grants").notNull().default(false),
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(), description: text("description").notNull(), imageUrl: text("image_url").notNull().default(""),
   icon: text("icon").notNull(), color: text("color"), active: boolean("active").notNull().default(false),

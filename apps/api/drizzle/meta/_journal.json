@@ -379,6 +379,13 @@
       "when": 1796019354475,
       "tag": "0053_achievement_level_icon",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796020352980,
+      "tag": "0054_achievement_catalog_lifecycle",
+      "breakpoints": true
     }
   ]
 }

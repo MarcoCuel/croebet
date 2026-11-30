@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { achievementWriteSchema, emblemWriteSchema, revokeAwardSchema, type AchievementDefinition, type Emblem, type EarnedEmblem } from '@croebet/shared';
+import { achievementWriteSchema, emblemWriteSchema, type AchievementDefinition, type Emblem, type EarnedEmblem } from '@croebet/shared';
 import { lucideIconNodes } from '@croebet/shared/lucide-icon-nodes';
 import { startPublicApi } from '../public-api-fixture';
 
@@ -20,7 +20,7 @@ async function readBody(req: import("node:http").IncomingMessage) {
   for await (const chunk of req) raw += chunk;
   return JSON.parse(raw);
 }
-const definition=():AchievementDefinition=>({id:randomUUID(),name:'Só mais uma',icon:'playing-cards',imageUrl:'',color:null,metric:'games',gameId:null,active:true,order:0,version:1,levels:[1,25,100].map((target,i)=>({id:randomUUID(),target,color:null,imageUrl:'',description:`Complete ${target} partidas.`,locked:i===0}))});
+const definition=():AchievementDefinition=>({id:randomUUID(),name:'Só mais uma',icon:'playing-cards',imageUrl:'',color:null,metric:'games',gameId:null,active:true,hasGrants:true,order:0,version:1,levels:[1,25,100].map((target,i)=>({id:randomUUID(),target,color:null,imageUrl:'',description:`Complete ${target} partidas.`,locked:i===0}))});
 test.beforeAll(async()=>{closeApi=await startPublicApi(()=>signedIn?user:null,async(req,res)=>{
   const path=new URL(req.url??'/','http://fixture').pathname;
   if(path==='/api/v1/auth/csrf'){res.setHeader('content-type','application/json');res.end(JSON.stringify({token:'fixture'}));return true;}
@@ -37,10 +37,11 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>signedIn?user:null,as
     beta = { ...input, color: input.color ?? null, id: randomUUID(), version: 1, archivedAt: null, hasGrants: false };
     return send(beta);
   }
-  if (beta && path === `/api/v1/admin/emblems/${beta.id}/archive` && req.method === "POST") {
+  if (beta && [`/api/v1/admin/emblems/${beta.id}/archive`, `/api/v1/admin/emblems/${beta.id}/restore`].includes(path) && req.method === "POST") {
     const { version } = await readBody(req);
-    if (version !== beta.version) throw Error("Versão esperada para arquivar.");
-    beta = { ...beta, archivedAt: date, active: false, version: version + 1 };
+    if (version !== beta.version) throw Error("Versão esperada para alterar publicação.");
+    const archive = path.endsWith("/archive");
+    beta = { ...beta, archivedAt: archive ? date : null, active: !archive, version: version + 1 };
     return send({ ok: true });
   }
   if (beta && path === `/api/v1/admin/emblems/${beta.id}`) return send(beta);
@@ -56,7 +57,7 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>signedIn?user:null,as
       color: beta.color, level: null, iconNode: [["path", { d: "M4 4h16v16H4z" }]] }];
     return send({ granted: 1 });
   }
-  if (path === "/api/v1/me/emblems") return send({ items: earned, showcase });
+  if (path === "/api/v1/me/emblems") return send(beta?.archivedAt ? { items: [], showcase: [] } : { items: earned, showcase });
   if (path === "/api/v1/me/emblems/showcase") {
     showcase = (await readBody(req)).ids;
     return send({ ids: showcase });
@@ -77,21 +78,25 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>signedIn?user:null,as
   if (req.method === "DELETE") {
     const entry = definitions.find(item => path.endsWith(item.id));
     const payload = await readBody(req);
-    if (!entry || payload.version !== entry.version || entry.levels.some(level => level.locked)) {
+    if (!entry || payload.version !== entry.version || entry.hasGrants) {
       res.statusCode = 409;
       return send({ error: { message: "Esta conquista já tem desbloqueios." } });
     }
     definitions = definitions.filter(item => item !== entry);
     return send({ ok: true });
   }
-  if (path === `/api/v1/admin/achievements/${definitions[0]?.id}/revoke`) {
-    const input = revokeAwardSchema.parse(await readBody(req));
-    expect(input).toEqual({ userId: user.id, reason: "Conquista de teste" });
-    definitions[0].levels.forEach(level => { level.locked = false; });
+  const statusChange = definitions.find(entry => [
+    `/api/v1/admin/achievements/${entry.id}/archive`, `/api/v1/admin/achievements/${entry.id}/restore`,
+  ].includes(path));
+  if (statusChange && req.method === "POST") {
+    const { version } = await readBody(req);
+    if (version !== statusChange.version) throw Error("Versão esperada para alterar publicação.");
+    const archive = path.endsWith("/archive");
+    Object.assign(statusChange, { archivedAt: archive ? date : null, active: !archive, version: version + 1 });
     return send({ ok: true });
   }
   if (path === `/api/v1/admin/achievements/${definitions[0]?.id}/recipients`) {
-    const items = definitions[0].levels.some(level => level.locked)
+    const items = definitions[0].hasGrants
       ? [{ id: user.id, username: user.username, earnedAt: date, source: "progress" }] : [];
     return send({ items, total: items.length, pending: 0, before: date, hasMore: false });
   }
@@ -103,7 +108,7 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>signedIn?user:null,as
   if(!parsed.success){res.statusCode=400;res.end(JSON.stringify({error:{message:parsed.error.issues[0].message}}));return true;}
   const body=parsed.data;
   const old=definitions.find(d=>path.endsWith(d.id));
-  const saved={...body,id:old?.id??randomUUID(),version:(old?.version??0)+1,levels:body.levels.map(l=>({...l,locked:old?.levels.find(o=>o.id===l.id)?.locked??false}))};
+  const saved={...body,id:old?.id??randomUUID(),version:(old?.version??0)+1,hasGrants:old?.hasGrants??false,levels:body.levels.map(l=>({...l,locked:old?.levels.find(o=>o.id===l.id)?.locked??false}))};
   definitions=old?definitions.map(d=>d.id===old.id?saved:d):[...definitions,saved];res.end(JSON.stringify(saved));return true;
 });});
 test.afterAll(async()=>{await closeApi?.();});
@@ -144,17 +149,20 @@ test('admin cria conquista com níveis livres, edita e desativa sem trocar o des
   await expect(page.getByText('Conquista salva.',{exact:true})).toBeVisible();
   await page.goto('/conquistas');await expect(page.getByRole('heading',{name:'Volto sempre',exact:true})).toHaveCount(0);
 });
-test('admin protege metas já conquistadas e mantém inclusão de níveis',async({page})=>{
-  await page.goto(`/admin/conquistas/${definitions[0].id}`);
-  await expect(page.getByRole('combobox',{name:/^Métrica/})).toBeDisabled();
-  await expect(page.getByLabel('Meta',{exact:true}).first()).toBeDisabled();
-  await expect(page.getByRole('button',{name:'Remover nível 1'})).toBeDisabled();
-  await expect(page.getByLabel('Descrição',{exact:true}).first()).toBeEditable();
+test('admin altera métrica e meta já conquistada e consulta os destinatários', async ({ page }) => {
+  const item = definitions[0];
+  await page.goto(`/admin/conquistas/${item.id}`);
+  await page.getByRole('combobox', { name: /^Métrica/ }).selectOption('wins');
+  await page.getByLabel('Meta', { exact: true }).first().fill('10');
+  await expect(page.getByText(/os níveis exibidos serão recalculados/)).toBeVisible();
+  await page.getByRole('button', { name: 'Salvar conquista' }).click();
+  await expect(page.getByText('Conquista salva.', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: /^Métrica/ })).toHaveValue('wins');
+  await expect(page.getByLabel('Meta', { exact: true }).first()).toHaveValue('10');
   await page.getByRole('button', { name: 'Consultar histórico' }).click();
   await expect(page.getByRole('list', { name: 'Destinatários' })).toContainText('@Tonho');
-  await expect(page.getByRole('list', { name: 'Destinatários' })).toContainText('Progresso');
-  await page.getByRole('button',{name:'Adicionar nível',exact:true}).click();
-  await expect(page.getByLabel('Meta',{exact:true})).toHaveCount(4);
+  await expect(page.getByRole('button', { name: /Revogar/ })).toHaveCount(0);
 });
 test('visitante redireciona e falha de serviço permite retentativa sem zerar o progresso',async({page})=>{
   signedIn=false;await page.goto('/conquistas');await expect(page).toHaveURL('/');
@@ -273,6 +281,13 @@ test("admin distribui Beta Tester para resgates anteriores e jogador destaca no 
   await expect(page.getByText("Resgate anterior", { exact: false })).toBeVisible();
 
   await page.goto("/conquistas");
+  await expect(page.getByRole("button", { name: "Destacar Beta Tester" })).toHaveCount(0);
+  await page.goto(`/admin/conquistas/emblemas/${beta?.id}`);
+  await page.getByRole("button", { name: "Reativar conquista" }).click();
+  await page.getByRole("button", { name: "Confirmar reativação" }).click();
+  await expect(page.getByRole("button", { name: "Arquivar conquista" })).toBeVisible();
+
+  await page.goto("/conquistas");
   await expect(page.getByRole("button", { name: "Marcar como vistos" })).toBeVisible();
   const tile = page.getByRole("button", { name: "Destacar Beta Tester" });
   if (!isMobile) {
@@ -297,26 +312,25 @@ test("admin distribui Beta Tester para resgates anteriores e jogador destaca no 
   await expect(page.getByText("Participou do Beta do Croebet.", { exact: true })).toBeVisible();
 });
 
-test("admin revoga a última concessão antes de excluir uma conquista", async ({ page }) => {
+test("admin arquiva conquista concedida e exclui cadastro sem concessões", async ({ page }) => {
   const item = definitions[0];
   await page.goto(`/admin/conquistas/${item.id}`);
-  const trigger = page.getByRole("button", { name: "Excluir conquista", exact: true });
-  await expect(trigger).toBeDisabled();
-  await page.getByRole("button", { name: "Consultar histórico" }).click();
-  await page.getByRole("button", { name: "Revogar de @Tonho" }).click();
-  const revoke = page.getByRole("dialog", { name: "Revogar conquista?" });
-  await expect(revoke.getByRole("button", { name: "Confirmar revogação" })).toBeDisabled();
-  await revoke.getByLabel("Motivo da revogação").fill("Conquista de teste");
-  await revoke.getByRole("button", { name: "Confirmar revogação" }).click();
-  await expect(page.getByText("Nenhuma conta encontrada.")).toBeVisible();
-  await expect(trigger).toBeEnabled();
-  await trigger.click();
-  const dialog = page.getByRole("dialog", { name: "Excluir conquista?" });
-  await dialog.getByRole("button", { name: "Cancelar" }).click();
-  await expect(dialog).toBeHidden();
-  expect(definitions).toHaveLength(1);
-  await trigger.click();
-  await dialog.getByRole("button", { name: "Confirmar exclusão" }).click();
+  await expect(page.getByRole("button", { name: "Excluir conquista", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Arquivar conquista" }).click();
+  await page.getByRole("button", { name: "Confirmar arquivamento" }).click();
   await expect(page).toHaveURL("/admin/conquistas");
-  await expect(page.getByText(item.name, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: new RegExp(item.name) })).toHaveCount(0);
+  await page.getByRole("button", { name: /Arquivadas/ }).click();
+  await page.getByRole("link", { name: new RegExp(item.name) }).click();
+  await page.getByRole("button", { name: "Consultar histórico" }).click();
+  await expect(page.getByRole("list", { name: "Destinatários" })).toContainText("@Tonho");
+
+  const unused = { ...definition(), name: "Criada por engano", hasGrants: false };
+  unused.levels.forEach(level => { level.locked = false; });
+  definitions.push(unused);
+  await page.goto(`/admin/conquistas/${unused.id}`);
+  await page.getByRole("button", { name: "Excluir conquista", exact: true }).click();
+  await page.getByRole("button", { name: "Confirmar exclusão" }).click();
+  await expect(page).toHaveURL("/admin/conquistas");
+  await expect(page.getByText(unused.name, { exact: true })).toHaveCount(0);
 });

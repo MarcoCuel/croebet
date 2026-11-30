@@ -4,7 +4,8 @@ import { useState, type ReactNode } from "react";
 import type { TableViewportHeader } from "@/three/table/table-viewport";
 import { X } from "lucide-react";
 import type { LoveAction, LoveView, MatchParticipant } from "@croebet/shared";
-import { GameActionBar } from "../game-action-bar";
+import { GameActionBar, GameShortcutButton } from "../game-action-bar";
+import { useGameActionBar } from "../use-game-action-bar";
 import { Button } from "@/components/ui/button";
 import { classic, modern, loveRoles } from "./love-card";
 import { LoveScene } from "./love-scene";
@@ -78,11 +79,18 @@ function LoveDecision({ state, busy, play, viewerSeat, participants, onAnimating
     const action = selected.find(action => action.target === target && action.guess === guess);
     if (action && !busy) { setCard(null); setTarget(null); void play(action); }
   };
-  const draw = () => { if (state.legalActions.some(a => a.type === "next")) void play({ type: "next" }); };
-  const actionBar = replayControls ? <GameActionBar contained wide>{replayControls}</GameActionBar> : <GameActionBar contained>
-      <h2 role="status" className="text-sm font-medium" aria-live="polite">{moving ? "Movendo cartas" : instruction || status}</h2>
-      {canContinue && <Button disabled={busy || moving} onClick={() => void play({ type: "continue" })}>Continuar</Button>}
-      {!busy && !moving && state.legalActions.some(a => a.type === "next") && <Button onClick={draw}>Próxima rodada</Button>}
+  const canAdvance = !busy && !moving && state.legalActions.some(action => action.type === "next");
+  const draw = () => { if (canAdvance) void play({ type: "next" }); };
+  const continueInspection = () => { void play({ type: "continue" }); };
+  const actionBarSettings = useGameActionBar("love-letter", [
+    { id: "continue", label: "Continuar", run: !replayControls && canContinue && !busy && !moving ? continueInspection : undefined },
+    { id: "next", label: "Próxima rodada", run: !replayControls && canAdvance ? draw : undefined },
+  ]);
+  const [continueShortcut, nextShortcut] = actionBarSettings.shortcuts.map(shortcut => shortcut.key);
+  const actionBar = replayControls ? <GameActionBar contained wide>{replayControls}</GameActionBar> : <GameActionBar contained
+    settings={actionBarSettings} status={moving ? "Movendo cartas" : instruction || status}>
+      {canContinue && <GameShortcutButton label="Continuar" shortcut={continueShortcut} disabled={busy || moving} onClick={continueInspection} />}
+      {canAdvance && <GameShortcutButton label="Próxima rodada" shortcut={nextShortcut} onClick={draw} />}
       {(card !== null || chosen.length > 0) && <Button size="icon-sm" variant="secondary" aria-label="Cancelar escolha" onClick={() => { setCard(null); setTarget(null); setChosen([]); }}><X className="size-4" /></Button>}
       {chosen.length > 0 && <p className="text-xs text-muted">Manter: {names[hand[chosen[0]]]}{chosen.length > 1 && ` · Devolver: ${chosen.slice(1).map(index => names[hand[index]]).join(", ")}`}</p>}
       {card !== null && <p className="max-w-sm text-xs text-muted">{loveRoles[names[card]].effect}</p>}
@@ -92,7 +100,7 @@ function LoveDecision({ state, busy, play, viewerSeat, participants, onAnimating
     <LoveScene header={header} actions={actionBar} view={state} viewer={viewerSeat} participants={participants} selected={card} target={target} labels={labels} onAnimating={value => { setMoving(value); onAnimating?.(value); }}
       onCard={index => state.pending ? chooseKeep(index) : chooseCard(hand[index])} onSeat={chooseTarget} eligible={busy ? [] : targets}
       guesses={!busy && target !== null ? guesses.map(value => ({ value, label: `Adivinhar ${value} · ${names[value]}` })) : []} onGuess={submitGuess}
-      canDraw={!busy && state.legalActions.some(a => a.type === "next")}
+      canDraw={canAdvance}
       deckLabel={state.phase === "summary" && state.legalActions.some(a => a.type === "next") ? "Distribuir próxima rodada" : "Baralho"}
       onDraw={draw} />
 

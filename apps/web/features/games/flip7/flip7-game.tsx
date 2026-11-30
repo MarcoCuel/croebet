@@ -10,7 +10,8 @@ import {cancellationRules,CancellationNotice,proposeCancellation} from "../match
 import { Flip7ReplayControls, useFlip7Replay, type ResultMetadata } from "./flip7-replay";
 import { Flip7Result } from "./flip7-result";
 import { GameResultActions } from "../game-result";
-import { GameActionBar, GameDrawActions, GameActionShortcuts } from "../game-action-bar";
+import { GameActionBar, GameShortcutButton } from "../game-action-bar";
+import { shortcutLabel, useGameActionBar } from "../use-game-action-bar";
 import { GameTableLayout } from "../game-table-layout";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { GameControls } from "../game-controls";
@@ -601,15 +602,28 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   }, [game, ownSeat, turnSeat, turnReady, turnKey, playSound, matchInfo?.code]);
 
   const displayGame = useMemo(() => game ? gameWithPlayerNames(game, tableParticipants) : null, [game, tableParticipants]);
+  const turnPlayer = game?.players[game.turn];
+  const human = !replay && connected && turnSeat !== undefined && ownSeat === turnSeat
+    && game?.players[turnSeat]?.kind === "human" && !busy && !frames.length && !commandError;
+  const automaticZero = game?.mode === "vengeance" && turnPlayer?.cards.some(card => card.type === "zero");
+  const playable = !sceneAnimating && !resolvingCardFinished && !automaticZero && !flight && !movingCards
+    && game?.phase === "playing" && !game.pending && !game.forced && game.bonusChoice == null && human && turnPlayer?.hasDrawn;
+  const draw = () => { void send({ type: "draw" }); };
+  const stop = () => { void send({ type: "stay" }); };
+  const canDraw = !!playable && !exitOpen && !leaving;
+  const canStop = canDraw && !!game && !!turnPlayer && canStay(turnPlayer, game);
+  const actionBarSettings = useGameActionBar("flip7", [
+    { id: "draw", label: "Comprar", defaultKey: "Enter", run: canDraw ? draw : undefined },
+    { id: "stop", label: "Parar", defaultKey: "Escape", run: canStop ? stop : undefined },
+  ]);
+  const [drawShortcut, stopShortcut] = actionBarSettings.shortcuts.map(shortcut => shortcut.key);
+
   if (!game || !displayGame) return null;
   const visibleGame = gameWithPlayerNames(((flight && !landed) || movingCards) ? presentationBefore ?? game : game, tableParticipants);
   const current = displayGame.players[game.turn];
   const actor = displayGame.players[game.bonusChoice ?? game.pending?.source ?? game.turn];
   const spectator = !replay && (ownSeat == null || displayGame.players[ownSeat]?.kind !== "human");
   const playerSeats = displayGame.players.map((_, index) => (index + (spectator ? 0 : ownSeat ?? 0)) % displayGame.players.length);
-  const human = !replay && connected && ownSeat===(game.bonusChoice ?? game.pending?.source ?? game.turn) && actor.kind === "human" && !busy && !frames.length && !commandError;
-  const automaticZero = game.mode === "vengeance" && current.cards.some(card => card.type === "zero");
-  const playable = !sceneAnimating && !resolvingCardFinished && !automaticZero && !flight && !movingCards && game.phase === "playing" && !game.pending && !game.forced && game.bonusChoice == null && human && current.hasDrawn;
   const validTargets = targets(game);
   const canChooseSeat = (seat: number) => !resolvingCardFinished && !flight && !movingCards && human
     && (game.bonusChoice != null || (game.phase === "playing" && !!game.pending && validTargets.includes(seat)));
@@ -671,7 +685,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
         <svg className="absolute inset-0 size-full font-normal normal-nums" viewBox="0 0 100 150" preserveAspectRatio="none" aria-hidden="true">
           <text x="50" y="155" textAnchor="middle" fill="currentColor" fontSize={game.deckCount > 9 ? 80 : 126} letterSpacing="-0.05em">{game.deckCount}</text>
         </svg>
-        <Button variant="flat" disabled={!playable || exitOpen || leaving} aria-label="Comprar carta do baralho" title={playable ? "Comprar carta (Enter)" : "Aguarde sua vez de comprar"} onClick={() => send({ type: "draw" })} className="absolute inset-0 z-30 size-full rounded-2xl p-0 hover:bg-contrast/10 disabled:opacity-100 focus-visible:border-foreground">
+        <Button variant="flat" disabled={!canDraw} aria-label="Comprar carta do baralho" aria-keyshortcuts={canDraw ? drawShortcut : undefined} title={canDraw ? (drawShortcut ? `Comprar carta (${shortcutLabel(drawShortcut)})` : "Comprar carta") : "Aguarde sua vez de comprar"} onClick={draw} className="absolute inset-0 z-30 size-full rounded-2xl p-0 hover:bg-contrast/10 disabled:opacity-100 focus-visible:border-foreground">
           <span className="sr-only">Comprar carta do baralho</span>
         </Button>
       </div>
@@ -682,19 +696,27 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     </div>
   );
 
-  const actionBar = <GameActionBar wide={replay?.active} contained={tableView.view === "3d"} above={tableView.view === "classic" ? deckPanel : undefined}>
-          {replay ? <>{replay.active ? replay.controls : <h2 className="text-sm font-medium">{replay.finished ? status : "Partida encerrada"}</h2>}{!replay.finished && !replay.active && <Button onClick={replay.restart}>Replay</Button>}{game.phase === "over" && !replay.loading && <Button ref={resultTriggerRef} size="sm" variant="secondary" onClick={() => { setResultReady(true); setResultDismissed(false); }}>Ver resultado</Button>}</> : <>
-          <h2 className="text-sm font-medium" aria-live="polite">{flight ? `${displayGame.players[flight.target].name} está recebendo uma carta` : (movingCards || sceneAnimating) ? "Movendo cartas" : status}</h2>
-          {playable && <GameDrawActions onDraw={() => { void send({ type: "draw" }); }} onStop={() => { void send({ type: "stay" }); }} canStop={canStay(current, game)} />}
-          {selectingCards && <div className="flex gap-2">
-            <Button disabled={!validSelection || sceneAnimating} onClick={() => send({ type: "cards", cards: selectedCards })}>Confirmar</Button>
-            <Button variant="secondary" onClick={() => swapPreview ? animateSwapPreview(swapPreview, true) : setSelectedCards([])}>Cancelar</Button>
-          </div>}
-          {!resolvingCardFinished && !flight && !movingCards && game.bonusChoice != null && human && <Button onClick={() => send({ type: "bonus", target: null })}>Ganhar 15 pontos</Button>}
-          {game.phase === "over" && !flight && !movingCards && <Button ref={resultTriggerRef} onClick={() => { setResultReady(true); setResultDismissed(false); }}>Ver resultado</Button>}
-          </>}
-
-      </GameActionBar>;
+  const actionBar = <GameActionBar wide={replay?.active} contained={tableView.view === "3d"}
+    above={tableView.view === "classic" ? deckPanel : undefined}
+    settings={replay ? undefined : actionBarSettings}
+    status={flight ? `${displayGame.players[flight.target].name} está recebendo uma carta` : (movingCards || sceneAnimating) ? "Movendo cartas" : status}>
+    {replay ? <>
+      {replay.active ? replay.controls : <h2 className="text-sm font-medium">{replay.finished ? status : "Partida encerrada"}</h2>}
+      {!replay.finished && !replay.active && <Button onClick={replay.restart}>Replay</Button>}
+      {game.phase === "over" && !replay.loading && <Button ref={resultTriggerRef} size="sm" variant="secondary" onClick={() => { setResultReady(true); setResultDismissed(false); }}>Ver resultado</Button>}
+    </> : <>
+      {playable && <>
+        <GameShortcutButton className="min-w-24" label="Comprar" shortcut={drawShortcut} disabled={!canDraw} onClick={draw} />
+        <GameShortcutButton className="min-w-24" label="Parar" shortcut={stopShortcut} variant="secondary" disabled={!canStop} onClick={stop} />
+      </>}
+      {selectingCards && <div className="flex gap-2">
+        <Button disabled={!validSelection || sceneAnimating} onClick={() => send({ type: "cards", cards: selectedCards })}>Confirmar</Button>
+        <Button variant="secondary" onClick={() => swapPreview ? animateSwapPreview(swapPreview, true) : setSelectedCards([])}>Cancelar</Button>
+      </div>}
+      {!resolvingCardFinished && !flight && !movingCards && game.bonusChoice != null && human && <Button onClick={() => send({ type: "bonus", target: null })}>Ganhar 15 pontos</Button>}
+      {game.phase === "over" && !flight && !movingCards && <Button ref={resultTriggerRef} onClick={() => { setResultReady(true); setResultDismissed(false); }}>Ver resultado</Button>}
+    </>}
+  </GameActionBar>;
 
   const tableHeader = { identity: <>
             {tableView.view === "3d" && <span data-game-title className="text-sm font-medium">Flip 7</span>}
@@ -783,7 +805,6 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
 
   return (
     <Surface ref={boardRef} className="relative isolate @container bg-transparent p-0 sm:p-0" role="region" aria-label="Mesa de Flip7">
-      <GameActionShortcuts onDraw={playable && !exitOpen && !leaving ? () => { void send({ type: "draw" }); } : undefined} onStop={playable && !exitOpen && !leaving && canStay(current, game) ? () => { void send({ type: "stay" }); } : undefined} />
       {tableView.view === "classic" && actionBar}
       {!replay && !connected && <p role="status" className="text-sm text-muted">Reconectando à partida…</p>}
           {commandError && <div role="alert" className="mb-4 flex flex-wrap items-center gap-4 text-sm"><p>{commandError}</p><Button variant="secondary" onClick={() => { const action = pendingCommand.current?.action; if (action) void send(action); }}>Tentar novamente</Button><Button variant="secondary" onClick={() => router.refresh()}>Recarregar partida</Button></div>}
@@ -792,14 +813,14 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
         player: entry.player === undefined ? undefined : playerProfile(tableParticipants, entry.player, visibleGame.players[entry.player].name),
         card: entry.card ? <PlayingCard card={entry.card} compact /> : undefined,
       }))}>
-        <div className={cn("min-w-0", tableView.view !== "3d" && "pb-60 sm:pb-64")}>
+        <div className={cn("min-w-0", tableView.view !== "3d" && "pb-68 sm:pb-72")}>
           {tableView.view === "classic" && <MatchHeader {...tableHeader}><div className="mb-4 flex flex-wrap items-center gap-3">{tableHeader.identity}{tableHeader.controls}</div></MatchHeader>}
           {!replay && matchInfo && <CancellationNotice match={matchInfo}/>}
           {tableView.view === "3d" ? <FlipScene header={tableHeader} actions={actionBar} key={replay?.epoch ?? "live"} game={displayGame} summaryGame={sceneAnimating ? presentationBefore ?? game : game} localPlayer={!spectator} participants={tableParticipants} viewer={ownSeat ?? 0}
             interactive={!sceneAnimating && human} eligible={!resolvingCardFinished && !replay && ownSeat === game.pending?.source && actor.kind === "human" ? [...new Set(eligibleCards)] : []} targetSeats={!resolvingCardFinished && human ? validTargets : []} selected={selectedCards}
             onCard={id => { if (game.pending?.card.type === "swap") setSelectedCards(ids => ids.includes(id) ? [] : ids.length >= 2 ? [id] : [...ids, id]); else void send({ type: "cards", cards: [id] }); }}
             onSeat={chooseSeat}
-            canDraw={playable && !exitOpen && !leaving} onDraw={() => void send({ type: "draw" })} status="" onAnimating={setSceneAnimating} animate={!!presentationBefore} held={resolvingCard} paused={replay?.paused} timeScale={replay ? 1000 / replay.delay : 1}>
+            canDraw={canDraw} onDraw={draw} status="" onAnimating={setSceneAnimating} animate={!!presentationBefore} held={resolvingCard} paused={replay?.paused} timeScale={replay ? 1000 / replay.delay : 1}>
           </FlipScene> : <>
           <div className={cn("grid auto-rows-fr items-stretch gap-4", displayGame.players.length === 2 ? "@[40rem]:grid-cols-2" : "@[44rem]:grid-cols-[repeat(auto-fit,minmax(400px,1fr))]")}>
             {playerSeats.map(i => {

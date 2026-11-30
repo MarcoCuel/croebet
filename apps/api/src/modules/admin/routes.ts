@@ -1,8 +1,8 @@
-import { readEmblem, readEmblemCatalog, readEmblemCollection, readEmblemRecipients, readAchievementRecipients, saveEmblem, removeEmblem, revokeEmblem, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../achievements/emblems.ts";
+import { readEmblem, readEmblemCatalog, readEmblemCollection, readEmblemRecipients, readAchievementRecipients, saveEmblem, changeEmblemStatus, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../achievements/emblems.ts";
 import { tableVisualPresetSchema } from "@croebet/shared";
 import { readTableVisualSettings, saveTableVisualSettings } from "./table-visual-settings.ts";
-import { achievementWriteSchema, emblemWriteSchema, distributeEmblemSchema, showcaseSchema, revokeAwardSchema } from "@croebet/shared";
-import { readAchievementDefinitions, readAchievementDefinition, saveAchievement, deleteAchievement, revokeAchievement, readOwnAchievements } from "../achievements/service.ts";
+import { achievementWriteSchema, emblemWriteSchema, distributeEmblemSchema, showcaseSchema } from "@croebet/shared";
+import { readAchievementDefinitions, readAchievementDefinition, saveAchievement, changeAchievementStatus, readOwnAchievements } from "../achievements/service.ts";
 import { mediaQuerySchema, mediaMaxBytes, mediaContentTypes, mediaUpdateSchema } from "@croebet/shared";
 import type { ImageStorage } from "../storage/images.ts";
 import { validImageKey } from "../storage/images.ts";
@@ -115,20 +115,14 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
   app.patch("/api/v1/games/:id/playtest", (request, reply) => run(request, reply, false, actor =>
     gamePlaytestInterest(pool, id(request), actor.id, playtestInterestSchema.parse(request.body).interested)));
   const catalogActionSchema = z.object({ version: z.number().int().nonnegative() }).strict();
-  app.delete("/api/v1/admin/achievements/:id", (request, reply) => run(request, reply, true, (actor, hash) =>
-    deleteAchievement(pool, actor.id, hash, id(request), catalogActionSchema.parse(request.body).version)));
-  app.delete("/api/v1/admin/emblems/:id", (request, reply) => run(request, reply, true, (actor, hash) =>
-    removeEmblem(pool, actor.id, hash, id(request), catalogActionSchema.parse(request.body).version, false)));
-  app.post("/api/v1/admin/achievements/:id/revoke", (request, reply) => run(request, reply, true, (actor, hash) => {
-    const input = revokeAwardSchema.parse(request.body);
-    return revokeAchievement(pool, actor.id, hash, id(request), input.userId, input.reason);
-  }));
-  app.post("/api/v1/admin/emblems/:id/revoke", (request, reply) => run(request, reply, true, (actor, hash) => {
-    const input = revokeAwardSchema.parse(request.body);
-    return revokeEmblem(pool, actor.id, hash, id(request), input.userId, input.reason);
-  }));
-  app.post("/api/v1/admin/emblems/:id/archive", (request, reply) => run(request, reply, true, (actor, hash) =>
-    removeEmblem(pool, actor.id, hash, id(request), catalogActionSchema.parse(request.body).version, true)));
+  for (const [resource, changeStatus] of [["achievements", changeAchievementStatus], ["emblems", changeEmblemStatus]] as const) {
+    app.delete(`/api/v1/admin/${resource}/:id`, (request, reply) => run(request, reply, true, (actor, hash) =>
+      changeStatus(pool, actor.id, hash, id(request), catalogActionSchema.parse(request.body).version, "delete")));
+    for (const action of ["archive", "restore"] as const) {
+      app.post(`/api/v1/admin/${resource}/:id/${action}`, (request, reply) => run(request, reply, true, (actor, hash) =>
+        changeStatus(pool, actor.id, hash, id(request), catalogActionSchema.parse(request.body).version, action)));
+    }
+  }
   app.get("/api/v1/me/achievements", (request, reply) => run(request, reply, false, async (actor, hash) => readOwnAchievements(pool, actor.id, hash)));
   app.get("/api/v1/admin/achievements", (request, reply) => run(request, reply, true, async () => readAchievementDefinitions(pool)));
   app.get("/api/v1/admin/achievements/:id", (request, reply) => run(request, reply, true, async () => readAchievementDefinition(pool, id(request))));

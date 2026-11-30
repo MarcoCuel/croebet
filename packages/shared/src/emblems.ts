@@ -41,8 +41,3 @@ export const emblemDistributionSchema = z.object({ granted: z.number().int().non
 export type EmblemCollectionData = z.infer<typeof emblemCollectionSchema>;
 export type EmblemRecipientPage = z.infer<typeof emblemRecipientsSchema>;
 export type EmblemDistributionInput = z.infer<typeof distributeEmblemSchema>;
-
-export const revokeAwardSchema = z.object({
-  userId: z.uuid(),
-  reason: z.string().trim().min(1, "Informe o motivo.").max(256),
-}).strict();

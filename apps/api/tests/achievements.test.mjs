@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { achievementWriteSchema, emblemWriteSchema, revokeAwardSchema, showcaseSchema } from '@croebet/shared';
-import { validateAchievementChanges, readOwnAchievements } from '../dist/modules/achievements/service.js';
+import { achievementWriteSchema, emblemWriteSchema, showcaseSchema } from '@croebet/shared';
+import { readOwnAchievements } from '../dist/modules/achievements/service.js';
 import { createApp } from '../dist/app.js';
 import { authRoutes } from '../dist/modules/auth/routes.js';
 
@@ -16,15 +16,6 @@ test('conquistas aceitam quantidade livre de níveis e exigem metas crescentes, 
   for(const change of [{levels:[]},{levels:[level(0)]},{levels:[level(5),level(5)]},{levels:[level(10),level(1)]},{metric:'sql'},{icon:'<script>'},{version:-1},{imageUrl:'https://example.com/badge.png'},{imageUrl:'javascript:alert(1)'}]) assert.equal(achievementWriteSchema.safeParse({...input(),...change}).success,false);
   const repeated=level(1);
   assert.equal(achievementWriteSchema.safeParse({...input(),levels:[repeated,{...repeated,target:2}]}).success,false);
-});
-test('metas já conquistadas e critério ficam protegidos; textos, publicação e novos níveis continuam editáveis',()=>{
-  const write=input();
-  const before={...write,id:randomUUID(),version:1,levels:write.levels.map((item,i)=>({...item,locked:i===0}))};
-  assert.throws(()=>validateAchievementChanges(before,{...write,metric:'wins'}),{code:'AWARDED_METRIC'});
-  assert.throws(()=>validateAchievementChanges(before,{...write,levels:write.levels.slice(1)}),{code:'AWARDED_LEVEL'});
-  assert.throws(()=>validateAchievementChanges(before,{...write,levels:write.levels.map((item,i)=>i===0?{...item,target:2}:item)}),{code:'AWARDED_LEVEL'});
-  assert.doesNotThrow(()=>validateAchievementChanges(before,{...write,active:false,name:'Novo nome',levels:[...write.levels.map(item=>({...item,description:'Novo texto'})),level(1000)]}));
-  assert.doesNotThrow(()=>validateAchievementChanges({...before,levels:before.levels.map(item=>({...item,locked:false}))},{...write,metric:'wins'}));
 });
 test('consulta revalida conta e sessão na transação antes de conceder níveis e libera conexão ao falhar',async()=>{
   const calls=[];
@@ -46,8 +37,10 @@ test('rotas de conquistas mantêm progresso privado e exigem admin e CSRF para e
   assert.equal((await app.inject(`/api/v1/admin/achievements/${randomUUID()}`)).statusCode,404);
   for (const resource of ["achievements", "emblems"]) {
     assert.equal((await app.inject({ url: `/api/v1/admin/${resource}/${randomUUID()}`, method: "DELETE", payload: { version: 1 } })).statusCode, 403);
-    assert.equal((await app.inject({ url: `/api/v1/admin/${resource}/${randomUUID()}/revoke`, method: "POST",
-      payload: { userId: randomUUID(), reason: "Cadastro de teste" } })).statusCode, 403);
+    for (const action of ["archive", "restore"]) {
+      assert.equal((await app.inject({ url: `/api/v1/admin/${resource}/${randomUUID()}/${action}`, method: "POST",
+        payload: { version: 1 } })).statusCode, 403);
+    }
   }
   for(const method of ['POST','PATCH']) assert.equal((await app.inject({url:`/api/v1/admin/achievements${method==='PATCH'?'/'+randomUUID():''}`,method,payload:input()})).statusCode,403);
 });
@@ -86,11 +79,4 @@ test("emblemas validam vínculo com cupom, janela e destaques únicos", () => {
   assert.equal(showcaseSchema.safeParse({ ids: [ids[0], ids[0]] }).success, false);
   assert.equal(achievementWriteSchema.safeParse({ ...input(), metric: "defeats", gameId: ids[0] }).success, true);
   assert.equal(achievementWriteSchema.safeParse({ ...input(), metric: "accessDays", gameId: ids[0] }).success, false);
-});
-
-test("revogação exige um destinatário e motivo", () => {
-  const userId = randomUUID();
-  assert.deepEqual(revokeAwardSchema.parse({ userId, reason: " Cadastro de teste " }), { userId, reason: "Cadastro de teste" });
-  assert.equal(revokeAwardSchema.safeParse({ userId, reason: "   " }).success, false);
-  assert.equal(revokeAwardSchema.safeParse({ userId: "conta", reason: "Teste" }).success, false);
 });

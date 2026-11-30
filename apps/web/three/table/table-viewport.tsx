@@ -89,7 +89,7 @@ export function TableViewport({ state, presentation, viewer, turn, canDraw, onDr
           <div className="col-start-1 row-start-1 flex min-w-0 flex-wrap items-center gap-4 text-left">{header.identity}</div>
           <div className="col-start-2 row-start-1 min-w-0 justify-self-end @[72rem]:col-start-3">{header.controls}</div>
         </MatchHeader>}
-        {actions && <div className={cn("col-span-2 min-w-0 justify-self-center @[72rem]:col-span-1 @[72rem]:col-start-2 @[72rem]:row-start-1", navbarHeader ? "row-start-1" : "row-start-2")}>{actions}</div>}
+        {actions && <div className={cn("col-span-full min-w-0", navbarHeader ? "row-start-1" : "row-start-2")}>{actions}</div>}
       </div>
       {status && <p role="status" className="rounded-lg bg-background/90 px-3 py-2 text-sm font-medium backdrop-blur-sm">{status}</p>}
       {children && <div className="flex max-w-full flex-wrap items-center justify-center gap-2">{children}</div>}

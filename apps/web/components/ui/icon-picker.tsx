@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { ChevronDown, Shapes } from "lucide-react";
+import { ChevronDown, SquircleDashed } from "lucide-react";
 import { useState } from "react";
 import type { IconName } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ export function IconPicker({ value, onValueChange, disabled = false, emptyLabel 
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild>
       <Button variant="secondary" disabled={disabled} aria-label="Selecionar ícone" className="justify-start">
-        {value ? <LucideIcon name={value} /> : <Shapes className="size-4" aria-hidden="true" />}
+        {value ? <LucideIcon name={value} /> : <SquircleDashed className="size-4" aria-hidden="true" />}
         <span className="min-w-0 truncate">{value ?? emptyLabel}</span>
         <ChevronDown className="ml-auto size-4" aria-hidden="true" />
       </Button>

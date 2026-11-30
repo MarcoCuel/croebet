@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
+import { GameActionBar, GameShortcutButton } from "../game-action-bar";
+import { useGameActionBar } from "../use-game-action-bar";
 import { GameControls } from "../game-controls";
 import { GameTableLayout } from "../game-table-layout";
 import { CancellationNotice } from "../match-cancellation";
@@ -50,20 +52,36 @@ function Rules({ infiltrators }: { infiltrators: number }) {
   </Dialog>;
 }
 
-function ActionForm({ state, busy, play }: { state: SpyfallView; busy: boolean; play: GameTableProps["play"] }) {
-  const [selected, setSelected] = useState("");
+function SpyfallActions({ state, busy, play }: { state: SpyfallView; busy: boolean; play: GameTableProps["play"] }) {
+  const [selection, setSelection] = useState<{ phase: string; value: string }>();
+  const phase = `${state.stage}:${state.round}`;
+  const selected = selection?.phase === phase ? selection.value : "";
   const ballot = state.stage === "ballot";
   const key = (action: SpyfallAction) => action.type === "signal-send" ? action.signal : String(action.target);
   const action = state.legalActions.find(action => key(action) === selected);
-  return <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); if (action && !busy) void play(action); }}>
-    <Select aria-label={ballot ? "Escolha do voto" : "Escolha do sinal"} className="min-w-40 flex-1" value={selected} disabled={busy} onChange={event => setSelected(event.target.value)}>
-      <option value="">{ballot ? "Selecione um jogador" : "Selecione um sinal"}</option>
-      {state.legalActions.map(action => <option key={key(action)} value={key(action)}>
-        {action.type === "signal-send" ? signalNames[action.signal] : action.target === null ? "Abster-se" : state.players[action.target].name}
-      </option>)}
-    </Select>
-    <Button type="submit" className="bg-tertiary text-white" disabled={busy || !action}>{ballot ? "Registrar voto" : "Enviar sinal"}</Button>
-  </form>;
+  const submit = () => { if (action && !busy) void play(action); };
+  const settings = useGameActionBar("spyfall", [
+    { id: "signal", label: "Enviar sinal", run: !ballot && action && !busy ? submit : undefined },
+    { id: "vote", label: "Registrar voto", run: ballot && action && !busy ? submit : undefined },
+  ]);
+  const status = state.legalActions.length > 0
+    ? (ballot ? "Escolha seu voto." : "Escolha um sinal.")
+    : (state.briefing ? "Aguardando a próxima etapa." : "Você está assistindo à partida.");
+  return <GameActionBar contained status={status} settings={settings}>
+    {state.legalActions.length > 0 && (
+      <form className="flex min-w-0 flex-wrap items-center justify-center gap-2" onSubmit={event => { event.preventDefault(); submit(); }}>
+        <Select aria-label={ballot ? "Escolha do voto" : "Escolha do sinal"} className="min-w-40" value={selected} disabled={busy}
+          onChange={event => setSelection({ phase, value: event.target.value })}>
+          <option value="">{ballot ? "Selecione um jogador" : "Selecione um sinal"}</option>
+          {state.legalActions.map(action => <option key={key(action)} value={key(action)}>
+            {action.type === "signal-send" ? signalNames[action.signal] : action.target === null ? "Abster-se" : state.players[action.target].name}
+          </option>)}
+        </Select>
+        <GameShortcutButton type="submit" size="default" className="bg-tertiary text-white" disabled={busy || !action}
+          label={ballot ? "Registrar voto" : "Enviar sinal"} shortcut={settings.shortcuts[ballot ? 1 : 0].key} />
+      </form>
+    )}
+  </GameActionBar>;
 }
 
 export function SpyfallBoard({ state, participants, busy = false, play }: {
@@ -96,17 +114,13 @@ export function SpyfallBoard({ state, participants, busy = false, play }: {
             </div>)}
           </dl>}
         </div>}
-        {play && state.legalActions.length > 0 &&
-          <ActionForm key={`${state.stage}:${state.round}`} state={state} busy={busy} play={play} />}
-        {playing && !state.legalActions.length && <p role="status" className="text-sm text-muted">
-          {briefing ? "Aguardando a próxima etapa." : "Você está assistindo à partida."}
-        </p>}
         {verdict && <p className="text-sm">
           <strong>{verdict.winningFaction === "crew" ? "Equipe da estação venceu." : "Infiltrados venceram."}</strong>
           {" "}Equipe {verdict.crew} × {verdict.infiltrators} Infiltrados
         </p>}
       </section>
     </Card>
+    {play && <SpyfallActions state={state} busy={busy} play={play} />}
     <Card asChild className="grid gap-3">
       <section aria-label="Participantes e sinais">
         <h2 className="text-sm font-semibold">Participantes</h2>
@@ -142,8 +156,8 @@ function Table({ game, room, busy, controls, exit, play, replayControls, audio }
       <MatchHeader identity={identity} controls={tableControls}>
         <div className="flex flex-wrap items-center gap-2">{identity}{tableControls}</div>
       </MatchHeader>
-      {replayControls}
-      <SpyfallBoard state={state} participants={room.participants} busy={busy} play={room.status === "playing" ? play : undefined} />
+      {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
+      <SpyfallBoard state={state} participants={room.participants} busy={busy} play={room.status === "playing" && !replayControls ? play : undefined} />
     </div>
   </GameTableLayout>;
 }
