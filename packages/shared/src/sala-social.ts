@@ -80,6 +80,22 @@ export const socialViewSchema = z
     locations: z.array(z.string()),
     notes: z.array(z.string()),
     hand: z.array(z.number().int()),
+    coup: z.object({
+      deckCount: z.number().int().nonnegative(),
+      ownHand: z.array(z.string()),
+      pending: z.object({
+        action: z.string(),
+        actor: seat,
+        target: seat.optional(),
+        role: z.string().optional(),
+        block: z.object({ seat, role: z.string() }).optional(),
+      }).optional(),
+      seats: z.array(z.object({
+        coins: z.number().int().nonnegative(),
+        hiddenCount: z.number().int().nonnegative(),
+        revealed: z.array(z.string()),
+      })),
+    }).optional(),
     choices: z.array(choiceSchema),
     deadline: z.number().nullable(),
     players: z.array(

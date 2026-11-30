@@ -45,7 +45,10 @@ export function GameActionBar({ children, status, wide = false, contained = fals
             {children && <div className="flex min-h-8 items-center justify-center-safe gap-2 text-center [&>form]:shrink-0">{children}</div>}
           </div>
           <ActionBarSettings settings={settings} />
-        </> : children}
+        </> : <>
+          {status && <div role="status" className="basis-full px-2 py-1 text-center text-sm font-medium wrap-anywhere">{status}</div>}
+          {children}
+        </>}
       </div>
     </div>
   );

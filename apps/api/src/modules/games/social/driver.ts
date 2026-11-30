@@ -36,6 +36,7 @@ export function socialDriver<S extends Base>(
       locations: v.locations ?? [],
       notes: v.privateInfo ?? [],
       hand: v.hand ?? [],
+      ...(v.coup && { coup: v.coup }),
       choices:
         seat !== null && s.players[seat]?.active ? rules.choices(s, seat) : [],
       deadline: v.deadline ?? null,

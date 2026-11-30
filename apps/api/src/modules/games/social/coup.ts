@@ -174,6 +174,24 @@ export const coup: Rules<S> = {
         : "Reivindique um personagem ou use uma ação de renda.",
     ],
     privateInfo: i === null ? [] : s.hands[i].map((v) => "Influência · " + v),
+    coup: {
+      deckCount: s.deck.length,
+      ownHand: i === null ? [] : s.hands[i],
+      ...(s.action && s.phase !== "action" && s.phase !== "over" ? {
+        pending: {
+          action: names[s.action],
+          actor: s.actor,
+          ...(s.target >= 0 && { target: s.target }),
+          ...(claim[s.action] && { role: claim[s.action] }),
+          ...(s.blocker >= 0 && { block: { seat: s.blocker, role: s.blockRole } }),
+        },
+      } : {}),
+      seats: s.shown.map((revealed, seat) => ({
+        coins: s.coins[seat],
+        hiddenCount: s.hands[seat].length,
+        revealed,
+      })),
+    },
     details: s.shown.map(
       (r, j) =>
         s.coins[j] +

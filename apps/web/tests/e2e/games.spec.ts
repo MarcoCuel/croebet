@@ -1408,6 +1408,7 @@ for (const moduleId of socialIds) {
     await closeMatchOptions(page);
 
     const choices = board.getByRole("form", { name: "Ações da partida" });
+    const ownHand = board.getByRole("region", { name: "Sua mão" });
     let expectedKey = projection.choices[0].key;
     let text: string | undefined;
     if (moduleId === "spyfall") {
@@ -1424,6 +1425,26 @@ for (const moduleId of socialIds) {
       await choices.getByLabel("Sua pista").fill(text);
       await expect(card.getByRole("img")).toBeVisible();
       await card.click();
+    } else if (moduleId === "coup") {
+      const opponents = board.getByRole("list", { name: "Influências dos adversários" });
+      await expect(opponents.getByText("Oculta", { exact: true })).toHaveCount(2);
+      await expect(board.getByText("11 cartas", { exact: true })).toBeVisible();
+      await expect(ownHand.getByText(projection.coup!.ownHand[0], { exact: true }).first()).toBeVisible();
+      await expect(ownHand.getByRole("button")).toHaveCount(0);
+      const guide = board.getByRole("region", { name: "Ações do turno" });
+      const bar = board.locator("[data-game-actions]");
+      await expect(guide.getByRole("listitem")).toHaveCount(7);
+      await expect(guide.getByRole("button", { name: /^Renda/ })).toBeEnabled();
+      await expect(guide.getByRole("button", { name: /^Golpe/ })).toBeDisabled();
+      await expect(bar).toHaveCSS("position", "fixed");
+      await guide.getByRole("button", { name: /^Extorsão/ }).click();
+      await expect(bar.getByRole("status")).toContainText("Escolha o alvo de extorsão");
+      await expect(bar.getByRole("button", { name: "Bot 1" })).toBeVisible();
+      await bar.getByRole("button", { name: "Cancelar" }).click();
+      await expect(bar.getByRole("group", { name: "Alvos disponíveis" })).toHaveCount(0);
+      await guide.getByRole("button", { name: /^Extorsão/ }).click();
+      await bar.getByRole("button", { name: "Bot 1" }).click();
+      expectedKey = "steal:1";
     } else {
       await choices.getByRole("button", { name: projection.choices[0].label, exact: true }).first().click();
     }
@@ -1435,5 +1456,35 @@ for (const moduleId of socialIds) {
     const [mobileBoard, mobilePlayers] = await Promise.all([board.boundingBox(), players.boundingBox()]);
     expect(mobilePlayers!.y).toBeGreaterThanOrEqual(mobileBoard!.y + mobileBoard!.height);
     expect(mobilePlayers!.x).toBeCloseTo(mobileBoard!.x, -1);
+
+    if (moduleId === "coup") {
+      const bar = board.locator("[data-game-actions]");
+      await expect(bar.getByRole("link", { name: "Ver ações" })).toBeVisible();
+      const move = (seat: number, key: string) => {
+        state = driver.apply(state, { type: "social-choice", game: moduleId, seat, key });
+      };
+      move(0, "income");
+      move(1, "tax");
+      const challenge = socialViewSchema.parse(driver.projectFor(state, seat));
+      loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 4, state: challenge });
+      await page.reload();
+      await expect(bar.getByRole("status")).toContainText("Bot 1 declarou tributo como Duque.");
+      await expect(board.getByRole("region", { name: "Ações do turno" }).getByRole("listitem")).toHaveCount(7);
+      await bar.getByRole("button", { name: "Aceitar", exact: true }).click();
+      await expect.poll(() => gameCommands[1]).toEqual({ type: "social-choice", game: "coup", seat, key: "pass" });
+      move(0, "pass");
+      for (let turn = 0; turn < 2; turn++) {
+        move(0, "income");
+        move(1, "income");
+      }
+      move(0, "income");
+      move(1, "coup:0");
+      const loss = socialViewSchema.parse(driver.projectFor(state, seat));
+      loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 8, state: loss });
+      await page.reload();
+      await expect(bar.getByRole("status")).toContainText("Escolha a influência que será revelada");
+      await ownHand.getByRole("button").nth(1).click();
+      await expect.poll(() => gameCommands[2]).toEqual({ type: "social-choice", game: "coup", seat, key: "card:1" });
+    }
   });
 }

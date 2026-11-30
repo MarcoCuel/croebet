@@ -1,0 +1,204 @@
+import { useId, useState } from "react";
+import { ArrowLeftRight, Banknote, Coins, Crown, Gift, HandCoins, Skull, Swords } from "lucide-react";
+import type { Choice, SocialView } from "@croebet/shared";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ProfileAvatar } from "@/features/profile/profile-link";
+import { cn } from "@/lib/utils";
+import { GameActionBar } from "../game-action-bar";
+import type { GameTableProps } from "../game-module";
+import { playerProfile } from "../player-name";
+
+const turnActions = [
+  { id: "income", label: "Renda", icon: Banknote, description: "Receba 1 moeda. Sem bloqueio." },
+  { id: "aid", label: "Ajuda externa", icon: Gift, description: "Receba 2 moedas. O Duque pode bloquear." },
+  { id: "coup", label: "Golpe", icon: Swords, description: "Pague 7 moedas para um alvo perder influência. Obrigatório com 10 ou mais. Sem bloqueio." },
+  { id: "tax", label: "Tributo", icon: Crown, role: "Duque", description: "Receba 3 moedas. Sem bloqueio." },
+  { id: "steal", label: "Extorsão", icon: HandCoins, role: "Capitão", description: "Roube até 2 moedas de um alvo. Capitão ou Embaixador podem bloquear." },
+  { id: "exchange", label: "Troca", icon: ArrowLeftRight, role: "Embaixador", description: "Compre 2 cartas e devolva 2 à corte. Sem bloqueio." },
+  { id: "kill", label: "Assassinato", icon: Skull, role: "Assassino", description: "Pague 3 moedas para um alvo perder influência. A Condessa pode bloquear." },
+];
+
+const cardShape = "grid aspect-[3/4] w-16 shrink-0 place-items-center rounded-lg border px-0.5 text-center text-[0.6875rem] font-semibold sm:w-20 sm:text-xs";
+
+function InfluenceCard({ label, hidden, revealed }: { label: string; hidden?: boolean; revealed?: boolean }) {
+  return (
+    <span className={cn(cardShape, hidden || revealed ? "border-contrast/10 bg-contrast/6 text-muted" : "border-brand/35 bg-brand/12", revealed && "border-dashed")}>
+      {revealed && <span className="sr-only">Revelada </span>}
+      {label}
+    </span>
+  );
+}
+
+function CoinCount({ coins }: { coins: number }) {
+  return <span className="inline-flex items-center gap-1 text-xs tabular-nums text-muted">
+    <Coins className="size-3" aria-hidden="true" />{coins} {coins === 1 ? "moeda" : "moedas"}
+  </span>;
+}
+
+export function CoupTable({ state, court, participants, ownSeat, playing, busy, play }: {
+  state: SocialView;
+  court: NonNullable<SocialView["coup"]>;
+  participants: Parameters<typeof playerProfile>[0];
+  ownSeat?: number;
+  playing: boolean;
+  busy: boolean;
+  play?: GameTableProps["play"];
+}) {
+  const guideId = useId();
+  const [targetPrompt, setTargetPrompt] = useState<{ step: number; action: string }>();
+  const ownPlayer = ownSeat === undefined ? undefined : court.seats[ownSeat];
+  const choices = playing && play && ownSeat !== undefined ? state.choices : [];
+  const onTurn = state.phase === "action" && choices.length > 0;
+  const action = onTurn && targetPrompt?.step === state.step ? turnActions.find(entry => entry.id === targetPrompt.action) : undefined;
+  const targets = action ? choices.filter(choice => choice.key.startsWith(action.id + ":")) : [];
+  const responses = state.phase === "action" ? [] : choices.filter(choice => !choice.key.startsWith("card:"));
+  const pending = court.pending;
+  const choose = (choice: Choice) => {
+    if (play && ownSeat !== undefined && !busy) {
+      void play({ type: "social-choice", game: "coup", seat: ownSeat, key: choice.key });
+    }
+  };
+  const turnName = state.players[state.turn].name;
+  const waiting = {
+    action: `É a vez de ${turnName}`,
+    loss: `${turnName} está escolhendo uma influência para revelar`,
+    exchange: `${turnName} está escolhendo uma carta para devolver`,
+  } as Record<string, string>;
+  const status = playing && !choices.length
+    ? waiting[state.phase] ?? `Aguardando resposta de ${turnName}`
+    : action && targets.length
+      ? `Escolha o alvo de ${action.label.toLowerCase()}`
+      : onTurn
+        ? "Sua vez · escolha uma ação"
+        : state.phase === "exchange" && choices.length
+          ? "Escolha uma carta para devolver à corte"
+          : state.heading;
+  const context = pending?.block
+    ? `${state.players[pending.block.seat].name} bloqueou ${pending.action.toLowerCase()} como ${pending.block.role}.`
+    : pending
+      ? `${state.players[pending.actor].name} declarou ${pending.action.toLowerCase()}${pending.target === undefined ? "" : " contra " + state.players[pending.target].name}${pending.role ? " como " + pending.role : ""}.`
+      : undefined;
+
+  return (
+    <div className={cn("@container/coup grid min-w-0 gap-4", playing && "pb-48 sm:pb-40")}>
+      <div className="grid min-w-0 items-start gap-4 @[47rem]/coup:grid-cols-[17rem_minmax(0,1fr)]">
+        <Card asChild>
+          <section aria-label="Mesa de influências" className="grid min-w-0 gap-5 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1">
+            <ul aria-label="Influências dos adversários" className="flex flex-wrap justify-center gap-2">
+              {court.seats.map(({ coins, hiddenCount, revealed }, seat) => {
+                if (seat === ownSeat) return null;
+                const player = state.players[seat];
+                const current = playing && state.turn === seat;
+                const profile = playerProfile(participants, seat, player.name);
+                return (
+                  <li key={seat} aria-current={current || undefined}
+                    className={cn("grid w-36 justify-items-center gap-2 rounded-xl border border-transparent px-1 py-2 sm:w-44",
+                      current && "border-brand/40 bg-brand/6")}>
+                    <div className="flex min-w-0 max-w-full items-center gap-2">
+                      <ProfileAvatar profile={profile} className={cn("size-7 shrink-0", !player.active && "opacity-50")} />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium" title={player.name}>{player.name}</p>
+                        <CoinCount coins={coins} />
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap justify-center gap-1">
+                      {Array.from({ length: hiddenCount }, (_, index) => <InfluenceCard key={index} label="Oculta" hidden />)}
+                      {revealed.map((role, index) => <InfluenceCard key={`revealed-${index}`} label={role} revealed />)}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="grid justify-items-center gap-1.5 py-4">
+              <InfluenceCard label="Baralho" hidden />
+              <span className="text-xs tabular-nums text-muted">{court.deckCount} {court.deckCount === 1 ? "carta" : "cartas"}</span>
+            </div>
+            {ownPlayer && (
+              <section aria-label="Sua mão" className="grid justify-items-center gap-2 border-t border-contrast/6 pt-4">
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <h2 className="text-sm font-medium">Sua mão</h2>
+                  <CoinCount coins={ownPlayer.coins} />
+                </div>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {court.ownHand.map((role, index) => {
+                    const choice = choices.find(option => option.key === `card:${index}`);
+                    return choice ? (
+                      <Button key={index} variant="flat" disabled={busy} onClick={() => choose(choice)}
+                        className={cn(cardShape, "border-brand/35 bg-brand/12 py-0 text-foreground enabled:hover:border-secondary enabled:hover:bg-secondary/15 focus-visible:border-secondary")}>
+                        {role}
+                      </Button>
+                    ) : <InfluenceCard key={index} label={role} />;
+                  })}
+                  {ownPlayer.revealed.map((role, index) => <InfluenceCard key={`revealed-${index}`} label={role} revealed />)}
+                </div>
+              </section>
+            )}
+          </section>
+        </Card>
+        <Card asChild className="scroll-mt-[calc(var(--header-height)+1rem)] p-3 @[47rem]/coup:sticky @[47rem]/coup:top-[calc(var(--header-height)+1rem)] @[47rem]/coup:col-start-1 @[47rem]/coup:row-start-1 @[47rem]/coup:max-h-[calc(100dvh-var(--header-height)-7rem)] @[47rem]/coup:overflow-y-auto">
+          <section id={guideId} aria-labelledby={`${guideId}-title`} data-lenis-prevent>
+            <h2 id={`${guideId}-title`} className="px-2 pb-2 text-sm font-semibold">Ações do turno</h2>
+            <ul className="grid gap-1">
+              {turnActions.map(({ id, label, role, icon: Icon, description }) => {
+                const direct = onTurn ? choices.find(choice => choice.key === id) : undefined;
+                const targeted = onTurn && choices.some(choice => choice.key.startsWith(id + ":"));
+                const selected = action?.id === id;
+                return (
+                  <li key={id}>
+                    <Button variant="flat" disabled={busy || (!direct && !targeted)}
+                      aria-pressed={targeted ? selected : undefined}
+                      onClick={() => {
+                        if (direct) choose(direct);
+                        else setTargetPrompt(selected ? undefined : { step: state.step, action: id });
+                      }}
+                      className={cn("grid w-full grid-cols-[2rem_minmax(0,1fr)] items-start gap-2 rounded-xl border border-contrast/6 p-2 text-left text-foreground disabled:opacity-100 motion-reduce:transition-none",
+                        "enabled:cursor-pointer enabled:hover:border-secondary/50 enabled:hover:bg-secondary/8 focus-visible:border-secondary",
+                        selected ? "border-secondary/60 bg-secondary/10" : "bg-contrast/3")}>
+                      <span className={cn("grid size-8 place-items-center rounded-lg bg-contrast/6 text-muted", (direct || targeted) && "text-secondary")}>
+                        <Icon className="size-4" aria-hidden="true" />
+                      </span>
+                      <span className="grid min-w-0 gap-1">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className="text-sm font-medium">{label}</span>
+                          {role && <Badge variant="outline" className="px-1.5 py-0 text-[0.625rem] font-medium text-muted">{role}</Badge>}
+                        </span>
+                        <span className="text-xs leading-snug font-normal text-muted">{description}</span>
+                      </span>
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </Card>
+      </div>
+      <GameActionBar contained={!playing} status={<>
+        <span>{status}</span>
+        {context && <span className="mt-0.5 block text-xs font-normal text-muted">{context}</span>}
+      </>}>
+        {targets.length > 0 && <div role="group" aria-label="Alvos disponíveis" className="flex min-w-0 flex-wrap justify-center gap-2">
+          {targets.map(choice => (
+            <Button size="sm" key={choice.key} variant="secondary" disabled={busy} onClick={() => choose(choice)}>
+              {state.players[Number(choice.key.split(":")[1])].name}
+            </Button>
+          ))}
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setTargetPrompt(undefined)}>Cancelar</Button>
+        </div>}
+        {responses.length > 0 && <div role="group" aria-label="Respostas à jogada" className="flex min-w-0 flex-wrap justify-center gap-2">
+          {responses.map(choice => (
+            <Button size="sm" key={choice.key} variant={choice.key === "pass" ? "default" : "secondary"} disabled={busy} onClick={() => choose(choice)}>
+              {choice.key === "pass" ? "Aceitar" : choice.label}
+            </Button>
+          ))}
+        </div>}
+        {playing && (
+          <Button size="sm" variant="secondary" asChild className="@[47rem]/coup:hidden">
+            <a href={`#${guideId}`}>Ver ações</a>
+          </Button>
+        )}
+      </GameActionBar>
+    </div>
+  );
+}

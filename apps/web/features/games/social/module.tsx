@@ -17,6 +17,7 @@ import { GameControls } from "../game-controls";
 import { GameTableLayout } from "../game-table-layout";
 import type { GamePresentation, GameTableProps } from "../game-module";
 import { playerProfile } from "../player-name";
+import { CoupTable } from "./coup-table";
 import { DixitCard } from "./face";
 
 const rules = {
@@ -178,43 +179,48 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
     const seat = state.players.findIndex(player => message.startsWith(player.name + " "));
     return { message, player: seat < 0 ? undefined : playerProfile(participants, seat, state.players[seat].name) };
   });
+  const court = state.game === "coup" ? state.coup : undefined;
   const votingWithCards = hasChoices && state.game === "dixit" && state.phase === "vote";
 
   return <GameTableLayout aside={<Players state={state} participants={participants} ownSeat={ownSeat} playing={playing} />} history={history}>
     <section aria-label={`Mesa de ${name}`} className="grid min-w-0 gap-4" data-testid={`${state.game}-table`}>
       {header}
       {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
-      <Card className="grid min-w-0 gap-4">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="font-semibold">{state.heading}</h2>
-          {playing && state.deadline !== null && <PhaseClock deadline={state.deadline} />}
-        </div>
-        {state.board.length > 0 && <ul className="grid gap-1 text-sm text-muted">
-          {state.board.map((line, index) => <li key={index} className="wrap-anywhere">{line}</li>)}
-        </ul>}
-        {state.images.length > 0 && !votingWithCards && <ol aria-label="Galeria da rodada" className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
-          {state.images.map((image, index) => <li key={image}>
-            <DixitCard index={image} /><span className="block text-center text-xs text-muted">{index + 1}</span>
-          </li>)}
-        </ol>}
-        {ownSeat !== undefined && state.notes.length > 0 && <div aria-label="Informações privadas" className="grid gap-1 rounded-lg bg-contrast/6 p-3 text-sm">
-          {state.notes.map((note, index) => <p className="wrap-anywhere" key={index}>{note}</p>)}
-        </div>}
-        {ownSeat !== undefined && state.hand.length > 0 && !(hasChoices && state.choices.some(choice => choice.key.startsWith("card:"))) && <details className="text-sm">
-          <summary className="cursor-pointer font-medium">Sua mão · {state.hand.length} imagens</summary>
-          <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
-            {state.hand.map(image => <DixitCard key={image} index={image} />)}
+      {court ? (
+        <CoupTable state={state} court={court} participants={participants} ownSeat={ownSeat} playing={playing} busy={busy} play={play} />
+      ) : (
+        <Card className="grid min-w-0 gap-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="font-semibold">{state.heading}</h2>
+            {playing && state.deadline !== null && <PhaseClock deadline={state.deadline} />}
           </div>
-        </details>}
-        {state.locations.length > 0 && <details className="text-sm">
-          <summary className="cursor-pointer font-medium">Locais possíveis</summary>
-          <ul className="mt-2 columns-2 gap-4 text-muted sm:columns-3">
-            {state.locations.map(location => <li className="break-inside-avoid py-0.5" key={location}>{location}</li>)}
-          </ul>
-        </details>}
-        {hasChoices && <TableChoices key={state.step} state={state} seat={ownSeat} busy={busy} play={play} />}
-      </Card>
-      {playing && !hasChoices && <GameActionBar contained status={`Aguardando ${state.players[state.turn].name}.`} />}
+          {state.board.length > 0 && <ul className="grid gap-1 text-sm text-muted">
+            {state.board.map((line, index) => <li key={index} className="wrap-anywhere">{line}</li>)}
+          </ul>}
+          {state.images.length > 0 && !votingWithCards && <ol aria-label="Galeria da rodada" className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
+            {state.images.map((image, index) => <li key={image}>
+              <DixitCard index={image} /><span className="block text-center text-xs text-muted">{index + 1}</span>
+            </li>)}
+          </ol>}
+          {ownSeat !== undefined && state.notes.length > 0 && <div aria-label="Informações privadas" className="grid gap-1 rounded-lg bg-contrast/6 p-3 text-sm">
+            {state.notes.map((note, index) => <p className="wrap-anywhere" key={index}>{note}</p>)}
+          </div>}
+          {ownSeat !== undefined && state.hand.length > 0 && !(hasChoices && state.choices.some(choice => choice.key.startsWith("card:"))) && <details className="text-sm">
+            <summary className="cursor-pointer font-medium">Sua mão · {state.hand.length} imagens</summary>
+            <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
+              {state.hand.map(image => <DixitCard key={image} index={image} />)}
+            </div>
+          </details>}
+          {state.locations.length > 0 && <details className="text-sm">
+            <summary className="cursor-pointer font-medium">Locais possíveis</summary>
+            <ul className="mt-2 columns-2 gap-4 text-muted sm:columns-3">
+              {state.locations.map(location => <li className="break-inside-avoid py-0.5" key={location}>{location}</li>)}
+            </ul>
+          </details>}
+          {hasChoices && <TableChoices key={state.step} state={state} seat={ownSeat} busy={busy} play={play} />}
+        </Card>
+      )}
+      {!court && playing && !hasChoices && <GameActionBar contained status={`Aguardando ${state.players[state.turn].name}.`} />}
     </section>
   </GameTableLayout>;
 }

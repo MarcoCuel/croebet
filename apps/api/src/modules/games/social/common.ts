@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { z } from "zod";
-import type { Choice, SocialId } from "@croebet/shared";
+import type { Choice, SocialId, SocialView } from "@croebet/shared";
 import { shuffleItems } from "../cards.ts";
 export const person = z.object({
   name: z.string(),
@@ -69,6 +69,7 @@ export type Screen = {
   locations?: string[];
   privateInfo?: string[];
   hand?: number[];
+  coup?: SocialView["coup"];
   deadline?: number | null;
   details?: string[];
 };

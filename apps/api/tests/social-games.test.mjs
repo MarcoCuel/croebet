@@ -55,6 +55,7 @@ for (const id of socialIds)
     },
   );
 test("Coup: o custo do assassinato e duas perdas no desafio incorreto", () => {
+  const driver = gameDriver("coup");
   let s = setup("coup");
   s.hands = [
     ["Assassino", "Duque"],
@@ -64,6 +65,13 @@ test("Coup: o custo do assassinato e duas perdas no desafio incorreto", () => {
   s = act(s, "coup", "kill:1");
   s = act(s, "coup", "challenge");
   s = act(s, "coup", "card:1");
+  const court = driver.project(s).coup;
+  assert.deepEqual(court.ownHand, []);
+  assert.deepEqual(court.pending, { action: "Assassinato", actor: 0, target: 1, role: "Assassino" });
+  assert.equal(court.deckCount, s.deck.length);
+  assert.deepEqual(court.seats[1], { coins: 2, hiddenCount: 1, revealed: ["Condessa"] });
+  assert.deepEqual(driver.projectFor(s, 0).coup, { ...court, ownHand: s.hands[0] });
+  assert.deepEqual(driver.projectFor(s, 1).coup, { ...court, ownHand: ["Capitão"] });
   s = act(s, "coup", "pass");
   s = act(s, "coup", "card:0");
   assert.deepEqual(s.winners, [0]);
