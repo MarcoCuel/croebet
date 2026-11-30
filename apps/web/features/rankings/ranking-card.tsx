@@ -42,7 +42,7 @@ export function RankingCard({ data, category, page, previous, next, retry, perio
                   {index === 0 && <Image src="/host.svg" width={25} height={24} className="absolute -top-3 -left-1 h-6 w-auto" alt="" aria-hidden="true" />}
                 </span>
                 <div className="w-full min-w-0 text-sm leading-none">
-                  <span className="block truncate font-medium" title={item.displayName}>{item.displayName}{item.userId===data.own?.userId && <span className="ml-1 text-xs text-brand">Você</span>}</span>
+                  <span data-profile-name className="mx-auto block w-fit max-w-full truncate font-medium" title={item.displayName}>{item.displayName}{item.userId===data.own?.userId && <span className="ml-1 text-xs text-brand">Você</span>}</span>
                   <span id={`ranking-value-${category}-${item.userId}`} className="mt-2 block text-muted tabular-nums"><Amount item={item} category={category} /></span>
                 </div>
                 <span aria-hidden="true" className={cn("grid w-full place-items-center rounded-xl border border-white/6 font-medium leading-none text-white tabular-nums inset-shadow-primary-button",index === 0 ? "h-20 bg-brand" : index === 1 ? "h-14 bg-contrast/16" : "h-[2.5rem] bg-contrast/10")}>{item.position} lugar</span>
@@ -52,7 +52,7 @@ export function RankingCard({ data, category, page, previous, next, retry, perio
           {listItems.length > 0 && <ol role="list" aria-label={`Classificação de ${title}`} start={page === 1 ? 4 : (page-1)*10+1} className="overflow-hidden rounded-xl bg-contrast/6 divide-y divide-contrast/6">
             {listItems.map(item => <li key={item.userId} value={item.position} className="flex items-center gap-3 px-4 py-2 @min-[26rem]:gap-4">
               <span className="min-w-2.5 shrink-0 text-center text-sm font-medium text-muted tabular-nums" aria-hidden="true">{item.position}</span>
-              <ProfileLink profile={{ ...item, name: item.displayName }} className="flex min-w-0 flex-1 items-center gap-3 @min-[26rem]:gap-4"><UserAvatar username={item.username} className="size-10 shrink-0 inset-shadow-primary-button" aria-hidden="true"><AccountAvatarImage name={item.username} src={item.avatarUrl} /><AvatarFallback className="bg-contrast/6 text-xs">{item.displayName.slice(0,2).toUpperCase()}</AvatarFallback></UserAvatar><span className="min-w-0 flex-1 truncate text-sm font-medium" title={item.displayName}>{item.displayName}{item.userId===data.own?.userId && <span className="ml-2 text-xs text-brand">Você</span>}</span></ProfileLink>
+              <ProfileLink profile={{ ...item, name: item.displayName }} className="flex min-w-0 flex-1 items-center gap-3 @min-[26rem]:gap-4"><UserAvatar username={item.username} className="size-10 shrink-0 inset-shadow-primary-button" aria-hidden="true"><AccountAvatarImage name={item.username} src={item.avatarUrl} /><AvatarFallback className="bg-contrast/6 text-xs">{item.displayName.slice(0,2).toUpperCase()}</AvatarFallback></UserAvatar><span data-profile-name className="min-w-0 truncate text-sm font-medium" title={item.displayName}>{item.displayName}{item.userId===data.own?.userId && <span className="ml-2 text-xs text-brand">Você</span>}</span></ProfileLink>
               <span className="shrink-0 text-right text-sm tabular-nums"><Amount item={item} category={category} /></span>
             </li>)}
           </ol>}

@@ -23,7 +23,7 @@ export function MatchPlayerIdentity({ player }: { player: HistoryPlayer }) {
   return <span className="inline-flex min-w-0 items-center gap-2">
     <ProfileLink profile={player} className="flex min-w-0 items-center gap-2">
       <MatchPlayerAvatar player={player} />
-      <span className="truncate text-sm">{player.name}</span>
+      <span data-profile-name className="truncate text-sm">{player.name}</span>
     </ProfileLink>
     {player.winner && <Trophy className="size-3.5 shrink-0 text-brand" aria-label="Vencedor" />}
     {player.bot && <Badge variant="secondary">Bot</Badge>}

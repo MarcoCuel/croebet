@@ -210,16 +210,25 @@ test("diretório online busca, acompanha presença e abre perfis com mouse ou to
     expect(previewRequests).toBe(0);
   } else {
     const card = page.locator('[data-slot="hover-card-content"]');
+    const avatar = profile.locator('[data-slot="avatar"]');
+    const name = profile.getByText("Ana Pública", { exact: true });
+    const horizontalCenter = (element: Element) => {
+      const { x, width } = element.getBoundingClientRect();
+      return x + width / 2;
+    };
     const linkColor = await profile.evaluate(link => getComputedStyle(link).color);
-    await profile.hover();
+    await avatar.hover();
     await expect(profile).toHaveCSS("text-decoration-line", "none");
     await expect(profile).toHaveCSS("color", linkColor);
     await expect(card).toContainText("Partidas válidas");
+    await expect.poll(async () => Math.abs(await card.evaluate(horizontalCenter) - await avatar.evaluate(horizontalCenter))).toBeLessThan(2);
+    await name.hover();
+    await expect.poll(async () => Math.abs(await card.evaluate(horizontalCenter) - await name.evaluate(horizontalCenter))).toBeLessThan(2);
     await expect(card.getByText("27", { exact: true })).toBeVisible();
     await expect(card.locator(avatarPresence)).toBeVisible();
     await search.hover();
     await expect(card).toHaveCount(0);
-    await profile.hover();
+    await name.hover();
     const view = card.getByRole("link", { name: "Ver perfil", exact: true });
     await view.hover();
     await expect(view).toBeVisible();

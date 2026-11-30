@@ -49,7 +49,7 @@ export function GameResult({ result, match }: { result: GameResultSummary; match
           <span className="w-5 shrink-0 text-xs text-muted tabular-nums">{standings.findIndex(person => person.score === player.score) + 1}º</span>
           <ProfileLink profile={identity(player)} className="flex min-w-0 flex-1 items-center gap-4">
             <ProfileAvatar profile={identity(player)} className="size-9" />
-            <span className="min-w-0 break-words font-medium">{player.name}</span>
+            <span data-profile-name className="min-w-0 break-words font-medium">{player.name}</span>
           </ProfileLink>
           <span className="grid shrink-0 justify-items-end gap-0.5"><span className="font-semibold tabular-nums">{player.score} <span className="text-xs font-normal text-muted">{result.scoreLabel}</span></span>{payout && <span className="flex items-center gap-1 text-xs text-muted tabular-nums"><CroinIcon className="size-3.5 text-[0.625rem]" />{payout.amount.toLocaleString("pt-BR")}{payout.house && " · Casa"}</span>}</span>
         </li>;

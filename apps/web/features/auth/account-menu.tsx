@@ -55,7 +55,7 @@ export function AccountMenu({
               className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-panel pl-1.5 text-sm"
             >
               <ProfileAvatar profile={{ ...profile, username }} />
-              <span className="min-w-0 flex-1 truncate text-left">{visibleName}</span>
+              <span data-profile-name className="min-w-0 truncate text-left">{visibleName}</span>
             </ProfileLink>
             <DropdownMenuTrigger asChild>
               <Button ref={trigger} variant="ghost" size="icon-sm" className="h-11 w-6 rounded-panel sm:w-8" aria-label={`Conta de ${visibleName}`}>

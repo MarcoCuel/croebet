@@ -36,7 +36,7 @@ export function GameRanking({ gameName, category, data, className }: { gameName:
             <span className="w-6 shrink-0 text-center text-xs font-semibold text-muted tabular-nums" aria-hidden="true">{item.position}</span>
             <ProfileLink profile={{ ...item, name: item.displayName }} className="flex min-w-0 flex-1 items-center gap-3">
               <UserAvatar username={item.username} className="size-8 shrink-0" aria-hidden="true"><AvatarImage src={item.avatarUrl ?? undefined} /><AvatarFallback className="bg-contrast/6 text-[0.625rem]">{item.displayName.slice(0, 2).toUpperCase()}</AvatarFallback></UserAvatar>
-              <span className="min-w-0 flex-1 truncate text-sm font-medium" title={item.displayName}>{item.displayName}{item.userId === own?.userId && <span className="ml-1.5 text-xs font-normal text-brand">Você</span>}</span>
+              <span data-profile-name className="min-w-0 truncate text-sm font-medium" title={item.displayName}>{item.displayName}{item.userId === own?.userId && <span className="ml-1.5 text-xs font-normal text-brand">Você</span>}</span>
             </ProfileLink>
             <span className="shrink-0 text-xs font-semibold tabular-nums">{amount(item.value)}</span>
           </li>)}

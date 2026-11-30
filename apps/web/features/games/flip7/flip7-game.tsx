@@ -823,7 +823,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                   <h3 className="relative z-10 min-w-0 font-medium">
                     <ProfileLink profile={profile} className="flex min-w-0 items-center gap-2">
                       <ProfileAvatar profile={profile} className="size-6" />
-                      <span className="truncate">{player.name}</span>
+                      <span data-profile-name className="truncate">{player.name}</span>
                     </ProfileLink>
                   </h3>
                   {visiblePlayer.status !== "playing" && <span className="text-xs text-muted">{playerStatus[visiblePlayer.status]}</span>}

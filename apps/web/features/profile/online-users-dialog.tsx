@@ -44,7 +44,7 @@ function OnlineUsersList({ count, close }: { count: number | null; close: () => 
         return <li key={user.username}>
           <ProfileLink profile={profile} onNavigate={close} className="flex min-w-0 items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-contrast/6">
             <ProfileAvatar profile={profile} className="size-9" />
-            <span className="grid min-w-0 flex-1 gap-0.5"><span className="truncate text-sm font-medium">{user.displayName}</span><span className="truncate text-xs text-muted">@{user.username}</span></span>
+            <span className="grid min-w-0 flex-1 gap-0.5"><span data-profile-name className="w-fit max-w-full truncate text-sm font-medium">{user.displayName}</span><span data-profile-name className="w-fit max-w-full truncate text-xs text-muted">@{user.username}</span></span>
           </ProfileLink>
         </li>;
       })}

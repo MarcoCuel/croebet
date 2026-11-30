@@ -36,7 +36,8 @@ export function ProfileLink({ profile, onNavigate, children, className, onClick,
 export function ProfileHover({ profile, children, onNavigate }: {
   profile: ProfileIdentity; children: ReactElement; onNavigate?: () => void;
 }) {
-  const trigger = useRef<HTMLAnchorElement>(null);
+  const trigger = useRef<HTMLElement>(null);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [placement, setPlacement] = useState<{ container: HTMLElement | null } | null>(null);
   if (!profile.username || !usernameSchema.safeParse(profile.username).success) return children;
 
@@ -47,8 +48,22 @@ export function ProfileHover({ profile, children, onNavigate }: {
     setPlacement(open ? { container: parent ?? (fullscreen instanceof HTMLElement ? fullscreen : null) } : null);
   }
   return <HoverCard open={!!placement} onOpenChange={changeOpen} openDelay={350} closeDelay={250}>
-    <HoverCardTrigger ref={trigger} onPointerDown={() => setPlacement(null)}>{children}</HoverCardTrigger>
-    {placement && <HoverCardContent container={placement.container} onClick={event => event.stopPropagation()}>
+    <HoverCardTrigger
+      anchor={anchor}
+      onPointerOver={event => {
+        if (event.pointerType === "touch" || !(event.target instanceof Element)) return;
+        trigger.current = event.currentTarget;
+        const part = event.target.closest<HTMLElement>('[data-slot="avatar"], [data-profile-name]');
+        if (part && event.currentTarget.contains(part)) setAnchor(part);
+        else if (!event.relatedTarget || !(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setAnchor(null);
+      }}
+      onFocus={event => {
+        trigger.current = event.currentTarget;
+        setAnchor(null);
+      }}
+      onPointerDown={() => setPlacement(null)}
+    >{children}</HoverCardTrigger>
+    {placement && <HoverCardContent align="center" container={placement.container} onClick={event => event.stopPropagation()}>
       <ProfilePreviewContent key={username} profile={profile} username={username} onNavigate={() => { setPlacement(null); onNavigate?.(); }} />
     </HoverCardContent>}
   </HoverCard>;

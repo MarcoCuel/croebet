@@ -40,7 +40,7 @@ export function AdminUsers({ initial, query }: { initial: ReturnType<typeof admi
       <ul className="divide-y divide-contrast/6">{initial.items.map(user => <li key={user.id} className="grid grid-cols-2 items-center gap-4 p-5 xl:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_2rem]">
         <ProfileLink profile={{ ...user, name: user.displayName, username: user.status === "active" ? user.username : null }} className="flex min-w-0 items-center gap-4">
           <ProfileAvatar profile={{ ...user, name: user.displayName, username: user.status === "active" ? user.username : null }} className="size-10" />
-          <span className="min-w-0"><span className="block truncate text-sm font-semibold">{user.displayName}</span><span className="block truncate text-xs text-muted">@{user.username}</span></span>
+          <span className="min-w-0"><span data-profile-name className="block w-fit max-w-full truncate text-sm font-semibold">{user.displayName}</span><span data-profile-name className="block w-fit max-w-full truncate text-xs text-muted">@{user.username}</span></span>
         </ProfileLink>
         <Link href={`/admin/usuarios/${user.id}`} aria-label={`Ver usuário ${user.username}`} className="col-start-2 row-start-1 justify-self-end rounded-lg p-2 text-muted hover:bg-contrast/10 xl:col-start-5">
           <ArrowUpRight className="size-4" aria-hidden="true" />
