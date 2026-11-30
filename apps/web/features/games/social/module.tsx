@@ -169,9 +169,9 @@ function TableChoices({ state, seat, busy, play }: { state: SocialView; seat: nu
   </form>;
 }
 
-export function SocialBoard({ state, name, participants, ownSeat, playing = false, busy = false, header, replayControls, play }: {
+export function SocialBoard({ state, name, participants, ownSeat, playing = false, replaying = false, busy = false, header, replayControls, play }: {
   state: SocialView; name: string; participants: Parameters<typeof Players>[0]["participants"];
-  ownSeat?: number; playing?: boolean; busy?: boolean; header?: ReactNode; replayControls?: ReactNode;
+  ownSeat?: number; playing?: boolean; replaying?: boolean; busy?: boolean; header?: ReactNode; replayControls?: ReactNode;
   play?: GameTableProps["play"];
 }) {
   const hasChoices = playing && play && ownSeat !== undefined && state.choices.length > 0;
@@ -196,7 +196,8 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
       {header}
       {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
       {court ? (
-        <CoupTable state={state} court={court} participants={participants} ownSeat={ownSeat} playing={playing} busy={busy} play={play} />
+        <CoupTable state={state} court={court} participants={participants} ownSeat={ownSeat} playing={playing}
+          animateCards={playing || replaying || state.phase === "over"} busy={busy} play={play} />
       ) : (
         <Card className="grid min-w-0 gap-4">
           <div className="flex items-baseline justify-between gap-2">
@@ -244,7 +245,7 @@ function Table({ game, room, viewerId, busy, controls, exit, play, replayControl
   </>;
   const controlsInHeader = <GameControls audio={audio} exit={exit} developmentControls={controls}><TableRules game={state.game} name={game.name} /></GameControls>;
   return <SocialBoard state={state} name={game.name} participants={room.participants}
-    ownSeat={ownSeat} playing={room.status === "playing" && !replayControls} busy={busy}
+    ownSeat={ownSeat} playing={room.status === "playing" && !replayControls} replaying={Boolean(replayControls)} busy={busy}
     play={play} replayControls={replayControls} header={<MatchHeader identity={identity} controls={controlsInHeader}>
       <div className="flex flex-wrap items-center gap-2">{identity}{controlsInHeader}</div>
     </MatchHeader>} />;

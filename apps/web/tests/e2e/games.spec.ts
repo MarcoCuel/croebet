@@ -1413,9 +1413,9 @@ for (const moduleId of socialIds) {
       const expectedCards = [
         ["Bot 1 revelou", "Condessa", "bg-brand"],
         ["Ana revelou", "Assassino", "bg-contrast/12"],
-        ["Reivindicação comprovada:", "Capitão", "bg-secondary"],
+        ["Influência comprovada e substituída", "Capitão", "bg-secondary"],
         ["Bot 1 bloqueou como", "Duque", "bg-quaternary"],
-        ["Reivindicação comprovada:", "Embaixador", "bg-tertiary"],
+        ["Influência comprovada e substituída", "Embaixador", "bg-tertiary"],
         ["Bot 1 bloqueou como", "Embaixador", "bg-tertiary"],
       ];
       for (const message of ["Bot 1 declarou a ação Renda.", "Ana declarou a ação Imposto.", "Ana declarou a ação Roubar contra Bot 1."]) {
@@ -1466,9 +1466,10 @@ for (const moduleId of socialIds) {
       await card.click();
     } else if (moduleId === "coup") {
       const opponents = board.getByRole("list", { name: "Influências dos adversários" });
-      await expect(opponents.getByText("Oculta", { exact: true })).toHaveCount(2);
+      await expect(opponents.getByRole("img", { name: "Oculta", exact: true })).toHaveCount(2);
+      await expect(board.getByRole("img", { name: "Baralho" }).locator("img")).toHaveAttribute("src", /card\.png/);
       await expect(board.getByText("11 cartas", { exact: true })).toBeVisible();
-      await expect(ownHand.getByText(projection.coup!.ownHand[0], { exact: true }).first()).toBeVisible();
+      await expect(ownHand.getByRole("img", { name: projection.coup!.ownHand[0], exact: true }).first()).toBeVisible();
       await expect(ownHand.getByRole("button")).toHaveCount(0);
       const guide = board.getByRole("region", { name: "Ações do turno" });
       const bar = board.locator("[data-game-actions]");
@@ -1578,6 +1579,20 @@ for (const moduleId of socialIds) {
       await page.reload();
       await expect(status).toHaveText("Vez de Bot 1");
       await expect(income).toHaveCount(0);
+
+      state = driver.parse({ ...(state as object), hands: [["Condessa", "Capitão"], ["Duque", "Assassino"]] });
+      move(1, "tax");
+      loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 13, state: driver.projectFor(state, seat) });
+      sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+      await expect(bar.getByRole("button", { name: /^Desafiar/ })).toBeEnabled();
+      move(0, "challenge");
+      loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 14, state: driver.projectFor(state, seat) });
+      sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+      const proof = board.locator("[data-coup-proof]");
+      await expect(proof).toBeVisible();
+      await expect(proof.locator("img").first()).toHaveAttribute("src", /duque\.png/);
+      await expect(proof).toBeHidden();
+      await expect(opponent.getByRole("img", { name: "Oculta", exact: true })).toHaveCount(2);
     }
   });
 }

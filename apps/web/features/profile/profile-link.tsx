@@ -88,7 +88,7 @@ function ProfilePreviewContent({ profile, username, onNavigate }: { profile: Pro
         <p className="truncate text-xs text-muted">@{identity.username}</p>
       </div>
     </div>
-    {preview ? <dl className="flex justify-around gap-4 border-t border-contrast/6 pt-3 text-center">
+    {preview ? <dl className="flex justify-around gap-2 rounded-xl border border-contrast/6 p-2 text-center">
       {([["Partidas válidas", preview.matches], ["Vitórias", preview.wins], ["Conquistas", preview.achievements]] as const).map(([label, value]) =>
         <div className="flex flex-col-reverse gap-0.5" key={label}>
           <dt className="text-xs text-muted">{label}</dt><dd className="font-semibold tabular-nums">{formatCount.format(value)}</dd>

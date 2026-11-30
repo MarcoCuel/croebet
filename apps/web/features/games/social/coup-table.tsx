@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import Image from "next/image";
 import { ArrowLeftRight, Banknote, Coins, Gift, HandCoins, MessageCircleQuestion, Shield, Skull, Sword, ThumbsUp } from "lucide-react";
 import { coupActionLabels, type Choice, type SocialView } from "@croebet/shared";
 import { Badge } from "@/components/ui/badge";
@@ -10,17 +11,18 @@ import { GameActionBar } from "../game-action-bar";
 import type { GameHistoryEntry } from "../game-history";
 import type { GameTableProps } from "../game-module";
 import { playerProfile } from "../player-name";
+import { useCoupCardMotion } from "./coup-card-motion";
 
-const roleStyles: Partial<Record<string, { badge: string; card: string }>> = {
-  Duque: { badge: "bg-quaternary", card: "border-quaternary/50 bg-quaternary/12" },
-  Embaixador: { badge: "bg-tertiary", card: "border-tertiary/50 bg-tertiary/12" },
-  Capitão: { badge: "bg-secondary", card: "border-secondary/50 bg-secondary/12" },
-  Condessa: { badge: "bg-brand", card: "border-brand/50 bg-brand/12" },
-  Assassino: { badge: "bg-contrast/12 ", card: "border-contrast/20 bg-contrast/8" },
-};
+const roles = new Map([
+  ["Duque", { badge: "bg-quaternary", art: "duque.png" }],
+  ["Embaixador", { badge: "bg-tertiary", art: "embaixador.png" }],
+  ["Capitão", { badge: "bg-secondary", art: "capitao.png" }],
+  ["Condessa", { badge: "bg-brand", art: "condessa.png" }],
+  ["Assassino", { badge: "bg-contrast/12", art: "assassino.png" }],
+]);
 
 function RoleBadge({ role }: { role: string }) {
-  return <Badge size="sm" className={roleStyles[role]?.badge}>{role}</Badge>;
+  return <Badge size="sm" className={roles.get(role)?.badge}>{role}</Badge>;
 }
 
 const turnActions = [
@@ -73,11 +75,11 @@ function CoupSpeechBubble({ play, players, seat }: {
   return (
     <div aria-live="polite" aria-atomic="true" className="max-w-full min-w-0 self-end">
       {(declaration || block || reaction) && (
-        <div className="relative mb-1.5 grid gap-1 rounded-lg border border-contrast/12 bg-background px-2 py-1.5 text-xs leading-tight text-foreground after:absolute after:-bottom-1 after:left-3 after:size-1.5 after:rotate-45 after:border-r after:border-b after:border-contrast/12 after:bg-background">
+        <div className="relative mb-2 grid gap-1 rounded-lg bg-contrast/6 p-2 text-sm text-foreground">
           <span className="sr-only">{players[seat].name}: </span>
           {declaration && (
             <span className="flex items-start gap-1.5">
-              {ActionIcon && action && <ActionIcon aria-hidden="true" className={cn("size-3.5 shrink-0", turnActionIconColors[action.id] ?? "text-muted")} />}
+              {ActionIcon && action && <ActionIcon aria-hidden="true" className={cn("size-4 shrink-0", turnActionIconColors[action.id] ?? "text-muted")} />}
               <span className="min-w-0 wrap-anywhere">
                 {label}{target && <>{action?.id === "steal" ? " de " : " contra "}<strong>{target.name}</strong></>}
               </span>
@@ -114,24 +116,34 @@ export function formatCoupHistory(message: string, player?: string): Pick<GameHi
   const namedRole = /^(?:revelou |bloqueou como )(.+)\.$/.exec(event)
     ?? /^Reivindicação comprovada: (.+)\.$/.exec(message);
   const role = namedRole?.[1];
-  const color = role && Object.hasOwn(roleStyles, role) ? roleStyles[role]?.badge : undefined;
+  const color = role ? roles.get(role)?.badge : undefined;
   if (!role || !color) return { message };
   return {
-    message: message.slice(0, -(role.length + 1)).trimEnd(),
+    message: message.startsWith("Reivindicação comprovada:")
+      ? "Influência comprovada e substituída"
+      : message.slice(0, -(role.length + 1)).trimEnd(),
     card: <span role="img" aria-label={role} className={cn("block", color)} />,
   };
 }
 
-const cardShape = "grid aspect-[3/4] w-16 shrink-0 place-items-center rounded-lg border px-0.5 text-center text-[0.6875rem] font-semibold sm:w-20 sm:text-xs";
-const neutralCard = "border-contrast/10 bg-contrast/6";
+const cardShape = "relative aspect-[586/888] w-16 shrink-0 rounded-[14%] sm:w-20";
+const cardBack = "/games/coup/card.png";
 
-function InfluenceCard({ label, hidden, revealed }: { label: string; hidden?: boolean; revealed?: boolean }) {
-  return (
-    <span className={cn(cardShape, roleStyles[label]?.card ?? neutralCard, (hidden || revealed) && "text-muted", revealed && "border-dashed")}>
-      {revealed && <span className="sr-only">Revelada </span>}
-      {label}
-    </span>
-  );
+function InfluenceArt({ role }: { role?: string }) {
+  const art = role ? roles.get(role)?.art : undefined;
+  return <span data-coup-flip className="absolute inset-0 [transform-style:preserve-3d]">
+    <Image src={art ? `/games/coup/${art}` : cardBack} alt="" fill sizes="(min-width: 640px) 80px, 64px"
+      loading="eager" className="object-contain [backface-visibility:hidden]" />
+    {art && <Image src={cardBack} alt="" fill sizes="(min-width: 640px) 80px, 64px"
+      className="object-contain [backface-visibility:hidden] [transform:rotateY(180deg)]" />}
+  </span>;
+}
+
+function RevealedInfluences({ roles }: { roles: string[] }) {
+  return roles.map((role, index) => <span key={index} role="img" aria-label={`Revelada ${role}`} data-coup-revealed
+    className={cn(cardShape, "opacity-65")}>
+    <InfluenceArt role={role} />
+  </span>);
 }
 
 function CoinCount({ coins }: { coins: number }) {
@@ -140,16 +152,20 @@ function CoinCount({ coins }: { coins: number }) {
   </span>;
 }
 
-export function CoupTable({ state, court, participants, ownSeat, playing, busy, play }: {
+export function CoupTable({ state, court, participants, ownSeat, playing, animateCards, busy, play }: {
   state: SocialView;
   court: Court;
   participants: Parameters<typeof playerProfile>[0];
   ownSeat?: number;
   playing: boolean;
+  animateCards: boolean;
   busy: boolean;
   play?: GameTableProps["play"];
 }) {
   const guideId = useId();
+  const boardRef = useRef<HTMLElement>(null);
+  const proof = court.cardEvents?.find(event => event.kind === "proof");
+  useCoupCardMotion(boardRef, court, state.step, ownSeat, animateCards);
   const [targetPrompt, setTargetPrompt] = useState<{ step: number; action: string }>();
   const [bubbleStep, setBubbleStep] = useState({ step: state.step, showCompleted: false });
   if (bubbleStep.step !== state.step) {
@@ -204,7 +220,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
     <div className={cn("@container/coup grid min-w-0 gap-4", playing && "pb-48 sm:pb-40")}>
       <div className="grid min-w-0 items-start gap-4 @[47rem]/coup:grid-cols-[20rem_minmax(0,1fr)]">
         <Card asChild>
-          <section aria-label="Mesa de influências" className="grid min-w-0 gap-5 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1">
+          <section ref={boardRef} aria-label="Mesa de influências" className="relative grid min-w-0 gap-5 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1">
             <ul aria-label="Influências dos adversários" className="flex flex-wrap justify-center gap-2">
               {court.seats.map(({ coins, hiddenCount, revealed }, seat) => {
                 if (seat === ownSeat) return null;
@@ -223,16 +239,18 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
                         <CoinCount coins={coins} />
                       </div>
                     </div>
-                    <div className="flex flex-wrap justify-center gap-1">
-                      {Array.from({ length: hiddenCount }, (_, index) => <InfluenceCard key={index} label="Oculta" hidden />)}
-                      {revealed.map((role, index) => <InfluenceCard key={`revealed-${index}`} label={role} revealed />)}
+                    <div data-coup-seat={seat} className="flex flex-wrap justify-center gap-1">
+                      {Array.from({ length: hiddenCount }, (_, index) => <span key={index} role="img" aria-label="Oculta" data-coup-hidden className={cardShape}>
+                        <InfluenceArt />
+                      </span>)}
+                      <RevealedInfluences roles={revealed} />
                     </div>
                   </li>
                 );
               })}
             </ul>
             <div className="grid justify-items-center gap-1.5 py-4">
-              <InfluenceCard label="Baralho" hidden />
+              <span role="img" aria-label="Baralho" data-coup-deck className={cardShape}><InfluenceArt /></span>
               <span className="text-xs tabular-nums text-muted">{court.deckCount} {court.deckCount === 1 ? "carta" : "cartas"}</span>
             </div>
             {ownSeat !== undefined && ownPlayer && (
@@ -244,25 +262,28 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
                     <CoinCount coins={ownPlayer.coins} />
                   </div>
                 </div>
-                <div className="flex flex-wrap justify-center gap-2">
+                <div data-coup-seat={ownSeat} className="flex flex-wrap justify-center gap-2">
                   {court.ownHand.map((role, index) => {
                     const choice = choices.find(option => option.key === `card:${index}`);
                     return choice ? (
-                      <Button key={index} variant="flat" disabled={busy} onClick={() => choose(choice)}
-                        className={cn(cardShape, roleStyles[role]?.card ?? neutralCard, "py-0 text-foreground enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")}>
-                        {role}
+                      <Button key={index} variant="flat" aria-label={role} data-coup-hidden disabled={busy} onClick={() => choose(choice)}
+                        className={cn(cardShape, "p-0 enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")}>
+                        <InfluenceArt role={role} />
                       </Button>
-                    ) : <InfluenceCard key={index} label={role} />;
+                    ) : <span key={index} role="img" aria-label={role} data-coup-hidden className={cardShape}><InfluenceArt role={role} /></span>;
                   })}
-                  {ownPlayer.revealed.map((role, index) => <InfluenceCard key={`revealed-${index}`} label={role} revealed />)}
+                  <RevealedInfluences roles={ownPlayer.revealed} />
                 </div>
               </section>
             )}
+            {proof && <span aria-hidden="true" data-coup-proof className={cn(cardShape, "pointer-events-none invisible absolute top-0 left-0 z-30")}>
+              <InfluenceArt role={proof.role} />
+            </span>}
           </section>
         </Card>
         <div>
           <section id={guideId} aria-labelledby={`${guideId}-title`} data-lenis-prevent>
-            <h2 id={`${guideId}-title`} className="font-muted mb-4">Ações do turno</h2>
+            <h2 id={`${guideId}-title`} className="text-sm text-muted mb-4">Ações do turno</h2>
             <ul className="grid gap-2">
               {turnActions.map(({ id, role, icon: Icon, description }) => {
                 const direct = onTurn ? choices.find(choice => choice.key === id) : undefined;
