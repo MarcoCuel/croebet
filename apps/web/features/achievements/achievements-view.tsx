@@ -60,14 +60,14 @@ export function AchievementsView({ data }: { data: Achievements }) {
                   <div
                     className={cn(
                       "relative my-10 grid size-24 place-items-center",
-                      !imageUrl && "rounded-full border-4 bg-primary-button inset-shadow-primary-button",
+                      !imageUrl && "rounded-full bg-primary-button inset-shadow-primary-button",
                       !imageUrl && (level > 0
                         ? "border-[color-mix(in_srgb,var(--achievement-color)_30%,transparent)] bg-[color-mix(in_srgb,var(--achievement-color)_15%,transparent)] text-[var(--achievement-color)]"
                         : "border-contrast/6 bg-contrast/6 text-muted"),
                     )}
                   >
-                    {imageUrl ? <Image src={imageUrl} alt={`Emblema de ${title}`} width={500} height={500} unoptimized className="size-24 object-contain" /> : <div className="grid size-16 place-items-center rounded-full border border-current/20">
-                      <Icon iconNode={iconNode} className="size-8" aria-hidden="true" />
+                    {imageUrl ? <Image src={imageUrl} alt={`Emblema de ${title}`} width={500} height={500} unoptimized className="size-24 object-contain" /> : <div className="grid size-17 place-items-center rounded-full border-3 border-current/20">
+                      <Icon iconNode={iconNode} className="size-6" aria-hidden="true" />
                     </div>}
                     <span className="absolute -bottom-6 rounded-full bg-contrast/6 backdrop-blur-3xl px-3 py-2 text-xs font-semibold tabular-nums">
                       Nível {level}
