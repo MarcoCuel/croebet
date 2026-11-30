@@ -14,10 +14,10 @@ const turnActions = [
   { id: "income", label: "Renda", icon: Banknote, description: "Receba 1 moeda. Sem bloqueio." },
   { id: "aid", label: "Ajuda externa", icon: Gift, description: "Receba 2 moedas. O Duque pode bloquear." },
   { id: "coup", label: "Golpe", icon: Swords, description: "Pague 7 moedas para um alvo perder influência. Obrigatório com 10 ou mais. Sem bloqueio." },
-  { id: "tax", label: "Tributo", icon: Crown, role: "Duque", description: "Receba 3 moedas. Sem bloqueio." },
-  { id: "steal", label: "Extorsão", icon: HandCoins, role: "Capitão", description: "Roube até 2 moedas de um alvo. Capitão ou Embaixador podem bloquear." },
-  { id: "exchange", label: "Troca", icon: ArrowLeftRight, role: "Embaixador", description: "Compre 2 cartas e devolva 2 à corte. Sem bloqueio." },
-  { id: "kill", label: "Assassinato", icon: Skull, role: "Assassino", description: "Pague 3 moedas para um alvo perder influência. A Condessa pode bloquear." },
+  { id: "tax", label: "Imposto", icon: Crown, role: "Duque", description: "Receba 3 moedas. Sem bloqueio." },
+  { id: "steal", label: "Roubar", icon: HandCoins, role: "Capitão", description: "Roube até 2 moedas de um alvo. Capitão ou Embaixador podem bloquear." },
+  { id: "exchange", label: "Trocar", icon: ArrowLeftRight, role: "Embaixador", description: "Compre 2 cartas e devolva 2 à corte. Sem bloqueio." },
+  { id: "kill", label: "Assassinar", icon: Skull, role: "Assassino", description: "Pague 3 moedas para um alvo perder influência. A Condessa pode bloquear." },
 ];
 
 const cardShape = "grid aspect-[3/4] w-16 shrink-0 place-items-center rounded-lg border px-0.5 text-center text-[0.6875rem] font-semibold sm:w-20 sm:text-xs";
@@ -137,7 +137,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
             )}
           </section>
         </Card>
-        <Card asChild className="scroll-mt-[calc(var(--header-height)+1rem)] p-3 @[47rem]/coup:sticky @[47rem]/coup:top-[calc(var(--header-height)+1rem)] @[47rem]/coup:col-start-1 @[47rem]/coup:row-start-1 @[47rem]/coup:max-h-[calc(100dvh-var(--header-height)-7rem)] @[47rem]/coup:overflow-y-auto">
+        <div>
           <section id={guideId} aria-labelledby={`${guideId}-title`} data-lenis-prevent>
             <h2 id={`${guideId}-title`} className="px-2 pb-2 text-sm font-semibold">Ações do turno</h2>
             <ul className="grid gap-1">
@@ -153,8 +153,8 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
                         if (direct) choose(direct);
                         else setTargetPrompt(selected ? undefined : { step: state.step, action: id });
                       }}
-                      className={cn("grid w-full grid-cols-[2rem_minmax(0,1fr)] items-start gap-2 rounded-xl border border-contrast/6 p-2 text-left text-foreground disabled:opacity-100 motion-reduce:transition-none",
-                        "enabled:cursor-pointer enabled:hover:border-secondary/50 enabled:hover:bg-secondary/8 focus-visible:border-secondary",
+                      className={cn("grid w-full grid-cols-[2rem_minmax(0,1fr)] items-start gap-2 rounded-xl p-2 text-left text-foreground disabled:opacity-100 motion-reduce:transition-none",
+                        "enabled:cursor-pointer enabled:hover:border-secondary/50 enabled:hover:bg-contrast/6 focus-visible:border-secondary",
                         selected ? "border-secondary/60 bg-secondary/10" : "bg-contrast/3")}>
                       <span className={cn("grid size-8 place-items-center rounded-lg bg-contrast/6 text-muted", (direct || targeted) && "text-secondary")}>
                         <Icon className="size-4" aria-hidden="true" />
@@ -162,7 +162,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
                       <span className="grid min-w-0 gap-1">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="text-sm font-medium">{label}</span>
-                          {role && <Badge variant="outline" className="px-1.5 py-0 text-[0.625rem] font-medium text-muted">{role}</Badge>}
+                          {role && <Badge>{role}</Badge>}
                         </span>
                         <span className="text-xs leading-snug font-normal text-muted">{description}</span>
                       </span>
@@ -172,7 +172,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
               })}
             </ul>
           </section>
-        </Card>
+        </div>
       </div>
       <GameActionBar contained={!playing} status={<>
         <span>{status}</span>
