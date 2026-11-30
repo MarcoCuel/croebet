@@ -57,6 +57,11 @@ test("visão geral está no HTML inicial sem JavaScript ou contas locais", async
   await expect(panel.getByText("Saldo dos usuários", { exact: true })).toBeVisible();
   await expect(panel.getByText("37", { exact: true })).toBeVisible();
   await expect(panel.getByText("Cupom resgatado", { exact: true })).toBeVisible();
+  const users = panel.getByRole("link", { name: "@Tonho", exact: true });
+  await expect(users).toHaveCount(2);
+  for (const link of await users.all()) {
+    await expect(link).toHaveAttribute("href", `/admin/usuarios/${id}`);
+  }
   await expect(panel.getByText("Carregando painel…")).toHaveCount(0);
   await context.close();
 });

@@ -22,13 +22,14 @@ export function ProfileAvatar({ profile, className }: { profile: ProfileIdentity
 }
 
 type ProfileLinkProps = Omit<ComponentProps<typeof Link>, "href" | "prefetch" | "onNavigate"> & {
-  profile: ProfileIdentity; onNavigate?: () => void; children: ReactNode;
+  profile: ProfileIdentity; href?: string; onNavigate?: () => void; children: ReactNode;
 };
 
-export function ProfileLink({ profile, onNavigate, children, className, onClick, ...props }: ProfileLinkProps) {
-  if (!profile.username || !usernameSchema.safeParse(profile.username).success) return <span className={className}>{children}</span>;
+export function ProfileLink({ profile, href, onNavigate, children, className, onClick, ...props }: ProfileLinkProps) {
+  const destination = href ?? (profile.username && usernameSchema.safeParse(profile.username).success ? profileHref(profile.username) : undefined);
+  if (!destination) return <span className={className}>{children}</span>;
   return <ProfileHover profile={profile} onNavigate={onNavigate}>
-    <Link href={profileHref(profile.username)} prefetch={false} className={className} onNavigate={onNavigate}
+    <Link href={destination} prefetch={false} className={className} onNavigate={onNavigate}
       onClick={event => { event.stopPropagation(); onClick?.(event); }} {...props}>{children}</Link>
   </ProfileHover>;
 }

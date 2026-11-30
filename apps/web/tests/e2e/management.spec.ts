@@ -25,6 +25,9 @@ function respond(method: string, url: string, body: Record<string, unknown> = {}
   if (path === "/api/v1/me/wallet") return { balance };
   if (path === "/api/v1/me/transactions") return page;
   if (path === "/api/v1/auth/csrf") return { token: "fixture" };
+  if (path === "/api/v1/profiles/Tonho/preview") {
+    return { username: user.username, displayName: user.displayName, avatarUrl: user.avatarUrl, joinedAt: "2026-11-19", matches: 3, wins: 1, achievements: 0 };
+  }
   if (path === "/api/v1/rewards/daily" || path === "/api/v1/coupons/redeem") {
     if (method === "POST") { balance += coupon?.amount ?? 0; lastBody = body; }
     return { balance, eligible: true, lastClaimAt: null, nextClaimAt: null, serverNow: new Date().toISOString() };
@@ -100,6 +103,28 @@ test("lista de usuários reais já está no HTML sem JavaScript", async ({ brows
   await expect(page.getByRole("link", { name: "Ver usuário Tonho" })).toBeVisible();
   await expect(page.getByText("Carregando painel…")).toHaveCount(0);
   await context.close();
+});
+test("identidade na lista abre a ficha administrativa e a prévia aponta para o perfil público", async ({ page, isMobile }) => {
+  await page.goto("/admin/usuarios");
+  const identity = page.getByRole("link", { name: "Tonho @Tonho", exact: true });
+  await expect(identity).toHaveAttribute("href", `/admin/usuarios/${userId}`);
+  if (!isMobile) {
+    await identity.getByText("Tonho", { exact: true }).hover();
+    const preview = page.locator('[data-slot="hover-card-content"]');
+    await expect(preview.getByText("Partidas válidas")).toBeVisible();
+    await expect(preview.getByRole("link", { name: "Ver perfil", exact: true })).toHaveAttribute("href", "/perfil/Tonho");
+  }
+  await identity.getByText("Tonho", { exact: true }).click();
+  await expect(page).toHaveURL(`/admin/usuarios/${userId}`);
+  await expect(page.getByRole("heading", { name: "Tonho", exact: true })).toBeVisible();
+});
+test("identidade de usuário suspenso abre a ficha administrativa", async ({ page }) => {
+  user.status = "suspended";
+  await page.goto("/admin/usuarios");
+  const identity = page.getByRole("link", { name: "Tonho @Tonho", exact: true });
+  await expect(identity).toHaveAttribute("href", `/admin/usuarios/${userId}`);
+  await identity.click();
+  await expect(page).toHaveURL(`/admin/usuarios/${userId}`);
 });
 test("alteração de permissão envia motivo e estado esperado ao backend", async ({ page }) => {
   await page.goto(`/admin/usuarios/${userId}`);
