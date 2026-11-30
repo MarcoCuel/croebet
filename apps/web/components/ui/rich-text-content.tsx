@@ -23,15 +23,13 @@ export function RichTextContent({
   className?: string;
 }) {
   function render(nodes: RichTextDocument): ReactNode {
-    return nodes.map((node, index) =>
-      typeof node === "string"
-        ? node
-        : createElement(
-            node.tag,
-            { key: index },
-            node.tag === "br" ? undefined : render(node.children),
-          ),
-    );
+    return nodes.map((node, index) => {
+      if (typeof node === "string") return node;
+      if (node.tag === "a") {
+        return <a key={index} href={node.href} className="text-inherit decoration-brand underline-offset-4 hover:underline focus-visible:underline">{render(node.children)}</a>;
+      }
+      return createElement(node.tag, { key: index }, node.tag === "br" ? undefined : render(node.children));
+    });
   }
   return (
     <div className={cn(richTextStyles, className)}>{render(document)}</div>

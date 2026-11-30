@@ -12,7 +12,7 @@ export function ImagePicker({ value, onChange, label = "Imagem", disabled = fals
       {value && <Button type="button" variant="ghost" disabled={disabled} onClick={() => onChange("")}>Remover imagem</Button>}</div>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent aria-describedby={undefined} className="flex h-[min(44rem,85dvh)] w-[min(64rem,calc(100%-2rem))] flex-col overflow-hidden" data-lenis-prevent>
       <DialogTitle>Selecionar imagem</DialogTitle>
-      {open && <div className="mt-5 min-h-0 flex-1 overflow-y-auto" data-lenis-prevent><MediaBrowser onSelect={item => { onChange(item.url); setOpen(false); }} /></div>}
+      {open && <div className="mt-5 min-h-0 flex-1"><MediaBrowser onSelect={item => { onChange(item.url); setOpen(false); }} /></div>}
     </DialogContent></Dialog>
   </div>;
 }

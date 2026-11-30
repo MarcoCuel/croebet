@@ -29,6 +29,13 @@ test("documento rejeita tags executáveis, estruturas inválidas e profundidade 
     [{ tag: "script", children: ["alert(1)"] }],
     [{ tag: "iframe", children: [] }],
     [{ tag: "p", children: "inválido" }],
+    [{ tag: "p", href: "/jogos", children: ["Jogos"] }],
+    [{ tag: "a", children: ["Sem destino"] }],
+    [{ tag: "a", href: "java\tscript:alert(1)", children: ["Abrir"] }],
+    [{ tag: "a", href: "data:text/html,teste", children: ["Abrir"] }],
+    [{ tag: "a", href: "//example.com", children: ["Abrir"] }],
+    [{ tag: "a", href: "/jogos", target: "_blank", children: ["Abrir"] }],
+    [{ tag: "a", href: "/jogos", children: [{ tag: "strong", children: [{ tag: "a", href: "#regras", children: ["Regras"] }] }] }],
   ]) {
     assert.equal(isRichTextDocument(invalid), false);
   }

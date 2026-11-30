@@ -2,19 +2,23 @@ import type { RichTextDocument, RichTextNode } from "./rich-text.ts";
 
 type TextStyles = { bold?: boolean; italic?: boolean; underline?: boolean };
 type EditorText = { type: "text"; text: string; styles: TextStyles };
-type EditorInline = EditorText | { type: "link"; href: string; content: readonly EditorText[] };
-type BlockContent = { content: EditorText[]; children: EditorBlock[] };
+type EditorInline = EditorText | { type: "link"; href: string; content: EditorText[] };
+type BlockContent = { content: EditorInline[]; children: EditorBlock[] };
 export type EditorBlock = BlockContent & (
   | { type: "paragraph" | "quote" | "bulletListItem" | "numberedListItem" }
   | { type: "heading"; props: { level: 1 | 2 | 3 } }
 );
 type ReadableBlock = { type: string; props?: { [key: string]: unknown; level?: number }; content?: readonly EditorInline[]; children?: readonly ReadableBlock[] };
-const inlineTags = new Set(["strong", "em", "u", "br"]);
+const inlineTags = new Set(["strong", "em", "u", "br", "a"]);
 
-function inlineContent(nodes: RichTextDocument, styles: TextStyles = {}): EditorText[] {
-  return nodes.flatMap(node => {
+function inlineContent(nodes: RichTextDocument, styles: TextStyles = {}): EditorInline[] {
+  return nodes.flatMap((node): EditorInline[] => {
     if (typeof node === "string") return node ? [{ type: "text" as const, text: node, styles }] : [];
     if (node.tag === "br") return [{ type: "text" as const, text: "\n", styles }];
+    if (node.tag === "a") {
+      const content = inlineContent(node.children, styles).filter(item => item.type === "text");
+      return [{ type: "link", href: node.href, content }];
+    }
     const style = node.tag === "strong" ? "bold" : node.tag === "em" ? "italic" : node.tag === "u" ? "underline" : null;
     return inlineContent(node.children, style ? { ...styles, [style]: true } : styles);
   });
@@ -56,9 +60,8 @@ export function toEditorBlocks(document: RichTextDocument): EditorBlock[] {
 }
 
 function readInline(content: readonly EditorInline[]): RichTextDocument {
-  return content.flatMap(item => {
-    // The page contract supports formatted text, without hyperlink destinations.
-    if (item.type === "link") return readInline(item.content);
+  return content.flatMap((item): RichTextDocument => {
+    if (item.type === "link") return [{ tag: "a", href: item.href, children: readInline(item.content) }];
     const lines = item.text.split("\n");
     let nodes: RichTextDocument = lines.flatMap((line, index): RichTextDocument => [...(index ? [{ tag: "br" as const, children: [] }] : []), ...(line ? [line] : [])]);
     for (const [style, tag] of [["bold", "strong"], ["italic", "em"], ["underline", "u"]] as const) {

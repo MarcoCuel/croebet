@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs, defaultStyleSpecs } from "@blocknote/core";
 import { pt } from "@blocknote/core/locales";
-import { BasicTextStyleButton, BlockTypeSelect, FormattingToolbar, FormattingToolbarController, useCreateBlockNote } from "@blocknote/react";
+import { BasicTextStyleButton, BlockTypeSelect, CreateLinkButton, FormattingToolbar, FormattingToolbarController, useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/ariakit";
 import "@blocknote/ariakit/style.css";
 import { fromEditorBlocks, toEditorBlocks } from "@/lib/blocknote-content";
@@ -52,7 +52,7 @@ export function BlockNoteEditor({ initialValue, onChange, label }: RichTextEdito
     editor={editor}
     theme="dark"
     style={theme}
-    className="rounded-lg border-(length:--border-width-hairline) border-transparent transition-colors focus-within:border-brand motion-reduce:transition-none [&_.bn-editor]:min-h-[32rem] [&_.bn-editor]:rounded-lg [&_.bn-editor]:px-10 [&_.bn-editor]:outline-none"
+    className="rounded-lg border-(length:--border-width-hairline) border-transparent transition-colors focus-within:border-brand motion-reduce:transition-none [&_.bn-editor]:min-h-[32rem] [&_.bn-editor]:rounded-lg [&_.bn-editor]:px-10 [&_.bn-editor]:outline-none [&_.bn-editor_a]:text-inherit! [&_.bn-editor_a]:no-underline! [&_.bn-editor_a]:decoration-brand! [&_.bn-editor_a]:underline-offset-4 [&_.bn-editor_a:is(:hover,:focus-visible)]:underline!"
     data-lenis-prevent
     formattingToolbar={false}
     onChange={() => onChange(fromEditorBlocks(editor.document))}
@@ -62,6 +62,7 @@ export function BlockNoteEditor({ initialValue, onChange, label }: RichTextEdito
       <BasicTextStyleButton basicTextStyle="bold" />
       <BasicTextStyleButton basicTextStyle="italic" />
       <BasicTextStyleButton basicTextStyle="underline" />
+      <CreateLinkButton />
     </FormattingToolbar>} />
   </BlockNoteView>;
 }

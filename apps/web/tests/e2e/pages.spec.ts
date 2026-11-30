@@ -113,6 +113,45 @@ test("falha do serviço tem tentativa novamente e não vira 404", async ({ page 
   await expect(page.getByText("Conteúdo compartilhado", { exact: true })).toBeVisible();
 });
 
+test("link salvo continua editável e aparece na página pública com sublinhado no hover", async ({ page, isMobile }) => {
+  const editUrl = `/admin/paginas/${base.id}`;
+  const href = "https://example.com/guia";
+  await page.goto(editUrl);
+  const editor = page.getByRole("textbox", { name: "Conteúdo principal" });
+  await editor.fill("Guia da comunidade");
+  await editor.press("End");
+  await editor.press("Shift+Home");
+  await page.locator('[data-test="createLink"]').click();
+  const destination = page.locator('input[name="url"]');
+  await destination.fill(href);
+  await destination.press("Enter");
+  await expect(editor.getByRole("link", { name: "Guia da comunidade" })).toHaveAttribute("href", href);
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByText("Página salva.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(editor.getByRole("link", { name: "Guia da comunidade" })).toHaveAttribute("href", href);
+
+  await page.goto("/sobre");
+  const link = page.getByRole("link", { name: "Guia da comunidade" });
+  await expect(link).toHaveAttribute("href", href);
+  await expect(link).toHaveCSS("text-decoration-line", "none");
+  if (!isMobile) {
+    const textColor = await link.evaluate(element => getComputedStyle(element).color);
+    const brandColor = await link.evaluate(element => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--color-brand)";
+      element.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    await link.hover();
+    await expect(link).toHaveCSS("text-decoration-line", "underline");
+    await expect(link).toHaveCSS("text-decoration-color", brandColor);
+    await expect(link).toHaveCSS("color", textColor);
+  }
+});
+
 test("slug de página é gerado ao sair do título e preserva edição manual e endereços existentes", async ({ page }) => {
   await page.goto("/admin/paginas/nova");
   const title = page.getByLabel("Título", { exact: true });

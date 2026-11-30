@@ -40,14 +40,18 @@ test("BlockNote agrupa itens consecutivos e mantém documentos vazios como rascu
   assert.equal(isRichTextDocument(saved), true);
 });
 
-test("links colados no BlockNote preservam texto e formatação no contrato de páginas", () => {
-  const saved = fromEditorBlocks([{ type: "paragraph", content: [
+test("links no BlockNote preservam destino, texto e formatação ao reabrir a página", () => {
+  const content = [
     { type: "text", text: "Veja ", styles: {} },
     { type: "link", href: "https://example.com", content: [
       { type: "text", text: "o site", styles: { bold: true } },
     ] },
-  ] }]);
-  assert.deepEqual(saved, [{ tag: "p", children: ["Veja ", { tag: "strong", children: ["o site"] }] }]);
+  ];
+  const saved = fromEditorBlocks([{ type: "paragraph", content }]);
+  assert.deepEqual(saved, [{ tag: "p", children: ["Veja ", {
+    tag: "a", href: "https://example.com", children: [{ tag: "strong", children: ["o site"] }],
+  }] }]);
   assert.equal(isRichTextDocument(saved), true);
   assert.equal(richTextPlainText(saved), "Veja o site");
+  assert.deepEqual(toEditorBlocks(saved)[0].content, content);
 });

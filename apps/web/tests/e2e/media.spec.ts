@@ -3,6 +3,11 @@ import { defaultSeoSettings, type MediaItem } from "@croebet/shared";
 import { expect, test } from "@playwright/test";
 const user = { id: "93089d02-0b34-4b78-9d3e-f2679c190b5b", username: "Admin", displayName: "Admin", role: "admin" };
 const item: MediaItem = { id: "93089d02-0b34-4b78-9d3e-f2679c190b5c", url: "/api/v1/media/93089d02-0b34-4b78-9d3e-f2679c190b5c.webp", name: "capa.png", title: "", description: "", width: 600, height: 300, bytes: 1024, createdAt: "2026-11-20T12:00:00Z" };
+const fullGallery = [item, ...Array.from({ length: 23 }, (_, index) => ({
+  ...item,
+  id: `93089d02-0b34-4b78-9d3e-${String(index).padStart(12, "0")}`,
+  name: `imagem-${index + 1}.png`,
+}))];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 let items: MediaItem[] = [], inUse = false;
 let settings = structuredClone(defaultSeoSettings);
@@ -100,6 +105,59 @@ test("capa de jogo reutiliza imagem e permite remover a seleção", async ({ pag
   await page.getByRole("button", { name: "Criar jogo", exact: true }).click();
   await expect(page).toHaveURL("/admin/jogos"); expect(savedGame?.imageUrl).toBe(item.url);
 });
+
+test("mantém os detalhes acessíveis enquanto a grade do seletor rola", async ({ page }, testInfo) => {
+  items = fullGallery;
+  await page.goto("/admin/jogos/novo");
+  await page.getByRole("button", { name: "Selecionar imagem", exact: true }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Selecionar imagem", exact: true });
+  const gallery = dialog.getByRole("region", { name: "Grade de imagens" });
+  const details = dialog.getByRole("complementary", { name: "Detalhes da mídia" });
+  const useImage = details.getByRole("button", { name: "Usar imagem" });
+
+  await gallery.getByRole("button", { name: "Selecionar capa.png" }).click();
+  await expect(useImage).toBeInViewport({ ratio: 1 });
+  const galleryBounds = (await gallery.boundingBox())!;
+  const detailsBounds = (await details.boundingBox())!;
+  if (testInfo.project.name === "desktop") {
+    expect(detailsBounds.x).toBeGreaterThan(galleryBounds.x + galleryBounds.width);
+    expect(detailsBounds.y).toBeCloseTo(galleryBounds.y, 0);
+  } else {
+    expect(detailsBounds.y).toBeGreaterThan(galleryBounds.y + galleryBounds.height);
+  }
+
+  const lastImage = gallery.getByRole("button", { name: "Selecionar imagem-23.png" });
+  await expect(lastImage).not.toBeInViewport();
+  await lastImage.scrollIntoViewIfNeeded();
+  await expect(lastImage).toBeInViewport();
+  await expect.poll(() => gallery.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  expect((await details.boundingBox())?.y).toBeCloseTo(detailsBounds.y, 0);
+
+  await lastImage.click();
+  await expect(details.getByText("imagem-23.png", { exact: true })).toBeInViewport();
+  await expect(useImage).toBeInViewport({ ratio: 1 });
+  await useImage.click();
+  await expect(dialog).toBeHidden();
+});
+
+test("biblioteca mantém os detalhes ao alcance durante a rolagem da página", async ({ page }, testInfo) => {
+  items = fullGallery;
+  await page.goto("/admin/midia");
+  const gallery = page.getByRole("region", { name: "Grade de imagens" });
+  const details = page.getByRole("complementary", { name: "Detalhes da mídia" });
+  await gallery.getByRole("button", { name: "Selecionar capa.png" }).click();
+  if (testInfo.project.name === "desktop") {
+    const galleryBounds = (await gallery.boundingBox())!;
+    const detailsBounds = (await details.boundingBox())!;
+    expect(detailsBounds.x).toBeGreaterThan(galleryBounds.x + galleryBounds.width);
+  }
+  const deleteImage = details.getByRole("button", { name: "Excluir imagem", exact: true });
+  await expect(deleteImage).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.scrollBy(0, 400));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(deleteImage).toBeInViewport({ ratio: 1 });
+});
+
 test("configurações selecionam imagem existente no modal de edição", async ({ page }) => {
   items = [item]; await page.goto("/admin/configuracoes");
   await page.getByRole("button", { name: "Editar imagem de compartilhamento", exact: true }).first().click();
