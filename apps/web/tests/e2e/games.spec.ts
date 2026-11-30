@@ -1467,9 +1467,16 @@ for (const moduleId of socialIds) {
     } else if (moduleId === "coup") {
       const seats = board.getByRole("list", { name: "Assentos da mesa" });
       await expect(seats.getByRole("img", { name: "Oculta", exact: true })).toHaveCount(2);
-      await expect(board.getByRole("img", { name: "Baralho" }).locator("img")).toHaveAttribute("src", /card\.png/);
+      const deckArt = board.getByRole("img", { name: "Baralho", exact: true }).locator("img");
+      const firstCard = ownHand.getByRole("img", { name: projection.coup!.ownHand[0], exact: true }).first();
+      const faceArt = firstCard.locator("img").first();
+      await expect(deckArt).toHaveAttribute("src", "/games/coup/card.png");
+      await expect(faceArt).toHaveAttribute("src", /^\/games\/coup\/(assassino|capitao|condessa|duque|embaixador)\.png$/);
+      for (const art of [deckArt, faceArt]) {
+        await expect.poll(() => art.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      }
       await expect(board.getByRole("img", { name: "Baralho", exact: true })).toHaveText(/11$/);
-      await expect(ownHand.getByRole("img", { name: projection.coup!.ownHand[0], exact: true }).first()).toBeVisible();
+      await expect(firstCard).toBeVisible();
       await expect(ownHand.getByRole("button")).toHaveCount(0);
       const guide = board.getByRole("region", { name: "Ações do turno" });
       const bar = board.locator("[data-game-actions]");

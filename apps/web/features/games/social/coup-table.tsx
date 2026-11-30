@@ -131,9 +131,9 @@ const cardBack = "/games/coup/card.png";
 function InfluenceArt({ role }: { role?: string }) {
   const art = role ? roles.get(role)?.art : undefined;
   return <span data-coup-flip className="absolute inset-0 [transform-style:preserve-3d]">
-    <Image src={art ? `/games/coup/${art}` : cardBack} alt="" fill sizes="(min-width: 1200px) 92px, (min-width: 615px) 52px, 8.5vw"
+    <Image src={art ? `/games/coup/${art}` : cardBack} alt="" fill unoptimized
       loading="eager" className="object-contain [backface-visibility:hidden]" />
-    {art && <Image src={cardBack} alt="" fill sizes="(min-width: 1200px) 92px, (min-width: 615px) 52px, 8.5vw"
+    {art && <Image src={cardBack} alt="" fill unoptimized
       className="object-contain [backface-visibility:hidden] [transform:rotateY(180deg)]" />}
   </span>;
 }
