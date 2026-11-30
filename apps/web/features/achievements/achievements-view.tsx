@@ -29,7 +29,7 @@ export function AchievementsView({ data }: { data: Achievements }) {
                 {unlocked}
                 <span className="text-base font-normal text-muted"> / {total}</span>
               </p>
-              <p className="mt-1 text-xs text-muted">Conquistas liberadas</p>
+              <p className="mt-1 text-sm text-muted">Conquistas liberadas</p>
             </div>
           </Card>
           {stats.map(({ label, value, Icon }) => (
@@ -37,7 +37,7 @@ export function AchievementsView({ data }: { data: Achievements }) {
               <Icon className="size-5 text-muted" aria-hidden="true" />
               <div>
                 <p className="text-2xl font-bold tabular-nums">{format.format(value)}</p>
-                <p className="mt-1 text-xs text-muted">{label}</p>
+                <p className="mt-1 text-sm text-muted">{label}</p>
               </div>
             </Card>
           ))}
