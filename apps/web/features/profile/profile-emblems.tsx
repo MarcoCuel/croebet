@@ -18,7 +18,7 @@ export function ProfileEmblems({ profile, own }: { profile: PublicProfile; own: 
       {emblems.map(emblem => <li key={emblem.id}>
         <Button size={null} variant="flat" className="rounded-panel" aria-label={emblem.name} title={`${emblem.name} · ${emblem.description}`}
           aria-expanded={open === emblem.id} onClick={() => setOpen(id => id === emblem.id ? null : emblem.id)}>
-          <EmblemArt emblem={emblem} className="size-10" />
+          <EmblemArt emblem={emblem} />
         </Button>
       </li>)}
     </ul>}

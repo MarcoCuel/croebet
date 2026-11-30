@@ -23,7 +23,7 @@ export function AchievementsView({ data }: { data: Achievements }) {
         const progress = completed ? milestone.target : Math.min(current, milestone.target);
 
         return <li key={id} className="flex min-w-0 items-start gap-3 p-4">
-          <EmblemArt emblem={{ imageUrl: image, iconNode: earned?.iconNode ?? iconNode, color: displayColor, level: level || null }} className="size-10" imageLabel={`Emblema de ${name}`} />
+          <EmblemArt emblem={{ imageUrl: image, iconNode: earned?.iconNode ?? iconNode, color: displayColor, level: level || null }} className="size-16" imageLabel={`Emblema de ${name}`} />
           <div className="grid min-w-0 flex-1 gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="min-w-0 font-medium wrap-anywhere">{name}</h3>

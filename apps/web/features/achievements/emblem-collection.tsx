@@ -73,7 +73,7 @@ export function EmblemCollection({ data }: { data: EmblemCollectionData }) {
               <EmblemTooltip emblem={emblem}>
                 <DropdownMenuTrigger asChild>
                   <Button size={null} variant="flat" className="rounded-panel" aria-label={emblem.name} disabled={busy}>
-                    <EmblemArt emblem={emblem} className="size-10" />
+                    <EmblemArt emblem={emblem} />
                   </Button>
                 </DropdownMenuTrigger>
               </EmblemTooltip>
@@ -97,7 +97,7 @@ export function EmblemCollection({ data }: { data: EmblemCollectionData }) {
           <EmblemTooltip emblem={emblem}>
             <Button size={null} variant="flat" className="relative rounded-panel aria-pressed:border-foreground/40"
               aria-label={`Destacar ${emblem.name}`} aria-pressed={selected.includes(emblem.id)} disabled={busy} onClick={() => toggle(emblem)}>
-              <EmblemArt emblem={emblem} className="size-10" />
+              <EmblemArt emblem={emblem} />
               {emblem.isNew && <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-foreground" aria-hidden="true" />}
             </Button>
           </EmblemTooltip>
