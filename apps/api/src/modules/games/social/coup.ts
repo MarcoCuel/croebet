@@ -37,6 +37,7 @@ const schema = base.extend({
   queue: z.array(z.number()),
   blocker: z.number(),
   blockRole: z.string(),
+  defense: z.string().optional(),
   after: z.enum(["end", "resolve", "blocked", "block", "retry"]),
   keep: z.number(),
   cardEvents: z.array(coupCardEventSchema).optional(),
@@ -117,8 +118,23 @@ function offerBlock(s: S) {
       : s.target >= 0 && s.players[s.target].active
         ? [s.target]
         : [];
-  if (blocks(s).length && eligible.length) wait(s, "block", eligible);
-  else resolve(s);
+  if (!blocks(s).length || !eligible.length || s.defense === "pass") {
+    resolve(s);
+  } else if (s.defense !== undefined) {
+    declareBlock(s, s.target, s.defense);
+  } else {
+    wait(s, "block", eligible);
+  }
+}
+function declareBlock(s: S, seat: number, role: string) {
+  s.blocker = seat;
+  s.blockRole = role;
+  if (s.lastPlay) s.lastPlay.reactions = s.lastPlay.reactions.filter(reaction => reaction.seat !== seat);
+  log(s, s.players[seat].name + " bloqueou como " + role + ".");
+  wait(s, "challenge-block", others(s, seat));
+}
+function canDefendClaim(s: S, seat: number) {
+  return s.phase === "claim" && s.target === seat && blocks(s).length > 0;
 }
 function proceed(s: S) {
   s.queue.shift();
@@ -243,12 +259,12 @@ export const coup: Rules<S> = {
     }
     if (s.phase === "loss" || s.phase === "exchange")
       return s.hands[i].map((v, n) => opt("card:" + n, v));
-    if (s.phase === "block")
-      return [
-        opt("pass", "Passar"),
-        ...blocks(s).map((r) => opt("block:" + r, "Bloquear como " + r)),
-      ];
-    return [opt("pass", "Aceitar"), opt("challenge", "Desafiar")];
+    const options = [opt("pass", s.phase === "block" ? "Passar" : "Aceitar")];
+    if (s.phase !== "block") options.push(opt("challenge", "Desafiar"));
+    if (s.phase === "block" || canDefendClaim(s, i)) {
+      options.push(...blocks(s).map((role) => opt("block:" + role, "Bloquear como " + role)));
+    }
+    return options;
   },
   move: (s, i, key) => {
     const [k, arg] = key.split(":");
@@ -258,6 +274,7 @@ export const coup: Rules<S> = {
       s.action = k;
       s.target = arg === undefined ? -1 : Number(arg);
       s.blocker = -1;
+      delete s.defense;
       s.lastPlay = { actor: i, reactions: [] };
       s.coins[i] -= k === "kill" ? 3 : k === "coup" ? 7 : 0;
       log(
@@ -302,6 +319,7 @@ export const coup: Rules<S> = {
       return;
     }
     if (k === "pass") {
+      if (canDefendClaim(s, i)) s.defense = "pass";
       recordReaction(s, i, s.phase === "challenge-block" ? "accept-block" : "accept");
       proceed(s);
       return;
@@ -311,11 +329,13 @@ export const coup: Rules<S> = {
       challenge(s, i);
       return;
     }
-    s.blocker = i;
-    s.blockRole = arg;
-    if (s.lastPlay) s.lastPlay.reactions = s.lastPlay.reactions.filter(reaction => reaction.seat !== i);
-    log(s, s.players[i].name + " bloqueou como " + arg + ".");
-    wait(s, "challenge-block", others(s, i));
+    if (canDefendClaim(s, i)) {
+      // Finish challenges to the action before opening challenges to the defense.
+      s.defense = arg;
+      proceed(s);
+      return;
+    }
+    declareBlock(s, i, arg);
   },
   bot: (options) => {
     const coups = options.filter((o) => o.key.startsWith("coup:"));

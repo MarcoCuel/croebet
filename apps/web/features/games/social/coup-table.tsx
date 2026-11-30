@@ -4,7 +4,6 @@ import { ArrowLeftRight, Banknote, Coins, Gift, HandCoins, MessageCircleQuestion
 import { coupActionLabels, type Choice, type SocialView } from "@croebet/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { ProfileAvatar } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
 import { GameActionBar } from "../game-action-bar";
@@ -73,7 +72,7 @@ function CoupSpeechBubble({ play, players, seat }: {
   const target = declaration?.target === undefined ? undefined : players[declaration.target];
   const ReactionIcon = reaction?.kind.startsWith("accept") ? ThumbsUp : MessageCircleQuestion;
   return (
-    <div aria-live="polite" aria-atomic="true" className="max-w-full min-w-0 self-end">
+    <div aria-live="polite" aria-atomic="true" className="pointer-events-none absolute inset-x-0 bottom-full z-10">
       {(declaration || block || reaction) && (
         <div className="relative mb-2 grid gap-1 rounded-lg bg-contrast/6 p-2 text-sm text-foreground">
           <span className="sr-only">{players[seat].name}: </span>
@@ -126,15 +125,15 @@ export function formatCoupHistory(message: string, player?: string): Pick<GameHi
   };
 }
 
-const cardShape = "relative aspect-[586/888] w-16 shrink-0 rounded-[14%] sm:w-20";
+const cardShape = "relative aspect-[586/888] w-(--coup-card-width) shrink-0 rounded-[14%]";
 const cardBack = "/games/coup/card.png";
 
 function InfluenceArt({ role }: { role?: string }) {
   const art = role ? roles.get(role)?.art : undefined;
   return <span data-coup-flip className="absolute inset-0 [transform-style:preserve-3d]">
-    <Image src={art ? `/games/coup/${art}` : cardBack} alt="" fill sizes="(min-width: 640px) 80px, 64px"
+    <Image src={art ? `/games/coup/${art}` : cardBack} alt="" fill sizes="80px"
       loading="eager" className="object-contain [backface-visibility:hidden]" />
-    {art && <Image src={cardBack} alt="" fill sizes="(min-width: 640px) 80px, 64px"
+    {art && <Image src={cardBack} alt="" fill sizes="80px"
       className="object-contain [backface-visibility:hidden] [transform:rotateY(180deg)]" />}
   </span>;
 }
@@ -147,8 +146,9 @@ function RevealedInfluences({ roles }: { roles: string[] }) {
 }
 
 function CoinCount({ coins }: { coins: number }) {
-  return <span className="inline-flex items-center gap-1 text-xs tabular-nums text-muted">
-    <Coins className="size-3" aria-hidden="true" />{coins} {coins === 1 ? "moeda" : "moedas"}
+  return <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-muted">
+    <Coins className="size-3.5" aria-hidden="true" />{coins}
+    <span className="sr-only"> {coins === 1 ? "moeda" : "moedas"}</span>
   </span>;
 }
 
@@ -163,7 +163,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
   play?: GameTableProps["play"];
 }) {
   const guideId = useId();
-  const boardRef = useRef<HTMLElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
   const proof = court.cardEvents?.find(event => event.kind === "proof");
   useCoupCardMotion(boardRef, court, state.step, ownSeat, animateCards);
   const [targetPrompt, setTargetPrompt] = useState<{ step: number; action: string }>();
@@ -181,7 +181,6 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
     }, completedPlayBubbleMs);
     return () => window.clearTimeout(timer);
   }, [bubbleStep]);
-  const ownPlayer = ownSeat === undefined ? undefined : court.seats[ownSeat];
   const choices = playing && play && ownSeat !== undefined ? state.choices : [];
   const onTurn = state.phase === "action" && choices.length > 0;
   const action = onTurn && targetPrompt?.step === state.step ? turnActions.find(entry => entry.id === targetPrompt.action) : undefined;
@@ -219,68 +218,59 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
   return (
     <div className={cn("@container/coup grid min-w-0 gap-4", playing && "pb-48 sm:pb-40")}>
       <div className="grid min-w-0 items-start gap-4 @[47rem]/coup:grid-cols-[20rem_minmax(0,1fr)]">
-        <Card asChild>
-          <section ref={boardRef} aria-label="Mesa de influências" className="relative grid min-w-0 gap-5 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1">
-            <ul aria-label="Influências dos adversários" className="flex flex-wrap justify-center gap-2">
+        <section aria-label="Mesa de influências" className="@container/coup-board relative min-w-0 p-2 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1">
+          <div ref={boardRef} className="relative mx-auto grid aspect-square min-h-[29rem] w-full max-w-[40rem] place-items-center @[27rem]/coup-board:min-h-[32rem] [--coup-seat-width:clamp(6rem,30cqi,11.5rem)] [--coup-card-width:min(5rem,calc(var(--coup-seat-width)/2_-_0.5rem))]">
+            <div aria-hidden="true" className="absolute aspect-square w-[82%] rounded-full border border-contrast/6 bg-contrast/6" />
+            <div className="relative grid justify-items-center">
+              <p className="absolute bottom-full mb-1.5 text-center text-xs whitespace-nowrap tabular-nums text-muted">Baralho · <span>{court.deckCount} {court.deckCount === 1 ? "carta" : "cartas"}</span></p>
+              <span role="img" aria-label="Baralho" data-coup-deck className={cardShape}><InfluenceArt /></span>
+            </div>
+            <ul aria-label="Assentos da mesa" className="pointer-events-none absolute inset-x-[calc(var(--coup-seat-width)/2)] inset-y-[7.5rem] m-0 list-none">
               {court.seats.map(({ coins, hiddenCount, revealed }, seat) => {
-                if (seat === ownSeat) return null;
                 const player = state.players[seat];
+                const own = seat === ownSeat;
                 const current = playing && state.turn === seat;
                 const profile = playerProfile(participants, seat, player.name);
+                // Keep the local player at the top and preserve turn order clockwise.
+                const angle = 2 * Math.PI * (seat - (ownSeat ?? 0)) / court.seats.length;
                 return (
                   <li key={seat} aria-current={current || undefined}
-                    className={cn("grid w-36 grid-rows-[1fr_auto_auto] justify-items-center rounded-xl border border-transparent px-1 py-2 sm:w-44",
+                    style={{ left: `${50 + 50 * Math.sin(angle)}%`, top: `${50 - 50 * Math.cos(angle)}%` }}
+                    className={cn("pointer-events-auto absolute w-(--coup-seat-width) -translate-1/2 rounded-xl border border-transparent p-1",
                       current && "border-brand/40 bg-brand/6")}>
-                    <CoupSpeechBubble play={visiblePlay} players={state.players} seat={seat} />
-                    <div className="mb-2 flex min-w-0 max-w-full items-center gap-2">
-                      <ProfileAvatar profile={profile} className={cn("size-7 shrink-0", !player.active && "opacity-50")} />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium" title={player.name}>{player.name}</p>
+                    <section aria-label={own ? "Sua mão" : undefined} className="grid grid-cols-[minmax(0,1fr)] justify-items-center gap-1">
+                      <CoupSpeechBubble play={visiblePlay} players={state.players} seat={seat} />
+                      <div className="flex w-full items-center justify-between gap-1.5">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <ProfileAvatar profile={profile} className={cn("size-5 shrink-0 @[27rem]/coup-board:size-7", !player.active && "opacity-50")} />
+                          <p className="truncate text-xs font-semibold @[27rem]/coup-board:text-sm" title={player.name}>{player.name}</p>
+                        </div>
                         <CoinCount coins={coins} />
                       </div>
-                    </div>
-                    <div data-coup-seat={seat} className="flex flex-wrap justify-center gap-1">
-                      {Array.from({ length: hiddenCount }, (_, index) => <span key={index} role="img" aria-label="Oculta" data-coup-hidden className={cardShape}>
-                        <InfluenceArt />
-                      </span>)}
-                      <RevealedInfluences roles={revealed} />
-                    </div>
+                      <div data-coup-seat={seat} className="flex w-max justify-center gap-1">
+                        {own ? court.ownHand.map((role, index) => {
+                          const choice = choices.find(option => option.key === `card:${index}`);
+                          return choice ? (
+                            <Button key={index} variant="flat" aria-label={role} data-coup-hidden disabled={busy} onClick={() => choose(choice)}
+                              className={cn(cardShape, "p-0 enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")}>
+                              <InfluenceArt role={role} />
+                            </Button>
+                          ) : <span key={index} role="img" aria-label={role} data-coup-hidden className={cardShape}><InfluenceArt role={role} /></span>;
+                        }) : Array.from({ length: hiddenCount }, (_, index) => <span key={index} role="img" aria-label="Oculta" data-coup-hidden className={cardShape}>
+                          <InfluenceArt />
+                        </span>)}
+                        <RevealedInfluences roles={revealed} />
+                      </div>
+                    </section>
                   </li>
                 );
               })}
             </ul>
-            <div className="grid justify-items-center gap-1.5 py-4">
-              <span role="img" aria-label="Baralho" data-coup-deck className={cardShape}><InfluenceArt /></span>
-              <span className="text-xs tabular-nums text-muted">{court.deckCount} {court.deckCount === 1 ? "carta" : "cartas"}</span>
-            </div>
-            {ownSeat !== undefined && ownPlayer && (
-              <section aria-label="Sua mão" className="grid justify-items-center gap-2 border-t border-contrast/6 pt-4">
-                <div className="grid min-w-0 max-w-full justify-items-center">
-                  <CoupSpeechBubble play={visiblePlay} players={state.players} seat={ownSeat} />
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <h2 className="text-sm font-medium">Sua mão</h2>
-                    <CoinCount coins={ownPlayer.coins} />
-                  </div>
-                </div>
-                <div data-coup-seat={ownSeat} className="flex flex-wrap justify-center gap-2">
-                  {court.ownHand.map((role, index) => {
-                    const choice = choices.find(option => option.key === `card:${index}`);
-                    return choice ? (
-                      <Button key={index} variant="flat" aria-label={role} data-coup-hidden disabled={busy} onClick={() => choose(choice)}
-                        className={cn(cardShape, "p-0 enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")}>
-                        <InfluenceArt role={role} />
-                      </Button>
-                    ) : <span key={index} role="img" aria-label={role} data-coup-hidden className={cardShape}><InfluenceArt role={role} /></span>;
-                  })}
-                  <RevealedInfluences roles={ownPlayer.revealed} />
-                </div>
-              </section>
-            )}
             {proof && <span aria-hidden="true" data-coup-proof className={cn(cardShape, "pointer-events-none invisible absolute top-0 left-0 z-30")}>
               <InfluenceArt role={proof.role} />
             </span>}
-          </section>
-        </Card>
+          </div>
+        </section>
         <div>
           <section id={guideId} aria-labelledby={`${guideId}-title`} data-lenis-prevent>
             <h2 id={`${guideId}-title`} className="text-sm text-muted mb-4">Ações do turno</h2>

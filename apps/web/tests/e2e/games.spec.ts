@@ -1465,8 +1465,8 @@ for (const moduleId of socialIds) {
       await expect(card.getByRole("img")).toBeVisible();
       await card.click();
     } else if (moduleId === "coup") {
-      const opponents = board.getByRole("list", { name: "Influências dos adversários" });
-      await expect(opponents.getByRole("img", { name: "Oculta", exact: true })).toHaveCount(2);
+      const seats = board.getByRole("list", { name: "Assentos da mesa" });
+      await expect(seats.getByRole("img", { name: "Oculta", exact: true })).toHaveCount(2);
       await expect(board.getByRole("img", { name: "Baralho" }).locator("img")).toHaveAttribute("src", /card\.png/);
       await expect(board.getByText("11 cartas", { exact: true })).toBeVisible();
       await expect(ownHand.getByRole("img", { name: projection.coup!.ownHand[0], exact: true }).first()).toBeVisible();
@@ -1532,7 +1532,6 @@ for (const moduleId of socialIds) {
       state = driver.replace(driver.create({ setup, options }, "Ana"), 1);
       move(0, "income");
       move(1, "steal:0");
-      move(0, "pass");
       const block = socialViewSchema.parse(driver.projectFor(state, seat));
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 9, state: block });
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -1541,11 +1540,15 @@ for (const moduleId of socialIds) {
       const captain = bar.getByRole("button", { name: /Bloquear com Capitão/ });
       const ambassador = bar.getByRole("button", { name: /Bloquear com Embaixador/ });
       await expect(status).toHaveText("Bot 1 · Roubar contra você");
-      const opponent = board.getByRole("list", { name: "Influências dos adversários" }).getByRole("listitem");
+      const opponent = board.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem")
+        .filter({ has: page.getByText("Bot 1", { exact: true }) });
       const declaration = opponent.getByText("Roubar de Ana", { exact: true });
       await expect(declaration).toBeVisible();
       expect((await declaration.boundingBox())!.y).toBeLessThan((await opponent.getByText("Bot 1", { exact: true }).boundingBox())!.y);
-      await expect(ownHand.getByText("Aceitou a ação", { exact: true })).toBeVisible();
+      await expect(bar.getByRole("button", { name: "Aceitar", exact: true })).toBeEnabled();
+      await expect(bar.getByRole("button", { name: "Desafiar Capitão", exact: true })).toBeEnabled();
+      await expect(captain).toBeEnabled();
+      await expect(ambassador).toBeEnabled();
       await expect(captain.locator('[data-slot="badge"]')).toHaveClass(/\bbg-secondary\b/);
       await expect(ambassador.locator('[data-slot="badge"]')).toHaveClass(/\bbg-tertiary\b/);
       const [statusBox, ambassadorBox] = await Promise.all([status.boundingBox(), ambassador.boundingBox()]);
@@ -1596,3 +1599,62 @@ for (const moduleId of socialIds) {
     }
   });
 }
+
+test("Coup: assentos circundam o baralho com moedas ao lado do nome", async ({ page }) => {
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", moduleId: gameId, slug: gameId, name: "Coup" };
+  for (const count of [3, 6]) {
+    const setup = Array.from({ length: count }, (_, seat) => ({
+      name: seat === 0 ? "Ana" : `Jogador com nome longo ${seat}`,
+      kind: "human" as const,
+    }));
+    const state = driver.create({ setup, options }, "Ana");
+    loveRoom = gameRoomSchema.parse({
+      id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 2,
+      capacity: count, options, hostId: id, development: true, status: "playing", bots: 0,
+      participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
+      state: driver.projectFor(state, 0),
+    });
+    await page.goto(`/jogos/${gameId}?partida=${code}`);
+    const table = page.getByRole("region", { name: "Mesa de influências" });
+    const seats = table.getByRole("listitem");
+    await expect(seats).toHaveCount(count);
+
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const deck = (await table.getByRole("img", { name: "Baralho", exact: true }).boundingBox())!;
+      const player = (await table.getByRole("region", { name: "Sua mão" }).boundingBox())!;
+      const center = deck.x + deck.width / 2;
+      expect(player.x + player.width / 2).toBeCloseTo(center, 0);
+      expect(player.y + player.height).toBeLessThan(deck.y);
+
+      const board = (await table.boundingBox())!;
+      const hands = await Promise.all(setup.map(async ({ name }, index) => {
+        const seat = seats.nth(index);
+        const coins = seat.getByText("2 moedas", { exact: true });
+        await expect(coins.locator("svg.lucide-coins")).toBeVisible();
+        await expect(seat.locator('[data-slot="avatar"]')).toBeVisible();
+        const label = (await seat.getByText(name, { exact: true }).boundingBox())!;
+        const balance = (await coins.boundingBox())!;
+        expect(label.x + label.width).toBeLessThan(balance.x);
+        expect(label.y + label.height / 2).toBeCloseTo(balance.y + balance.height / 2, 0);
+        const hand = (await seat.locator("[data-coup-seat]").boundingBox())!;
+        expect(hand.x).toBeGreaterThanOrEqual(board.x);
+        expect(hand.x + hand.width).toBeLessThanOrEqual(board.x + board.width);
+        return hand;
+      }));
+      expect(hands[1].x).toBeGreaterThan(center);
+      expect(hands[count - 1].x + hands[count - 1].width).toBeLessThan(center);
+      for (const [index, hand] of hands.entries()) {
+        for (const other of [deck, ...hands.slice(index + 1)]) {
+          const overlaps = hand.x < other.x + other.width && hand.x + hand.width > other.x
+            && hand.y < other.y + other.height && hand.y + hand.height > other.y;
+          expect(overlaps).toBe(false);
+        }
+      }
+    }
+  }
+});

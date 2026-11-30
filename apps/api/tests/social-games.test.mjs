@@ -105,18 +105,34 @@ test("Coup: reações públicas identificam os assentos até a próxima declara�
   let s = setup("coup", 3);
   s = act(s, "coup", "steal:1");
   delete s.lastPlay; // Uma partida salva antes dos balões ainda pode receber respostas.
+  assert.deepEqual(driver.projectFor(s, 1).choices.map(choice => choice.key), [
+    "pass", "challenge", "block:Capitão", "block:Embaixador",
+  ]);
+  const accepted = act(act(s, "coup", "pass"), "coup", "pass");
+  assert.equal(accepted.phase, "action");
+  assert.deepEqual(accepted.coins, [4, 0, 2]);
+
+  s = act(s, "coup", "block:Embaixador");
+  assert.deepEqual(driver.projectFor(s, 2).choices.map(choice => choice.key), ["pass", "challenge"]);
+  assert.equal(driver.project(s).coup.pending.block, undefined);
+
+  const bluff = act({ ...s, hands: [["Duque", "Assassino"], s.hands[1], s.hands[2]] }, "coup", "challenge");
+  const interrupted = act(bluff, "coup", "card:0");
+  assert.equal(interrupted.phase, "action");
+  assert.equal(driver.project(interrupted).coup.lastPlay.block, undefined);
+  assert.deepEqual(interrupted.coins, [2, 2, 2]);
+
   s = act(s, "coup", "pass");
-  s = act(s, "coup", "pass");
+  assert.deepEqual(driver.project(s).coup.pending.block, { seat: 1, role: "Embaixador" });
   assert.deepEqual(driver.project(s).coup.lastPlay.reactions, [
-    { seat: 1, kind: "accept" },
     { seat: 2, kind: "accept" },
   ]);
-  s = act(s, "coup", "block:Embaixador");
   s = act(s, "coup", "pass");
   s = act(s, "coup", "pass");
   const { pending, lastPlay } = driver.project(s).coup;
   assert.equal(s.phase, "action");
   assert.equal(s.turn, 1);
+  assert.deepEqual(s.coins, [2, 2, 2]);
   assert.equal(pending, undefined);
   assert.deepEqual(lastPlay, {
     action: "Roubar", actor: 0, target: 1, role: "Capitão",
