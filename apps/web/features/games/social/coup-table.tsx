@@ -219,7 +219,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
     <div className={cn("@container/coup grid min-w-0 gap-4", playing && "pb-48 sm:pb-40")}>
       <div className="grid min-w-0 items-start gap-4 @[47rem]/coup:grid-cols-[20rem_minmax(0,1fr)]">
         <section aria-label="Mesa de influências" className="@container/coup-board relative min-w-0 p-2 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1">
-          <div ref={boardRef} className="relative mx-auto grid aspect-square min-h-[29rem] w-full max-w-[40rem] place-items-center @[27rem]/coup-board:min-h-[32rem] [--coup-seat-width:clamp(6rem,30cqi,11.5rem)] [--coup-card-width:min(5rem,calc(var(--coup-seat-width)/2_-_0.5rem))]">
+          <div ref={boardRef} className="relative mx-auto grid aspect-square min-h-[30rem] w-full max-w-[40rem] place-items-center @[27rem]/coup-board:min-h-[33rem] [--coup-seat-width:clamp(4.75rem,28cqi,11.5rem)] [--coup-card-width:min(5rem,calc(var(--coup-seat-width)/2_-_0.5rem))]">
             <div aria-hidden="true" className="absolute aspect-square w-[82%] rounded-full border border-contrast/6 bg-contrast/6" />
             <div className="relative grid justify-items-center">
               <p className="absolute bottom-full mb-1.5 text-center text-xs whitespace-nowrap tabular-nums text-muted">Baralho · <span>{court.deckCount} {court.deckCount === 1 ? "carta" : "cartas"}</span></p>

@@ -1623,7 +1623,7 @@ test("Coup: assentos circundam o baralho com moedas ao lado do nome", async ({ p
     const seats = table.getByRole("listitem");
     await expect(seats).toHaveCount(count);
 
-    for (const width of [390, 1440]) {
+    for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       const deck = (await table.getByRole("img", { name: "Baralho", exact: true }).boundingBox())!;
       const player = (await table.getByRole("region", { name: "Sua mão" }).boundingBox())!;
