@@ -74,10 +74,10 @@ function CoupSpeechBubble({ play, players, seat }: {
   return (
     <div aria-live="polite" aria-atomic="true" className="pointer-events-none absolute inset-x-0 bottom-full z-10">
       {(declaration || block || reaction) && (
-        <div className="relative mb-2 grid gap-1 rounded-lg bg-contrast/6 p-2 text-sm text-foreground">
+        <div className="relative mb-2 grid gap-2 rounded-xl bg-contrast/12 p-2 text-sm text-foreground">
           <span className="sr-only">{players[seat].name}: </span>
           {declaration && (
-            <span className="flex items-start gap-1.5">
+            <span className="flex items-center gap-2">
               {ActionIcon && action && <ActionIcon aria-hidden="true" className={cn("size-4 shrink-0", turnActionIconColors[action.id] ?? "text-muted")} />}
               <span className="min-w-0 wrap-anywhere">
                 {label}{target && <>{action?.id === "steal" ? " de " : " contra "}<strong>{target.name}</strong></>}
@@ -125,7 +125,7 @@ export function formatCoupHistory(message: string, player?: string): Pick<GameHi
   };
 }
 
-const cardShape = "relative aspect-[586/888] w-(--coup-card-width) shrink-0 rounded-[14%] flex flex-col justify-between items-center p-2";
+const cardShape = "relative aspect-[586/888] w-(--coup-card-width) shrink-0 flex flex-col justify-between items-center pt-4 overflow-hidden";
 const cardBack = "/games/coup/card.png";
 
 function InfluenceArt({ role }: { role?: string }) {
@@ -313,12 +313,11 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
                 })}
               </ul>
               <div className="relative col-start-5 col-end-9 row-start-2 flex items-center justify-center gap-2 sm:gap-4">
-                <div className="grid shrink-0 justify-items-center gap-1">
+                <div className="grid shrink-0 justify-items-center gap-1 font-medium">
                   <span role="img" aria-label="Baralho" data-coup-deck className={cardShape}>
                     <InfluenceArt />
-
-                    <div  className="relative z-2">Baralho</div>
-                    <div className="relative z-2 text-6xl">{court.deckCount} </div>
+                    <div  className="relative z-2 opacity-60">Baralho</div>
+                    <div className="relative z-2 text-8xl -mb-4">{court.deckCount} </div>
                   </span>
                 </div>
                 <div className="grid shrink-0 justify-items-center gap-1 text-xs text-muted">
