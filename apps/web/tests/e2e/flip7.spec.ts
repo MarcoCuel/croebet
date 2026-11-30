@@ -1265,6 +1265,56 @@ test("som de vez toca quando a mesa entrega o controle, não na confirmação", 
   } finally { await peer.context.close(); }
 });
 
+test("voltar à aba durante a compra não toca aviso de turno antigo e mantém silêncio após estouro", async ({ page, browser }) => {
+  const code = "ABCDEF123456";
+  const participants = matchUsers.map((user, seat) => ({ userId: user.id, username: user.username, displayName: user.displayName, avatarUrl: null, seat }));
+  const game = createGame(participants.map(user => ({ name: user.username, kind: "human" })), 42);
+  const deck = createDeck("classic");
+  const take = (value: number) => deck.splice(deck.findIndex(card => card.type === "number" && card.value === value), 1)[0];
+  game.players[0].cards = [take(5)];
+  game.players[0].hasDrawn = true;
+  const duplicate = take(5);
+  const peerDraw = take(4);
+  game.players[1].cards = [take(3)];
+  game.players[1].hasDrawn = true;
+  game.deck = [...deck, duplicate, peerDraw];
+  game.turn = 1;
+  const room = matchSchema.parse({ id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", code, game: "flip7", rulesVersion: 1, version: 1, status: "playing", state: flip7Driver.project(game), hostId: participants[0].userId, capacity: 2, options: { mode: "classic", brutal: false }, participants });
+  fixture.states.set(code, { room, privateState: game, frames: [] });
+
+  await recordTurnCue(page);
+  const peer = await second(browser);
+  try {
+    const url = `/jogos/flip7?partida=${code}`;
+    await page.goto(url);
+    await page.getByRole("region", { name: "Mesa de Flip7", exact: true }).click({ position: { x: 5, y: 5 } });
+    await expect(page.locator("html")).toHaveAttribute("data-turn-audio", "ready");
+    await peer.page.goto(url);
+    await peer.page.getByRole("button", { name: "Comprar", exact: true }).click();
+    await expect(page.locator("[data-flying-card]")).toBeVisible();
+
+    const returnToTab = () => page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+      document.dispatchEvent(new Event("visibilitychange"));
+      Reflect.deleteProperty(document, "visibilityState");
+    });
+    await returnToTab();
+    const buy = page.getByRole("button", { name: "Comprar", exact: true });
+    await expect(buy).toBeEnabled();
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as unknown as { turnCues: unknown[] }).turnCues)).toHaveLength(0);
+
+    await buy.click();
+    await expect(page.getByRole("img", { name: "Estourou", exact: true })).toBeVisible();
+    await returnToTab();
+    await expect(buy).toHaveCount(0);
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as unknown as { turnCues: unknown[] }).turnCues)).toHaveLength(0);
+  } finally { await peer.context.close(); }
+});
+
 test("permite abandonar durante a animação da jogada de outra pessoa", async ({ page, browser }) => {
   const peer = await start(page, browser);
   try {

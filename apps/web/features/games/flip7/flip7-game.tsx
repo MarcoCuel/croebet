@@ -121,6 +121,17 @@ function Flip7Playback({ initial, startPlaying = false }: { initial: InitialMatc
 
 const FlipScene = dynamic(() => import("./flip-scene"), { ssr: false, loading: () => <p role="status">Carregando mesa 3D…</p> });
 
+function turnCueKey(game: Game | null, ownSeat: number | undefined) {
+  if (game?.phase !== "playing" || ownSeat == null) return null;
+  const seat = game.bonusChoice ?? game.pending?.source ?? game.turn;
+  const player = game.players[seat];
+  if (seat !== ownSeat || player?.kind !== "human") return null;
+  if (game.bonusChoice != null || game.pending) return `${game.round}:${seat}`;
+  if (player.status !== "playing" || !player.hasDrawn || game.forced || game.queue.length
+    || (game.mode === "vengeance" && player.cards.some(card => card.type === "zero"))) return null;
+  return `${game.round}:${seat}`;
+}
+
 function Flip7Table({ initial, replay, testControls, exitControl, onRequestReplay, replayPending = false }: { exitControl?:ReactNode;testControls?:ReactNode; initial: InitialMatches; onRequestReplay?: () => Promise<void>; replayPending?: boolean; replay?: { epoch: number; index: number; frame?: MatchFrame; paused: boolean; delay: number; onPresented: (index: number) => void; state?: Game; active: boolean; finished: boolean; metadata: ResultMetadata; controls: ReactNode; restart: () => void; loading: boolean } }) {
   const router = useRouter();
   const tableView = useTableView("flip7");
@@ -193,6 +204,9 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   const [selectedCards, setSelectedCards] = useState<number[]>([]);
   const [swapPreview, setSwapPreview] = useState<number[] | null>(null);
   const [movingCards, setMovingCards] = useState<CardMovement[] | null>(null);
+  const notifiedTurn = useRef<string | null>(null);
+  const tableParticipants = useMemo(() => replay?.metadata.participants ?? matchInfo?.participants ?? initial.match?.participants ?? [], [replay?.metadata.participants, matchInfo?.participants, initial.match?.participants]);
+  const ownSeat = tableParticipants.find(person => person.userId === userId)?.seat;
   // A hidden tab still consumes confirmed events, but never renders a backlog.
   // Returning applies the newest snapshot, without repeating past cues.
   const snapToLatest = useCallback(() => {
@@ -208,6 +222,10 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     incoming.current = null;
     locked.current = false;
     if (latest) {
+      if (document.visibilityState === "visible") {
+        const latestSeat = latest.participants.find(person => person.userId === userId)?.seat;
+        notifiedTurn.current = latest.status === "playing" ? turnCueKey(latest.state, latestSeat) : null;
+      }
       receivedVersion.current = latest.version;
       presentedVersion.current = latest.version;
       serverMatch.current = latest;
@@ -224,7 +242,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     setSelectedCards([]);
     setLanded(false);
     setSceneAnimating(false);
-  }, [stopSounds]);
+  }, [stopSounds, userId]);
   useEffect(() => {
     if (replay) return;
     const sync = () => snapToLatest();
@@ -564,34 +582,29 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     pendingCommand.current=null;setCommandError("");setFrames(fresh);
   },[liveRevision,busy,frames,flight,movingCards,resolvingCardFinished,router,stopSounds,refreshWallet,gameSlug,sceneAnimating,playSound]);
 
-  const notifiedTurn = useRef<string | null>(null);
-  const turnSeat = game ? game.bonusChoice ?? game.pending?.source ?? game.turn : -1;
-  const turnOwner = matchInfo?.participants.find(person => person.seat === turnSeat)?.userId;
-  const ownsTurn = !replay && game?.phase === "playing" && turnOwner === userId && userId != null && game.players[turnSeat]?.kind === "human";
-  const turnKey = ownsTurn ? `${game.round}:${turnSeat}` : null;
+  const turnKey = !replay && matchInfo?.status === "playing" ? turnCueKey(game, ownSeat) : null;
+  const turnSeat = game?.bonusChoice ?? game?.pending?.source ?? game?.turn;
   // The cue belongs to the table, not to the confirmed frame: the turn is
   // announced when the player really receives control, after the previous action
   // and the automatic first draw finish presenting. A hidden tab applies the
   // snapshot directly, so it still hears the cue on arrival. Connection, busy
   // and animation changes of the same turn never repeat the announcement.
-  const turnReady = ownsTurn && connected && !busy && !commandError && !frames.length && !sceneAnimating && !resolvingCardFinished && !flight && !movingCards
-    && (game.bonusChoice != null || !!game.pending || (!game.forced && game.players[game.turn].hasDrawn
-      && !(game.mode === "vengeance" && game.players[game.turn].cards.some(card => card.type === "zero"))));
+  const turnReady = connected && !busy && !commandError && !frames.length && !sceneAnimating && !resolvingCardFinished && !flight && !movingCards;
   useEffect(() => {
-    if (!ownsTurn) { notifiedTurn.current = null; return; }
+    if (gameRef.current !== game || (incoming.current && incoming.current.room.version > receivedVersion.current)) return;
+    if (turnSeat !== ownSeat) notifiedTurn.current = null;
+    if (!turnKey) return;
     if (!turnReady || notifiedTurn.current === turnKey) return;
     notifiedTurn.current = turnKey;
     playSound("turn");
     notifyTurn("Flip 7", matchInfo?.code ?? "", window.location.href);
-  }, [ownsTurn, turnReady, turnKey, playSound, matchInfo?.code]);
+  }, [game, ownSeat, turnSeat, turnReady, turnKey, playSound, matchInfo?.code]);
 
-  const tableParticipants = useMemo(() => replay?.metadata.participants ?? matchInfo?.participants ?? initial.match?.participants ?? [], [replay?.metadata.participants, matchInfo?.participants, initial.match?.participants]);
   const displayGame = useMemo(() => game ? gameWithPlayerNames(game, tableParticipants) : null, [game, tableParticipants]);
   if (!game || !displayGame) return null;
   const visibleGame = gameWithPlayerNames(((flight && !landed) || movingCards) ? presentationBefore ?? game : game, tableParticipants);
   const current = displayGame.players[game.turn];
   const actor = displayGame.players[game.bonusChoice ?? game.pending?.source ?? game.turn];
-  const ownSeat=tableParticipants.find(person=>person.userId===userId)?.seat;
   const spectator = !replay && (ownSeat == null || displayGame.players[ownSeat]?.kind !== "human");
   const playerSeats = displayGame.players.map((_, index) => (index + (spectator ? 0 : ownSeat ?? 0)) % displayGame.players.length);
   const human = !replay && connected && ownSeat===(game.bonusChoice ?? game.pending?.source ?? game.turn) && actor.kind === "human" && !busy && !frames.length && !commandError;
