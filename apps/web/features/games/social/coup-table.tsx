@@ -235,8 +235,10 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
   const onTurn = state.phase === "action" && choices.length > 0;
   const action = onTurn && targetPrompt?.step === state.step ? turnActions.find(entry => entry.id === targetPrompt.action) : undefined;
   const targets = action ? choices.filter(choice => choice.key.startsWith(action.id + ":")) : [];
-  const responses = state.phase === "action" ? [] : choices.filter(choice => !choice.key.startsWith("card:"));
   const answeringChallenge = state.phase === "answer-challenge";
+  const responses = state.phase === "action" ? []
+    : answeringChallenge ? choices
+    : choices.filter(choice => !choice.key.startsWith("card:"));
   const pending = court.pending;
   const visiblePlay = pending
     ? court.lastPlay ?? { ...pending, reactions: [] }
@@ -255,7 +257,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
     status = `Vez de ${turnName}`;
   } else if (answeringChallenge) {
     status = !choices.length ? `Aguardando ${turnName} responder ao desafio`
-      : responses.length ? "Comprove ou escolha uma carta para perder" : "Escolha uma carta para perder";
+      : "Responda ao desafio";
   } else if (state.phase === "loss") {
     status = waiting ? `${turnName} vai revelar uma carta` : "Escolha uma carta para revelar";
   } else if (state.phase === "exchange") {
@@ -277,9 +279,9 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
     <section aria-label="Sua mão" className="pointer-events-auto max-w-full">
       <CoupSeat state={state} participants={participants} seat={ownSeat} coins={ownPlayer.coins} playing={playing} play={visiblePlay}>
         {court.ownHand.map((role, index) => {
-          const choice = choices.find(option => option.key === `card:${index}`);
+          const choice = answeringChallenge ? undefined : choices.find(option => option.key === `card:${index}`);
           return choice ? (
-            <Button key={index} variant="flat" aria-label={answeringChallenge ? `Perder ${role}` : role} data-coup-hidden disabled={busy} onClick={() => choose(choice)}
+            <Button key={index} variant="flat" aria-label={role} data-coup-hidden disabled={busy} onClick={() => choose(choice)}
               className={cn(cardShape, "p-0 enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")}>
               <InfluenceArt role={role} />
             </Button>
@@ -395,10 +397,11 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
               const blockRole = kind === "block" ? argument : undefined;
               const challengeRole = kind === "challenge" ? pending?.block?.role ?? pending?.role : undefined;
               const proving = kind === "prove";
-              const role = blockRole ?? challengeRole ?? (proving ? choice.label : undefined);
+              const yielding = kind === "card";
+              const role = blockRole ?? challengeRole ?? (proving || yielding ? choice.label : undefined);
               return (
-                <Button size="sm" key={choice.key} variant={kind === "pass" ? "default" : "secondary"} disabled={busy} onClick={() => choose(choice)}>
-                  {kind === "pass" ? "Aceitar" : blockRole ? "Bloquear com" : proving ? "Comprovar" : choice.label}
+                <Button size="sm" key={choice.key} variant={yielding ? "destructive" : kind === "pass" ? "default" : "secondary"} disabled={busy} onClick={() => choose(choice)}>
+                  {kind === "pass" ? "Aceitar" : blockRole ? "Bloquear com" : proving ? "Comprovar com" : yielding ? "Perder" : choice.label}
                   {role && <> <RoleBadge role={role} /></>}
                 </Button>
               );

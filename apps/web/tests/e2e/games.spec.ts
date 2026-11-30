@@ -1669,15 +1669,17 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   move(2, "challenge");
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 5, participants: originalParticipants, state: driver.projectFor(state, 0) });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
-  const prove = bar.getByRole("button", { name: "Comprovar Capitão" });
+  const prove = bar.getByRole("button", { name: "Comprovar com Capitão" });
   const hand = board.getByRole("region", { name: "Sua mão" });
-  await expect(bar.getByRole("status")).toHaveText("Comprove ou escolha uma carta para perder");
+  await expect(bar.getByRole("status")).toHaveText("Responda ao desafio");
   await expect(bar.getByRole("timer")).toHaveCount(0);
-  await expect(hand.getByRole("button", { name: "Perder Capitão" })).toBeEnabled();
-  await expect(hand.getByRole("button", { name: "Perder Duque" })).toBeEnabled();
+  await hand.getByRole("img", { name: "Capitão", exact: true }).click();
+  expect(gameCommands).toHaveLength(1);
+  await expect(bar.getByRole("button", { name: "Perder Capitão" })).toBeEnabled();
+  await expect(bar.getByRole("button", { name: "Perder Duque" })).toBeEnabled();
   await prove.click();
   await expect.poll(() => gameCommands[1]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "prove:0" });
-  await hand.getByRole("button", { name: "Perder Duque" }).click();
+  await bar.getByRole("button", { name: "Perder Duque" }).click();
   await expect.poll(() => gameCommands[2]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "card:1" });
 });
 
