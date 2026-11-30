@@ -23,7 +23,7 @@ function project(row: EmblemRow) {
   });
 }
 
-const emblemProjection = "select e.*, exists(select 1 from emblem_grants where emblem_id=e.id) as has_grants from emblems e";
+const emblemProjection = "select e.*, exists(select 1 from emblem_grants where emblem_id=e.id and revoked_at is null) as has_grants from emblems e";
 
 export async function readEmblemCatalog(pool: Pool) {
   const { rows } = await pool.query<EmblemRow>(`${emblemProjection} order by lower(name),id`);
@@ -72,11 +72,25 @@ export async function removeEmblem(pool: Pool, actorId: string, hash: string, id
       await audit(client, actorId, id, "emblem.archived", "", { before, after });
     } else {
       if (before.hasGrants) {
-        throw new ManagementError(409, "EMBLEM_AWARDED", "Este emblema já tem concessões. Arquive-o para preservar o histórico.");
+        throw new ManagementError(409, "EMBLEM_AWARDED", "Revogue as concessões em “Quem recebeu” antes de excluir a conquista, ou arquive-a.");
       }
+      await client.query("delete from emblem_grants where emblem_id=$1 and revoked_at is not null", [id]);
       await client.query("delete from emblems where id=$1", [id]);
       await audit(client, actorId, id, "emblem.deleted", "", { before });
     }
+    return { ok: true };
+  });
+}
+
+export async function revokeEmblem(pool: Pool, actorId: string, hash: string, id: string, userId: string, reason: string) {
+  return adminTransaction(pool, actorId, hash, userId, async client => {
+    await client.query("select id from emblems where id=$1 for update", [id]);
+    const emblem = await readEmblem(client, id);
+    const { rows: [grant] } = await client.query(`update emblem_grants set revoked_at=clock_timestamp()
+      where emblem_id=$1 and user_id=$2 and revoked_at is null returning source,source_id,earned_at,revoked_at`, [id, userId]);
+    if (!grant) return { ok: true };
+    await client.query("update emblem_preferences set showcase=array_remove(showcase,$1) where user_id=$2", [id, userId]);
+    await audit(client, actorId, id, "emblem.revoked", reason, { userId, name: emblem.name, grant });
     return { ok: true };
   });
 }
@@ -88,8 +102,8 @@ export async function readEmblemRecipients(pool: Pool, id: string, offset: numbe
     ? `select u.id,u.username,g.earned_at,g.source
        from coupon_redemptions r join wallet_accounts w on w.id=r.account_id join users u on u.id=w.user_id
        left join emblem_grants g on g.emblem_id=$1 and g.user_id=u.id
-       where r.coupon_id=$2 and r.created_at <= $3 and u.status='active'`
-    : `select u.id,u.username,g.earned_at,g.source from emblem_grants g join users u on u.id=g.user_id where g.emblem_id=$1`;
+       where r.coupon_id=$2 and r.created_at <= $3 and u.status='active' and g.revoked_at is null`
+    : `select u.id,u.username,g.earned_at,g.source from emblem_grants g join users u on u.id=g.user_id where g.emblem_id=$1 and g.revoked_at is null`;
   const values = couponHistory ? [id, emblem.couponId, cutoff] : [id];
   return readRecipientPage(pool, candidates, values, offset, cutoff);
 }
@@ -172,10 +186,11 @@ export async function recordEmblemPresence(client: PoolClient, userId: string) {
 
 const collection = `with earned as (
   select e.id,e.name,e.description,e.image_url,e.icon,e.color,null::int as level,g.earned_at
-  from emblem_grants g join emblems e on e.id=g.emblem_id where g.user_id=$1
+  from emblem_grants g join emblems e on e.id=g.emblem_id where g.user_id=$1 and g.revoked_at is null
   union all
-  (select distinct on (d.id) d.id,d.name,l.description,coalesce(nullif(d.image_url,''),
-    (select image_url from achievement_levels art where art.achievement_id=d.id and art.image_url<>'' order by art.target limit 1),''),d.icon,coalesce(l.color,d.color),
+  (select distinct on (d.id) d.id,d.name,l.description,
+    coalesce(nullif(l.image_url,''),case when l.icon is null then d.image_url else '' end),
+    coalesce(l.icon,d.icon),coalesce(l.color,d.color),
     (select count(*)::int from achievement_levels milestone where milestone.achievement_id=d.id and milestone.target<=l.target),
     min(u.unlocked_at) over(partition by d.id)
   from achievement_unlocks u join achievement_levels l on l.id=u.level_id
@@ -223,13 +238,26 @@ export async function readPublicEmblemGallery(client: Client, username: string) 
 }
 
 export async function saveEmblemShowcase(pool: Pool, userId: string, ids: string[]) {
-  const { rows } = await pool.query<{ showcase: string[] }>(`${collection}
-    insert into emblem_preferences(user_id,showcase)
-    select id,$2::uuid[] from users where id=$1 and status='active'
-      and not exists(select 1 from unnest($2::uuid[]) as requested(id) where not exists(select 1 from earned where earned.id=requested.id))
-    on conflict(user_id) do update set showcase=excluded.showcase returning showcase`, [userId, ids]);
-  if (!rows.length) throw new ManagementError(409, "EMBLEM_NOT_OWNED", "Escolha apenas emblemas da sua coleção.");
-  return { ids: rows[0].showcase };
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    // Stabilize ownership against administrative revocation before validating the selection.
+    const user = await client.query("select id from users where id=$1 and status='active' for share", [userId]);
+    if (!user.rows.length) throw new ManagementError(409, "EMBLEM_NOT_OWNED", "Escolha apenas emblemas da sua coleção.");
+    const { rows } = await client.query<{ showcase: string[] }>(`${collection}
+      insert into emblem_preferences(user_id,showcase)
+      select $1,$2::uuid[] where not exists(
+        select 1 from unnest($2::uuid[]) as requested(id) where not exists(select 1 from earned where earned.id=requested.id))
+      on conflict(user_id) do update set showcase=excluded.showcase returning showcase`, [userId, ids]);
+    if (!rows.length) throw new ManagementError(409, "EMBLEM_NOT_OWNED", "Escolha apenas emblemas da sua coleção.");
+    await client.query("commit");
+    return { ids: rows[0].showcase };
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function markEmblemsSeen(pool: Pool, userId: string, through: string) {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { achievementWriteSchema, emblemWriteSchema, showcaseSchema } from '@croebet/shared';
+import { achievementWriteSchema, emblemWriteSchema, revokeAwardSchema, showcaseSchema } from '@croebet/shared';
 import { validateAchievementChanges, readOwnAchievements } from '../dist/modules/achievements/service.js';
 import { createApp } from '../dist/app.js';
 import { authRoutes } from '../dist/modules/auth/routes.js';
@@ -46,6 +46,8 @@ test('rotas de conquistas mantêm progresso privado e exigem admin e CSRF para e
   assert.equal((await app.inject(`/api/v1/admin/achievements/${randomUUID()}`)).statusCode,404);
   for (const resource of ["achievements", "emblems"]) {
     assert.equal((await app.inject({ url: `/api/v1/admin/${resource}/${randomUUID()}`, method: "DELETE", payload: { version: 1 } })).statusCode, 403);
+    assert.equal((await app.inject({ url: `/api/v1/admin/${resource}/${randomUUID()}/revoke`, method: "POST",
+      payload: { userId: randomUUID(), reason: "Cadastro de teste" } })).statusCode, 403);
   }
   for(const method of ['POST','PATCH']) assert.equal((await app.inject({url:`/api/v1/admin/achievements${method==='PATCH'?'/'+randomUUID():''}`,method,payload:input()})).statusCode,403);
 });
@@ -60,6 +62,8 @@ test('cores e imagens dos níveis são opcionais e validadas sem aceitar CSS ou 
   const custom=achievementWriteSchema.parse({...original,color:'#42C0E3',levels:original.levels.map(l=>({...l,color:'#a8ff60',imageUrl}))});
   assert.equal(custom.color,'#42C0E3');
   assert.equal(custom.levels[0].imageUrl,imageUrl);
+  assert.equal(achievementWriteSchema.parse({ ...original, levels: original.levels.map(level => ({ ...level, icon: "heart" })) }).levels[0].icon, "heart");
+  assert.equal(achievementWriteSchema.safeParse({ ...original, levels: original.levels.map(level => ({ ...level, icon: "<svg>" })) }).success, false);
   for(const color of ['red','#fff','url(x)','#12345678','']) {
     assert.equal(achievementWriteSchema.safeParse({...original,color}).success,false);
     assert.equal(achievementWriteSchema.safeParse({...original,levels:original.levels.map(l=>({...l,color}))}).success,false);
@@ -82,4 +86,11 @@ test("emblemas validam vínculo com cupom, janela e destaques únicos", () => {
   assert.equal(showcaseSchema.safeParse({ ids: [ids[0], ids[0]] }).success, false);
   assert.equal(achievementWriteSchema.safeParse({ ...input(), metric: "defeats", gameId: ids[0] }).success, true);
   assert.equal(achievementWriteSchema.safeParse({ ...input(), metric: "accessDays", gameId: ids[0] }).success, false);
+});
+
+test("revogação exige um destinatário e motivo", () => {
+  const userId = randomUUID();
+  assert.deepEqual(revokeAwardSchema.parse({ userId, reason: " Cadastro de teste " }), { userId, reason: "Cadastro de teste" });
+  assert.equal(revokeAwardSchema.safeParse({ userId, reason: "   " }).success, false);
+  assert.equal(revokeAwardSchema.safeParse({ userId: "conta", reason: "Teste" }).success, false);
 });

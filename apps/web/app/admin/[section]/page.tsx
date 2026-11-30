@@ -85,7 +85,7 @@ export default async function AdminSectionPage({
     const items: AdminAchievementEntry[] = [
       ...definitions.items.map((item): AdminAchievementEntry => ({
         name: item.name, color: item.color, iconNode: lucideIconNodes[item.icon],
-        imageUrl: item.imageUrl || item.levels.find(level => level.imageUrl)?.imageUrl || "",
+        imageUrl: item.imageUrl,
         href: `${adminRoutes.achievements}/${item.id}`,
         status: item.active ? "active" : "paused",
         criterion: item.levels.length > 1 ? `${achievementMetrics[item.metric].label} · ${item.levels.length} níveis`

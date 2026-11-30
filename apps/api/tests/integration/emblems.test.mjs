@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { lucideIconNodes } from "@croebet/shared/lucide-icon-nodes";
 import { createDatabase } from "../../dist/db/client.js";
 import { grantInitialBalance } from "../../dist/modules/economy/service.js";
 import { saveCoupon, removeCoupon, readAudit } from "../../dist/modules/admin/service.js";
 import { redeemCoupon } from "../../dist/modules/admin/redeem.js";
-import { readOwnAchievements, saveAchievement } from "../../dist/modules/achievements/service.js";
-import { readAchievementRecipients, readEmblemCollection, readEmblemRecipients, readEmblemShowcase, readPublicEmblemGallery, saveEmblem, readEmblem, removeEmblem, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../../dist/modules/achievements/emblems.js";
+import { readOwnAchievements, saveAchievement, revokeAchievement, deleteAchievement } from "../../dist/modules/achievements/service.js";
+import { readAchievementRecipients, readEmblemCollection, readEmblemRecipients, readEmblemShowcase, readPublicEmblemGallery, saveEmblem, readEmblem, removeEmblem, revokeEmblem, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../../dist/modules/achievements/emblems.js";
 import { refreshPresence } from "../../dist/modules/matches/service.js";
 
 test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual compartilham a coleção", async t => {
@@ -81,7 +82,7 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
 
   const achievement = await saveAchievement(pool, admin.id, admin.hash, null, {
     name: "Dias de acesso", icon: "award", metric: "accessDays", active: true, order: 0, version: 0,
-    levels: [1, 2].map(target => ({ id: randomUUID(), target, description: `Acesse por ${target} dia(s).`, color: target === 1 ? "#123456" : "#abcdef" })),
+    levels: [1, 2].map(target => ({ id: randomUUID(), target, description: `Acesse por ${target} dia(s).`, color: target === 1 ? "#123456" : "#abcdef", icon: target === 2 ? "heart" : null })),
   });
   await readOwnAchievements(pool, earlier.id, earlier.hash);
   const firstRecipient = (await readAchievementRecipients(pool, achievement.id, 0)).items[0];
@@ -95,6 +96,7 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
   assert.deepEqual(emblems.map(item => item.id), featured);
   assert.equal(emblems[0].level, 2);
   assert.equal(emblems[0].color, "#abcdef");
+  assert.deepEqual(emblems[0].iconNode, lucideIconNodes.heart);
   const recipients = await readAchievementRecipients(pool, achievement.id, 0);
   assert.equal(recipients.total, 1);
   assert.deepEqual(recipients.items, [firstRecipient]);
@@ -119,4 +121,26 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
   await assert.rejects(removeCoupon(pool, admin.id, admin.hash, linkedCoupon, 0, false), { code: "COUPON_IN_USE" });
   await removeCoupon(pool, admin.id, admin.hash, linkedCoupon, 0, true);
   assert.ok((await readEmblemShowcase(pool, earlier.id)).emblems.some(item => item.id === beta.id && item.earnedAt === firstBadge.earnedAt));
+
+  await assert.rejects(deleteAchievement(pool, admin.id, admin.hash, achievement.id, achievement.version), { code: "ACHIEVEMENT_AWARDED" });
+  await assert.rejects(revokeAchievement(pool, earlier.id, earlier.hash, achievement.id, earlier.id, "Teste"), { code: "NOT_FOUND" });
+  await revokeAchievement(pool, admin.id, admin.hash, achievement.id, earlier.id, "Critério errado");
+  await revokeAchievement(pool, admin.id, admin.hash, achievement.id, earlier.id, "Repetição");
+  assert.equal((await readAchievementRecipients(pool, achievement.id, 0)).total, 0);
+  assert.ok(!(await readOwnAchievements(pool, earlier.id, earlier.hash)).items.some(item => item.id === achievement.id));
+  assert.deepEqual((await readEmblemCollection(pool, earlier.id)).showcase, [beta.id, happyHour.id]);
+  assert.equal((await readAudit(pool, achievement.id)).items.filter(item => item.action === "achievement.revoked").length, 1);
+  await deleteAchievement(pool, admin.id, admin.hash, achievement.id, achievement.version);
+  assert.ok((await readAudit(pool, achievement.id)).items.some(item => item.action === "achievement.revoked"));
+
+  await revokeEmblem(pool, admin.id, admin.hash, happyHour.id, earlier.id, "Concessão de teste");
+  assert.equal((await readEmblemRecipients(pool, happyHour.id, 0, false, null)).total, 0);
+  assert.ok(!(await refreshPresence(pool, earlier.id, earlier.hash)).emblems?.some(item => item.id === happyHour.id));
+  assert.equal((await distributeEmblem(pool, admin.id, admin.hash, happyHour.id,
+    { type: "manual", ids: [earlier.id], reason: "Não pode conceder novamente" })).granted, 0);
+  assert.deepEqual((await readEmblemCollection(pool, earlier.id)).showcase, [beta.id]);
+  assert.ok(!(await readPublicEmblemGallery(pool, earlier.username)).items.some(item => item.id === happyHour.id));
+  await removeEmblem(pool, admin.id, admin.hash, happyHour.id, happyHour.version, false);
+  assert.ok((await readAudit(pool, happyHour.id)).items.some(item => item.action === "emblem.revoked"));
+
 });

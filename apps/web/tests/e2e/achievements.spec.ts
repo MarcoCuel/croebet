@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { achievementWriteSchema, emblemWriteSchema, type AchievementDefinition, type Emblem, type EarnedEmblem } from '@croebet/shared';
+import { achievementWriteSchema, emblemWriteSchema, revokeAwardSchema, type AchievementDefinition, type Emblem, type EarnedEmblem } from '@croebet/shared';
+import { lucideIconNodes } from '@croebet/shared/lucide-icon-nodes';
 import { startPublicApi } from '../public-api-fixture';
 
 const user={id:'93089d02-0b34-4b78-9d3e-f2679c190b5b',username:'Tonho',displayName:'Tonho',role:'admin'};
@@ -83,9 +84,16 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>signedIn?user:null,as
     definitions = definitions.filter(item => item !== entry);
     return send({ ok: true });
   }
+  if (path === `/api/v1/admin/achievements/${definitions[0]?.id}/revoke`) {
+    const input = revokeAwardSchema.parse(await readBody(req));
+    expect(input).toEqual({ userId: user.id, reason: "Conquista de teste" });
+    definitions[0].levels.forEach(level => { level.locked = false; });
+    return send({ ok: true });
+  }
   if (path === `/api/v1/admin/achievements/${definitions[0]?.id}/recipients`) {
-    return send({ items: [{ id: user.id, username: user.username, earnedAt: date, source: "progress" }],
-      total: 1, pending: 0, before: date, hasMore: false });
+    const items = definitions[0].levels.some(level => level.locked)
+      ? [{ id: user.id, username: user.username, earnedAt: date, source: "progress" }] : [];
+    return send({ items, total: items.length, pending: 0, before: date, hasMore: false });
   }
   if(req.method==='GET'){
     const item=definitions.find(d=>path.endsWith(d.id));res.end(JSON.stringify(path==='/api/v1/admin/achievements'?{items:definitions}:item));return true;
@@ -181,11 +189,17 @@ test('admin seleciona, salva e remove o emblema do card',async({page})=>{
   await expect(page.getByRole('progressbar',{name:'Só mais uma'})).toHaveAttribute('aria-valuenow','18');
 });
 
-test('admin salva cor padrão e imagem/cor do nível conquistado; remoção restaura herança',async({page})=>{
+test('admin salva imagem, ícone e cor por nível conquistado; remoção restaura herança',async({page})=>{
   const id=definitions[0].id;
   const url=`/api/v1/media/${user.id}.webp`;
-  definitions[0].levels[0].imageUrl=url;
   await page.goto(`/admin/conquistas/${id}`);
+  const level = page.getByRole('group', { name: /^Nível 1(?: |$)/ });
+  await level.getByRole('button', { name: 'Selecionar imagem', exact: true }).click();
+  await page.getByRole('button', { name: 'Selecionar Emblema.png', exact: true }).click();
+  await page.getByRole('button', { name: 'Usar imagem', exact: true }).click();
+  await level.getByRole('button', { name: 'Selecionar ícone' }).click();
+  await page.getByRole('searchbox', { name: 'Buscar ícones' }).fill('heart');
+  await page.getByRole('button', { name: 'Selecionar heart', exact: true }).click();
   await page.getByLabel('Cor padrão',{exact:true}).fill('#42c0e3');
   await page.getByLabel('Cor do nível 1',{exact:true}).fill('#a8ff60');
   await page.getByRole('button',{name:'Salvar conquista',exact:true}).click();
@@ -194,6 +208,7 @@ test('admin salva cor padrão e imagem/cor do nível conquistado; remoção rest
   await expect(page.getByLabel('Cor padrão',{exact:true})).toHaveValue('#42c0e3');
   await expect(page.getByLabel('Cor do nível 1',{exact:true})).toHaveValue('#a8ff60');
   await expect(page.getByRole('img',{name:'Imagem do nível 1',exact:true})).toHaveAttribute('src',url);
+  await expect(level.getByRole('button',{name:'Selecionar ícone'})).toContainText('heart');
   await page.goto('/conquistas');
   const card=page.getByRole('listitem').filter({has:page.getByRole('heading',{name:'Só mais uma'})});
   await expect(card.getByRole('img').locator('..')).toHaveCSS('color','rgb(168, 255, 96)');
@@ -201,7 +216,6 @@ test('admin salva cor padrão e imagem/cor do nível conquistado; remoção rest
   const progressColor = await fill.evaluate(element => getComputedStyle(element).backgroundColor);
   await expect(card.getByRole('img',{name:'Emblema de Só mais uma'})).toHaveAttribute('src',url);
   await page.goto(`/admin/conquistas/${id}`);
-  const level=page.getByRole('group',{name:/^Nível 1(?: |$)/});
   await level.getByRole('button',{name:'Usar cor padrão',exact:true}).click();
   await level.getByRole('button',{name:'Remover imagem',exact:true}).click();
   await page.getByRole('button',{name:'Salvar conquista',exact:true}).click();
@@ -210,6 +224,7 @@ test('admin salva cor padrão e imagem/cor do nível conquistado; remoção rest
   await expect(card.locator('span[style*="color:"]').first()).toHaveCSS('color','rgb(66, 192, 227)');
   await expect(fill).toHaveCSS('background-color',progressColor);
   await expect(card.getByRole('img')).toHaveCount(0);
+  await expect(card.locator('svg path').first()).toHaveAttribute('d', String(lucideIconNodes.heart[0][1].d));
   await expect(page.getByRole('progressbar',{name:'Só mais uma'})).toHaveAttribute('aria-valuenow','18');
 });
 
@@ -282,11 +297,19 @@ test("admin distribui Beta Tester para resgates anteriores e jogador destaca no 
   await expect(page.getByText("Participou do Beta do Croebet.", { exact: true })).toBeVisible();
 });
 
-test("admin confirma exclusão de conquista criada por engano", async ({ page }) => {
+test("admin revoga a última concessão antes de excluir uma conquista", async ({ page }) => {
   const item = definitions[0];
-  item.levels.forEach(level => { level.locked = false; });
   await page.goto(`/admin/conquistas/${item.id}`);
   const trigger = page.getByRole("button", { name: "Excluir conquista", exact: true });
+  await expect(trigger).toBeDisabled();
+  await page.getByRole("button", { name: "Consultar histórico" }).click();
+  await page.getByRole("button", { name: "Revogar de @Tonho" }).click();
+  const revoke = page.getByRole("dialog", { name: "Revogar conquista?" });
+  await expect(revoke.getByRole("button", { name: "Confirmar revogação" })).toBeDisabled();
+  await revoke.getByLabel("Motivo da revogação").fill("Conquista de teste");
+  await revoke.getByRole("button", { name: "Confirmar revogação" }).click();
+  await expect(page.getByText("Nenhuma conta encontrada.")).toBeVisible();
+  await expect(trigger).toBeEnabled();
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Excluir conquista?" });
   await dialog.getByRole("button", { name: "Cancelar" }).click();

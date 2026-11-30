@@ -18,7 +18,7 @@ export const gameScopedAchievementMetrics: ReadonlySet<AchievementMetric> = new 
 const gameIdSchema = z.uuid().nullable().default(null);
 const achievementColorSchema = emblemColorSchema.default(null);
 const positive = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
-export const achievementLevelWriteSchema = z.object({ id: z.uuid(), color: achievementColorSchema, imageUrl: emblemImageSchema, target: positive, description: z.string().trim().min(1).max(240) }).strict();
+export const achievementLevelWriteSchema = z.object({ id: z.uuid(), color: achievementColorSchema, imageUrl: emblemImageSchema, icon: iconNameSchema.nullable().optional(), target: positive, description: z.string().trim().min(1).max(240) }).strict();
 export const achievementWriteSchema = z.object({
   name: z.string().trim().min(1).max(80), color: achievementColorSchema, icon: iconNameSchema, imageUrl: emblemImageSchema,
   metric: achievementMetricSchema, gameId: gameIdSchema, active: z.boolean(), order: z.number().int().min(0).max(2147483647),
@@ -43,7 +43,7 @@ export const achievementDefinitionsSchema = z.object({ items: z.array(achievemen
 export const achievementProgressSchema = z.object({
   id: z.uuid(), name: z.string(), color: achievementColorSchema, icon: iconNameSchema, imageUrl: emblemImageSchema, iconNode: iconNodeSchema, metric: achievementMetricSchema,
   current: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-  levels: z.array(achievementLevelWriteSchema.extend({ unlockedAt: z.iso.datetime().nullable() })),
+  levels: z.array(achievementLevelWriteSchema.extend({ iconNode: iconNodeSchema.nullable().optional(), unlockedAt: z.iso.datetime().nullable() })),
 });
 export const achievementsSchema = z.object({
   items: z.array(achievementProgressSchema),

@@ -5,7 +5,7 @@ import { adminTransaction, audit, ManagementError } from "../admin/service.ts";
 import { validateMediaReferences } from "../media/service.ts";
 import { readAchievementMetrics } from "./metrics.ts";
 
-const selection = `select d.*, coalesce((select jsonb_agg(jsonb_build_object('id',l.id,'target',l.target,'description',l.description,'color',l.color,'imageUrl',l.image_url,
+const selection = `select d.*, coalesce((select jsonb_agg(jsonb_build_object('id',l.id,'target',l.target,'description',l.description,'color',l.color,'imageUrl',l.image_url,'icon',l.icon,
   'locked',exists(select 1 from achievement_unlocks u where u.level_id=l.id)) order by l.target,l.id)
   from achievement_levels l where l.achievement_id=d.id),'[]'::jsonb) as levels from achievement_definitions d`;
 const project = (row: Record<string, unknown>) => achievementDefinitionSchema.parse({ ...row, order: row.sort_order, gameId: row.game_id, imageUrl: row.image_url });
@@ -52,9 +52,15 @@ export async function saveAchievement(pool: Pool, actorId: string, hash: string,
     // Release unique targets for unawarded edits/swaps before reinserting them atomically.
     const editable = input.levels.filter(level => !before?.levels.find(old => old.id===level.id)?.locked);
     if (editable.length) await client.query("delete from achievement_levels where achievement_id=$1 and id=any($2::uuid[])", [definitionId, editable.map(level=>level.id)]);
-    await client.query(`insert into achievement_levels(id,achievement_id,target,description,color,image_url)
-      select x.id,$1,x.target,x.description,x.color,coalesce(x."imageUrl",'') from jsonb_to_recordset($2::jsonb) as x(id uuid,target bigint,description text,color text,"imageUrl" text)
-      on conflict(id) do update set description=excluded.description,color=excluded.color,image_url=excluded.image_url`, [definitionId,JSON.stringify(input.levels)]);
+    const previousIcons = new Map(before?.levels.map(level => [level.id, level.icon]));
+    const levels = input.levels.map(level => ({
+      ...level, icon: level.icon === undefined ? previousIcons.get(level.id) ?? null : level.icon,
+    }));
+    await client.query(`insert into achievement_levels(id,achievement_id,target,description,color,image_url,icon)
+      select x.id,$1,x.target,x.description,x.color,coalesce(x."imageUrl",''),x.icon
+      from jsonb_to_recordset($2::jsonb) as x(id uuid,target bigint,description text,color text,"imageUrl" text,icon text)
+      on conflict(id) do update set description=excluded.description,color=excluded.color,image_url=excluded.image_url,icon=excluded.icon`,
+      [definitionId, JSON.stringify(levels)]);
     const after = project((await client.query(`${selection} where d.id=$1`, [definitionId])).rows[0]);
     await audit(client, actorId, definitionId, id ? "achievement.updated" : "achievement.created", "", { before, after });
     return after;
@@ -69,11 +75,27 @@ export async function deleteAchievement(pool: Pool, actorId: string, hash: strin
     const before = project(row);
     if (before.version !== version) throw new ManagementError(409, "VERSION_CONFLICT", "A conquista foi alterada. Recarregue antes de excluir.");
     if (before.levels.some(level => level.locked)) {
-      throw new ManagementError(409, "ACHIEVEMENT_AWARDED", "Esta conquista já tem desbloqueios. Desative-a para preservar o histórico.");
+      throw new ManagementError(409, "ACHIEVEMENT_AWARDED", "Revogue as concessões em “Quem recebeu” antes de excluir a conquista.");
     }
     await client.query("delete from achievement_levels where achievement_id=$1", [id]);
     await client.query("delete from achievement_definitions where id=$1", [id]);
     await audit(client, actorId, id, "achievement.deleted", "", { before });
+    return { ok: true };
+  });
+}
+
+export async function revokeAchievement(pool: Pool, actorId: string, hash: string, id: string, userId: string, reason: string) {
+  return adminTransaction(pool, actorId, hash, userId, async client => {
+    await client.query("select pg_advisory_xact_lock(47851235)");
+    const { rows: [definition] } = await client.query("select name from achievement_definitions where id=$1", [id]);
+    if (!definition) throw new ManagementError(404, "NOT_FOUND", "Conquista não encontrada.");
+    const { rows: unlocks } = await client.query(`delete from achievement_unlocks u using achievement_levels l
+      where u.level_id=l.id and l.achievement_id=$1 and u.user_id=$2
+      returning u.id,u.level_id,u.unlocked_at,l.target`, [id, userId]);
+    if (!unlocks.length) return { ok: true };
+    await client.query("insert into achievement_revocations(achievement_id,user_id) values($1,$2)", [id, userId]);
+    await client.query("update emblem_preferences set showcase=array_remove(showcase,$1) where user_id=$2", [id, userId]);
+    await audit(client, actorId, id, "achievement.revoked", reason, { userId, name: definition.name, unlocks });
     return { ok: true };
   });
 }
@@ -92,7 +114,9 @@ export async function readOwnAchievements(pool: Pool, userId: string, hash: stri
     const dates = new Map(unlocked.rows.map(row=>[row.level_id,row.unlocked_at.toISOString()]));
     const result = achievementsSchema.parse({ stats, items: active.map(item=>({
       id:item.id, name:item.name, icon:item.icon, imageUrl:item.imageUrl, color:item.color, iconNode:lucideIconNodes[item.icon], metric:item.metric, gameId:item.gameId, current:value(item),
-      levels:item.levels.map(({id,target,description,color,imageUrl})=>({id,target,description,color,imageUrl,unlockedAt:dates.get(id)??null})),
+      levels: item.levels.map(({ id, target, description, color, imageUrl, icon }) => ({
+        id, target, description, color, imageUrl, icon, iconNode: icon ? lucideIconNodes[icon] : null, unlockedAt: dates.get(id) ?? null,
+      })),
     })) });
     await client.query("commit");
     return result;
@@ -107,7 +131,10 @@ async function lockAchievementProgress(client: PoolClient, userId: string) {
 async function reconcileAchievementProgress(client: PoolClient, userId: string) {
   const { items } = await readAchievementDefinitions(client);
   const { metrics, byGame, stats } = await readAchievementMetrics(client, userId);
-  const active = items.filter(item => item.active);
+  const { rows: revoked } = await client.query<{ achievement_id: string }>(
+    "select achievement_id from achievement_revocations where user_id=$1", [userId]);
+  const blocked = new Set(revoked.map(row => row.achievement_id));
+  const active = items.filter(item => item.active && !blocked.has(item.id));
   const value = (item: AchievementDefinition) => item.gameId ? byGame[item.gameId]?.[item.metric] ?? 0 : metrics[item.metric];
   const eligible = active.flatMap(item => item.levels.filter(level => value(item) >= level.target).map(level => level.id));
   const awarded = eligible.length ? (await client.query<{id: string; name: string}>(`with granted as (

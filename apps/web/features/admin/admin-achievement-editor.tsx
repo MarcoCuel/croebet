@@ -9,20 +9,19 @@ import {
   achievementDefinitionSchema, achievementMetrics, achievementWriteSchema, couponsSchema,
   emblemSchema, emblemWriteSchema, gameScopedAchievementMetrics,
   type AchievementDefinition, type AchievementMetric, type Coupon, type Emblem,
-  type IconName, type gamesSchema,
+  type gamesSchema,
 } from "@croebet/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
-import { IconPicker } from "@/components/ui/icon-picker";
 import { Input } from "@/components/ui/input";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { ImagePicker } from "@/features/media/image-picker";
 import { randomUUID } from "@/lib/uuid";
+import { AchievementAppearanceFields, type AchievementAppearance } from "./achievement-appearance-fields";
 import { CatalogActionButton } from "./catalog-action-button";
 import { EmblemDistribution } from "./emblem-distribution";
 import { managementRequest } from "./management-api";
@@ -45,7 +44,7 @@ const toUtc = (value: string, previous?: string) => previous && localDate(previo
   ? previous : new Date(`${value}:00-03:00`).toISOString();
 
 function newLevel(target: number): Level {
-  return { id: randomUUID(), target, description: "", color: null, imageUrl: "", locked: false };
+  return { id: randomUUID(), target, description: "", color: null, imageUrl: "", icon: null, locked: false };
 }
 
 function initialCriterion(emblem?: Emblem): Criterion {
@@ -68,9 +67,9 @@ export function AdminAchievementEditor({ achievement, emblem, games = [], initia
   const [criterion, setCriterion] = useState<Criterion>(manual ? "manual" : initialCriterion(emblem));
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(achievement?.levels[0]?.description ?? emblem?.description ?? "");
-  const [icon, setIcon] = useState<IconName | null>(initial?.icon ?? "award");
-  const [imageUrl, setImageUrl] = useState(initial?.imageUrl ?? "");
-  const [color, setColor] = useState(initial?.color ?? null);
+  const [appearance, setAppearance] = useState<AchievementAppearance>({
+    imageUrl: initial?.imageUrl ?? "", icon: initial?.icon ?? "award", color: initial?.color ?? null,
+  });
   const [activeOverride, setActive] = useState(initial?.active);
   const [metric, setMetric] = useState<AchievementMetric>(achievement?.metric ?? "games");
   const [gameId, setGameId] = useState(achievement?.gameId ?? "");
@@ -87,7 +86,8 @@ export function AdminAchievementEditor({ achievement, emblem, games = [], initia
   const active = activeOverride ?? progress;
   const disabled = saving || archived;
   const scoped = gameScopedAchievementMetrics.has(metric);
-  const locked = levels.some(level => level.locked);
+  const lockedIds = new Set(achievement?.levels.filter(level => level.locked).map(level => level.id));
+  const locked = lockedIds.size > 0;
 
   function updateLevel(index: number, patch: Partial<Level>) {
     setLevels(items => items.map((level, position) => position === index ? { ...level, ...patch } : level));
@@ -97,14 +97,14 @@ export function AdminAchievementEditor({ achievement, emblem, games = [], initia
     event.preventDefault();
     if (disabled) return;
     setSaving(true);
-    const appearance = { name, icon, imageUrl, color, active, version: initial?.version ?? 0 };
+    const fields = { ...appearance, name, active, version: initial?.version ?? 0 };
     try {
       let href: string;
       if (progress) {
         const input = achievementWriteSchema.safeParse({
-          ...appearance, metric, gameId: scoped && gameId ? gameId : null, order,
-          levels: levels.map(({ id, target, imageUrl, color, description: levelDescription }, index) =>
-            ({ id, target, imageUrl, color, description: index === 0 ? description : levelDescription })),
+          ...fields, metric, gameId: scoped && gameId ? gameId : null, order,
+          levels: levels.map(({ id, target, imageUrl, icon, color, description: levelDescription }, index) =>
+            ({ id, target, imageUrl, icon, color, description: index === 0 ? description : levelDescription })),
         });
         if (!input.success) throw new Error(input.error.issues[0].message);
         const saved = await managementRequest(achievement ? `/admin/achievements/${achievement.id}` : "/admin/achievements",
@@ -112,7 +112,7 @@ export function AdminAchievementEditor({ achievement, emblem, games = [], initia
         href = `/admin/conquistas/${saved.id}`;
       } else {
         const input = emblemWriteSchema.safeParse({
-          ...appearance, description, couponId: coupon ? couponId : null, futureRedemptions: coupon && futureRedemptions,
+          ...fields, description, couponId: coupon ? couponId : null, futureRedemptions: coupon && futureRedemptions,
           presenceWindow: presence ? { start: toUtc(start, emblem?.presenceWindow?.start), end: toUtc(end, emblem?.presenceWindow?.end) } : null,
         });
         if (!input.success) throw new Error(input.error.issues[0].message);
@@ -138,16 +138,8 @@ export function AdminAchievementEditor({ achievement, emblem, games = [], initia
         <Card className="grid gap-4">
           <Field>Nome<Input value={name} maxLength={80} required onChange={event => setName(event.target.value)} disabled={disabled} /></Field>
           <Field>Descrição<Textarea value={description} maxLength={240} required onChange={event => setDescription(event.target.value)} disabled={disabled} /></Field>
-          <div className="grid items-start gap-4 sm:grid-cols-2">
-            <div className="grid gap-2">
-              <span className="text-sm font-medium">Imagem</span>
-              <ImagePicker value={imageUrl} onChange={setImageUrl} label="Emblema da conquista" disabled={disabled} />
-            </div>
-            <div className="grid gap-4">
-              <Field>Ícone<IconPicker value={icon} onValueChange={setIcon} disabled={disabled} /></Field>
-              <ColorField label="Cor padrão" value={color} onChange={setColor} disabled={disabled} />
-            </div>
-          </div>
+          <AchievementAppearanceFields value={appearance} disabled={disabled}
+            onChange={patch => setAppearance(current => ({ ...current, ...patch }))} />
         </Card>
         <Card className="grid gap-4">
           <Field>Como se ganha?<Select value={criterion} onChange={event => setCriterion(event.target.value as Criterion)} disabled={disabled || Boolean(achievement)}>
@@ -167,23 +159,18 @@ export function AdminAchievementEditor({ achievement, emblem, games = [], initia
               {levels.length > 1 && <legend className="pr-2 text-sm font-semibold">Nível {index + 1}</legend>}
               <div className="flex items-end gap-3">
                 <Field className="flex-1">Meta<Input type="number" min={1} max={Number.MAX_SAFE_INTEGER} step={1} required
-                  value={level.target || ""} disabled={level.locked} onChange={event => updateLevel(index, { target: Number(event.target.value) })} /></Field>
-                {level.locked && <LockKeyhole className="mb-2.5 size-4 text-muted" aria-label="Meta já conquistada" />}
+                  value={level.target || ""} disabled={lockedIds.has(level.id)} onChange={event => updateLevel(index, { target: Number(event.target.value) })} /></Field>
+                {lockedIds.has(level.id) && <LockKeyhole className="mb-2.5 size-4 text-muted" aria-label="Meta já conquistada" />}
                 {levels.length > 1 && <Button variant="ghost" size="icon" aria-label={`Remover nível ${index + 1}`}
-                  disabled={level.locked} onClick={() => {
+                  disabled={lockedIds.has(level.id)} onClick={() => {
                     if (index === 0) setDescription(levels[1].description);
                     setLevels(items => items.filter(item => item.id !== level.id));
                   }}><Trash2 className="size-4" aria-hidden="true" /></Button>}
               </div>
               {index > 0 && <Field>Descrição do nível<Input maxLength={240} required value={level.description}
                 onChange={event => updateLevel(index, { description: event.target.value })} /></Field>}
-              {(levels.length > 1 || level.color) && <ColorField label={`Cor do nível ${index + 1}`} value={level.color}
-                fallback={color} onChange={color => updateLevel(index, { color })} disabled={disabled} inheritedLabel="Usar cor padrão" />}
-              {level.imageUrl && <div className="grid gap-2">
-                <span className="text-sm font-medium">Imagem anterior do nível {index + 1}</span>
-                <ImagePicker value={level.imageUrl} onChange={imageUrl => updateLevel(index, { imageUrl })}
-                  label={`Imagem do nível ${index + 1}`} disabled={disabled} />
-              </div>}
+              <AchievementAppearanceFields value={level} level={index + 1} defaultColor={appearance.color}
+                disabled={disabled} onChange={patch => updateLevel(index, patch)} />
             </fieldset>)}
             <Button variant="secondary" className="justify-self-start" disabled={disabled}
               onClick={() => setLevels(items => [...items, newLevel(Math.min(Number.MAX_SAFE_INTEGER, (items.at(-1)?.target ?? 0) + 1))])}>
@@ -209,7 +196,8 @@ export function AdminAchievementEditor({ achievement, emblem, games = [], initia
           onChange={event => setOrder(Number(event.target.value))} disabled={disabled} /></Field>}
         {!archived && <Button type="submit" loading={saving}>Salvar conquista</Button>}
         <Button asChild variant="secondary"><Link href="/admin/conquistas">Voltar para conquistas</Link></Button>
-        {achievement && <CatalogActionButton kind="achievement" item={achievement} disabled={saving} />}
+        {achievement && <CatalogActionButton kind="achievement" item={achievement} disabled={saving || locked} />}
+        {(locked || emblem?.hasGrants) && <p className="text-xs text-muted">Para excluir, revogue as concessões em “Quem recebeu”.</p>}
         {emblem && !emblem.hasGrants && <CatalogActionButton kind="emblem" item={emblem} disabled={saving} />}
         {emblem && !archived && <CatalogActionButton kind="emblem" item={emblem} disabled={saving} action="archive" />}
       </Card>
@@ -259,17 +247,4 @@ function CouponFields({ initialCoupon, couponId, onSelect, future, onFutureChang
     <Field className="flex items-center justify-between gap-3">Conceder em novos resgates<Switch checked={future}
       disabled={!couponId} onCheckedChange={onFutureChange} /></Field>
   </fieldset>;
-}
-
-function ColorField({ label, value, fallback, onChange, disabled, inheritedLabel = "Usar cor da marca" }: {
-  label: string; value: string | null; fallback?: string | null; onChange: (color: string | null) => void; disabled: boolean; inheritedLabel?: string;
-}) {
-  return <div className="grid gap-2">
-    <Field>{label}<Input type="color" className="w-20 cursor-pointer p-1" value={value ?? fallback ?? "#ff2c67"}
-      onChange={event => onChange(event.target.value)} disabled={disabled} /></Field>
-    <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-      <span>{value ?? inheritedLabel}</span>
-      {value && <Button variant="ghost" size="sm" disabled={disabled} onClick={() => onChange(null)}>{inheritedLabel}</Button>}
-    </div>
-  </div>;
 }

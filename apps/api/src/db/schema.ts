@@ -297,6 +297,7 @@ export const achievementDefinitions = pgTable("achievement_definitions", {
   check("achievement_game_scope", sql`${table.gameId} is null or ${table.metric} in ('games','wins','defeats')`),
   check("achievement_definition_valid", sql`char_length(${table.name}) between 1 and 80 and ${table.order} >= 0 and ${table.version} > 0`)]);
 export const achievementLevels = pgTable("achievement_levels", {
+  icon: text("icon"),
   color: text("color"), imageUrl: text("image_url").notNull().default(""),
   id: uuid("id").primaryKey().defaultRandom(), achievementId: uuid("achievement_id").notNull().references(() => achievementDefinitions.id),
   target: bigint("target", { mode: "number" }).notNull(), description: text("description").notNull(),
@@ -307,6 +308,14 @@ export const achievementUnlocks = pgTable("achievement_unlocks", {
   levelId: uuid("level_id").notNull().references(() => achievementLevels.id),
   unlockedAt: timestamp("unlocked_at", { withTimezone: true }).notNull().defaultNow(),
 }, table => [uniqueIndex("achievement_unlock_once").on(table.userId, table.levelId), index("achievement_unlock_level_idx").on(table.levelId)]);
+
+export const achievementRevocations = pgTable("achievement_revocations", {
+  achievementId: uuid("achievement_id").notNull().references(() => achievementDefinitions.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+}, table => [
+  primaryKey({ columns: [table.achievementId, table.userId] }),
+  index("achievement_revocations_user").on(table.userId),
+]);
 
 export const emblems = pgTable("emblems", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -329,6 +338,7 @@ export const emblemGrants = pgTable("emblem_grants", {
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   source: text("source").notNull(),
   sourceId: uuid("source_id"),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
   earnedAt: timestamp("earned_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
 }, table => [
   primaryKey({ columns: [table.emblemId, table.userId] }),

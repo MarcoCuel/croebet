@@ -365,6 +365,20 @@
       "when": 1796017973985,
       "tag": "0051_emblem_color",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796018875252,
+      "tag": "0052_award_revocations",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796019354475,
+      "tag": "0053_achievement_level_icon",
+      "breakpoints": true
     }
   ]
 }
