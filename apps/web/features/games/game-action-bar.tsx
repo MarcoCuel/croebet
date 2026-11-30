@@ -1,6 +1,6 @@
 "use client";
 
-import { Settings, X } from "lucide-react";
+import { Settings2, X } from "lucide-react";
 import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -56,18 +56,18 @@ function ActionBarSettings({ settings }: { settings: ActionBarPreferences }) {
     <Dialog>
       <DialogTrigger asChild>
         <Button variant="flat" size="icon-sm" className="col-start-2 row-start-1 size-6 @[25rem]/game-actions:col-start-3 @[25rem]/game-actions:size-9" aria-label="Configurar barra de ações" title="Configurar barra de ações">
-          <Settings className="size-4" aria-hidden="true" />
+          <Settings2 className="size-4" aria-hidden="true" />
         </Button>
       </DialogTrigger>
       <DialogContent aria-describedby={undefined} onEscapeKeyDown={event => {
         if (document.activeElement?.matches('[data-recording="true"]')) event.preventDefault();
       }}>
-        <DialogTitle>Barra de ações</DialogTitle>
+        <DialogTitle className="sr-only">Barra de ações</DialogTitle>
         <div className="mt-5 grid gap-5">
           <fieldset className="grid grid-cols-3 gap-2">
-            <legend className="mb-2 text-sm font-medium">Posição da barra</legend>
+            <legend className="mb-4 text-sm font-medium text-muted">Posição da barra</legend>
             {actionBarPositions.map(({ id: position, label }) => (
-              <Button key={position} size="sm" variant={settings.position === position ? "default" : "secondary"}
+              <Button key={position} variant={settings.position === position ? "default" : "secondary"}
                 aria-pressed={settings.position === position} onClick={() => settings.setPosition(position)}>
                 {label}
               </Button>
@@ -75,12 +75,12 @@ function ActionBarSettings({ settings }: { settings: ActionBarPreferences }) {
           </fieldset>
           {settings.shortcuts.length > 0 && (
             <fieldset className="grid gap-3">
-              <legend className="mb-2 text-sm font-medium">Atalhos deste jogo</legend>
+              <legend className="mb-4 text-sm font-medium text-muted">Atalhos deste jogo</legend>
               {settings.shortcuts.map(shortcut => (
                 <ShortcutInput key={shortcut.id} label={shortcut.label} shortcut={shortcut.key}
                   onChange={key => settings.setShortcut(shortcut.id, key)} />
               ))}
-              <Button variant="secondary" size="sm" className="justify-self-start" onClick={settings.resetShortcuts}>Restaurar atalhos</Button>
+              <Button variant="secondary" size="sm" className="justify-self-start w-full" onClick={settings.resetShortcuts}>Restaurar atalhos</Button>
             </fieldset>
           )}
         </div>

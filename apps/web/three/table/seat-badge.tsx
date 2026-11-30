@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 
 export type TableSeatSummary = {
   status?: string;
+  targetNumber?: number;
   score?: number;
   liveScore?: number;
   tokens?: number;
@@ -15,11 +16,13 @@ export function TableSeatBadge({ name, username, avatarUrl, active, local, compa
   name: string; username?: string; avatarUrl?: string | null; active: boolean; local: boolean; compact: boolean; onActivate: () => void; summary?: TableSeatSummary; label?: string; disabled?: boolean; selected?: boolean;
 }) {
   const profile = { username, name, avatarUrl };
-  const className = cn("flex h-auto w-max min-h-0 items-center justify-start gap-4 rounded-none border-0 bg-transparent p-0 text-left font-normal text-foreground hover:bg-transparent disabled:opacity-100", compact ? "text-xs" : "text-sm");
+  const canTarget = summary?.targetNumber !== undefined && !disabled;
+  const className = cn("flex h-auto w-max min-h-0 items-center justify-start gap-4 rounded-none border-0 bg-transparent p-0 text-left font-normal text-foreground hover:bg-transparent disabled:opacity-100", compact ? "text-xs" : "text-sm", canTarget && "group/seat-target");
   const content = <>
-    <ProfileAvatar profile={profile} className={cn(compact ? "size-10" : "size-12", selected && "shadow-[0_0_0_2px_var(--color-brand)]")} />
+    <ProfileAvatar profile={profile} className={cn(compact ? "size-10" : "size-12", canTarget && "group-hover/seat-target:shadow-[0_0_0_2px_var(--color-secondary)] group-focus-visible/seat-target:shadow-[0_0_0_2px_var(--color-secondary)]",
+      selected && (canTarget ? "shadow-[0_0_0_2px_var(--color-secondary)]" : "shadow-[0_0_0_2px_var(--color-brand)]"))} />
     <span className="min-w-0">
-      <span className="flex items-baseline gap-2 whitespace-nowrap"><span className={`max-w-32 truncate font-medium ${active && !summary?.status ? "text-brand" : ""}`}>{name}</span>{summary?.status && <span className={active ? "text-brand" : "text-muted"}>{summary.status}</span>}</span>
+      <span className="flex items-baseline gap-2 whitespace-nowrap">{summary?.targetNumber !== undefined && <span className="text-muted tabular-nums">#{summary.targetNumber}</span>}<span className={`max-w-32 truncate font-medium ${active && !summary?.status ? "text-brand" : ""}`}>{name}</span>{summary?.status && <span className={active ? "text-brand" : "text-muted"}>{summary.status}</span>}</span>
       {summary?.score !== undefined && <span className="mt-0.5 flex gap-2 whitespace-nowrap tabular-nums"><span>{summary.score}<span className="sr-only"> pontos</span></span>{summary.liveScore !== undefined && <span className="text-muted">{summary.liveScore} ao vivo</span>}</span>}
       {summary?.tokens !== undefined && <span className="mt-1 flex w-max flex-nowrap items-center gap-1 whitespace-nowrap" aria-label={summary.tokenGoal !== undefined ? `${summary.tokens} de ${summary.tokenGoal} fichas para vencer` : `${summary.tokens} ${summary.tokens === 1 ? "ficha" : "fichas"}`}>
         {Array.from({ length: summary.tokenGoal ?? summary.tokens }, (_, index) => <span key={index} className={`size-3 shrink-0 rounded-full ${index < (summary.tokens ?? 0) ? "bg-brand" : "bg-contrast/10"}`} aria-hidden="true" />)}

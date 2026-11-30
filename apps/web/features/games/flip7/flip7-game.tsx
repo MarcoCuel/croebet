@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { useSession } from "@/features/auth/session-context";
 import { canStay, cardLabel, isNumber, modeLabel, score, targets } from "./presentation";
 import type { Action, Card, Game, GameOptions } from "./presentation";
+import { TargetPicker } from "./target-picker";
 import { cardChoices } from "./vengeance";
 import { drawTiming, forcedActionPresentation } from "./action-presentation";
 import { gameWithPlayerNames } from "./player-name";
@@ -618,18 +619,24 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   ]);
   const [drawShortcut, stopShortcut] = actionBarSettings.shortcuts.map(shortcut => shortcut.key);
 
+  const [targetPreview, setTargetPreview] = useState<{ decision: string; seat: number } | null>(null);
   if (!game || !displayGame) return null;
   const visibleGame = gameWithPlayerNames(((flight && !landed) || movingCards) ? presentationBefore ?? game : game, tableParticipants);
   const current = displayGame.players[game.turn];
   const actor = displayGame.players[game.bonusChoice ?? game.pending?.source ?? game.turn];
   const spectator = !replay && (ownSeat == null || displayGame.players[ownSeat]?.kind !== "human");
   const playerSeats = displayGame.players.map((_, index) => (index + (spectator ? 0 : ownSeat ?? 0)) % displayGame.players.length);
-  const validTargets = targets(game);
-  const canChooseSeat = (seat: number) => !resolvingCardFinished && !flight && !movingCards && human
-    && (game.bonusChoice != null || (game.phase === "playing" && !!game.pending && validTargets.includes(seat)));
+  const canTarget = human && !exitOpen && !leaving && !sceneAnimating && !resolvingCardFinished && !flight && !movingCards && game.phase === "playing";
+  const targetSeats = !canTarget ? [] : game.bonusChoice != null ? game.players.map((_, seat) => seat)
+    : game.pending && !game.pending.resolving ? targets(game) : [];
+  const decision = targetSeats.length === 0 ? null : `${game.round}:${game.bonusChoice ?? ""}:${game.pending?.card.id ?? ""}`;
+  if (targetPreview && targetPreview.decision !== decision) setTargetPreview(null);
+  const selectedTarget = targetPreview?.decision === decision && targetSeats.includes(targetPreview.seat) ? targetPreview.seat : null;
+  const canChooseSeat = (seat: number) => targetSeats.includes(seat);
   const chooseSeat = (seat: number) => {
-    if (game.bonusChoice != null && human) void send({ type: "bonus", target: game.bonusChoice === seat ? null : seat });
-    else if (human && validTargets.includes(seat)) void send({ type: "target", target: seat });
+    if (!canChooseSeat(seat)) return;
+    if (game.bonusChoice != null) void send({ type: "bonus", target: game.bonusChoice === seat ? null : seat });
+    else void send({ type: "target", target: seat });
   };
   const seatActionLabel = (seat: number) => {
     const name = displayGame.players[seat].name;
@@ -696,10 +703,14 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     </div>
   );
 
+  const actionStatus = flight ? `${displayGame.players[flight.target].name} está recebendo uma carta` : (movingCards || sceneAnimating) ? "Movendo cartas" : status;
   const actionBar = <GameActionBar wide={replay?.active} contained={tableView.view === "3d"}
     above={tableView.view === "classic" ? deckPanel : undefined}
     settings={replay ? undefined : actionBarSettings}
-    status={flight ? `${displayGame.players[flight.target].name} está recebendo uma carta` : (movingCards || sceneAnimating) ? "Movendo cartas" : status}>
+    status={decision === null ? actionStatus : <TargetPicker key={decision} status={actionStatus} playerCount={game.players.length}
+      targets={targetSeats.map(seat => ({ seat, ...playerProfile(tableParticipants, seat, displayGame.players[seat].name) }))}
+      selected={selectedTarget} onPreview={seat => setTargetPreview(seat === null ? null : { decision, seat })}
+      onConfirm={chooseSeat} />}>
     {replay ? <>
       {replay.active ? replay.controls : <h2 className="text-sm font-medium">{replay.finished ? status : "Partida encerrada"}</h2>}
       {!replay.finished && !replay.active && <Button onClick={replay.restart}>Replay</Button>}
@@ -747,9 +758,9 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
           const status = playerStatus[player.status];
           const isBot = player.kind !== "human";
           const dimAvatar = player.status === "busted" || player.status === "frozen";
-          return <li key={i} data-player-seat={i}
+          return <li key={i} data-player-seat={i} data-target-preview={selectedTarget === i || undefined}
             {...(canChooseSeat(i) ? { onClick: () => chooseSeat(i) } : {})}
-            className={cn("flex min-w-0 items-center gap-2 rounded-panel p-2 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", canChooseSeat(i) && "cursor-pointer hover:shadow-[0_0_0_2px_var(--color-brand)] focus-within:shadow-[0_0_0_2px_var(--color-brand)]")}>
+            className={cn("flex min-w-0 items-center gap-2 rounded-panel p-2 transition-shadow duration-300 ease-in-out motion-reduce:transition-none", canChooseSeat(i) && "cursor-pointer hover:shadow-[0_0_0_2px_var(--color-secondary)] focus-within:shadow-[0_0_0_2px_var(--color-secondary)]", selectedTarget === i && "shadow-[0_0_0_2px_var(--color-secondary)]")}>
             <div className="group/avatar relative shrink-0" title={isBot ? "Bot" : undefined}>
               <ProfileLink profile={profile} aria-label={player.name} className="block">
                 <ProfileAvatar profile={profile} className={cn(
@@ -775,6 +786,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
+                {canChooseSeat(i) && <span className="shrink-0 text-xs text-muted tabular-nums">#{i + 1}</span>}
                 {canChooseSeat(i) ? <ProfileHover profile={profile}><p
                   role="button"
                   tabIndex={0}
@@ -786,7 +798,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                     event.preventDefault();
                     chooseSeat(i);
                   }}
-                  className={cn("truncate text-sm font-medium focus-visible:text-brand focus-visible:underline focus-visible:outline-none", visibleGame.phase === "playing" && activeSeat === i && "text-brand")}
+                  className={cn("truncate text-sm font-medium focus-visible:text-secondary focus-visible:underline focus-visible:outline-none", visibleGame.phase === "playing" && activeSeat === i && "text-brand")}
                 >{player.name}</p></ProfileHover> : <ProfileLink profile={profile} className={cn("truncate text-sm font-medium", visibleGame.phase === "playing" && activeSeat === i && "text-brand")}>{player.name}</ProfileLink>}
                 <span role="img" aria-label={status.label} title={status.label} className={cn("shrink-0 ml-auto", status.className)}>
                   <status.Icon className="size-4" aria-hidden="true" />
@@ -817,7 +829,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
           {tableView.view === "classic" && <MatchHeader {...tableHeader}><div className="mb-4 flex flex-wrap items-center gap-3">{tableHeader.identity}{tableHeader.controls}</div></MatchHeader>}
           {!replay && matchInfo && <CancellationNotice match={matchInfo}/>}
           {tableView.view === "3d" ? <FlipScene header={tableHeader} actions={actionBar} key={replay?.epoch ?? "live"} game={displayGame} summaryGame={sceneAnimating ? presentationBefore ?? game : game} localPlayer={!spectator} participants={tableParticipants} viewer={ownSeat ?? 0}
-            interactive={!sceneAnimating && human} eligible={!resolvingCardFinished && !replay && ownSeat === game.pending?.source && actor.kind === "human" ? [...new Set(eligibleCards)] : []} targetSeats={!resolvingCardFinished && human ? validTargets : []} selected={selectedCards}
+            interactive={!sceneAnimating && human} eligible={!resolvingCardFinished && !replay && ownSeat === game.pending?.source && actor.kind === "human" ? [...new Set(eligibleCards)] : []} targetSeats={targetSeats} selectedTarget={selectedTarget} selected={selectedCards}
             onCard={id => { if (game.pending?.card.type === "swap") setSelectedCards(ids => ids.includes(id) ? [] : ids.length >= 2 ? [id] : [...ids, id]); else void send({ type: "cards", cards: [id] }); }}
             onSeat={chooseSeat}
             canDraw={canDraw} onDraw={draw} status="" onAnimating={setSceneAnimating} animate={!!presentationBefore} held={resolvingCard} paused={replay?.paused} timeScale={replay ? 1000 / replay.delay : 1}>
@@ -866,6 +878,8 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                   } else send({ type: "cards", cards: [card.id] });
                 }}><span className="sr-only">Selecionar {cardLabel(card)} de {player.name}</span></Button>}
               </div>;
+              const targetOverlay = cn("absolute inset-0 size-full rounded-panel border hover:border-secondary hover:bg-secondary/10 focus-visible:border-secondary",
+                selectedTarget === i ? "border-secondary bg-secondary/10" : "border-field-border");
               return <section key={i} aria-label={`Mesa de ${player.name}`} className={cn(
                 "relative min-h-48 min-w-0 rounded-panel bg-surface p-4 transition-shadow duration-300 ease-in-out motion-reduce:transition-none",
                 visibleGame.phase === "playing" && activeSeat === i && "shadow-[0_0_0_2px_var(--color-brand)]",
@@ -875,6 +889,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                   <h3 className="relative z-10 min-w-0 font-medium">
                     <ProfileLink profile={profile} className="flex min-w-0 items-center gap-2">
                       <ProfileAvatar profile={profile} className="size-6" />
+                      {canChooseSeat(i) && <span className="shrink-0 text-xs text-muted tabular-nums">#{i + 1}</span>}
                       <span data-profile-name className="truncate">{player.name}</span>
                     </ProfileLink>
                   </h3>
@@ -885,8 +900,8 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                   {modifiers.length > 0 && <div className={rowClass}>{modifiers.map(renderCard)}</div>}
                   <div className={rowClass}>{numeric.map(renderCard)}</div>
                 </div>
-                {!resolvingCardFinished && !flight && !movingCards && game.phase === "playing" && game.pending && human && validTargets.includes(i) && <Button variant="flat" aria-label={game.pending.card.type === "steal" ? `${player.name} vai roubar` : game.pending.card.type === "remove" ? `${player.name} escolhe a carta para descartar` : `Escolher ${player.name}`} title={game.pending.card.type === "steal" ? `${player.name} receberá a carta roubada` : game.pending.card.type === "remove" ? `${player.name} poderá escolher uma carta de qualquer mão` : `Escolher ${player.name}`} className="absolute inset-0 size-full rounded-panel border border-field-border hover:border-brand hover:bg-brand/10" onClick={() => chooseSeat(i)}>{game.pending.card.type === "steal" ? <span>{player.name} vai roubar</span> : game.pending.card.type === "remove" ? <span>{player.name} escolhe o descarte</span> : <span className="sr-only">Escolher {player.name}</span>}</Button>}
-                {!resolvingCardFinished && !flight && !movingCards && game.bonusChoice != null && human && <Button variant="flat" aria-label={game.bonusChoice === i ? `Ganhar 15 pontos para ${player.name}` : `Tirar 15 pontos de ${player.name}`} className="absolute inset-0 size-full rounded-panel border border-field-border hover:border-brand hover:bg-brand/10" onClick={() => chooseSeat(i)}><span className="sr-only">{game.bonusChoice === i ? `Ganhar 15 pontos para ${player.name}` : `Tirar 15 pontos de ${player.name}`}</span></Button>}
+                {canChooseSeat(i) && game.pending && game.bonusChoice == null && <Button variant="flat" aria-label={game.pending.card.type === "steal" ? `${player.name} vai roubar` : game.pending.card.type === "remove" ? `${player.name} escolhe a carta para descartar` : `Escolher ${player.name}`} title={game.pending.card.type === "steal" ? `${player.name} receberá a carta roubada` : game.pending.card.type === "remove" ? `${player.name} poderá escolher uma carta de qualquer mão` : `Escolher ${player.name}`} className={targetOverlay} onClick={() => chooseSeat(i)}>{game.pending.card.type === "steal" ? <span>{player.name} vai roubar</span> : game.pending.card.type === "remove" ? <span>{player.name} escolhe o descarte</span> : <span className="sr-only">Escolher {player.name}</span>}</Button>}
+                {canChooseSeat(i) && game.bonusChoice != null && <Button variant="flat" aria-label={game.bonusChoice === i ? `Ganhar 15 pontos para ${player.name}` : `Tirar 15 pontos de ${player.name}`} className={targetOverlay} onClick={() => chooseSeat(i)}><span className="sr-only">{game.bonusChoice === i ? `Ganhar 15 pontos para ${player.name}` : `Tirar 15 pontos de ${player.name}`}</span></Button>}
               </section>;
             })}
           </div>

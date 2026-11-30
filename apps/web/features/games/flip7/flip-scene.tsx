@@ -7,6 +7,7 @@ import { TableViewport, type TableViewportHeader } from "@/three/table/table-vie
 import { numberNames, type TableArtwork } from "@/three/table/artwork";
 import type { TablePresentation } from "@/three/table/table-scene";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { Card, Game } from "./types";
 import { cardFace, flipTableState } from "./table-model";
 import { scenePresentationDuration } from "./action-presentation";
@@ -22,8 +23,8 @@ const artwork: TableArtwork = { back: { text: "7", color: "#ad158f" }, faces: Ob
     return [cardFace(card), { layout: numeric ? "numeric" : "symbol", text: symbols[type] ?? (type === "bonus" ? `+${value}` : type === "minus" ? `−${value}` : String(value)), caption: type === "number" ? numberNames[value] : cardLabel(card), color: `var(--color-flip-${color})` }];
   }))) };
 
-export default function FlipScene({ game, viewer, participants, eligible, targetSeats, interactive, selected, onCard, onSeat, canDraw, onDraw, status, onAnimating, animate, held, children, actions, header, paused, timeScale, localPlayer, summaryGame }: {
-  game: Game; viewer: number; participants: MatchParticipant[]; eligible: number[]; targetSeats: number[]; interactive: boolean; selected: number[]; onCard: (id: number) => void;
+export default function FlipScene({ game, viewer, participants, eligible, targetSeats, selectedTarget, interactive, selected, onCard, onSeat, canDraw, onDraw, status, onAnimating, animate, held, children, actions, header, paused, timeScale, localPlayer, summaryGame }: {
+  game: Game; viewer: number; participants: MatchParticipant[]; eligible: number[]; targetSeats: number[]; selectedTarget: number | null; interactive: boolean; selected: number[]; onCard: (id: number) => void;
   onSeat: (seat: number) => void; canDraw: boolean; onDraw: () => void; status: string; onAnimating: (busy: boolean) => void;
   animate: boolean; held: { card: Card; target: number } | null; children?: React.ReactNode; actions?: React.ReactNode; header?: TableViewportHeader;
   paused?: boolean; timeScale?: number;
@@ -55,17 +56,17 @@ export default function FlipScene({ game, viewer, participants, eligible, target
   const labels = Object.fromEntries(allCards.filter(({ card }) => eligible.includes(card.id)).map(({ card, owner }) => [`card:${card.id}`, `Selecionar ${cardLabel(card)} de ${owner}`]));
   const choiceCards = state.hands.flat().filter(card => eligible.includes(Number(card.id.slice(5))) || selected.includes(Number(card.id.slice(5))));
   const choosing = !!game.pending?.resolving && choiceCards.length > 0;
-  const seatTargets = interactive && game.bonusChoice != null ? game.players.map((_, seat) => seat) : game.pending && !game.pending.resolving ? targetSeats : [];
   const presentation: TablePresentation = { artwork, deckLabel: "Comprar carta do baralho", hiddenSeats: [], labels: choosing ? labels : {}, selectable: choosing && interactive ? Object.keys(labels) : [], selectedIds: selected.map(id => `card:${id}`),
     seats: game.players.map((player, seat) => ({ ...playerProfile(participants, seat, player.name),
-      summary: { score: summaryGame.players[seat].total, liveScore: summaryGame.players[seat].total + (summaryGame.phase === "playing" ? score(summaryGame.players[seat], summaryGame) : 0),
+      summary: { targetNumber: targetSeats.includes(seat) ? seat + 1 : undefined, score: summaryGame.players[seat].total, liveScore: summaryGame.players[seat].total + (summaryGame.phase === "playing" ? score(summaryGame.players[seat], summaryGame) : 0),
         status: { playing: "Ativo", stayed: "Parou", frozen: "Congelado", busted: "Estourou" }[summaryGame.players[seat].status] },
-      disabled: !seatTargets.includes(seat), label: game.bonusChoice != null ? game.bonusChoice === seat ? `Ganhar 15 pontos para ${player.name}` : `Tirar 15 pontos de ${player.name}` : `Escolher ${player.name}` })) };
+      selected: selectedTarget === seat || undefined, disabled: !targetSeats.includes(seat), label: game.bonusChoice != null ? game.bonusChoice === seat ? `Ganhar 15 pontos para ${player.name}` : `Tirar 15 pontos de ${player.name}` : `Escolher ${player.name}` })) };
   const fallback = <div className="absolute inset-x-3 top-3 bottom-20 flex flex-wrap content-center justify-center gap-2 overflow-y-auto bg-background/95 p-3">
     <p className="w-full text-center text-sm text-muted">Visualização 3D indisponível. Troque para a interface Atual.</p>
     <Button disabled={!canDraw} onClick={onDraw}>Comprar carta do baralho</Button>
     {allCards.filter(({ card }) => eligible.includes(card.id) && choosing).map(({ card, owner }) => <Button key={card.id} variant="secondary" onClick={() => onCard(card.id)} aria-label={`Selecionar ${cardLabel(card)} de ${owner}`}>{cardLabel(card)} · {owner}</Button>)}
-    {seatTargets.map(seat => <Button key={seat} onClick={() => onSeat(seat)}>{game.players[seat].name}</Button>)}
+    {targetSeats.map(seat => <Button key={seat} variant="outline" aria-pressed={selectedTarget === seat} onClick={() => onSeat(seat)}
+      className={cn("hover:border-secondary hover:bg-secondary/10 focus-visible:border-secondary", selectedTarget === seat && "border-secondary bg-secondary/10")}>#{seat + 1} · {game.players[seat].name}</Button>)}
   </div>;
   return <TableViewport testId="flip-table-scene" localPlayer={localPlayer} state={choosing ? { ...presentedState, choice: { cards: choiceCards.map(card => ({ ...card, label: labels[card.id] })) } } : presentedState}
     presentation={presentation} viewer={viewer} turn={game.bonusChoice ?? game.forced?.target ?? game.pending?.source ?? game.turn}

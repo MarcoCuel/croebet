@@ -631,6 +631,67 @@ test("reconexões durante escolha pendente preservam alvo e enviam uma única de
   }finally{await peer.context.close();}
 });
 
+test("teclado seleciona alvos por assento e nome e confirma com Enter", async ({ page }) => {
+  const code = "ABCDEF112235";
+  const participants = Array.from({ length: 12 }, (_, seat) => ({
+    seat,
+    userId: matchUsers[seat]?.id ?? `93089d02-0b34-4b78-9d3e-f2679c19${String(seat).padStart(4, "0")}`,
+    username: matchUsers[seat]?.username ?? `Pessoa${seat + 1}`,
+    displayName: seat === 1 || seat === 2 ? "Ágata" : `Pessoa ${seat + 1}`,
+    avatarUrl: null,
+  }));
+  const game = createGame(participants.map(user => ({ name: user.username, kind: "human" })), 42);
+  const deck = createDeck("classic");
+  const freeze = deck.splice(deck.findIndex(card => card.type === "freeze"), 1)[0];
+  for (const player of game.players) {
+    player.cards = [deck.splice(deck.findIndex(card => card.type === "number"), 1)[0]];
+    player.hasDrawn = true;
+  }
+  game.deck = deck;
+  game.pending = { source: 0, card: freeze };
+  const room = matchSchema.parse({
+    id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", code, game: "flip7", rulesVersion: 1, version: 1,
+    status: "playing", state: flip7Driver.project(game), hostId: participants[0].userId, capacity: 12,
+    options: { mode: "classic", brutal: false }, participants,
+  });
+  fixture.states.set(code, { room, privateState: game, frames: [] });
+  await page.goto(`/jogos/flip7?partida=${code}`);
+
+  const bar = page.locator("[data-game-actions]");
+  const query = bar.locator("[data-target-query]");
+  const seat = (number: number) => page.locator(`[data-player-seat="${number - 1}"]`);
+  await expect(bar.getByRole("status")).toContainText("escolha alguém");
+  await expect(bar.getByRole("textbox")).toHaveCount(0);
+  await expect(query).toHaveCount(0);
+  await page.keyboard.press("1");
+  await page.keyboard.press("2");
+  await expect(query).toContainText("#12 · Pessoa 12");
+  await expect(seat(12)).toHaveAttribute("data-target-preview", "true");
+  await page.keyboard.press("Backspace");
+  await expect(seat(1)).toHaveAttribute("data-target-preview", "true");
+  await page.keyboard.press("Escape");
+  await expect(query).toHaveCount(0);
+  for (const letter of "agata") await page.keyboard.press(letter);
+  await page.keyboard.press("Enter");
+  expect(fixture.commands).toHaveLength(0);
+  await page.keyboard.press("ArrowDown");
+  await expect(seat(2)).toHaveAttribute("data-target-preview", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(seat(3)).toHaveAttribute("data-target-preview", "true");
+  await page.keyboard.press("Escape");
+  const focusedTarget = page.getByRole("button", { name: "Escolher Pessoa 1 na lista de jogadores" });
+  await focusedTarget.focus();
+  await page.keyboard.press("1");
+  await page.keyboard.press("7");
+  await expect(query).toContainText("#7 · Pessoa 7");
+  await expect(seat(7)).toHaveAttribute("data-target-preview", "true");
+  await expect(page.getByRole("button", { name: "Escolher Pessoa 7", exact: true })).toHaveCSS("border-top-color", "rgb(66, 192, 227)");
+  expect(fixture.commands).toHaveLength(0);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => fixture.commands).toEqual([expect.objectContaining({ action: { type: "target", target: 6 } })]);
+  await expect(query).toHaveCount(0);
+});
+
 test("card da lista de jogadores escolhe a pessoa na ação pendente",async({page,browser},testInfo)=>{
   const peer=await second(browser);
   try{
