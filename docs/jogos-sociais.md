@@ -15,7 +15,7 @@ Cada pessoa recebe duas influências. Renda, ajuda e tributo dão uma, duas e tr
 
 A mesa mantém o guia das sete ações à vista, com ícones, efeitos, custos e possíveis bloqueios. O guia também inicia as ações permitidas no turno; a barra de ações informa o andamento e recebe as escolhas de alvo, aceites, desafios e bloqueios. Em telas estreitas, o atalho na barra leva ao guia.
 
-O baralho e as influências dos assentos usam cartas de texto provisórias. O nome do papel aparece na própria mão e nas influências já reveladas. Na perda de influência ou na troca, o jogador seleciona a carta diretamente na mão. A projeção pública, usada também no replay, recebe apenas a quantidade de influências ocultas por assento.
+O baralho e as influências dos assentos usam cartas de texto provisórias. Os rótulos do guia e as cartas com o papel visível usam as mesmas cores por personagem. Na perda de influência ou na troca, o jogador seleciona a carta diretamente na mão. A projeção pública, usada também no replay, recebe apenas a quantidade de influências ocultas por assento.
 
 ## Dixit
 

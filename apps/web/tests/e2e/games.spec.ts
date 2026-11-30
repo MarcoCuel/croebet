@@ -1434,15 +1434,17 @@ for (const moduleId of socialIds) {
       const guide = board.getByRole("region", { name: "Ações do turno" });
       const bar = board.locator("[data-game-actions]");
       await expect(guide.getByRole("listitem")).toHaveCount(7);
+      const badges = guide.locator('[data-slot="badge"]');
+      await expect(badges.getByText("Condessa", { exact: true })).toBeVisible();
       await expect(guide.getByRole("button", { name: /^Renda/ })).toBeEnabled();
       await expect(guide.getByRole("button", { name: /^Golpe/ })).toBeDisabled();
       await expect(bar).toHaveCSS("position", "fixed");
-      await guide.getByRole("button", { name: /^Extorsão/ }).click();
-      await expect(bar.getByRole("status")).toContainText("Escolha o alvo de extorsão");
+      await guide.getByRole("button", { name: /^Roubar/ }).click();
+      await expect(bar.getByRole("status")).toContainText("Escolha o alvo");
       await expect(bar.getByRole("button", { name: "Bot 1" })).toBeVisible();
       await bar.getByRole("button", { name: "Cancelar" }).click();
       await expect(bar.getByRole("group", { name: "Alvos disponíveis" })).toHaveCount(0);
-      await guide.getByRole("button", { name: /^Extorsão/ }).click();
+      await guide.getByRole("button", { name: /^Roubar/ }).click();
       await bar.getByRole("button", { name: "Bot 1" }).click();
       expectedKey = "steal:1";
     } else {

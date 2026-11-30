@@ -10,21 +10,34 @@ import { GameActionBar } from "../game-action-bar";
 import type { GameTableProps } from "../game-module";
 import { playerProfile } from "../player-name";
 
+const roleStyles: Partial<Record<string, { badge: string; card: string }>> = {
+  Duque: { badge: "bg-quaternary text-quaternary-foreground", card: "border-quaternary/50 bg-quaternary/12" },
+  Embaixador: { badge: "bg-tertiary text-tertiary-foreground", card: "border-tertiary/50 bg-tertiary/12" },
+  Capitão: { badge: "bg-secondary text-secondary-foreground", card: "border-secondary/50 bg-secondary/12" },
+  Condessa: { badge: "bg-brand text-black", card: "border-brand/50 bg-brand/12" },
+  Assassino: { badge: "bg-contrast/12 text-foreground", card: "border-contrast/20 bg-contrast/8" },
+};
+
+function RoleBadge({ role }: { role: string }) {
+  return <Badge variant="secondary" size="sm" className={roleStyles[role]?.badge}>{role}</Badge>;
+}
+
 const turnActions = [
   { id: "income", label: "Renda", icon: Banknote, description: "Receba 1 moeda. Sem bloqueio." },
-  { id: "aid", label: "Ajuda externa", icon: Gift, description: "Receba 2 moedas. O Duque pode bloquear." },
+  { id: "aid", label: "Ajuda externa", icon: Gift, description: <>Receba 2 moedas. O <RoleBadge role="Duque" /> pode bloquear.</> },
   { id: "coup", label: "Golpe", icon: Swords, description: "Pague 7 moedas para um alvo perder influência. Obrigatório com 10 ou mais. Sem bloqueio." },
   { id: "tax", label: "Imposto", icon: Crown, role: "Duque", description: "Receba 3 moedas. Sem bloqueio." },
-  { id: "steal", label: "Roubar", icon: HandCoins, role: "Capitão", description: "Roube até 2 moedas de um alvo. Capitão ou Embaixador podem bloquear." },
+  { id: "steal", label: "Roubar", icon: HandCoins, role: "Capitão", description: <>Roube até 2 moedas de um alvo. <RoleBadge role="Capitão" /> ou <RoleBadge role="Embaixador" /> podem bloquear.</> },
   { id: "exchange", label: "Trocar", icon: ArrowLeftRight, role: "Embaixador", description: "Compre 2 cartas e devolva 2 à corte. Sem bloqueio." },
-  { id: "kill", label: "Assassinar", icon: Skull, role: "Assassino", description: "Pague 3 moedas para um alvo perder influência. A Condessa pode bloquear." },
+  { id: "kill", label: "Assassinar", icon: Skull, role: "Assassino", description: <>Pague 3 moedas para um alvo perder influência. A <RoleBadge role="Condessa" /> pode bloquear.</> },
 ];
 
 const cardShape = "grid aspect-[3/4] w-16 shrink-0 place-items-center rounded-lg border px-0.5 text-center text-[0.6875rem] font-semibold sm:w-20 sm:text-xs";
+const neutralCard = "border-contrast/10 bg-contrast/6";
 
 function InfluenceCard({ label, hidden, revealed }: { label: string; hidden?: boolean; revealed?: boolean }) {
   return (
-    <span className={cn(cardShape, hidden || revealed ? "border-contrast/10 bg-contrast/6 text-muted" : "border-brand/35 bg-brand/12", revealed && "border-dashed")}>
+    <span className={cn(cardShape, roleStyles[label]?.card ?? neutralCard, (hidden || revealed) && "text-muted", revealed && "border-dashed")}>
       {revealed && <span className="sr-only">Revelada </span>}
       {label}
     </span>
@@ -126,7 +139,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
                     const choice = choices.find(option => option.key === `card:${index}`);
                     return choice ? (
                       <Button key={index} variant="flat" disabled={busy} onClick={() => choose(choice)}
-                        className={cn(cardShape, "border-brand/35 bg-brand/12 py-0 text-foreground enabled:hover:border-secondary enabled:hover:bg-secondary/15 focus-visible:border-secondary")}>
+                        className={cn(cardShape, roleStyles[role]?.card ?? neutralCard, "py-0 text-foreground enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")}>
                         {role}
                       </Button>
                     ) : <InfluenceCard key={index} label={role} />;
@@ -162,7 +175,7 @@ export function CoupTable({ state, court, participants, ownSeat, playing, busy, 
                       <span className="grid min-w-0 gap-1">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="text-sm font-medium">{label}</span>
-                          {role && <Badge>{role}</Badge>}
+                          {role && <RoleBadge role={role} />}
                         </span>
                         <span className="text-xs leading-snug font-normal text-muted">{description}</span>
                       </span>
