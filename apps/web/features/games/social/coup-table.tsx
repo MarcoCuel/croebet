@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { ArrowLeftRight, Banknote, Coins, Gift, HandCoins, MessageCircleQuestion, Shield, Skull, Sword, ThumbsUp } from "lucide-react";
 import { coupActionLabels, type Choice, type SocialView } from "@croebet/shared";
@@ -10,7 +10,7 @@ import { GameActionBar } from "../game-action-bar";
 import type { GameHistoryEntry } from "../game-history";
 import type { GameTableProps } from "../game-module";
 import { playerProfile } from "../player-name";
-import { useCoupCardMotion } from "./coup-card-motion";
+import { useCoupTableMotion } from "./coup-table-motion";
 
 const roles = new Map([
   ["Duque", { badge: "bg-quaternary", art: "duque.png" }],
@@ -131,28 +131,75 @@ const cardBack = "/games/coup/card.png";
 function InfluenceArt({ role }: { role?: string }) {
   const art = role ? roles.get(role)?.art : undefined;
   return <span data-coup-flip className="absolute inset-0 [transform-style:preserve-3d]">
-    <Image src={art ? `/games/coup/${art}` : cardBack} alt="" fill sizes="80px"
+    <Image src={art ? `/games/coup/${art}` : cardBack} alt="" fill sizes="(min-width: 1200px) 92px, (min-width: 615px) 52px, 8.5vw"
       loading="eager" className="object-contain [backface-visibility:hidden]" />
-    {art && <Image src={cardBack} alt="" fill sizes="80px"
+    {art && <Image src={cardBack} alt="" fill sizes="(min-width: 1200px) 92px, (min-width: 615px) 52px, 8.5vw"
       className="object-contain [backface-visibility:hidden] [transform:rotateY(180deg)]" />}
   </span>;
 }
 
 function RevealedInfluences({ roles }: { roles: string[] }) {
   return roles.map((role, index) => <span key={index} role="img" aria-label={`Revelada ${role}`} data-coup-revealed
-    className={cn(cardShape, "opacity-65")}>
+    className={cn(cardShape)}>
     <InfluenceArt role={role} />
   </span>);
 }
 
 function CoinCount({ coins }: { coins: number }) {
   return <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-muted">
-    <Coins className="size-3.5" aria-hidden="true" />{coins}
+    <Coins className="size-3 sm:size-3.5" aria-hidden="true" />{coins}
     <span className="sr-only"> {coins === 1 ? "moeda" : "moedas"}</span>
   </span>;
 }
 
-export function CoupTable({ state, court, participants, ownSeat, playing, animateCards, busy, play }: {
+const seatPositions: readonly (readonly [row: number, column: number])[][] = [
+  [],
+  [[1, 5]],
+  [[1, 2], [1, 8]],
+  [[2, 1], [1, 5], [2, 9]],
+  [[2, 1], [1, 3], [1, 7], [2, 9]],
+  [[2, 1], [1, 1], [1, 5], [1, 9], [2, 9]],
+  [[3, 1], [2, 1], [1, 3], [1, 7], [2, 9], [3, 9]],
+];
+const treasuryCoins = [[5, 45], [19, 27], [32, 43], [45, 15], [50, 44], [64, 28], [69, 48], [15, 62], [36, 70], [58, 62], [69, 73]];
+const coinPiece = "absolute h-2 w-3.5 rounded-[50%] border border-quaternary bg-quaternary/75 shadow-[0_2px_0_var(--color-quaternary)] sm:h-2.5 sm:w-4";
+
+function CoupSeat({ state, participants, seat, coins, playing, play, children }: {
+  state: SocialView;
+  participants: Parameters<typeof playerProfile>[0];
+  seat: number;
+  coins: number;
+  playing: boolean;
+  play?: LastPlay;
+  children: ReactNode;
+}) {
+  const player = state.players[seat];
+  const current = playing && state.turn === seat;
+  const profile = playerProfile(participants, seat, player.name);
+  return (
+    <div aria-current={current || undefined}
+      className={cn("relative grid min-w-0 justify-items-center gap-2",
+        current && "border-brand/40")}>
+      <CoupSpeechBubble play={play} players={state.players} seat={seat} />
+      <div className="flex w-full min-w-0 items-center justify-between gap-1 [contain:inline-size] sm:gap-1.5">
+        <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
+          <ProfileAvatar profile={profile} className={cn("size-4 shrink-0 sm:size-7", !player.active && "opacity-50")} />
+          <p className="truncate text-xs font-semibold sm:text-sm" title={player.name}>{player.name}</p>
+        </div>
+        <CoinCount coins={coins} />
+      </div>
+      <div className="flex items-end justify-center gap-1">
+        <span aria-hidden="true" data-coup-coins={seat} className="relative h-6 w-3.5 shrink-0 sm:w-4">
+          {Array.from({ length: Math.min(coins, 6) }, (_, index) =>
+            <span key={index} className={coinPiece} style={{ bottom: 2 + index * 3 }} />)}
+        </span>
+        <div data-coup-seat={seat} className="flex justify-center gap-2">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function CoupTable({ state, court, participants, ownSeat, playing, animateCards, busy, play, replayControls }: {
   state: SocialView;
   court: Court;
   participants: Parameters<typeof playerProfile>[0];
@@ -161,11 +208,12 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
   animateCards: boolean;
   busy: boolean;
   play?: GameTableProps["play"];
+  replayControls?: GameTableProps["replayControls"];
 }) {
   const guideId = useId();
-  const boardRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLElement>(null);
   const proof = court.cardEvents?.find(event => event.kind === "proof");
-  useCoupCardMotion(boardRef, court, state.step, ownSeat, animateCards);
+  useCoupTableMotion(boardRef, court, state.step, ownSeat, animateCards);
   const [targetPrompt, setTargetPrompt] = useState<{ step: number; action: string }>();
   const [bubbleStep, setBubbleStep] = useState({ step: state.step, showCompleted: false });
   if (bubbleStep.step !== state.step) {
@@ -215,128 +263,136 @@ export function CoupTable({ state, court, participants, ownSeat, playing, animat
     status = waiting ? `${context} · aguardando ${turnName}` : context;
   }
 
+  const ownPlayer = ownSeat === undefined ? undefined : court.seats[ownSeat];
+  const otherSeats = Array.from({ length: court.seats.length - Number(ownSeat !== undefined) }, (_, index) =>
+    (index + (ownSeat === undefined ? 0 : ownSeat + 1)) % court.seats.length);
+  const hand = ownSeat !== undefined && ownPlayer ? (
+    <section aria-label="Sua mão" className="pointer-events-auto max-w-full">
+      <CoupSeat state={state} participants={participants} seat={ownSeat} coins={ownPlayer.coins} playing={playing} play={visiblePlay}>
+        {court.ownHand.map((role, index) => {
+          const choice = choices.find(option => option.key === `card:${index}`);
+          return choice ? (
+            <Button key={index} variant="flat" aria-label={role} data-coup-hidden disabled={busy} onClick={() => choose(choice)}
+              className={cn(cardShape, "p-0 enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")}>
+              <InfluenceArt role={role} />
+            </Button>
+          ) : <span key={index} role="img" aria-label={role} data-coup-hidden className={cardShape}><InfluenceArt role={role} /></span>;
+        })}
+        <RevealedInfluences roles={ownPlayer.revealed} />
+      </CoupSeat>
+    </section>
+  ) : undefined;
+
   return (
-    <div className={cn("@container/coup grid min-w-0 gap-4", playing && "pb-48 sm:pb-40")}>
-      <div className="grid min-w-0 items-start gap-4 @[47rem]/coup:grid-cols-[20rem_minmax(0,1fr)]">
-        <section aria-label="Mesa de influências" className="@container/coup-board relative min-w-0 p-2 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1">
-          <div ref={boardRef} className="relative mx-auto grid aspect-square min-h-[30rem] w-full max-w-[40rem] place-items-center @[27rem]/coup-board:min-h-[33rem] [--coup-seat-width:clamp(4.75rem,28cqi,11.5rem)] [--coup-card-width:min(5rem,calc(var(--coup-seat-width)/2_-_0.5rem))]">
-            <div aria-hidden="true" className="absolute aspect-square w-[82%] rounded-full border border-contrast/6 bg-contrast/6" />
-            <div className="relative grid justify-items-center">
-              <p className="absolute bottom-full mb-1.5 text-center text-xs whitespace-nowrap tabular-nums text-muted">Baralho · <span>{court.deckCount} {court.deckCount === 1 ? "carta" : "cartas"}</span></p>
-              <span role="img" aria-label="Baralho" data-coup-deck className={cardShape}><InfluenceArt /></span>
-            </div>
-            <ul aria-label="Assentos da mesa" className="pointer-events-none absolute inset-x-[calc(var(--coup-seat-width)/2)] inset-y-[7.5rem] m-0 list-none">
-              {court.seats.map(({ coins, hiddenCount, revealed }, seat) => {
-                const player = state.players[seat];
-                const own = seat === ownSeat;
-                const current = playing && state.turn === seat;
-                const profile = playerProfile(participants, seat, player.name);
-                // Keep the local player at the top and preserve turn order clockwise.
-                const angle = 2 * Math.PI * (seat - (ownSeat ?? 0)) / court.seats.length;
-                return (
-                  <li key={seat} aria-current={current || undefined}
-                    style={{ left: `${50 + 50 * Math.sin(angle)}%`, top: `${50 - 50 * Math.cos(angle)}%` }}
-                    className={cn("pointer-events-auto absolute w-(--coup-seat-width) -translate-1/2 rounded-xl border border-transparent p-1",
-                      current && "border-brand/40 bg-brand/6")}>
-                    <section aria-label={own ? "Sua mão" : undefined} className="grid grid-cols-[minmax(0,1fr)] justify-items-center gap-1">
-                      <CoupSpeechBubble play={visiblePlay} players={state.players} seat={seat} />
-                      <div className="flex w-full items-center justify-between gap-1.5">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <ProfileAvatar profile={profile} className={cn("size-5 shrink-0 @[27rem]/coup-board:size-7", !player.active && "opacity-50")} />
-                          <p className="truncate text-xs font-semibold @[27rem]/coup-board:text-sm" title={player.name}>{player.name}</p>
-                        </div>
-                        <CoinCount coins={coins} />
-                      </div>
-                      <div data-coup-seat={seat} className="flex w-max justify-center gap-1">
-                        {own ? court.ownHand.map((role, index) => {
-                          const choice = choices.find(option => option.key === `card:${index}`);
-                          return choice ? (
-                            <Button key={index} variant="flat" aria-label={role} data-coup-hidden disabled={busy} onClick={() => choose(choice)}
-                              className={cn(cardShape, "p-0 enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")}>
-                              <InfluenceArt role={role} />
-                            </Button>
-                          ) : <span key={index} role="img" aria-label={role} data-coup-hidden className={cardShape}><InfluenceArt role={role} /></span>;
-                        }) : Array.from({ length: hiddenCount }, (_, index) => <span key={index} role="img" aria-label="Oculta" data-coup-hidden className={cardShape}>
+    <section ref={boardRef} aria-label="Mesa de influências" className={cn("@container/coup relative min-w-0", playing && "pb-56 sm:pb-60")}>
+      <div className="grid min-w-0 gap-4 [--coup-card-width:clamp(1.75rem,min(8.5vw,11dvh),3.25rem)] @[66rem]/coup:[--coup-card-width:clamp(3.25rem,min(5vw,11dvh),5.75rem)]">
+        <div className="grid min-w-0 items-start gap-4 @[47rem]/coup:grid-cols-[clamp(15rem,25cqi,20rem)_minmax(0,1fr)]">
+          <div className={cn("min-w-0 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1",
+            playing && "min-h-[calc(100dvh-var(--header-height))] @[47rem]/coup:min-h-0")}>
+            <div className={cn("relative grid min-h-72 w-full grid-cols-12 grid-rows-[auto_1fr_auto] items-center gap-y-6 px-1 pt-14 pb-10",
+              playing && "min-h-[max(19rem,calc(100dvh-22rem))] @[47rem]/coup:min-h-[max(25rem,calc(100dvh-16rem))]")}>
+              <div aria-hidden="true" className="pointer-events-none absolute inset-x-[4%] top-[10%] bottom-0 my-auto max-h-[min(74cqi,18rem)] rounded-full @[47rem]/coup:top-[22%] @[47rem]/coup:max-h-none bg-contrast/6" />
+              <ul aria-label="Assentos da mesa" role="list" className="contents">
+                {otherSeats.map((seat, index) => {
+                  const { coins, hiddenCount, revealed } = court.seats[seat];
+                  const [row, column] = seatPositions[otherSeats.length][index];
+                  return (
+                    <li key={seat} style={{ gridRow: row, gridColumn: `${column} / span 4` }} className={cn("relative z-10 grid w-full min-w-0 justify-items-center", row === 1 && "translate-y-5 @[47rem]/coup:translate-y-0")}>
+                      <CoupSeat state={state} participants={participants} seat={seat} coins={coins} playing={playing} play={visiblePlay}>
+                        {Array.from({ length: hiddenCount }, (_, index) => <span key={index} role="img" aria-label="Oculta" data-coup-hidden className={cardShape}>
                           <InfluenceArt />
                         </span>)}
                         <RevealedInfluences roles={revealed} />
-                      </div>
-                    </section>
-                  </li>
-                );
-              })}
-            </ul>
-            {proof && <span aria-hidden="true" data-coup-proof className={cn(cardShape, "pointer-events-none invisible absolute top-0 left-0 z-30")}>
-              <InfluenceArt role={proof.role} />
-            </span>}
+                      </CoupSeat>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="relative col-start-5 col-end-9 row-start-2 flex items-center justify-center gap-2 sm:gap-4">
+                <div className="grid shrink-0 justify-items-center gap-1">
+                  <p className="text-center text-xs whitespace-nowrap tabular-nums text-muted">Baralho <span className="block">{court.deckCount} {court.deckCount === 1 ? "carta" : "cartas"}</span></p>
+                  <span role="img" aria-label="Baralho" data-coup-deck className={cardShape}><InfluenceArt /></span>
+                </div>
+                <div className="grid shrink-0 justify-items-center gap-1 text-xs text-muted">
+                  <div role="img" aria-label="Tesouro da corte" data-coup-treasury className="relative h-10 w-10 sm:h-20 sm:w-16">
+                    {treasuryCoins.map(([x, y]) => <span key={`${x},${y}`} className={coinPiece} style={{ left: `${x}%`, top: `${y}%` }} />)}
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-        </section>
-        <div>
-          <section id={guideId} aria-labelledby={`${guideId}-title`} data-lenis-prevent>
-            <h2 id={`${guideId}-title`} className="text-sm text-muted mb-4">Ações do turno</h2>
-            <ul className="grid gap-2">
-              {turnActions.map(({ id, role, icon: Icon, description }) => {
-                const direct = onTurn ? choices.find(choice => choice.key === id) : undefined;
-                const targeted = onTurn && choices.some(choice => choice.key.startsWith(id + ":"));
-                const disabled = busy || (!direct && !targeted);
-                const selected = action?.id === id;
-                return (
-                  <li key={id}>
-                    <Button variant="flat" disabled={disabled}
-                      aria-pressed={targeted ? selected : undefined}
-                      onClick={() => {
-                        if (direct) choose(direct);
-                        else setTargetPrompt(selected ? undefined : { step: state.step, action: id });
-                      }}
-                      className={cn("grid w-full grid-cols-[3rem_minmax(0,1fr)] items-start gap-2 rounded-xl p-2 text-left text-foreground disabled:opacity-100 motion-reduce:transition-none",
-                        "enabled:cursor-pointer enabled:hover:border-secondary/50 enabled:hover:bg-contrast/6 focus-visible:border-secondary",
-                        selected ? "border-secondary/60 bg-secondary/12" : "bg-contrast/6")}>
-                      <span className="grid h-full place-items-center">
-                        <Icon className={cn("size-8", turnActionIconColors[id] ?? "text-muted", disabled ? "opacity-50" : "opacity-100")} aria-hidden="true" />
-                      </span>
-                      <span className="grid min-w-0 gap-1">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="text-sm font-semibold">{coupActionLabels[id]}</span>
-                          {role && <RoleBadge role={role} />}
+          <div>
+            <section id={guideId} aria-labelledby={`${guideId}-title`} data-lenis-prevent>
+              <h2 id={`${guideId}-title`} className="text-sm text-muted mb-4">Ações do turno</h2>
+              <ul className="grid gap-2">
+                {turnActions.map(({ id, role, icon: Icon, description }) => {
+                  const direct = onTurn ? choices.find(choice => choice.key === id) : undefined;
+                  const targeted = onTurn && choices.some(choice => choice.key.startsWith(id + ":"));
+                  const disabled = busy || (!direct && !targeted);
+                  const selected = action?.id === id;
+                  return (
+                    <li key={id}>
+                      <Button variant="flat" disabled={disabled}
+                        aria-pressed={targeted ? selected : undefined}
+                        onClick={() => {
+                          if (direct) choose(direct);
+                          else setTargetPrompt(selected ? undefined : { step: state.step, action: id });
+                        }}
+                        className={cn("grid w-full grid-cols-[3rem_minmax(0,1fr)] items-start gap-2 rounded-xl p-2 text-left text-foreground disabled:opacity-100 motion-reduce:transition-none",
+                          "enabled:cursor-pointer enabled:hover:border-secondary/50 enabled:hover:bg-contrast/6 focus-visible:border-secondary",
+                          selected ? "border-secondary/60 bg-secondary/12" : "bg-contrast/6")}>
+                        <span className="grid h-full place-items-center">
+                          <Icon className={cn("size-8", turnActionIconColors[id] ?? "text-muted", disabled ? "opacity-50" : "opacity-100")} aria-hidden="true" />
                         </span>
-                        <span className="text-xs font-normal text-muted">{description}</span>
-                      </span>
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+                        <span className="grid min-w-0 gap-1">
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="text-sm font-semibold">{coupActionLabels[id]}</span>
+                            {role && <RoleBadge role={role} />}
+                          </span>
+                          <span className="text-xs font-normal text-muted">{description}</span>
+                        </span>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          </div>
         </div>
-      </div>
-      <GameActionBar contained={!playing} inlineStatus status={status}>
-        {targets.length > 0 && <div role="group" aria-label="Alvos disponíveis" className="flex min-w-0 max-w-full flex-wrap justify-center gap-1.5">
-          {targets.map(choice => (
-            <Button size="sm" key={choice.key} variant="secondary" className="max-w-full wrap-anywhere" disabled={busy} onClick={() => choose(choice)}>
-              <span className="min-w-0">{state.players[Number(choice.key.split(":")[1])].name}</span>
-            </Button>
-          ))}
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setTargetPrompt(undefined)}>Cancelar</Button>
-        </div>}
-        {responses.length > 0 && <div role="group" aria-label="Respostas à jogada" className="flex min-w-0 max-w-full flex-wrap justify-center gap-1.5">
-          {responses.map(choice => {
-            const blockRole = choice.key.startsWith("block:") ? choice.key.slice("block:".length) : undefined;
-            const challengeRole = choice.key === "challenge" ? pending?.block?.role ?? pending?.role : undefined;
-            const role = blockRole ?? challengeRole;
-            return (
-              <Button size="sm" key={choice.key} variant={choice.key === "pass" ? "default" : "secondary"} disabled={busy} onClick={() => choose(choice)}>
-                {choice.key === "pass" ? "Aceitar" : blockRole ? "Bloquear com" : choice.label}
-                {role && <> <RoleBadge role={role} /></>}
+        <div aria-hidden="true" data-coup-motion-layer className="pointer-events-none absolute inset-0 z-40" />
+        {proof && <span aria-hidden="true" data-coup-proof className={cn(cardShape, "pointer-events-none invisible absolute top-0 left-0 z-40")}>
+          <InfluenceArt role={proof.role} />
+        </span>}
+        <GameActionBar contained={!playing} above={hand} inlineStatus={!replayControls} wide={Boolean(replayControls)} status={status}>
+          {replayControls}
+          {targets.length > 0 && <div role="group" aria-label="Alvos disponíveis" className="flex min-w-0 max-w-full flex-wrap justify-center gap-1.5">
+            {targets.map(choice => (
+              <Button size="sm" key={choice.key} variant="secondary" className="max-w-full wrap-anywhere" disabled={busy} onClick={() => choose(choice)}>
+                <span className="min-w-0">{state.players[Number(choice.key.split(":")[1])].name}</span>
               </Button>
-            );
-          })}
-        </div>}
-        {playing && (
-          <Button size="sm" variant="secondary" asChild className="@[47rem]/coup:hidden">
-            <a href={`#${guideId}`}>Ver ações</a>
-          </Button>
-        )}
-      </GameActionBar>
-    </div>
+            ))}
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setTargetPrompt(undefined)}>Cancelar</Button>
+          </div>}
+          {responses.length > 0 && <div role="group" aria-label="Respostas à jogada" className="flex min-w-0 max-w-full flex-wrap justify-center gap-1.5">
+            {responses.map(choice => {
+              const blockRole = choice.key.startsWith("block:") ? choice.key.slice("block:".length) : undefined;
+              const challengeRole = choice.key === "challenge" ? pending?.block?.role ?? pending?.role : undefined;
+              const role = blockRole ?? challengeRole;
+              return (
+                <Button size="sm" key={choice.key} variant={choice.key === "pass" ? "default" : "secondary"} disabled={busy} onClick={() => choose(choice)}>
+                  {choice.key === "pass" ? "Aceitar" : blockRole ? "Bloquear com" : choice.label}
+                  {role && <> <RoleBadge role={role} /></>}
+                </Button>
+              );
+            })}
+          </div>}
+          {playing && (
+            <Button size="sm" variant="secondary" asChild className="@[47rem]/coup:hidden">
+              <a href={`#${guideId}`}>Ver ações</a>
+            </Button>
+          )}
+        </GameActionBar>
+      </div>
+    </section>
   );
 }

@@ -1600,13 +1600,13 @@ for (const moduleId of socialIds) {
   });
 }
 
-test("Coup: assentos circundam o baralho com moedas ao lado do nome", async ({ page }) => {
+test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async ({ page }) => {
   const gameId = "coup";
   const driver = gameDriver(gameId);
   const options = gameDefinitions[gameId].defaults;
   const code = "ABCDEF654321";
   upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", moduleId: gameId, slug: gameId, name: "Coup" };
-  for (const count of [3, 6]) {
+  for (const count of [3, 4, 6]) {
     const setup = Array.from({ length: count }, (_, seat) => ({
       name: seat === 0 ? "Ana" : `Jogador com nome longo ${seat}`,
       kind: "human" as const,
@@ -1620,20 +1620,27 @@ test("Coup: assentos circundam o baralho com moedas ao lado do nome", async ({ p
     });
     await page.goto(`/jogos/${gameId}?partida=${code}`);
     const table = page.getByRole("region", { name: "Mesa de influências" });
-    const seats = table.getByRole("listitem");
-    await expect(seats).toHaveCount(count);
+    const seats = table.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem");
+    await expect(seats).toHaveCount(count - 1);
 
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      const deck = (await table.getByRole("img", { name: "Baralho", exact: true }).boundingBox())!;
-      const player = (await table.getByRole("region", { name: "Sua mão" }).boundingBox())!;
-      const center = deck.x + deck.width / 2;
-      expect(player.x + player.width / 2).toBeCloseTo(center, 0);
-      expect(player.y + player.height).toBeLessThan(deck.y);
+      const hand = table.getByRole("region", { name: "Sua mão" });
+      const [deck, treasury, player, actions, board] = (await Promise.all([
+        table.getByRole("img", { name: "Baralho", exact: true }).boundingBox(),
+        table.locator("[data-coup-treasury]").boundingBox(),
+        hand.boundingBox(),
+        table.locator("[data-game-action-panel]").boundingBox(),
+        table.boundingBox(),
+      ])).map(box => box!);
+      expect(player.y + player.height).toBeLessThan(actions.y);
+      expect(actions.y - player.y - player.height).toBeLessThan(12);
+      expect(deck.y + deck.height).toBeLessThan(player.y);
+      expect(treasury.x).toBeGreaterThan(deck.x + deck.width);
+      await expect(hand.getByText("Ana", { exact: true })).toBeVisible();
 
-      const board = (await table.boundingBox())!;
       const hands = await Promise.all(setup.map(async ({ name }, index) => {
-        const seat = seats.nth(index);
+        const seat = index === 0 ? hand : seats.nth(index - 1);
         const coins = seat.getByText("2 moedas", { exact: true });
         await expect(coins.locator("svg.lucide-coins")).toBeVisible();
         await expect(seat.locator('[data-slot="avatar"]')).toBeVisible();
@@ -1641,15 +1648,16 @@ test("Coup: assentos circundam o baralho com moedas ao lado do nome", async ({ p
         const balance = (await coins.boundingBox())!;
         expect(label.x + label.width).toBeLessThan(balance.x);
         expect(label.y + label.height / 2).toBeCloseTo(balance.y + balance.height / 2, 0);
-        const hand = (await seat.locator("[data-coup-seat]").boundingBox())!;
-        expect(hand.x).toBeGreaterThanOrEqual(board.x);
-        expect(hand.x + hand.width).toBeLessThanOrEqual(board.x + board.width);
-        return hand;
+        const cards = (await seat.locator("[data-coup-seat]").boundingBox())!;
+        expect(cards.x).toBeGreaterThanOrEqual(index === 0 ? 0 : board.x);
+        expect(cards.x + cards.width).toBeLessThanOrEqual(index === 0 ? width : board.x + board.width);
+        return cards;
       }));
-      expect(hands[1].x).toBeGreaterThan(center);
-      expect(hands[count - 1].x + hands[count - 1].width).toBeLessThan(center);
+      expect(hands[1].x + hands[1].width / 2).toBeLessThan(deck.x);
+      expect(hands[count - 1].x + hands[count - 1].width / 2).toBeGreaterThan(treasury.x + treasury.width);
+      expect(Math.max(...hands.slice(1).map(hand => hand.y + hand.height))).toBeLessThan(player.y);
       for (const [index, hand] of hands.entries()) {
-        for (const other of [deck, ...hands.slice(index + 1)]) {
+        for (const other of [deck, treasury, ...hands.slice(index + 1)]) {
           const overlaps = hand.x < other.x + other.width && hand.x + hand.width > other.x
             && hand.y < other.y + other.height && hand.y + hand.height > other.y;
           expect(overlaps).toBe(false);
@@ -1657,4 +1665,49 @@ test("Coup: assentos circundam o baralho com moedas ao lado do nome", async ({ p
       }
     }
   }
+});
+
+test("Coup: receber renda e pagar assassinato movimentam moedas do tesouro", async ({ page }) => {
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  const setup = [{ name: "Ana", kind: "human" as const }, { name: "Beto", kind: "human" as const }];
+  let state = driver.parse({ ...driver.create({ setup, options }, "Ana") as object, coins: [2, 3] });
+  upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", moduleId: gameId, slug: gameId, name: "Coup" };
+  loveRoom = gameRoomSchema.parse({
+    id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 2,
+    capacity: 2, options, hostId: id, development: true, status: "playing", bots: 0,
+    participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
+    state: driver.projectFor(state, 0),
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`/jogos/${gameId}?partida=${code}`);
+  const board = page.getByRole("region", { name: "Mesa de influências" });
+  const layer = board.locator("[data-coup-motion-layer]");
+  const hand = board.getByRole("region", { name: "Sua mão" });
+  await expect(hand.getByText("2 moedas", { exact: true })).toBeVisible();
+  await expect.poll(() => roomWatches.some(watch => watch.code === code)).toBe(true);
+  await layer.evaluate(element => {
+    const observer = new MutationObserver(records => {
+      const added = records.reduce((count, record) => count + record.addedNodes.length, 0);
+      element.setAttribute("data-observed-coins", String(Number(element.getAttribute("data-observed-coins")) + added));
+    });
+    observer.observe(element, { childList: true });
+  });
+  function move(seat: number, key: string) {
+    state = driver.apply(state, { type: "social-choice", game: gameId, seat, key });
+    loveRoom = gameRoomSchema.parse({ ...loveRoom, version: loveRoom!.version + 1, state: driver.projectFor(state, 0) });
+    sockets.emit("room", { room: loveRoom, frames: [], reset: false });
+  }
+
+  move(0, "income");
+  await expect(hand.getByText("3 moedas", { exact: true })).toBeVisible();
+  await expect(layer).toHaveAttribute("data-observed-coins", "1");
+  await expect(layer.locator("span")).toHaveCount(0);
+
+  move(1, "kill:0");
+  await expect(board.getByRole("list", { name: "Assentos da mesa" }).getByText("0 moedas", { exact: true })).toBeVisible();
+  await expect(layer).toHaveAttribute("data-observed-coins", "4");
+  await expect(layer.locator("span")).toHaveCount(0);
 });

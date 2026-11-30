@@ -194,10 +194,10 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
   return <GameTableLayout aside={<Players state={state} participants={participants} ownSeat={ownSeat} playing={playing} />} history={history}>
     <section aria-label={`Mesa de ${name}`} className="grid min-w-0 gap-4" data-testid={`${state.game}-table`}>
       {header}
-      {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
+      {replayControls && !court && <GameActionBar contained wide>{replayControls}</GameActionBar>}
       {court ? (
         <CoupTable state={state} court={court} participants={participants} ownSeat={ownSeat} playing={playing}
-          animateCards={playing || replaying || state.phase === "over"} busy={busy} play={play} />
+          animateCards={playing || replaying || state.phase === "over"} busy={busy} play={play} replayControls={replayControls} />
       ) : (
         <Card className="grid min-w-0 gap-4">
           <div className="flex items-baseline justify-between gap-2">
