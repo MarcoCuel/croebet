@@ -85,7 +85,10 @@ export function GameTableLayout({
             // Estende o recorte até a borda da tela, preservando a largura da mesa.
             "relative -mr-(--page-gap) grid grid-cols-[minmax(0,1fr)] items-start overflow-x-clip pr-(--page-gap)",
             "[--history-width:clamp(8rem,25cqi,14rem)]",
-            pinned && "gap-4 @3xl:grid-cols-[minmax(0,1fr)_var(--history-width)]",
+            "@3xl:transition-[grid-template-columns,gap] duration-300 ease-in-out motion-reduce:transition-none",
+            pinned
+              ? "gap-4 @3xl:grid-cols-[minmax(0,1fr)_var(--history-width)]"
+              : "gap-0 @3xl:grid-cols-[minmax(0,1fr)_0px]",
           )}
         >
           <div
@@ -103,7 +106,7 @@ export function GameTableLayout({
               // Em telas estreitas o aside fica abaixo da mesa e precisa
               // reservar a área da barra inferior fixa, como o conteúdo.
               pinned
-                ? "pb-60 sm:pb-64 @3xl:sticky @3xl:top-(--header-height) @3xl:pb-0 @3xl:max-h-[calc(100dvh-var(--header-height)-1rem)]"
+                ? "pb-60 sm:pb-64 @3xl:sticky @3xl:top-(--header-height) @3xl:w-(--history-width) @3xl:justify-self-end @3xl:pb-0 @3xl:max-h-[calc(100dvh-var(--header-height)-1rem)]"
                 : "pointer-events-none absolute top-0 right-0 z-10 max-h-[calc(100dvh-var(--header-height)-1rem)] w-full max-w-[calc(14rem+var(--page-gap))] @3xl:w-[calc(var(--history-width)+var(--page-gap))] [&>*]:pointer-events-auto",
             )}
           >

@@ -1470,8 +1470,8 @@ for (const moduleId of socialIds) {
     const left = (panel: Locator) => panel.evaluate(element => Math.round(element.getBoundingClientRect().left));
     const hiddenLeft = Math.round(edge - 24);
     const openLeft = Math.round(historyBox!.x);
-    const tableWidth = (await table.boundingBox())!.width;
-    expect(tableWidth).toBeCloseTo((await layout.boundingBox())!.width, 0);
+    const tableWidth = (await layout.boundingBox())!.width;
+    await expect.poll(async () => (await table.boundingBox())!.width).toBeCloseTo(tableWidth, 0);
     await expect.poll(() => left(players)).toBe(hiddenLeft);
     await expect.poll(() => left(history)).toBe(hiddenLeft);
 
