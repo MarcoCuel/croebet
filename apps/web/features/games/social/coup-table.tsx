@@ -441,7 +441,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
             liveLayout && "min-h-[calc(100dvh-var(--header-height))] @[47rem]/coup:min-h-0")}>
             <div className={cn("relative grid min-h-72 w-full grid-cols-12 grid-rows-[auto_1fr_auto] items-center gap-y-6 px-1 py-14",
               liveLayout && "min-h-[max(19rem,calc(100dvh-22rem))] @[47rem]/coup:min-h-[max(25rem,calc(100dvh-12.5rem))]")}>
-              <div aria-hidden="true" data-coup-surface className="pointer-events-none absolute inset-x-[4%] top-[10%] bottom-0 my-auto max-h-[min(74cqi,18rem)] rounded-full @[47rem]/coup:top-[20%] @[47rem]/coup:max-h-none bg-contrast/6" />
+              <div aria-hidden="true" data-coup-surface className="pointer-events-none absolute inset-x-[15%] top-[8%] bottom-0 my-auto max-h-[min(74cqi,18rem)] rounded-full @[47rem]/coup:top-[22%] @[47rem]/coup:max-h-none bg-contrast/6" />
               <ul aria-label="Assentos da mesa" role="list" className="contents">
                 {otherSeats.map((seat, index) => {
                   const { coins, hiddenCount, revealed } = court.seats[seat];
