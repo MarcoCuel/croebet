@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
-import { ArrowLeftRight, Banknote, Coins, Gift, HandCoins, MessageCircleQuestion, Shield, Skull, Sword, ThumbsUp } from "lucide-react";
+import { ArrowLeftRight, Banknote, Coins, Gift, HandCoins, MessageCircleQuestion, PanelLeftClose, PanelLeftOpen, Shield, Skull, Sword, ThumbsUp } from "lucide-react";
 import { coupActionLabels, type Choice, type SocialView } from "@croebet/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -304,7 +304,7 @@ function CoupSeat({ state, participants, seat, coins, stacked, playing, play, ta
   const target = targeting?.seats.includes(seat) ? targeting : undefined;
   return (
     <div aria-current={current || undefined} data-target-preview={targeting?.selected === seat || undefined}
-      className={cn("relative grid min-w-0 justify-items-center max-sm:gap-1 max-sm:p-0", compact ? "w-full max-w-40 gap-1 p-1" : "gap-2 p-2")}>
+      className={cn("relative grid min-w-0 justify-items-center max-sm:gap-1 max-sm:p-0", compact ? "w-full max-w-48 gap-1 p-1" : "gap-2 p-2")}>
       <CoupSpeechBubble play={play} players={state.players} seat={seat} compact={compact} />
       <div className="flex w-full min-w-0 items-center justify-between gap-1 [contain:inline-size] max-sm:[&>span]:leading-4 sm:gap-2">
         <div className="flex min-w-0 items-center gap-1 sm:gap-2">
@@ -350,6 +350,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   renderPlayers: (targeting?: PlayerTargetSelection) => ReactNode;
 }) {
   const guideId = useId();
+  const [guideReduced, setGuideReduced] = useState(false);
   const boardRef = useRef<HTMLElement>(null);
   const proof = court.cardEvents?.find(event => event.kind === "proof");
   const liveLayout = !replaying && (playing || state.phase === "over");
@@ -480,7 +481,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
     (index + (ownSeat === undefined ? 0 : ownSeat + 1)) % court.seats.length);
   const expanded = court.seats.length > 6;
   const positions = expanded ? expandedSeatPositions[otherSeats.length] : seatPositions[otherSeats.length];
-  const fourRows = expanded && otherSeats.length >= 8;
+  const lastRow = expanded && otherSeats.length >= 8 ? 4 : 3;
   const hand = ownSeat !== undefined && ownPlayer ? (
     <section aria-label="Sua mão" className="pointer-events-auto max-w-full max-sm:[--coup-card-width:clamp(3.5rem,17cqi,4.5rem)]">
       <CoupSeat state={state} participants={participants} seat={ownSeat} coins={ownPlayer.coins} stacked={court.ownHand.length === 2 && !ownPlayer.revealed.length} playing={playing} play={visiblePlay}>
@@ -501,14 +502,19 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
 
   const table = (
     <section ref={boardRef} aria-label="Mesa de influências" className="@container/coup relative min-w-0 [--coup-card-overlap:1.5]">
-      <div className={cn("grid min-w-0 gap-4 max-sm:[--coup-card-width:clamp(2.375rem,13.5cqi,3.25rem)]",
-        expanded ? "[--coup-card-width:clamp(1.375rem,min(7cqi,calc((100dvh-29rem)/8)),3.25rem)]" : "[--coup-card-width:clamp(1.75rem,min(8.5vw,11dvh),3.25rem)] @[66rem]/coup:[--coup-card-width:clamp(3.25rem,min(5vw,11dvh),5.75rem)]",
+      <div className={cn("grid min-w-0 gap-4 [--coup-card-width:clamp(1.75rem,min(8.5vw,11dvh),3.25rem)] max-sm:[--coup-card-width:clamp(2.375rem,13.5cqi,3.25rem)] @[66rem]/coup:[--coup-card-width:clamp(3.25rem,min(5vw,11dvh),5.75rem)]",
         liveLayout && (expanded ? "pb-44 sm:pb-52 @[47rem]/coup:pb-0" : "pb-56 sm:pb-60 @[47rem]/coup:pb-0"))}>
-        <div className="grid min-w-0 items-start gap-4 @[47rem]/coup:grid-cols-[clamp(15rem,25cqi,18rem)_minmax(0,1fr)]">
-          <div className={cn("min-w-0 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1",
+        <div className={cn(
+          "grid min-w-0 items-start gap-4 [--coup-guide-width:clamp(15rem,25cqi,18rem)]",
+          "@[47rem]/coup:transition-[grid-template-columns] duration-300 ease-in-out motion-reduce:transition-none",
+          guideReduced ? "@[47rem]/coup:grid-cols-[4.125rem_minmax(0,1fr)]"
+            : "@[47rem]/coup:grid-cols-[var(--coup-guide-width)_minmax(0,1fr)]",
+        )}>
+          <div className={cn("min-w-0 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1", expanded && "@container/coup-board",
             liveLayout && !expanded && "min-h-[calc(100dvh-var(--header-height))] max-sm:min-h-0 @[47rem]/coup:min-h-0")}>
             <div className={cn("relative grid w-full grid-cols-12 items-center px-1",
-              expanded ? cn("gap-y-9 pt-9 pb-2", fourRows ? "grid-rows-[auto_1fr_1fr_auto]" : "grid-rows-[auto_1fr_auto]",
+              expanded ? cn("gap-y-7 pt-9 pb-2 sm:grid-cols-[repeat(24,minmax(0,1fr))] sm:[--coup-card-width:clamp(2.25rem,min(8cqi,calc((100dvh-28rem)/6)),4.75rem)]",
+                lastRow === 4 ? "grid-rows-[auto_1fr_1fr_auto]" : "grid-rows-[auto_1fr_auto]",
                 liveLayout && "min-h-[calc(100dvh-var(--header-height)-13rem)]")
                 : cn("min-h-72 grid-rows-[auto_1fr_auto] gap-y-6 py-14",
                   liveLayout && "min-h-[max(19rem,calc(100dvh-22rem))] @[47rem]/coup:min-h-[max(25rem,calc(100dvh-12.5rem))]"),
@@ -523,9 +529,21 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                   const { coins, hiddenCount, revealed } = court.seats[seat];
                   const [row, column] = positions[index];
                   const insetTopSeat = !expanded && otherSeats.length === 5 && row === 1;
+                  // A grade larga aproxima os assentos dos arcos da pílula e mantém
+                  // as laterais mais abertas nas fileiras do meio.
+                  const desktopColumn = column === 5 ? 10
+                    : row === 1 && (column === 2 || column === 8) ? (column < 5 ? 6 : 14)
+                    : row === 1 || row === lastRow ? (column < 5 ? 4 : 16)
+                    : (column < 5 ? 1 : 19);
+                  const position = expanded ? {
+                    gridRow: row,
+                    "--coup-seat-column": column,
+                    "--coup-desktop-column": desktopColumn,
+                  } as CSSProperties : { gridRow: row, gridColumn: `${column} / span 4` };
                   return (
-                    <li key={seat} style={{ gridRow: row, gridColumn: `${column} / span 4` }} className={cn(
+                    <li key={seat} style={position} className={cn(
                       "relative z-10 grid w-full min-w-0 justify-items-center",
+                      expanded && "[grid-column:var(--coup-seat-column)/span_4] sm:[grid-column:var(--coup-desktop-column)/span_6]",
                       !expanded && row === 1 && "sm:translate-y-5 @[47rem]/coup:translate-y-0",
                       court.seats.length === 4 && row === 2 && "sm:-translate-y-3 @[47rem]/coup:-translate-y-8",
                       insetTopSeat && column === 1 && "translate-x-0.5 @[30rem]/coup:translate-x-3 @[47rem]/coup:translate-x-[15%]",
@@ -541,7 +559,8 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                   );
                 })}
               </ul>
-              <div className={cn("relative col-start-5 col-end-9 row-start-2 flex items-center justify-center gap-2 max-sm:[--coup-card-width:clamp(2rem,10cqi,2.75rem)] sm:gap-4", fourRows && "row-end-4")}>
+              <div className={cn("relative col-start-5 col-end-9 row-start-2 flex items-center justify-center gap-2 max-sm:[--coup-card-width:clamp(2rem,10cqi,2.75rem)] sm:gap-4",
+                expanded && "sm:col-start-10 sm:col-end-16", lastRow === 4 && "row-end-4")}>
                 <div className="grid shrink-0 justify-items-center gap-1 font-medium">
                   <span role="img" aria-label="Baralho" data-coup-deck className={cn(cardShape, "max-sm:justify-center max-sm:p-0", expanded && "justify-center p-0")}>
                     <InfluenceArt />
@@ -561,28 +580,49 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
           </div>
           <div>
             <section id={guideId} aria-labelledby={`${guideId}-title`} data-lenis-prevent
-              className={liveLayout ? "@[47rem]/coup:max-h-[calc(100dvh-var(--header-height)-1.5rem)] @[47rem]/coup:overflow-y-auto" : undefined}>
-              <h2 id={`${guideId}-title`} className="text-sm text-muted mb-4">Ações do turno</h2>
-              <ul className="grid gap-2">
+              className={liveLayout && !guideReduced ? "@[47rem]/coup:max-h-[calc(100dvh-var(--header-height)-1.5rem)] @[47rem]/coup:overflow-y-auto" : undefined}>
+              <div className="relative z-20 mb-4 flex w-max items-center gap-2">
+                <Button variant="flat" size="icon-sm" className="hidden @[47rem]/coup:inline-flex"
+                  aria-label={guideReduced ? "Expandir ações do turno" : "Reduzir ações do turno"}
+                  aria-expanded={!guideReduced} aria-controls={`${guideId}-actions`}
+                  onClick={() => setGuideReduced(value => !value)}>
+                  {guideReduced ? <PanelLeftOpen className="size-4" aria-hidden="true" /> : <PanelLeftClose className="size-4" aria-hidden="true" />}
+                </Button>
+                <h2 id={`${guideId}-title`} className="text-sm text-muted">Ações do turno</h2>
+              </div>
+              <ul id={`${guideId}-actions`} className="grid grid-cols-1 gap-2">
                 {actions.map(({ id, role, icon: Icon, description, targeted, selected, run }) => {
                   const key = canConfigure ? shortcut(id) : undefined;
+                  const labelId = `${guideId}-${id}`;
                   return (
-                    <li key={id}>
+                    <li key={id} className="min-w-0">
                       <Button variant="flat" disabled={!run} aria-keyshortcuts={run && !targeting ? key : undefined}
+                        aria-labelledby={labelId} aria-describedby={`${labelId}-description`}
                         aria-pressed={targeted ? selected : undefined} onClick={run}
-                        className={cn("grid w-full grid-cols-[3rem_minmax(0,1fr)] items-start gap-2 rounded-xl p-2 text-left text-foreground disabled:opacity-100 motion-reduce:transition-none",
+                        className={cn(
+                          "grid w-full grid-cols-[3rem_minmax(0,1fr)] items-start justify-start gap-2 overflow-hidden rounded-xl p-2 text-left text-foreground disabled:opacity-100",
+                          // A segunda coluna mantém a largura aberta para o texto quebrar nas mesmas linhas.
+                          "@[47rem]/coup:grid-cols-[3rem_calc(var(--coup-guide-width)-4.5rem-2*var(--border-width-hairline))]",
+                          "transition-[width,background-color,border-color] duration-300 ease-in-out motion-reduce:transition-none",
                           "enabled:cursor-pointer enabled:hover:border-secondary/50 enabled:hover:bg-contrast/6 focus-visible:border-secondary",
-                          selected ? "border-secondary/60 bg-secondary/12" : "bg-contrast/6")}>
+                          selected ? "border-secondary/60 bg-secondary/12" : "bg-contrast/6",
+                          guideReduced && [
+                            "@[47rem]/coup:relative @[47rem]/coup:z-20 @[47rem]/coup:disabled:pointer-events-auto",
+                            "@[47rem]/coup:hover:w-(--coup-guide-width) @[47rem]/coup:focus-visible:w-(--coup-guide-width)",
+                            "@[47rem]/coup:enabled:hover:bg-(--coup-action-bg) @[47rem]/coup:bg-(--coup-action-bg)",
+                            selected ? "[--coup-action-bg:color-mix(in_oklab,var(--color-secondary)_12%,var(--color-surface))]"
+                              : "[--coup-action-bg:var(--color-surface)]",
+                          ])}>
                         <span className="grid h-full place-items-center">
                           <Icon className={cn("size-8", turnActionIconColors[id] ?? "text-muted", run ? "opacity-100" : "opacity-50")} aria-hidden="true" />
                         </span>
                         <span className="grid min-w-0 gap-1">
                           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="text-sm font-semibold">{coupActionLabels[id]}</span>
+                            <span id={labelId} className="text-sm font-semibold">{coupActionLabels[id]}</span>
                             {role && <RoleBadge role={role} />}
                             {key && <kbd aria-hidden="true" className="ml-auto text-xs font-sans text-muted">{shortcutLabel(key)}</kbd>}
                           </span>
-                          <span className="text-xs font-normal text-muted">{description}</span>
+                          <span id={`${labelId}-description`} className="text-xs font-normal text-muted">{description}</span>
                         </span>
                       </Button>
                     </li>

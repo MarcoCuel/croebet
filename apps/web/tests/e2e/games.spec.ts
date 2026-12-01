@@ -1720,6 +1720,90 @@ for (const moduleId of socialIds) {
   });
 }
 
+test("Coup: reduz o painel e expande apenas o card sobre a mesa", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  const setup = ["Ana", "Beto"].map(name => ({ name, kind: "human" as const }));
+  const state = driver.create({ setup, options }, "Ana");
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+  loveRoom = gameRoomSchema.parse({
+    id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 2,
+    capacity: 2, options, hostId: id, development: true, status: "playing", bots: 0,
+    participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
+    state: driver.projectFor(state, 0),
+  });
+  await page.goto(`/jogos/${gameId}?partida=${code}`);
+  const table = page.getByRole("region", { name: "Mesa de influências" });
+  const guide = table.getByRole("region", { name: "Ações do turno" });
+  const title = guide.getByRole("heading", { name: "Ações do turno", exact: true });
+  const seats = table.getByRole("list", { name: "Assentos da mesa" });
+  const steal = guide.getByRole("button", { name: "Roubar", exact: true });
+  const icon = steal.locator("svg");
+  const hotkey = steal.locator("kbd");
+  const description = steal.getByText(/Roube até 2 moedas/);
+  const coup = guide.getByRole("button", { name: "Golpe", exact: true });
+  const coupDescription = coup.getByText(/Pague 7 moedas/);
+  await expect(description).toBeInViewport();
+  await expect(hotkey).toHaveText("R");
+  await expect(hotkey).toBeInViewport();
+  const fullCard = (await steal.boundingBox())!;
+  const iconPosition = await icon.boundingBox();
+  const titlePosition = (await title.boundingBox())!;
+  const rows = await guide.getByRole("listitem").all();
+  const rowPositions = () => Promise.all(rows.map(async row => {
+    const { y, height } = (await row.boundingBox())!;
+    return { y, height };
+  }));
+  const fullRows = await rowPositions();
+  const originalTable = await seats.getByRole("listitem").first().boundingBox();
+  await guide.getByRole("button", { name: "Reduzir ações do turno" }).click();
+  const toggle = guide.getByRole("button", { name: "Expandir ações do turno" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(title).toBeInViewport();
+  expect(await title.boundingBox()).toEqual(titlePosition);
+  const togglePosition = (await toggle.boundingBox())!;
+  expect(togglePosition.x + togglePosition.width).toBeLessThan(titlePosition.x);
+  await expect(description).not.toBeInViewport();
+  await expect(hotkey).not.toBeInViewport();
+  expect((await steal.boundingBox())!.width).toBeLessThan(fullCard.width);
+  expect(await icon.boundingBox()).toEqual(iconPosition);
+  expect(await rowPositions()).toEqual(fullRows);
+  const widerTable = await seats.getByRole("listitem").first().boundingBox();
+  expect(widerTable!.width).toBeGreaterThan(originalTable!.width);
+
+  await steal.hover();
+  await expect(description).toBeInViewport();
+  await expect(steal.getByText("Embaixador", { exact: true })).toBeInViewport();
+  await expect(hotkey).toBeInViewport();
+  await expect(coupDescription).not.toBeInViewport();
+  const revealed = (await steal.boundingBox())!;
+  expect(revealed).toEqual(fullCard);
+  expect(await icon.boundingBox()).toEqual(iconPosition);
+  expect(await rowPositions()).toEqual(fullRows);
+  await page.mouse.move(revealed.x + revealed.width - 8, revealed.y + revealed.height / 2);
+  await expect(description).toBeInViewport();
+  expect(await seats.getByRole("listitem").first().boundingBox()).toEqual(widerTable);
+
+  await expect(coup).toBeDisabled();
+  await coup.hover();
+  await expect(coupDescription).toBeInViewport();
+  await expect(description).not.toBeInViewport();
+  await toggle.hover();
+  await expect(coupDescription).not.toBeInViewport();
+  await toggle.focus();
+  await page.keyboard.press("Tab");
+  const income = guide.getByRole("button", { name: "Renda", exact: true });
+  await expect(income).toBeFocused();
+  await expect(income.getByText(/Pegue 1 moeda/)).toBeInViewport();
+  await toggle.click();
+  await expect(description).toBeInViewport();
+  await expect(coupDescription).toBeInViewport();
+});
+
 test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", async ({ page }) => {
   await page.route("**/avatar-fixture.svg", route => route.fulfill({
     contentType: "image/svg+xml",
@@ -2054,13 +2138,14 @@ test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async
   }
 });
 
-test("Coup: mesas de 7 a 10 pessoas mantêm os assentos separados e permitem escolher o décimo alvo", async ({ page }) => {
+test("Coup: mesas de 7 a 10 pessoas preservam a mão local e permitem escolher o décimo alvo", async ({ page }) => {
   const gameId = "coup";
   const driver = gameDriver(gameId);
   const options = gameDefinitions[gameId].defaults;
   const code = "ABCDEF654321";
   upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
-  for (const count of [7, 8, 9, 10]) {
+  const localWidths = new Map<string, number>();
+  for (const count of [6, 7, 8, 9, 10]) {
     const setup = Array.from({ length: count }, (_, seat) => ({
       name: seat === 0 ? "Ana" : `Jogador ${seat + 1}`,
       kind: "human" as const,
@@ -2081,10 +2166,16 @@ test("Coup: mesas de 7 a 10 pessoas mantêm os assentos separados e permitem esc
       await page.setViewportSize({ width, height });
       const table = page.getByRole("region", { name: "Mesa de influências" });
       const hand = table.getByRole("region", { name: "Sua mão" });
+      const localWidth = (await hand.locator("[data-coup-hidden]").first().boundingBox())!.width;
+      if (count === 6) {
+        localWidths.set(`${width}x${height}`, localWidth);
+        continue;
+      }
+      expect(localWidth).toBeCloseTo(localWidths.get(`${width}x${height}`)!, 0);
       if (width < 640) {
         const surface = (await table.locator("[data-coup-surface]").boundingBox())!;
         expect(surface.height).toBeGreaterThan(surface.width * 1.5);
-        expect((await hand.locator("[data-coup-hidden]").first().boundingBox())!.width).toBeGreaterThanOrEqual(56);
+        expect(localWidth).toBeGreaterThanOrEqual(56);
         expect((await seats.first().locator("[data-coup-hidden]").first().boundingBox())!.width).toBeGreaterThanOrEqual(38);
       }
       const boxes = await Promise.all([
@@ -2104,7 +2195,18 @@ test("Coup: mesas de 7 a 10 pessoas mantêm os assentos separados e permitem esc
         vertical: document.documentElement.scrollHeight - innerHeight,
       }));
       expect(overflow.horizontal).toBeLessThanOrEqual(1);
-      if (width === 1440) expect(overflow.vertical).toBeLessThanOrEqual(1);
+      if (width === 1440) {
+        expect(overflow.vertical).toBeLessThanOrEqual(1);
+        const center = (index: number) => boxes[index]!.x + boxes[index]!.width / 2;
+        const leftTop = count <= 8 ? 2 : 3;
+        const rightTop = count % 2 === 0 ? leftTop + 2 : leftTop + 1;
+        expect(center(leftTop)).toBeGreaterThan(center(1));
+        expect(center(rightTop)).toBeLessThan(center(count - 3));
+        expect(center(0)).toBeGreaterThan(center(1));
+        expect(center(count - 2)).toBeLessThan(center(count - 3));
+        const opponentWidth = (await seats.first().locator("[data-coup-hidden]").first().boundingBox())!.width;
+        expect(opponentWidth).toBeGreaterThanOrEqual(52);
+      }
     }
   }
 
