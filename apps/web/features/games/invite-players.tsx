@@ -63,7 +63,7 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange}:{gameSlug:string
                   <ProfileAvatar profile={{ ...person, name: person.username }} className="size-10" />
                   <span data-profile-name className="truncate text-sm">{person.username}</span>
                 </ProfileLink>
-                <Button size="icon-sm" variant="secondary" aria-label={person.invited?`Convite enviado para ${person.username}`:`Convidar ${person.username}`} disabled={person.invited || sending!==null} loading={sending===person.userId} onClick={()=>void invite(person.userId)}>{person.invited?<Check className="size-4" aria-hidden="true"/>:<UserPlus className="size-4" aria-hidden="true"/>}</Button>
+                <Button size="icon" variant="secondary" aria-label={person.invited?`Convite enviado para ${person.username}`:`Convidar ${person.username}`} disabled={person.invited || sending!==null} loading={sending===person.userId} onClick={()=>void invite(person.userId)}>{person.invited?<Check className="size-4" aria-hidden="true"/>:<UserPlus className="size-4" aria-hidden="true"/>}</Button>
               </li>)}</ul>}
             </details>;
           })}
