@@ -2475,6 +2475,14 @@ test("Coup: devolve as duas cartas da troca ao baralho com animação", async ({
   const returning = board.locator("[data-coup-returning]");
   await expect.poll(() => roomWatches.some(watch => watch.code === code)).toBe(true);
 
+  // As cartas da Troca formam um único grupo na mão, como as duas influências normais.
+  const grouped = () => hand.locator("[data-coup-hidden]").evaluateAll(cards => {
+    const boxes = cards.map(card => card.getBoundingClientRect());
+    return boxes.length > 1 && boxes.every((box, index) => index === 0 || box.left < boxes[index - 1].left + boxes[index - 1].width);
+  });
+  await expect(hand.locator("[data-coup-hidden]")).toHaveCount(4);
+  await expect.poll(grouped).toBe(true);
+
   for (const [role, art, slot, remaining] of [
     ["Assassino", "assassino", 0, 3],
     ["Duque", "duque", 2, 2],
@@ -2489,6 +2497,7 @@ test("Coup: devolve as duas cartas da troca ao baralho com animação", async ({
     await expect(board).toHaveAttribute("data-coup-animating", "");
     await expect(returning).toHaveCount(0);
     await expect(hand.locator("[data-coup-hidden]")).toHaveCount(remaining);
+    await expect.poll(grouped).toBe(true);
   }
   await expect(board.locator("[data-game-actions]").getByRole("status")).toHaveText("Vez de B Beto");
 });

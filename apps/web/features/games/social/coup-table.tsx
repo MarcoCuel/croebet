@@ -321,7 +321,7 @@ function CoupSeat({ state, participants, seat, coins, stacked, playing, play, ta
             <CoinPiece key={index} style={{ bottom: 2 + index * 5 }} />)}
         </span>
         <div data-coup-seat={seat} className={cn("flex min-w-[calc(var(--coup-card-width)*2+0.5rem)] justify-center gap-2 max-sm:min-w-[calc(var(--coup-card-width)*2+0.25rem)] max-sm:gap-1",
-          stacked && "[&>:nth-child(2)]:ml-[calc(-1rem*var(--coup-card-overlap))]")}>
+          stacked && "[&>[data-coup-hidden]:not(:first-child)]:ml-[calc(-1rem*var(--coup-card-overlap))]")}>
           {children}
         </div>
       </div>
@@ -487,7 +487,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   const lastRow = expanded && otherSeats.length >= 8 ? 4 : 3;
   const hand = ownSeat !== undefined && ownPlayer ? (
     <section aria-label="Sua mão" className="pointer-events-auto max-w-full max-sm:[--coup-card-width:clamp(3.5rem,17cqi,4.5rem)]">
-      <CoupSeat state={state} participants={participants} seat={ownSeat} coins={ownPlayer.coins} stacked={court.ownHand.length === 2 && !ownPlayer.revealed.length} playing={playing} play={visiblePlay}>
+      <CoupSeat state={state} participants={participants} seat={ownSeat} coins={ownPlayer.coins} stacked={court.ownHand.length > 1} playing={playing} play={visiblePlay}>
         {court.ownHand.map((role, index) => {
           const choice = answeringChallenge ? undefined : choices.find(option => option.key === `card:${index}`);
           if (choice) {
