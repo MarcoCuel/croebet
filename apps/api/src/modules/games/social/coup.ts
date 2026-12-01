@@ -280,7 +280,7 @@ export const coup: Rules<S> = {
   setup: (people) => {
     const copies = people.length <= 6 ? 3 : people.length <= 8 ? 4 : 5;
     const deck = shuffled(roles.flatMap(role => Array<string>(copies).fill(role)));
-    return {
+    const state: S = {
       ...initial(people),
       phase: "action",
       hands: people.map(() => deck.splice(-2)),
@@ -296,6 +296,8 @@ export const coup: Rules<S> = {
       after: "end",
       keep: 0,
     };
+    log(state, `O baralho tem ${copies} cartas de cada personagem (${copies * roles.length} no total).`);
+    return state;
   },
   screen: (s, i) => ({
     deadline: s.reactionDeadline,

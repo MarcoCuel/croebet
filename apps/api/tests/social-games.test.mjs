@@ -71,6 +71,7 @@ for (const [count, copies] of [[2, 3], [3, 3], [4, 3], [5, 3], [6, 3], [7, 4], [
     assert.deepEqual(state.hands.map(hand => hand.length), Array(count).fill(2));
     assert.deepEqual(state.coins, count === 2 ? [1, 2] : Array(count).fill(2));
     assert.equal(state.deck.length, 5 * copies - 2 * count);
+    assert.deepEqual(state.log, [`O baralho tem ${copies} cartas de cada personagem (${5 * copies} no total).`]);
     const expectedCards = ["Assassino", "Capitão", "Condessa", "Duque", "Embaixador"].flatMap(role => Array(copies).fill(role));
     for (const seat of state.players.keys()) {
       assert.deepEqual(socialViewSchema.parse(driver.projectFor(state, seat)).coup.ownHand, state.hands[seat]);
@@ -409,6 +410,7 @@ test("Coup: todos os bots pendentes reagem no mesmo avanço automático", () => 
 
 test("Coup: devolve o custo de Assassinar derrubado por desafio e mantém o custo após bloqueio", () => {
   const initial = setup("coup");
+  initial.hands = [["Duque", "Capitão"], ["Condessa", "Embaixador"]];
   initial.coins[0] = 4;
   const assassination = act(initial, "coup", "kill:1");
   const blocked = act(assassination, "coup", "block:Condessa");
