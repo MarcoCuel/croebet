@@ -1779,7 +1779,7 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   await expect(bar.getByRole("timer")).toHaveCount(0);
   await hand.getByRole("img", { name: "Capitão", exact: true }).click();
   expect(gameCommands).toHaveLength(4);
-  await expect(bar.getByRole("button", { name: "Eu perco Capitão" })).toBeEnabled();
+  await expect(bar.getByRole("button", { name: "Eu perco Capitão" })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "Eu perco Duque" })).toBeEnabled();
   await expect(prove).toHaveAttribute("aria-keyshortcuts", "P");
   await page.keyboard.press("p");
@@ -1835,6 +1835,8 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
   await expect(bar.getByRole("status")).toHaveText("Ana desafiou você.");
   await expect(bar.getByRole("button", { name: "Eu mostro Embaixador" })).toBeEnabled();
+  await expect(bar.getByRole("button", { name: "Eu perco Embaixador" })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "Eu perco Duque" })).toBeEnabled();
 });
 
 test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async ({ page }) => {

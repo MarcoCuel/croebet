@@ -241,7 +241,7 @@ function CoupSeat({ state, participants, seat, coins, stacked, playing, play, ta
   const profile = playerProfile(participants, seat, player.name);
   const target = targeting?.seats.includes(seat) ? targeting : undefined;
   return (
-    <div aria-current={current || undefined} data-target-preview={targeting?.selected === seat || undefined} className="relative grid min-w-0 justify-items-center gap-2">
+    <div aria-current={current || undefined} data-target-preview={targeting?.selected === seat || undefined} className="relative grid min-w-0 justify-items-center gap-2 p-2">
       <CoupSpeechBubble play={play} players={state.players} seat={seat} />
       <div className="flex w-full min-w-0 items-center justify-between gap-1 [contain:inline-size] sm:gap-2">
         <div className="flex min-w-0 items-center gap-1 sm:gap-2">

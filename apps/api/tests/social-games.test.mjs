@@ -84,7 +84,7 @@ test("Coup: Assassinar custa três moedas e desafiar por engano pode custar duas
   assert.equal(driver.automatic(s), null);
   assert.deepEqual(driver.project(s).choices, []);
   assert.deepEqual(driver.projectFor(s, 1).choices, []);
-  assert.deepEqual(driver.projectFor(s, 0).choices.map(choice => choice.key), ["card:0", "card:1", "prove:0"]);
+  assert.deepEqual(driver.projectFor(s, 0).choices.map(choice => choice.key), ["card:1", "prove:0"]);
   assert.deepEqual(s.hands[0], ["Assassino", "Duque"]);
   assert.equal(s.cardEvents.length, 0);
   assert.equal(driver.automatic(driver.replace(s, 0)).key, "prove:0");
@@ -180,6 +180,8 @@ test("Coup: quem tem a influência pode ceder o desafio à ação ou ao bloqueio
   const blocked = act(stealing, "coup", "block:Embaixador");
   const challengedBlock = act(blocked, "coup", "challenge");
   assert.equal(driver.decision(challengedBlock).seat, 1);
+  assert.deepEqual(driver.projectFor(challengedBlock, 1).choices.map(choice => choice.key), ["card:1", "prove:0"]);
+  assert.equal(driver.authorize(challengedBlock, 1, { type: "social-choice", game: "coup", seat: 1, key: "card:0" }), false);
   assert.equal(driver.authorize(challengedBlock, 1, { type: "social-choice", game: "coup", seat: 1, key: "prove:1" }), false);
   const yieldedBlock = act(challengedBlock, "coup", "card:1");
   assert.deepEqual(yieldedBlock.hands[1], ["Embaixador"]);
@@ -192,6 +194,35 @@ test("Coup: quem tem a influência pode ceder o desafio à ação ou ao bloqueio
   const lostChallenge = act(provedBlock, "coup", "card:1");
   assert.deepEqual(lostChallenge.coins, initial.coins);
   assert.equal(lostChallenge.phase, "action");
+});
+test("Coup: o Embaixador contestado pode ser mostrado, e só outra carta pode ser perdida", () => {
+  const driver = gameDriver("coup");
+  const initial = setup("coup", 3);
+  initial.hands = [["Assassino", "Embaixador"], ["Duque", "Capitão"], ["Condessa", "Duque"]];
+  const exchanging = act(initial, "coup", "exchange");
+  const challenged = act(exchanging, "coup", "challenge");
+  const response = key => ({ type: "social-choice", game: "coup", seat: 0, key });
+  assert.deepEqual(driver.projectFor(challenged, 0).choices.map(choice => choice.key), ["card:0", "prove:1"]);
+  assert.equal(driver.authorize(challenged, 0, response("card:1")), false);
+  assert.throws(() => driver.apply(challenged, response("card:1")), /ILLEGAL_ACTION/);
+
+  const yielded = driver.apply(challenged, response("card:0"));
+  assert.deepEqual(yielded.hands[0], ["Embaixador"]);
+  assert.deepEqual(yielded.shown[0], ["Assassino"]);
+  assert.equal(yielded.phase, "action");
+
+  const proved = driver.apply(challenged, response("prove:1"));
+  assert.equal(proved.hands[0].length, 2);
+  assert.deepEqual(proved.shown[0], []);
+  assert.equal(proved.turn, 1);
+  const resolved = act(proved, "coup", "card:0");
+  assert.deepEqual(resolved.shown[1], ["Duque"]);
+  assert.equal(resolved.phase, "exchange");
+
+  const identical = { ...challenged, hands: [["Embaixador", "Embaixador"], ...challenged.hands.slice(1)] };
+  assert.equal(driver.automatic(identical).key, "prove:0");
+  const bluff = { ...challenged, hands: [["Assassino", "Duque"], ...challenged.hands.slice(1)] };
+  assert.deepEqual(driver.projectFor(bluff, 0).choices.map(choice => choice.key), ["card:0", "card:1"]);
 });
 test("Coup: reações públicas identificam os assentos até a próxima declaração", () => {
   const driver = gameDriver("coup");

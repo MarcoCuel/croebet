@@ -227,8 +227,7 @@ function turnChoices(s: S, seat: number) {
   const role = s.challenge.counter ? s.blockRole : claim[s.action];
   const slot = s.hands[seat].indexOf(role);
   if (slot < 0) return cards;
-  const proof = opt("prove:" + slot, role);
-  return cards.length === 1 ? [proof] : [...cards, proof];
+  return [...cards.filter(card => card.label !== role), opt("prove:" + slot, role)];
 }
 
 export const coup: Rules<S> = {
