@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ProfileAvatar } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
-import { GameActionBar, GameShortcutButton } from "../game-action-bar";
+import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-action-bar";
 import type { GameHistoryEntry } from "../game-history";
 import type { GameTableProps } from "../game-module";
 import { GameTableLayout } from "../game-table-layout";
@@ -249,7 +249,7 @@ function RevealedInfluences({ roles }: { roles: string[] }) {
     return <span key={index} role="img" aria-label={label} title={label} data-coup-revealed className={cardShape}>
       <InfluenceArt role={role} />
       <span aria-hidden="true" data-coup-loss-marker className="absolute inset-0 grid place-items-center">
-        <span className="rounded-full bg-background/80 p-3 text-foreground">
+        <span className="rounded-full bg-background/80 p-3 text-foreground max-sm:p-1.5">
           <Skull className="size-4" />
         </span>
       </span>
@@ -304,9 +304,9 @@ function CoupSeat({ state, participants, seat, coins, stacked, playing, play, ta
   const target = targeting?.seats.includes(seat) ? targeting : undefined;
   return (
     <div aria-current={current || undefined} data-target-preview={targeting?.selected === seat || undefined}
-      className={cn("relative grid min-w-0 justify-items-center", compact ? "w-full max-w-40 gap-1 p-1" : "gap-2 p-2")}>
+      className={cn("relative grid min-w-0 justify-items-center max-sm:gap-1 max-sm:p-0", compact ? "w-full max-w-40 gap-1 p-1" : "gap-2 p-2")}>
       <CoupSpeechBubble play={play} players={state.players} seat={seat} compact={compact} />
-      <div className="flex w-full min-w-0 items-center justify-between gap-1 [contain:inline-size] sm:gap-2">
+      <div className="flex w-full min-w-0 items-center justify-between gap-1 [contain:inline-size] max-sm:[&>span]:leading-4 sm:gap-2">
         <div className="flex min-w-0 items-center gap-1 sm:gap-2">
           <ProfileAvatar profile={profile} className={cn("size-4 shrink-0 transition-[box-shadow,opacity] duration-300 motion-reduce:transition-none sm:size-7", current && "ring-2 ring-brand", !player.active && "opacity-50")} />
           {target && <span className="shrink-0 text-xs text-muted tabular-nums">#{seat + 1}</span>}
@@ -315,11 +315,11 @@ function CoupSeat({ state, participants, seat, coins, stacked, playing, play, ta
         <CoupCoinCount coins={coins} />
       </div>
       <div className="flex items-end justify-center gap-1">
-        <span aria-hidden="true" data-coup-coins={seat} className={cn("relative w-8 shrink-0", compact && "w-4 sm:w-6 [&>img]:w-5 sm:[&>img]:w-6")}>
+        <span aria-hidden="true" data-coup-coins={seat} className={cn("relative w-8 shrink-0 max-sm:absolute max-sm:bottom-0 max-sm:w-0 max-sm:[&>img]:hidden", compact && "w-4 sm:w-6 [&>img]:w-5 sm:[&>img]:w-6")}>
           {Array.from({ length: Math.min(coins, 6) }, (_, index) =>
             <CoinPiece key={index} style={{ bottom: 2 + index * 5 }} />)}
         </span>
-        <div data-coup-seat={seat} className={cn("flex min-w-[calc(var(--coup-card-width)*2+0.5rem)] justify-center gap-2",
+        <div data-coup-seat={seat} className={cn("flex min-w-[calc(var(--coup-card-width)*2+0.5rem)] justify-center gap-2 max-sm:min-w-[calc(var(--coup-card-width)*2+0.25rem)] max-sm:gap-1",
           stacked && "[&>:nth-child(2)]:ml-[calc(-1rem*var(--coup-card-overlap))]")}>
           {children}
         </div>
@@ -427,7 +427,8 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   ]);
   const canConfigure = playing && !!play && ownSeat !== undefined;
   const shortcut = (id: string) => settings.shortcuts.find(entry => entry.id === id)?.key;
-  const turnName = state.players[state.turn].name;
+  const playerLabel = (seat: number) => <GameActionPlayer profile={playerProfile(participants, seat, state.players[seat].name)} />;
+  const turnPlayer = playerLabel(state.turn);
   const lastInfluence = court.seats[state.turn].hiddenCount === 1;
   const waiting = playing && !choices.length;
   const targetStatus = action ? `Quem vai ser o alvo? · ${coupActionLabels[action.id]}` : "";
@@ -435,36 +436,35 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   if (onTurn) {
     status = targeting ? targetStatus : "Sua vez. Qual é a jogada?";
   } else if (state.phase === "action") {
-    status = `Vez de ${turnName}`;
+    status = <>Vez de {turnPlayer}</>;
   } else if (state.phase === "over" && state.winners.length === 1) {
-    status = `${state.players[state.winners[0]].name} venceu a partida.`;
+    status = <>{playerLabel(state.winners[0])} venceu a partida.</>;
   } else if (answeringChallenge) {
     const challenge = visiblePlay?.reactions.find(reaction => reaction.kind === (pending?.block ? "challenge-block" : "challenge"));
-    const challenger = challenge && state.players[challenge.seat].name;
-    if (choices.length) status = challenger ? `${challenger} desafiou você.` : "Desafiaram você.";
-    else status = lastInfluence ? `Resolvendo o desafio de ${turnName}.` : `${turnName} precisa responder ao desafio.`;
+    if (choices.length) status = challenge ? <>{playerLabel(challenge.seat)} desafiou você.</> : "Desafiaram você.";
+    else status = lastInfluence ? <>Resolvendo o desafio de {turnPlayer}.</> : <>{turnPlayer} precisa responder ao desafio.</>;
   } else if (state.phase === "loss") {
     if (choices.length) status = "Qual carta você vai perder?";
-    else status = lastInfluence ? `${turnName} vai revelar a última influência.` : `${turnName} precisa revelar uma carta.`;
+    else status = lastInfluence ? <>{turnPlayer} vai revelar a última influência.</> : <>{turnPlayer} precisa revelar uma carta.</>;
   } else if (state.phase === "exchange") {
-    status = choices.length ? "Qual carta você vai devolver?" : `${turnName} está trocando cartas.`;
+    status = choices.length ? "Qual carta você vai devolver?" : <>{turnPlayer} está trocando cartas.</>;
   } else if (pending) {
     const target = pending.target === ownSeat && ownSeat !== undefined ? "você"
-      : pending.target === undefined ? "alguém" : state.players[pending.target].name;
-    const actor = state.players[pending.actor].name;
+      : pending.target === undefined ? "alguém" : playerLabel(pending.target);
+    const actor = playerLabel(pending.actor);
     const intent = {
       income: "pegar 1 moeda",
       aid: "pedir ajuda externa",
-      coup: `dar um golpe em ${target}`,
+      coup: <>dar um golpe em {target}</>,
       tax: "cobrar imposto",
-      steal: `roubar de ${target}`,
+      steal: <>roubar de {target}</>,
       exchange: "trocar cartas",
-      kill: `assassinar ${target}`,
+      kill: <>assassinar {target}</>,
     };
     const action = findTurnAction(pending.action);
     const context = pending.block
-      ? <>{state.players[pending.block.seat].name} bloqueou com <RoleBadge role={pending.block.role} />.</>
-      : action ? `${actor} quer ${intent[action.id]}.` : `${actor} declarou ${pending.action}.`;
+      ? <>{playerLabel(pending.block.seat)} bloqueou com <RoleBadge role={pending.block.role} />.</>
+      : action ? <>{actor} quer {intent[action.id]}.</> : <>{actor} declarou {pending.action}.</>;
     status = waiting ? <>{context} Aguardando respostas.</> : context;
   }
 
@@ -482,7 +482,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   const positions = expanded ? expandedSeatPositions[otherSeats.length] : seatPositions[otherSeats.length];
   const fourRows = expanded && otherSeats.length >= 8;
   const hand = ownSeat !== undefined && ownPlayer ? (
-    <section aria-label="Sua mão" className="pointer-events-auto max-w-full">
+    <section aria-label="Sua mão" className="pointer-events-auto max-w-full max-sm:[--coup-card-width:clamp(3.5rem,17cqi,4.5rem)]">
       <CoupSeat state={state} participants={participants} seat={ownSeat} coins={ownPlayer.coins} stacked={court.ownHand.length === 2 && !ownPlayer.revealed.length} playing={playing} play={visiblePlay}>
         {court.ownHand.map((role, index) => {
           const choice = answeringChallenge ? undefined : choices.find(option => option.key === `card:${index}`);
@@ -501,19 +501,23 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
 
   const table = (
     <section ref={boardRef} aria-label="Mesa de influências" className="@container/coup relative min-w-0 [--coup-card-overlap:1.5]">
-      <div className={cn("grid min-w-0 gap-4",
+      <div className={cn("grid min-w-0 gap-4 max-sm:[--coup-card-width:clamp(2.375rem,13.5cqi,3.25rem)]",
         expanded ? "[--coup-card-width:clamp(1.375rem,min(7cqi,calc((100dvh-29rem)/8)),3.25rem)]" : "[--coup-card-width:clamp(1.75rem,min(8.5vw,11dvh),3.25rem)] @[66rem]/coup:[--coup-card-width:clamp(3.25rem,min(5vw,11dvh),5.75rem)]",
         liveLayout && (expanded ? "pb-44 sm:pb-52 @[47rem]/coup:pb-0" : "pb-56 sm:pb-60 @[47rem]/coup:pb-0"))}>
         <div className="grid min-w-0 items-start gap-4 @[47rem]/coup:grid-cols-[clamp(15rem,25cqi,18rem)_minmax(0,1fr)]">
           <div className={cn("min-w-0 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1",
-            liveLayout && !expanded && "min-h-[calc(100dvh-var(--header-height))] @[47rem]/coup:min-h-0")}>
+            liveLayout && !expanded && "min-h-[calc(100dvh-var(--header-height))] max-sm:min-h-0 @[47rem]/coup:min-h-0")}>
             <div className={cn("relative grid w-full grid-cols-12 items-center px-1",
               expanded ? cn("gap-y-9 pt-9 pb-2", fourRows ? "grid-rows-[auto_1fr_1fr_auto]" : "grid-rows-[auto_1fr_auto]",
                 liveLayout && "min-h-[calc(100dvh-var(--header-height)-13rem)]")
                 : cn("min-h-72 grid-rows-[auto_1fr_auto] gap-y-6 py-14",
-                  liveLayout && "min-h-[max(19rem,calc(100dvh-22rem))] @[47rem]/coup:min-h-[max(25rem,calc(100dvh-12.5rem))]"))}>
+                  liveLayout && "min-h-[max(19rem,calc(100dvh-22rem))] @[47rem]/coup:min-h-[max(25rem,calc(100dvh-12.5rem))]"),
+              "max-sm:gap-y-3 max-sm:pt-6 max-sm:pb-12",
+              liveLayout && expanded && "max-sm:gap-y-2 max-sm:pb-24",
+              liveLayout ? "max-sm:min-h-[calc(100dvh-var(--header-height)-7.5rem)]" : "max-sm:min-h-[calc(3.5rem+85cqi)]")}>
               <div aria-hidden="true" data-coup-surface className={cn("pointer-events-none absolute inset-x-[15%] bottom-0 rounded-full bg-contrast/6",
-                expanded ? "top-16" : "top-[8%] my-auto max-h-[min(74cqi,18rem)] @[47rem]/coup:top-[22%] @[47rem]/coup:max-h-none")} />
+                expanded ? "top-16" : "top-[8%] my-auto max-h-[min(74cqi,18rem)] @[47rem]/coup:top-[22%] @[47rem]/coup:max-h-none",
+                "max-sm:top-14 max-sm:my-0 max-sm:max-h-none")} />
               <ul aria-label="Assentos da mesa" role="list" className="contents">
                 {otherSeats.map((seat, index) => {
                   const { coins, hiddenCount, revealed } = court.seats[seat];
@@ -522,8 +526,8 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                   return (
                     <li key={seat} style={{ gridRow: row, gridColumn: `${column} / span 4` }} className={cn(
                       "relative z-10 grid w-full min-w-0 justify-items-center",
-                      !expanded && row === 1 && "translate-y-5 @[47rem]/coup:translate-y-0",
-                      court.seats.length === 4 && row === 2 && "-translate-y-3 @[47rem]/coup:-translate-y-8",
+                      !expanded && row === 1 && "sm:translate-y-5 @[47rem]/coup:translate-y-0",
+                      court.seats.length === 4 && row === 2 && "sm:-translate-y-3 @[47rem]/coup:-translate-y-8",
                       insetTopSeat && column === 1 && "translate-x-0.5 @[30rem]/coup:translate-x-3 @[47rem]/coup:translate-x-[15%]",
                       insetTopSeat && column === 9 && "-translate-x-0.5 @[30rem]/coup:-translate-x-3 @[47rem]/coup:-translate-x-[15%]",
                     )}>
@@ -537,16 +541,16 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                   );
                 })}
               </ul>
-              <div className={cn("relative col-start-5 col-end-9 row-start-2 flex items-center justify-center gap-2 sm:gap-4", fourRows && "row-end-4")}>
+              <div className={cn("relative col-start-5 col-end-9 row-start-2 flex items-center justify-center gap-2 max-sm:[--coup-card-width:clamp(2rem,10cqi,2.75rem)] sm:gap-4", fourRows && "row-end-4")}>
                 <div className="grid shrink-0 justify-items-center gap-1 font-medium">
-                  <span role="img" aria-label="Baralho" data-coup-deck className={cn(cardShape, expanded && "justify-center p-0")}>
+                  <span role="img" aria-label="Baralho" data-coup-deck className={cn(cardShape, "max-sm:justify-center max-sm:p-0", expanded && "justify-center p-0")}>
                     <InfluenceArt />
-                    <div className={cn("relative z-2 opacity-60", expanded && "hidden @[47rem]/coup:block @[47rem]/coup:text-[0.625rem]")}>Baralho</div>
-                    <div className={cn("relative z-2", expanded ? "text-sm tabular-nums sm:text-xl" : "-mb-4 text-8xl")}>{court.deckCount} </div>
+                    <div className={cn("relative z-2 opacity-60 max-sm:hidden", expanded && "hidden @[47rem]/coup:block @[47rem]/coup:text-[0.625rem]")}>Baralho</div>
+                    <div className={cn("relative z-2 max-sm:mb-0 max-sm:text-lg max-sm:tabular-nums", expanded ? "text-sm tabular-nums sm:text-xl" : "-mb-4 text-8xl")}>{court.deckCount} </div>
                   </span>
                 </div>
                 <div className="grid shrink-0 justify-items-center gap-1 text-xs text-muted">
-                  <div role="img" aria-label="Tesouro da corte" data-coup-treasury className={cn("relative", expanded
+                  <div role="img" aria-label="Tesouro da corte" data-coup-treasury className={cn("relative max-sm:h-8 max-sm:w-7 max-sm:[&>img]:w-4", expanded
                     ? "h-8 w-9 [&>img]:w-4 @[47rem]/coup:h-14 @[47rem]/coup:w-14 @[47rem]/coup:[&>img]:w-6"
                     : "h-10 w-10 sm:h-20 sm:w-16")}>
                     {treasuryCoins.map(([x, y]) => <CoinPiece key={`${x},${y}`} style={{ left: `${x}%`, top: `${y}%` }} />)}

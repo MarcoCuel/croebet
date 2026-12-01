@@ -25,7 +25,7 @@ async function checkTableControls(page: Page, table: Locator, desktop: boolean) 
  const controls = page.getByLabel("Controles da partida", {exact:true});
  const options = page.getByRole("menu", {name:"Opções da partida", exact:true});
  const fullscreen = controls.getByRole("button", {name:"Tela cheia", exact:true});
- const toggle = options.getByRole("button", {name:"Ocultar barra lateral", exact:true});
+ const toggle = options.getByRole("button", {name:"Esconder barra lateral", exact:true});
  await expect(fullscreen).toBeVisible();
  await expect(toggle).toHaveAttribute("aria-expanded", "true");
  const panel = page.getByRole("complementary", {name:"Histórico da partida"});
@@ -42,8 +42,9 @@ async function checkTableControls(page: Page, table: Locator, desktop: boolean) 
  await expect(panel).toBeVisible();
  await controls.getByRole("button", {name:"Sair da tela cheia", exact:true}).click();
  await openMatchOptions(page);
- await options.getByRole("button", {name:"Ocultar barra lateral", exact:true}).click();
- await expect(page.getByRole("complementary",{name:"Histórico da partida"})).toHaveCount(0);
+ await options.getByRole("button", {name:"Esconder barra lateral", exact:true}).click();
+ await expect(options.getByRole("button",{name:"Mostrar barra lateral",exact:true})).toHaveAttribute("aria-expanded", "false");
+ await expect(panel).toBeInViewport();
  await page.getByRole("button",{name:"Mostrar barra lateral",exact:true}).click();
  await expect(page.getByRole("complementary",{name:"Histórico da partida"})).toBeVisible();
  await closeMatchOptions(page);
@@ -816,7 +817,9 @@ test("revelação privada mostra somente versos e espera para os demais jogadore
  await expect(scene).toHaveAttribute("data-staging-count","1");
  await expect(scene.getByLabel("Bot 3 · Carta oculta",{exact:true})).toBeAttached();
  await expect(page.getByRole("button",{name:"Continuar",exact:true})).toHaveCount(0);
- await expect(page.getByText("Bot 2 está observando as cartas.",{exact:true})).toBeVisible();
+ const status = page.locator("[data-game-actions]").getByRole("status");
+ await expect(status).toHaveText("B Bot 2 está observando as cartas.");
+ await expect(status.locator('[data-slot="avatar-fallback"]')).toBeVisible();
 });
 
 test("Love Letter preserva escolha do Chanceler, Condessa obrigatória e próxima rodada",async({page})=>{
@@ -1266,7 +1269,7 @@ test("Solo em desenvolvimento permite intervenção e anúncio fora da vez sem e
  prepareSolo();
  await page.goto("/jogos/solo?partida=ABCDEF654321");
  const table=page.getByTestId("solo-table-scene");await expect(table).toBeVisible();
- await expect(table.getByText("Vez de Bot 1",{exact:true})).toBeVisible();
+ await expect(table.locator("[data-game-actions]").getByRole("status")).toHaveText("Vez de B Bot 1");
  await page.getByRole("button",{name:"Anunciar Solo!",exact:true}).click();
  const card=table.getByRole("button",{name:"Intervir com 5 vermelho",exact:true});await card.focus();await card.press("Enter");
  await expect.poll(()=>gameCommands[0]).toEqual({type:"solo-play",seat:0,cardId:"red5",solo:true});
@@ -1353,8 +1356,14 @@ test("Spyfall abre as configurações novas e mantém a apresentação das salas
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await expect(board.getByRole("heading", { name: "Votação secreta" })).toBeVisible();
-  await expect(board.getByLabel("Escolha do voto").locator("option[value='0']")).toHaveCount(0);
-  await board.getByLabel("Escolha do voto").selectOption("2");
+  const vote = board.getByRole("button", { name: "Escolha do voto" });
+  await vote.click();
+  const optionsMenu = page.getByRole("menu", { name: "Escolha do voto" });
+  await expect(optionsMenu.getByRole("menuitemradio", { name: "Ana", exact: true })).toHaveCount(0);
+  const bot = optionsMenu.getByRole("menuitemradio", { name: "Bot 2", exact: true });
+  await expect(bot.locator('[data-slot="avatar-fallback"]')).toBeVisible();
+  await bot.click();
+  await expect(vote.locator('[data-slot="avatar-fallback"]')).toBeVisible();
   await board.getByRole("button", { name: "Registrar voto" }).click();
   await expect.poll(() => gameCommands[1]).toEqual({ type: "signal-vote", seat: 0, target: 2 });
   for (const [seat, target] of [2, 2, null].entries()) state = applySpyfall(state, { type: "signal-vote", seat, target });
@@ -1367,7 +1376,7 @@ test("Spyfall abre as configurações novas e mantém a apresentação das salas
 });
 
 for (const moduleId of socialIds) {
-  test(`${socialSettings[moduleId].title}: mesa social usa a lateral do Flip 7 e confirma ações`, async ({ page }) => {
+  test(`${socialSettings[moduleId].title}: mesa social usa a lateral do Flip 7 e confirma ações`, async ({ page, isMobile }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const name = socialSettings[moduleId].title;
     const definition = gameDefinitions[moduleId];
@@ -1453,9 +1462,35 @@ for (const moduleId of socialIds) {
     expect(historyBox!.x).toBe(playersBox!.x);
     expect(historyBox!.y).toBeGreaterThan(playersBox!.y);
     await openMatchOptions(page);
-    await page.getByRole("button", { name: "Ocultar barra lateral", exact: true }).click();
-    await expect(history).toHaveCount(0);
-    await expect(players).toBeHidden();
+    await page.getByRole("button", { name: "Esconder barra lateral", exact: true }).click();
+    await closeMatchOptions(page);
+    const layout = page.locator("[data-game-table-layout]");
+    const table = layout.locator("[data-game-table-content]");
+    const edge = await page.evaluate(() => document.documentElement.clientWidth);
+    const left = (panel: Locator) => panel.evaluate(element => Math.round(element.getBoundingClientRect().left));
+    const hiddenLeft = Math.round(edge - 24);
+    const openLeft = Math.round(historyBox!.x);
+    const tableWidth = (await table.boundingBox())!.width;
+    expect(tableWidth).toBeCloseTo((await layout.boundingBox())!.width, 0);
+    await expect.poll(() => left(players)).toBe(hiddenLeft);
+    await expect.poll(() => left(history)).toBe(hiddenLeft);
+
+    const reveal = async (panel: Locator) => {
+      const box = (await panel.boundingBox())!;
+      if (isMobile) await page.touchscreen.tap(edge - 12, box.y + 12);
+      else await page.mouse.move(edge - 12, box.y + 12);
+    };
+    await reveal(players);
+    await expect.poll(() => left(players)).toBe(openLeft);
+    await expect.poll(() => left(history)).toBe(hiddenLeft);
+    await reveal(history);
+    await expect.poll(() => left(history)).toBe(openLeft);
+    await expect.poll(() => left(players)).toBe(hiddenLeft);
+    expect((await table.boundingBox())!.width).toBe(tableWidth);
+    if (isMobile) await page.getByRole("banner").tap({ position: { x: 1, y: 1 } });
+    else await page.mouse.move(historyBox!.x - 20, historyBox!.y + 12);
+    await expect.poll(() => left(history)).toBe(hiddenLeft);
+    await openMatchOptions(page);
     await page.getByRole("button", { name: "Mostrar barra lateral", exact: true }).click();
     await expect(players).toBeVisible();
     await expect(history).toBeVisible();
@@ -1548,7 +1583,7 @@ for (const moduleId of socialIds) {
       const challenge = socialViewSchema.parse(driver.projectFor(state, seat));
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 4, state: challenge });
       await page.reload();
-      await expect(bar.getByRole("status")).toHaveText("Bot 1 quer cobrar imposto.");
+      await expect(bar.getByRole("status")).toHaveText("B Bot 1 quer cobrar imposto.");
       await expect(bar.getByRole("timer", { name: "Tempo restante" })).toBeVisible();
       await expect(bar.getByRole("button", { name: /^Eu duvido/ }).locator('[data-slot="badge"]')).toHaveText("Duque");
       await expect(board.getByRole("region", { name: "Ações do turno" }).getByRole("listitem")).toHaveCount(7);
@@ -1578,7 +1613,8 @@ for (const moduleId of socialIds) {
       const status = bar.getByRole("status");
       const captain = bar.getByRole("button", { name: /Eu bloqueio com Capitão/ });
       const ambassador = bar.getByRole("button", { name: /Eu bloqueio com Embaixador/ });
-      await expect(status).toHaveText("Bot 1 quer roubar de você.");
+      await expect(status).toHaveText("B Bot 1 quer roubar de você.");
+      await expect(status.locator('[data-slot="avatar-fallback"]')).toBeVisible();
       const opponent = board.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem")
         .filter({ has: page.getByText("Bot 1", { exact: true }) });
       const declaration = opponent.getByText("Eu vou roubar de Ana", { exact: true });
@@ -1624,7 +1660,8 @@ for (const moduleId of socialIds) {
       await expect(income).toBeVisible();
       await expect(income).toHaveCount(0);
       await page.reload();
-      await expect(status).toHaveText("Vez de Bot 1");
+      await expect(status).toHaveText("Vez de B Bot 1");
+      await expect(status.locator('[data-slot="avatar-fallback"]')).toBeVisible();
       await expect(income).toHaveCount(0);
 
       state = driver.parse({ ...(state as object), hands: [["Condessa", "Capitão"], ["Duque", "Assassino"]] });
@@ -1684,6 +1721,10 @@ for (const moduleId of socialIds) {
 }
 
 test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", async ({ page }) => {
+  await page.route("**/avatar-fixture.svg", route => route.fulfill({
+    contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="pink"/></svg>',
+  }));
   const gameId = "coup";
   const driver = gameDriver(gameId);
   const options = gameDefinitions[gameId].defaults;
@@ -1792,7 +1833,7 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
   const prove = bar.getByRole("button", { name: "Eu mostro Capitão" });
   const hand = board.getByRole("region", { name: "Sua mão" });
-  await expect(bar.getByRole("status")).toHaveText("Caio desafiou você.");
+  await expect(bar.getByRole("status")).toHaveText("C Caio desafiou você.");
   await expect(bar.getByRole("timer")).toHaveCount(0);
   await hand.getByRole("img", { name: "Capitão", exact: true }).click();
   expect(gameCommands).toHaveLength(4);
@@ -1808,7 +1849,7 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
     shown: [["Duque"], [], []] });
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 6, state: driver.projectFor(state, 0) });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
-  await expect(bar.getByRole("status")).toHaveText("Resolvendo o desafio de Ana.");
+  await expect(bar.getByRole("status")).toHaveText("Resolvendo o desafio de A Ana.");
   await expect(bar.getByRole("group", { name: "Respostas à jogada" })).toHaveCount(0);
   await hand.getByRole("img", { name: "Capitão", exact: true }).click();
   await page.keyboard.press("p");
@@ -1827,13 +1868,17 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   move(1, "coup:0");
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 8, state: driver.projectFor(state, 0) });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
-  await expect(bar.getByRole("status")).toHaveText("Ana vai revelar a última influência.");
+  await expect(bar.getByRole("status")).toHaveText("A Ana vai revelar a última influência.");
   await expect(hand.getByRole("button")).toHaveCount(0);
   state = driver.apply(state, driver.automatic(state)!);
-  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 9, state: driver.projectFor(state, 0) });
+  loveRoom = gameRoomSchema.parse({
+    ...loveRoom, version: 9, state: driver.projectFor(state, 0),
+    participants: [...originalParticipants, { userId: matchId, username: "Caio", displayName: "Caio", avatarUrl: "/avatar-fixture.svg", seat: 2 }],
+  });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
   await expect(hand.getByRole("img", { name: "Capitão · Influência perdida" })).toBeVisible();
   await expect(bar.getByRole("status")).toHaveText("Vez de Caio");
+  await expect(bar.getByRole("status").locator('[data-slot="avatar-image"]')).toHaveAttribute("src", "/avatar-fixture.svg");
   expect(gameCommands).toHaveLength(6);
 
   state = driver.parse({ ...driver.create({ setup, options }, "Ana") as object,
@@ -1850,7 +1895,7 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
     state: driver.projectFor(state, 2),
   });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
-  await expect(bar.getByRole("status")).toHaveText("Ana desafiou você.");
+  await expect(bar.getByRole("status")).toHaveText("A Ana desafiou você.");
   await expect(bar.getByRole("button", { name: "Eu mostro Embaixador" })).toBeEnabled();
   await expect(bar.getByRole("button", { name: "Eu perco Embaixador" })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "Eu perco Duque" })).toBeEnabled();
@@ -1911,10 +1956,10 @@ test("Coup: um avanço do teste resolve a janela de reação dos bots", async ({
   await page.goto(`/jogos/${gameId}?partida=${code}&teste=1`);
   await expect(page.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem")).toHaveCount(10);
   const status = page.getByTestId("coup-table").locator("[data-game-actions]").getByRole("status");
-  await expect(status).toHaveText("Bot 1 quer pedir ajuda externa. Aguardando respostas.");
+  await expect(status).toHaveText("B Bot 1 quer pedir ajuda externa. Aguardando respostas.");
   await openMatchOptions(page);
   await page.getByRole("button", { name: "Avançar jogada" }).click();
-  await expect(status).toHaveText(/^(Vez de Bot 2|Bot (?:[2-9]|10) bloqueou com Duque\. Aguardando respostas\.)$/);
+  await expect(status).toHaveText(/^(Vez de B Bot 2|B Bot (?:[2-9]|10) bloqueou com Duque\. Aguardando respostas\.)$/);
   expect(steps).toBe(1);
 });
 
@@ -1924,7 +1969,7 @@ test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async
   const options = gameDefinitions[gameId].defaults;
   const code = "ABCDEF654321";
   upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", moduleId: gameId, slug: gameId, name: "Coup" };
-  for (const count of [3, 4, 6]) {
+  for (const count of [2, 3, 4, 6]) {
     const setup = Array.from({ length: count }, (_, seat) => ({
       name: seat === 0 ? "Ana" : `Jogador com nome longo ${seat}`,
       kind: "human" as const,
@@ -1941,8 +1986,8 @@ test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async
     const seats = table.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem");
     await expect(seats).toHaveCount(count - 1);
 
-    for (const width of [320, 390, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
+    for (const [width, height] of [[320, 667], [390, 844], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
       const hand = table.getByRole("region", { name: "Sua mão" });
       const [deck, treasury, player, actions, board] = (await Promise.all([
         table.getByRole("img", { name: "Baralho", exact: true }).boundingBox(),
@@ -1957,11 +2002,17 @@ test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async
       expect(treasury.x).toBeGreaterThan(deck.x + deck.width);
       await expect(hand.getByText("Ana", { exact: true })).toBeVisible();
 
-      if (width === 1440) {
-        const surface = (await table.locator("[data-coup-surface]").boundingBox())!;
-        const localCards = (await hand.locator("[data-coup-seat]").boundingBox())!;
-        expect(surface.y + surface.height).toBeGreaterThan(localCards.y);
-        expect(surface.y + surface.height).toBeLessThan(actions.y);
+      const surface = (await table.locator("[data-coup-surface]").boundingBox())!;
+      const localCards = (await hand.locator("[data-coup-seat]").boundingBox())!;
+      expect(surface.y + surface.height).toBeGreaterThan(localCards.y);
+      expect(surface.y + surface.height).toBeLessThan(actions.y);
+      if (width < 640) {
+        expect(surface.height).toBeGreaterThan(surface.width * 1.5);
+        expect((await hand.locator("[data-coup-hidden]").first().boundingBox())!.width).toBeGreaterThanOrEqual(56);
+        expect((await seats.first().locator("[data-coup-hidden]").first().boundingBox())!.width).toBeGreaterThanOrEqual(38);
+        await expect(table.getByRole("img", { name: "Baralho", exact: true })).toHaveText(/^\d+$/);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      } else {
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
       }
 
@@ -1979,8 +2030,10 @@ test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async
         expect(cards.x + cards.width).toBeLessThanOrEqual(index === 0 ? width : board.x + board.width);
         return cards;
       }));
-      expect(hands[1].x + hands[1].width / 2).toBeLessThan(deck.x);
-      expect(hands[count - 1].x + hands[count - 1].width / 2).toBeGreaterThan(treasury.x + treasury.width);
+      if (count > 2) {
+        expect(hands[1].x + hands[1].width / 2).toBeLessThan(deck.x);
+        expect(hands[count - 1].x + hands[count - 1].width / 2).toBeGreaterThan(treasury.x + treasury.width);
+      }
       if (count === 4 && width === 1440) {
         expect(hands[1].y).toBeLessThan(deck.y);
         expect(hands[3].y).toBeLessThan(deck.y);
@@ -2028,6 +2081,12 @@ test("Coup: mesas de 7 a 10 pessoas mantêm os assentos separados e permitem esc
       await page.setViewportSize({ width, height });
       const table = page.getByRole("region", { name: "Mesa de influências" });
       const hand = table.getByRole("region", { name: "Sua mão" });
+      if (width < 640) {
+        const surface = (await table.locator("[data-coup-surface]").boundingBox())!;
+        expect(surface.height).toBeGreaterThan(surface.width * 1.5);
+        expect((await hand.locator("[data-coup-hidden]").first().boundingBox())!.width).toBeGreaterThanOrEqual(56);
+        expect((await seats.first().locator("[data-coup-hidden]").first().boundingBox())!.width).toBeGreaterThanOrEqual(38);
+      }
       const boxes = await Promise.all([
         ...(await seats.all()), hand, table.locator("[data-coup-deck]"), table.locator("[data-coup-treasury]"),
       ].map(locator => locator.boundingBox()));
@@ -2058,7 +2117,7 @@ test("Coup: mesas de 7 a 10 pessoas mantêm os assentos separados e permitem esc
     () => sidebarTarget.click(),
     async () => {
       await page.keyboard.type("10");
-      await expect(board.locator("[data-target-query]")).toHaveText("#10 · Jogador 10");
+      await expect(board.locator("[data-target-query]")).toHaveText("#10 · J Jogador 10");
       await page.keyboard.press("Enter");
     },
   ].entries()) {
@@ -2170,7 +2229,7 @@ test("Coup: devolve as duas cartas da troca ao baralho com animação", async ({
     await expect(returning).toHaveCount(0);
     await expect(hand.locator("[data-coup-hidden]")).toHaveCount(remaining);
   }
-  await expect(board.locator("[data-game-actions]").getByRole("status")).toHaveText("Vez de Beto");
+  await expect(board.locator("[data-game-actions]").getByRole("status")).toHaveText("Vez de B Beto");
 });
 
 test("Coup: termina a animação de prova e a perda antes de abrir o resultado", async ({ page }) => {
@@ -2224,6 +2283,17 @@ test("Coup: termina a animação de prova e a perda antes de abrir o resultado",
   await page.keyboard.press("Escape");
   await expect(result).toBeHidden();
   await expect(resultButton).toBeFocused();
+  const status = board.locator("[data-game-actions]").getByRole("status");
+  const winner = status.getByText("Ana", { exact: true });
+  await expect(winner).toBeVisible();
+  await expect(status.locator('[data-slot="avatar"]')).toBeVisible();
+  const nameTop = await winner.evaluate(name => name.getBoundingClientRect().top);
+  const messageTop = await status.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element.lastChild!);
+    return range.getBoundingClientRect().top;
+  });
+  expect(Math.abs(nameTop - messageTop)).toBeLessThanOrEqual(0.5);
   await resultButton.click();
   await expect(result).toBeVisible();
 

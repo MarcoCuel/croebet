@@ -11,9 +11,11 @@ import {
 import { GameHistory, type GameHistoryEntry } from "./game-history";
 import { cn } from "@/lib/utils";
 
+const panelInteraction = "pointer-events-none group-hover/panel:pointer-events-auto group-focus-within/panel:pointer-events-auto";
+
 const GameSidebarContext = createContext<{
   id: string;
-  visible: boolean;
+  pinned: boolean;
   toggle: () => void;
 } | null>(null);
 
@@ -27,6 +29,37 @@ export function useGameSidebar() {
   return sidebar;
 }
 
+function SidebarPanel({
+  children,
+  label,
+  pinned,
+  className,
+}: {
+  children: ReactNode;
+  label: string;
+  pinned: boolean;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "group/panel transition-transform duration-300 ease-in-out motion-reduce:transition-none",
+        // A faixa continua sob o ponteiro quando o painel volta para dentro da margem.
+        !pinned && "pr-(--page-gap) transform-[translateX(calc(100%-1.5rem))] hover:transform-none focus-within:transform-none",
+        className,
+      )}
+      tabIndex={pinned ? undefined : 0}
+      role={pinned ? undefined : "group"}
+      aria-label={pinned ? undefined : label}
+      onPointerUp={pinned ? undefined : event => {
+        if (event.pointerType === "touch" && event.target === event.currentTarget) event.currentTarget.focus();
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function GameTableLayout({
   children,
   history,
@@ -37,22 +70,22 @@ export function GameTableLayout({
   aside?: ReactNode;
 }) {
   const id = useId();
-  const [visible, setVisible] = useState(true);
+  const [pinned, setPinned] = useState(true);
   return (
     <GameSidebarContext.Provider
       value={{
         id,
-        visible,
-        toggle: () => setVisible((value) => !value),
+        pinned,
+        toggle: () => setPinned((value) => !value),
       }}
     >
       <div className="@container min-w-0" data-game-table-layout>
         <div
           className={cn(
-            "grid grid-cols-[minmax(0,1fr)] items-start",
+            // Estende o recorte até a borda da tela, preservando a largura da mesa.
+            "relative -mr-(--page-gap) grid grid-cols-[minmax(0,1fr)] items-start overflow-x-clip pr-(--page-gap)",
             "[--history-width:clamp(8rem,25cqi,14rem)]",
-            visible &&
-              "gap-4 @3xl:grid-cols-[minmax(0,1fr)_var(--history-width)]"
+            pinned && "gap-4 @3xl:grid-cols-[minmax(0,1fr)_var(--history-width)]",
           )}
         >
           <div
@@ -69,28 +102,39 @@ export function GameTableLayout({
               "flex min-w-0 flex-col gap-3",
               // Em telas estreitas o aside fica abaixo da mesa e precisa
               // reservar a área da barra inferior fixa, como o conteúdo.
-              "pb-60 sm:pb-64 @3xl:pb-0",
-              "@3xl:sticky @3xl:top-[calc(var(--header-height))]",
-              "@3xl:max-h-[calc(100dvh-var(--header-height)-1rem)]",
-              !visible && "hidden"
+              pinned
+                ? "pb-60 sm:pb-64 @3xl:sticky @3xl:top-(--header-height) @3xl:pb-0 @3xl:max-h-[calc(100dvh-var(--header-height)-1rem)]"
+                : "pointer-events-none absolute top-0 right-0 z-10 max-h-[calc(100dvh-var(--header-height)-1rem)] w-full max-w-[calc(14rem+var(--page-gap))] @3xl:w-[calc(var(--history-width)+var(--page-gap))] [&>*]:pointer-events-auto",
             )}
           >
-            {aside}
+            {aside && (
+              <SidebarPanel pinned={pinned} label="Espiar jogadores" className="shrink-0">
+                <div
+                  className={cn(!pinned && "max-h-[calc((100dvh-var(--header-height)-1rem)*0.6)] overflow-y-auto overscroll-contain rounded-panel", !pinned && panelInteraction)}
+                  data-lenis-prevent
+                >
+                  {aside}
+                </div>
+              </SidebarPanel>
+            )}
 
-            <div
-              role="complementary"
-              aria-label="Histórico da partida"
-              className={cn(
-                "min-h-0 overflow-y-auto overscroll-contain",
-                "rounded-panel bg-surface p-4",
-                "text-xs leading-relaxed text-muted",
-                "max-h-[calc(100dvh-var(--header-height)-1rem)]",
-                "@3xl:max-h-none @3xl:flex-1"
-              )}
-              data-lenis-prevent
-            >
-              <GameHistory entries={history} />
-            </div>
+            <SidebarPanel pinned={pinned} label="Espiar histórico" className="flex min-h-0">
+              <div
+                role="complementary"
+                aria-label="Histórico da partida"
+                className={cn(
+                  "min-h-0 w-full overflow-y-auto overscroll-contain",
+                  "rounded-panel bg-surface p-4 text-xs leading-relaxed text-muted",
+                  "max-h-[calc(100dvh-var(--header-height)-1rem)]",
+                  "@3xl:max-h-none",
+                  !pinned && panelInteraction,
+                )}
+                tabIndex={0}
+                data-lenis-prevent
+              >
+                <GameHistory entries={history} />
+              </div>
+            </SidebarPanel>
           </div>
         </div>
       </div>

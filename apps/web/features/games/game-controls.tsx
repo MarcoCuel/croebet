@@ -35,11 +35,11 @@ export function GameControls({ audio, exit, children, developmentControls, sideb
   const fullscreenButton = supported && <Button size="icon" variant="ghost" aria-label={fullscreen ? "Sair da tela cheia" : "Tela cheia"} title={fullscreen ? "Sair da tela cheia" : "Tela cheia"} aria-pressed={fullscreen} onClick={() => void toggleFullscreen()}>{fullscreen ? <Minimize className="size-4" aria-hidden="true" /> : <Maximize className="size-4" aria-hidden="true" />}</Button>;
   const muteButton = audio && <Button size={inNavbar ? "icon-sm" : "icon"} variant="flat" className={inNavbar ? "size-8" : "rounded-full"} aria-label={audio.muted ? "Ativar som" : "Silenciar som"} title={audio.muted ? "Ativar som" : "Silenciar som"} aria-pressed={!audio.muted} onClick={audio.toggle}>{audio.muted ? <VolumeX className="size-4" aria-hidden="true" /> : <Volume2 className="size-4" aria-hidden="true" />}</Button>;
   const volumeSlider = (className: string) => audio && <Input type="range" aria-label="Volume dos efeitos" aria-valuetext={`${audio.volume}%`} min={0} max={100} step={5} value={audio.volume} onChange={event => audio.setVolume(Number(event.target.value))} style={{ backgroundImage: `linear-gradient(to right, currentColor ${audio.volume}%, color-mix(in srgb, currentColor 20%, transparent) ${audio.volume}%)` }} className={`${volumeClass} ${className}`} />;
-  const sidebarLabel = sidebar.visible ? "Ocultar barra lateral" : "Mostrar barra lateral";
-  const sidebarIcon = sidebar.visible ? <PanelRightClose className="size-4" aria-hidden="true" /> : <PanelRightOpen className="size-4" aria-hidden="true" />;
+  const sidebarLabel = sidebar.pinned ? "Esconder barra lateral" : "Mostrar barra lateral";
+  const sidebarIcon = sidebar.pinned ? <PanelRightClose className="size-4" aria-hidden="true" /> : <PanelRightOpen className="size-4" aria-hidden="true" />;
   const sidebarButtonProps = {
     "aria-label": sidebarLabel,
-    "aria-expanded": sidebar.visible,
+    "aria-expanded": sidebar.pinned,
     "aria-controls": sidebar.id,
     disabled: sidebarDisabled,
     onClick: sidebar.toggle,
@@ -84,7 +84,7 @@ export function GameControls({ audio, exit, children, developmentControls, sideb
           <GameOptionButton className="w-full disabled:opacity-100" {...sidebarButtonProps}>
             {sidebarIcon}
             Barra lateral
-            <span className="ml-auto text-muted">{sidebar.visible ? "Ocultar" : "Mostrar"}</span>
+            <span className="ml-auto text-muted">{sidebar.pinned ? "Esconder" : "Mostrar"}</span>
           </GameOptionButton>
           {children && <div className="grid gap-1">{children}</div>}
           {developmentTools && <div className="border-t border-contrast/6 pt-2">{developmentTools}</div>}

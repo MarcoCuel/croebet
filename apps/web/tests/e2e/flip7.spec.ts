@@ -661,11 +661,13 @@ test("teclado seleciona alvos por assento e nome e confirma com Enter", async ({
   const query = bar.locator("[data-target-query]");
   const seat = (number: number) => page.locator(`[data-player-seat="${number - 1}"]`);
   await expect(bar.getByRole("status")).toContainText("escolha alguém");
+  await expect(bar.getByRole("status").locator('[data-slot="avatar"]')).toBeVisible();
   await expect(bar.getByRole("textbox")).toHaveCount(0);
   await expect(query).toHaveCount(0);
   await page.keyboard.press("1");
   await page.keyboard.press("2");
-  await expect(query).toContainText("#12 · Pessoa 12");
+  await expect(query).toHaveText("#12 · P Pessoa 12");
+  await expect(query.locator('[data-slot="avatar-fallback"]')).toBeVisible();
   await expect(seat(12)).toHaveAttribute("data-target-preview", "true");
   await page.keyboard.press("Backspace");
   await expect(seat(1)).toHaveAttribute("data-target-preview", "true");
@@ -683,7 +685,7 @@ test("teclado seleciona alvos por assento e nome e confirma com Enter", async ({
   await focusedTarget.focus();
   await page.keyboard.press("1");
   await page.keyboard.press("7");
-  await expect(query).toContainText("#7 · Pessoa 7");
+  await expect(query).toHaveText("#7 · P Pessoa 7");
   await expect(seat(7)).toHaveAttribute("data-target-preview", "true");
   await expect(page.getByRole("button", { name: "Escolher Pessoa 7", exact: true })).toHaveCSS("border-top-color", "rgb(66, 192, 227)");
   expect(fixture.commands).toHaveLength(0);
@@ -1073,7 +1075,9 @@ test("visitante vê vagas e acompanha uma partida sem controles",async({page,bro
     await expect(view.getByRole("button",{name:"Comprar",exact:true})).toHaveCount(0);
     await expect(view.getByRole("button",{name:"Abandonar partida",exact:true})).toHaveCount(0);
     await page.getByRole("button",{name:"Parar",exact:true}).click();
-    await expect(view.getByText("Vez de Beto",{exact:true})).toBeVisible();
+    const status = view.locator("[data-game-actions]").getByRole("status");
+    await expect(status).toHaveText(/^Vez de (?:B )?Beto$/);
+    await expect(status.locator('[data-slot="avatar"]')).toBeVisible();
     await view.reload();
     await expect(view.getByText("Espectador",{exact:true})).toBeVisible();
   } finally { await visitor.close(); await peer.context.close(); }
@@ -1551,7 +1555,7 @@ async function checkControlsDuringFlight(page: Page) {
   await openMatchOptions(page);
   const controls = page.getByLabel("Controles da partida", { exact: true });
   const options = matchOptions(page);
-  const history = options.getByRole("button", { name: "Ocultar barra lateral", exact: true });
+  const history = options.getByRole("button", { name: "Esconder barra lateral", exact: true });
   const views = options.getByRole("group", { name: "Interface da mesa", exact: true }).getByRole("button");
   await expect(page.locator("[data-flying-card]")).toBeVisible();
   // Layout changes stay locked during the flight without dimming every move.
@@ -1655,8 +1659,8 @@ test("mesa de teste leva badges e controles para a navbar e preserva suas açõe
  const menu = matchOptions(page);
  await menu.getByRole("button",{name:"Silenciar som",exact:true}).click();
  await expect(menu.getByRole("button",{name:"Ativar som",exact:true})).toBeVisible();
- await menu.getByRole("button",{name:"Ocultar barra lateral",exact:true}).click();
- await expect(page.getByRole("complementary",{name:"Histórico da partida"})).toBeHidden();
+ await menu.getByRole("button",{name:"Esconder barra lateral",exact:true}).click();
+ await expect(page.getByRole("complementary",{name:"Histórico da partida"})).toBeInViewport();
  await menu.getByRole("button",{name:"Mostrar barra lateral",exact:true}).click();
  await expect(page.getByRole("complementary",{name:"Histórico da partida"})).toBeVisible();
  await expect(navbar.getByLabel("Controles da partida")).toBeVisible();
@@ -1962,10 +1966,9 @@ for (const view of ["classic", "3d"] as const) {
       await verify();
     }
     await openMatchOptions(page);
-    await page.getByRole("button", { name: "Ocultar barra lateral", exact: true }).click();
-    await expect(history).toBeHidden();
-    await expect(aside).toBeHidden();
-    if (view === "classic") await expect(users).toBeHidden();
+    await page.getByRole("button", { name: "Esconder barra lateral", exact: true }).click();
+    await expect(history).toBeInViewport();
+    if (view === "classic") await expect(users).toBeInViewport();
     await page.getByRole("button", { name: "Mostrar barra lateral", exact: true }).click();
     await verify();
   });

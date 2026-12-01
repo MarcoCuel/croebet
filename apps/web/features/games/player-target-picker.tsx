@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { GameActionPlayer } from "./game-action-bar";
 import { matchingTargets, targetQuery, type TargetPlayer } from "./player-target-search";
 import { readShortcut } from "./use-game-action-bar";
 
@@ -28,7 +29,7 @@ export function PlayerTargetButton({ label, title = label, selected, className, 
 }
 
 export function TargetPicker({ status, playerCount, targets, selected, onPreview, onConfirm, cancelShortcut }: {
-  status: string;
+  status: ReactNode;
   cancelShortcut?: string;
   playerCount: number;
   targets: readonly TargetPlayer[];
@@ -39,7 +40,7 @@ export function TargetPicker({ status, playerCount, targets, selected, onPreview
   const [query, setQuery] = useState("");
   const matches = matchingTargets(query, targets);
   const preview = matches.find(target => target.seat === selected);
-  const hint = preview ? `#${preview.seat + 1} · ${preview.name}${preview.username && matches.length > 1 ? ` (@${preview.username})` : ""}`
+  const hint = preview ? <>#{preview.seat + 1} · <GameActionPlayer profile={preview} />{preview.username && matches.length > 1 && ` (@${preview.username})`}</>
     : matches.length > 1 ? `${matches.length} alvos · ↑ ↓` : "Sem alvo disponível";
 
   function update(value: string) {

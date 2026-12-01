@@ -1,12 +1,12 @@
 "use client";
 import { playerProfile } from "../player-name";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { soloCardLabel, soloColorNames, soloColors, type SoloAction, type SoloView, type MatchParticipant } from "@croebet/shared";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { TableViewport, type TableViewportHeader } from "@/three/table/table-viewport";
 import type { TablePresentation } from "@/three/table/table-scene";
 import { Button } from "@/components/ui/button";
-import { GameActionBar, GameShortcutButton } from "../game-action-bar";
+import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-action-bar";
 import { useGameActionBar } from "../use-game-action-bar";
 import { SoloCard } from "./solo-card";
 import { soloArtwork, soloPalette } from "./artwork";
@@ -32,7 +32,13 @@ export function SoloTable({state:view,busy,play,viewerSeat,participants,header,r
  const chooseSeat=(seat:number)=>{const action=selectedActions.find(a=>a.target===seat);if(action)submit(action);};
  const labels=Object.fromEntries(hand.filter(c=>plays.some(a=>a.cardId===c.id)).map(c=>[state.mapping[c.id],`${viewerSeat!==view.turn?"Intervir com":"Jogar"} ${soloCardLabel(c)}`]));
  const draw=actions.find(a=>a.type==="solo-draw"),pass=actions.find(a=>a.type==="solo-pass"),call=actions.find(a=>a.type==="solo-call"),next=actions.find(a=>a.type==="solo-next");
- const status=view.phase==="over"?`Vitória: ${view.winners.map(i=>view.players[i].name).join(", ")}`:view.phase==="summary"?"Rodada encerrada":selectedActions.some(a=>a.color)?"Escolha a cor":targets.length?"Escolha com quem trocar a mão":viewerSeat===view.turn?view.penalty?`Compre ${view.penalty} cartas ou acumule a penalidade`:"Escolha uma carta ou compre":`Vez de ${view.players[view.turn].name}`;
+ const playerLabel = (seat: number) => <GameActionPlayer profile={playerProfile(participants, seat, view.players[seat].name)} />;
+ const status = view.phase === "over" ? <>Vitória: {view.winners.map((seat, index) => <Fragment key={seat}>{index > 0 && ", "}{playerLabel(seat)}</Fragment>)}</>
+  : view.phase === "summary" ? "Rodada encerrada"
+  : selectedActions.some(a => a.color) ? "Escolha a cor"
+  : targets.length ? "Escolha com quem trocar a mão"
+  : viewerSeat === view.turn ? view.penalty ? `Compre ${view.penalty} cartas ou acumule a penalidade` : "Escolha uma carta ou compre"
+  : <>Vez de {playerLabel(view.turn)}</>;
  const presentation:TablePresentation={artwork:soloArtwork,seats:view.players.map((p,seat)=>({...playerProfile(participants,seat,p.name),summary:{score:-p.points,status:`${p.handCount} ${p.handCount===1?"carta":"cartas"}`},label:`Escolher jogador ${p.name}`,disabled:!targets.includes(seat),selected:false})),hiddenSeats:view.players.flatMap((p,i)=>p.hand===null?[i]:[]),selectable:Object.keys(labels),labels,raisedIds:state.hands[viewerSeat ?? 0].filter(c=>!c.hidden).map(c=>c.id),selectedIds:selected?[state.mapping[selected]]:[],deckLabel:draw?view.penalty?`Comprar ${view.penalty} cartas`:"Comprar carta":"Baralho"};
  const fallback=<div className="absolute inset-3 bottom-4 flex flex-col items-center justify-center gap-4 overflow-auto rounded-panel bg-background/95 p-4">
  <p className="text-xs text-muted">Visualização 3D indisponível.</p><div className="flex gap-3">{view.discard.at(-1) && <SoloCard card={view.discard.at(-1)}/>}<Button disabled={!draw} onClick={()=>draw && submit(draw)}>{presentation.deckLabel}</Button></div>

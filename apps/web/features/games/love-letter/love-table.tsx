@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import type { TableViewportHeader } from "@/three/table/table-viewport";
 import { X } from "lucide-react";
 import type { LoveAction, LoveView, MatchParticipant } from "@croebet/shared";
-import { GameActionBar, GameShortcutButton } from "../game-action-bar";
+import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-action-bar";
+import { playerProfile } from "../player-name";
 import { useGameActionBar } from "../use-game-action-bar";
 import { Button } from "@/components/ui/button";
 import { classic, modern, loveRoles } from "./love-card";
@@ -39,12 +40,24 @@ function LoveDecision({ state, busy, play, viewerSeat, participants, onAnimating
   const inspection = state.inspection;
   const canContinue = state.legalActions.some(action => action.type === "continue");
   const inspecting = inspection?.cards.some(card => card.value !== null);
+  const playerLabel = (seat: number) => <GameActionPlayer profile={playerProfile(participants, seat, state.players[seat].name)} />;
+  const winners = state.winners.map((seat, index) => <Fragment key={seat}>{index > 0 && ", "}{playerLabel(seat)}</Fragment>);
   const comparison = inspection?.kind === "baron" && inspection.cards.every(card => card.value !== null)
     ? inspection.cards[0].value === inspection.cards[1].value ? "Empate: ninguém será eliminado."
-      : `${state.players[inspection.cards[0].value! < inspection.cards[1].value! ? inspection.actor : inspection.target].name} tem a menor carta.`
+      : <>{playerLabel(inspection.cards[0].value! < inspection.cards[1].value! ? inspection.actor : inspection.target)} tem a menor carta.</>
     : "";
-  const status = inspection ? inspection.kind === "priest" ? "Revelação do Padre" : "Comparação do Barão" : state.phase === "over" ? `Vitória: ${state.winners.map(i => state.players[i].name).join(", ")}` : state.phase === "summary" ? `Rodada encerrada · ${state.winners.map(i => state.players[i].name).join(", ")}` : viewerSeat === state.turn ? "Escolha uma carta para descartar" : `Vez de ${state.players[state.turn].name}`;
-  const instruction = busy ? "Aguarde a jogada…" : inspection ? inspecting ? `${inspection.cards.map(card => state.players[card.seat].name).join(" · ")}${comparison ? ` · ${comparison}` : ""}${canContinue ? " · Observe pelo tempo que quiser e clique em Continuar." : " · Aguarde a confirmação."}` : `${state.players[inspection.controller].name} está observando as cartas.` : state.pending && myTurn ? chosen.length ? "Toque nas cartas restantes na ordem de devolução ao fundo." : "Escolha a carta que deseja manter." : card === null ? "" : target === null && targets.length ? "Toque no jogador que receberá a carta." : guesses.length ? "Qual carta você acha que ele tem?" : "";
+  const status = inspection ? inspection.kind === "priest" ? "Revelação do Padre" : "Comparação do Barão"
+    : state.phase === "over" ? <>Vitória: {winners}</>
+    : state.phase === "summary" ? <>Rodada encerrada · {winners}</>
+    : viewerSeat === state.turn ? "Escolha uma carta para descartar" : <>Vez de {playerLabel(state.turn)}</>;
+  const instruction = busy ? "Aguarde a jogada…"
+    : inspection ? inspecting ? <>
+      {inspection.cards.map(({ seat }, index) => <Fragment key={seat}>{index > 0 && " · "}{playerLabel(seat)}</Fragment>)}
+      {comparison && <> · {comparison}</>}
+      {canContinue ? " · Observe pelo tempo que quiser e clique em Continuar." : " · Aguarde a confirmação."}
+    </> : <>{playerLabel(inspection.controller)} está observando as cartas.</>
+    : state.pending && myTurn ? chosen.length ? "Toque nas cartas restantes na ordem de devolução ao fundo." : "Escolha a carta que deseja manter."
+    : card === null ? "" : target === null && targets.length ? "Toque no jogador que receberá a carta." : guesses.length ? "Qual carta você acha que ele tem?" : "";
 
   function chooseCard(value: number) {
     if (busy) return;

@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
-import { GameActionBar } from "../game-action-bar";
+import { GameActionBar, GameActionPlayer } from "../game-action-bar";
 import { GameOptionButton } from "../game-option-button";
 import { GameControls } from "../game-controls";
 import { GameTableLayout } from "../game-table-layout";
@@ -255,7 +255,7 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
         </details>}
         {hasChoices && <TableChoices key={state.step} state={state} seat={ownSeat} busy={busy} play={play} />}
       </Card>
-      {playing && !hasChoices && <GameActionBar contained status={`Aguardando ${state.players[state.turn].name}.`} />}
+      {playing && !hasChoices && <GameActionBar contained status={<>Aguardando <GameActionPlayer profile={playerProfile(participants, state.turn, state.players[state.turn].name)} />.</>} />}
     </section>
   </GameTableLayout>;
 }

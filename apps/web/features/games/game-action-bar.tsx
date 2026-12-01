@@ -5,10 +5,18 @@ import { useId, useRef, useState, type ComponentProps, type ReactNode } from "re
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { ProfileAvatar } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
 import { actionBarPositions, readShortcut, shortcutLabel, type useGameActionBar } from "./use-game-action-bar";
 
 type ActionBarPreferences = ReturnType<typeof useGameActionBar>;
+
+export function GameActionPlayer({ profile }: { profile: ComponentProps<typeof ProfileAvatar>["profile"] }) {
+  return <span className="inline-block min-w-0 max-w-full align-baseline text-left whitespace-normal">
+    <ProfileAvatar profile={profile} className="inline-flex size-5 align-middle" />
+    {" "}<span className="wrap-anywhere">{profile.name}</span>
+  </span>;
+}
 
 export function GameActionBar({ children, status, inlineStatus = false, wide = false, contained = false, above, settings }: {
   children?: ReactNode;

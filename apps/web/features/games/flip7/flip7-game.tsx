@@ -10,7 +10,7 @@ import {cancellationRules,CancellationNotice,proposeCancellation} from "../match
 import { Flip7ReplayControls, useFlip7Replay, type ResultMetadata } from "./flip7-replay";
 import { Flip7Result } from "./flip7-result";
 import { GameResultActions } from "../game-result";
-import { GameActionBar, GameShortcutButton } from "../game-action-bar";
+import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-action-bar";
 import { shortcutLabel, useGameActionBar } from "../use-game-action-bar";
 import { GameTableLayout } from "../game-table-layout";
 import { MatchHeader } from "@/components/layout/match-navbar";
@@ -19,7 +19,7 @@ import { useGameAudio } from "../use-game-audio";
 import { notifyTurn } from "../game-notifications";
 import { randomUUID } from "@/lib/uuid";
 
-import { useCallback, useMemo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useCallback, useMemo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import gsap from "gsap";
 import { usePathname, useRouter } from "next/navigation";
 import { matchReplaySchema } from "@croebet/shared";
@@ -623,7 +623,10 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   if (!game || !displayGame) return null;
   const visibleGame = gameWithPlayerNames(((flight && !landed) || movingCards) ? presentationBefore ?? game : game, tableParticipants);
   const current = displayGame.players[game.turn];
-  const actor = displayGame.players[game.bonusChoice ?? game.pending?.source ?? game.turn];
+  const playerLabel = (seat: number) => <GameActionPlayer profile={playerProfile(tableParticipants, seat, displayGame.players[seat].name)} />;
+  const actorSeat = game.bonusChoice ?? game.pending?.source ?? game.turn;
+  const actor = playerLabel(actorSeat);
+  const turnLabel = playerLabel(game.turn);
   const spectator = !replay && (ownSeat == null || displayGame.players[ownSeat]?.kind !== "human");
   const playerSeats = displayGame.players.map((_, index) => (index + (spectator ? 0 : ownSeat ?? 0)) % displayGame.players.length);
   const canTarget = human && !exitOpen && !leaving && !sceneAnimating && !resolvingCardFinished && !flight && !movingCards && game.phase === "playing";
@@ -646,7 +649,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
       : `Escolher ${name}`;
   };
   const maxScore = Math.max(...displayGame.players.map(player => player.total));
-  const winners = displayGame.players.filter(player => player.total === maxScore);
+  const winners = displayGame.players.flatMap((player, seat) => player.total === maxScore ? [seat] : []);
   const actionLabel = game.pending ? cardLabel(game.pending.card) : "";
   const choices = cardChoices(game);
   const selectingCards = !resolvingCardFinished && !flight && !movingCards && human && game.pending?.resolving && game.pending.card.type === "swap";
@@ -669,14 +672,17 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     const index = swapPreview.indexOf(card.id);
     return index < 0 ? card : displayGame.players.flatMap(p => p.cards).find(c => c.id === swapPreview[1 - index]) ?? card;
   }) })) : displayGame.players;
-  const status = game.phase === "over" ? `${winners.map(player => player.name).join(" e ")} ${winners.length > 1 ? "venceram" : "venceu"}!`
-    : game.phase === "summary" ? (game.flip7 !== null ? `${displayGame.players[game.flip7].name} fez Flip7!` : "Rodada encerrada")
-    : game.bonusChoice != null ? `${actor.name} · Flip7: ganhe 15 pontos ou tire 15 de alguém`
-    : game.forced ? `${displayGame.players[game.forced.target].name}: mais ${game.forced.remaining} carta(s)`
+  const status = game.phase === "over" ? <>{winners.map((seat, index) => <Fragment key={seat}>{index > 0 && " e "}{playerLabel(seat)}</Fragment>)} {winners.length > 1 ? "venceram" : "venceu"}!</>
+    : game.phase === "summary" ? (game.flip7 !== null ? <>{playerLabel(game.flip7)} fez Flip7!</> : "Rodada encerrada")
+    : game.bonusChoice != null ? <>{actor} · Flip7: ganhe 15 pontos ou tire 15 de alguém</>
+    : game.forced ? <>{playerLabel(game.forced.target)}: mais {game.forced.remaining} carta(s)</>
     : swapPreview ? "Prévia da troca · Confirme ou cancele"
-    : game.pending?.card.type === "remove" ? (game.pending.resolving ? `${actor.name} vai descartar: escolha uma carta sua ou de outro jogador` : `${actor.name} · Descartar: escolha quem decidirá qual carta remover`)
-    : game.pending?.card.type === "steal" ? (game.pending.resolving ? `${actor.name} vai roubar: escolha uma carta de outro jogador` : `${actor.name} · Roubar: escolha quem receberá a carta roubada`)
-    : game.pending ? `${actor.name} · ${actionLabel}: ${game.pending.resolving ? "escolha " + (game.pending.card.type === "swap" ? "duas cartas" : "uma carta") : "escolha alguém"}` : !current.hasDrawn ? `Vez de ${current.name} · Distribuindo a primeira carta` : automaticZero ? `${current.name} · Zero: compra automática` : human ? "Sua vez" : `Vez de ${current.name}`;
+    : game.pending?.card.type === "remove" ? <>{actor}{game.pending.resolving ? " vai descartar: escolha uma carta sua ou de outro jogador" : " · Descartar: escolha quem decidirá qual carta remover"}</>
+    : game.pending?.card.type === "steal" ? <>{actor}{game.pending.resolving ? " vai roubar: escolha uma carta de outro jogador" : " · Roubar: escolha quem receberá a carta roubada"}</>
+    : game.pending ? <>{actor} · {actionLabel}: {game.pending.resolving ? "escolha " + (game.pending.card.type === "swap" ? "duas cartas" : "uma carta") : "escolha alguém"}</>
+    : !current.hasDrawn ? <>Vez de {turnLabel} · Distribuindo a primeira carta</>
+    : automaticZero ? <>{turnLabel} · Zero: compra automática</>
+    : human ? "Sua vez" : <>Vez de {turnLabel}</>;
   const waitingActions = [game.pending, ...game.queue].filter(action => action !== null);
   const activeSeat = visibleGame.bonusChoice ?? visibleGame.forced?.target ?? visibleGame.pending?.source ?? visibleGame.turn;
 
@@ -703,7 +709,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     </div>
   );
 
-  const actionStatus = flight ? `${displayGame.players[flight.target].name} está recebendo uma carta` : (movingCards || sceneAnimating) ? "Movendo cartas" : status;
+  const actionStatus = flight ? <>{playerLabel(flight.target)} está recebendo uma carta</> : (movingCards || sceneAnimating) ? "Movendo cartas" : status;
   const actionBar = <GameActionBar wide={replay?.active} contained={tableView.view === "3d"}
     above={tableView.view === "classic" ? deckPanel : undefined}
     settings={replay ? undefined : actionBarSettings}
@@ -829,7 +835,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
           {tableView.view === "classic" && <MatchHeader {...tableHeader}><div className="mb-4 flex flex-wrap items-center gap-3">{tableHeader.identity}{tableHeader.controls}</div></MatchHeader>}
           {!replay && matchInfo && <CancellationNotice match={matchInfo}/>}
           {tableView.view === "3d" ? <FlipScene header={tableHeader} actions={actionBar} key={replay?.epoch ?? "live"} game={displayGame} summaryGame={sceneAnimating ? presentationBefore ?? game : game} localPlayer={!spectator} participants={tableParticipants} viewer={ownSeat ?? 0}
-            interactive={!sceneAnimating && human} eligible={!resolvingCardFinished && !replay && ownSeat === game.pending?.source && actor.kind === "human" ? [...new Set(eligibleCards)] : []} targetSeats={targetSeats} selectedTarget={selectedTarget} selected={selectedCards}
+            interactive={!sceneAnimating && human} eligible={!resolvingCardFinished && !replay && ownSeat === game.pending?.source && displayGame.players[actorSeat].kind === "human" ? [...new Set(eligibleCards)] : []} targetSeats={targetSeats} selectedTarget={selectedTarget} selected={selectedCards}
             onCard={id => { if (game.pending?.card.type === "swap") setSelectedCards(ids => ids.includes(id) ? [] : ids.length >= 2 ? [id] : [...ids, id]); else void send({ type: "cards", cards: [id] }); }}
             onSeat={chooseSeat}
             canDraw={canDraw} onDraw={draw} status="" onAnimating={setSceneAnimating} animate={!!presentationBefore} held={resolvingCard} paused={replay?.paused} timeScale={replay ? 1000 / replay.delay : 1}>

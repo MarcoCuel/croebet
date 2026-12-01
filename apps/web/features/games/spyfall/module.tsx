@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CircleHelp } from "lucide-react";
+import { ChevronDown, CircleHelp } from "lucide-react";
 import {
   spyfallInfiltrators, spyfallScore, spyfallViewSchema, signalNames,
   type SpyfallAction, type SpyfallView,
@@ -10,10 +10,12 @@ import { MatchHeader } from "@/components/layout/match-navbar";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { playerProfile } from "../player-name";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
-import { GameActionBar, GameShortcutButton } from "../game-action-bar";
+import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-action-bar";
 import { useGameActionBar } from "../use-game-action-bar";
 import { GameOptionButton } from "../game-option-button";
 import { GameControls } from "../game-controls";
@@ -52,13 +54,22 @@ function Rules({ infiltrators }: { infiltrators: number }) {
   </Dialog>;
 }
 
-function SpyfallActions({ state, busy, play }: { state: SpyfallView; busy: boolean; play: GameTableProps["play"] }) {
+function SpyfallActions({ state, participants, busy, play }: {
+  state: SpyfallView;
+  participants: Parameters<typeof playerProfile>[0];
+  busy: boolean;
+  play: GameTableProps["play"];
+}) {
   const [selection, setSelection] = useState<{ phase: string; value: string }>();
   const phase = `${state.stage}:${state.round}`;
   const selected = selection?.phase === phase ? selection.value : "";
   const ballot = state.stage === "ballot";
   const key = (action: SpyfallAction) => action.type === "signal-send" ? action.signal : String(action.target);
   const action = state.legalActions.find(action => key(action) === selected);
+  const voteName = (target: number | null) => target === null ? "Abster-se" : state.players[target].name;
+  const voteLabel = (target: number | null) => target === null ? voteName(target)
+    : <GameActionPlayer profile={playerProfile(participants, target, voteName(target))} />;
+  const choose = (value: string) => setSelection({ phase, value });
   const submit = () => { if (action && !busy) void play(action); };
   const settings = useGameActionBar("spyfall", [
     { id: "signal", label: "Enviar sinal", run: !ballot && action && !busy ? submit : undefined },
@@ -70,13 +81,28 @@ function SpyfallActions({ state, busy, play }: { state: SpyfallView; busy: boole
   return <GameActionBar contained status={status} settings={settings}>
     {state.legalActions.length > 0 && (
       <form className="flex min-w-0 flex-wrap items-center justify-center gap-2" onSubmit={event => { event.preventDefault(); submit(); }}>
-        <Select aria-label={ballot ? "Escolha do voto" : "Escolha do sinal"} className="min-h-8 w-36 py-1.5 text-xs" value={selected} disabled={busy}
-          onChange={event => setSelection({ phase, value: event.target.value })}>
-          <option value="">{ballot ? "Selecione um jogador" : "Selecione um sinal"}</option>
-          {state.legalActions.map(action => <option key={key(action)} value={key(action)}>
-            {action.type === "signal-send" ? signalNames[action.signal] : action.target === null ? "Abster-se" : state.players[action.target].name}
-          </option>)}
-        </Select>
+        {ballot ? <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="secondary" size="sm" className="min-h-8 w-36 justify-between" disabled={busy}
+              aria-label={action?.type === "signal-vote" ? `Escolha do voto: ${voteName(action.target)}` : "Escolha do voto"}>
+              {action?.type === "signal-vote" ? voteLabel(action.target) : "Selecione um jogador"}
+              <ChevronDown className="size-3 shrink-0" aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent aria-label="Escolha do voto">
+            <DropdownMenuRadioGroup value={selected} onValueChange={choose}>
+              {state.legalActions.map(option => option.type === "signal-vote" &&
+                <DropdownMenuRadioItem key={key(option)} value={key(option)} textValue={voteName(option.target)}>
+                  {voteLabel(option.target)}
+                </DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu> : <Select aria-label="Escolha do sinal" className="min-h-8 w-36 py-1.5 text-xs" value={selected} disabled={busy}
+          onChange={event => choose(event.target.value)}>
+          <option value="">Selecione um sinal</option>
+          {state.legalActions.map(option => option.type === "signal-send" &&
+            <option key={key(option)} value={key(option)}>{signalNames[option.signal]}</option>)}
+        </Select>}
         <GameShortcutButton type="submit" className="bg-tertiary text-white" disabled={busy || !action}
           label={ballot ? "Registrar voto" : "Enviar sinal"} shortcut={settings.shortcuts[ballot ? 1 : 0].key} />
       </form>
@@ -120,7 +146,7 @@ export function SpyfallBoard({ state, participants, busy = false, play }: {
         </p>}
       </section>
     </Card>
-    {play && <SpyfallActions state={state} busy={busy} play={play} />}
+    {play && <SpyfallActions state={state} participants={participants} busy={busy} play={play} />}
     <Card asChild className="grid gap-3">
       <section aria-label="Participantes e sinais">
         <h2 className="text-sm font-semibold">Participantes</h2>
