@@ -1394,6 +1394,11 @@ for (const moduleId of socialIds) {
       "Ana revelou Assassino.",
       "Bot 1 revelou Condessa.",
       "Bot 1 declarou a ação Renda.",
+      "Bot 1 bloqueou a ação de Ana (Ajuda externa) com Duque.",
+      "Ana desafiou o bloqueio de Bot 1 e contestou o papel: Duque.",
+      "Bot 1 deixou passar o bloqueio de Ana por tempo esgotado.",
+      "Ana deixou passar a ação de Bot 1 (Imposto) por tempo esgotado.",
+      "Ana permitiu a ação de Bot 1 (Roubar).",
     );
     loveRoom = gameRoomSchema.parse({
       id: matchId, code, game: moduleId, rulesVersion: driver.rulesVersion, version: 2,
@@ -1411,6 +1416,7 @@ for (const moduleId of socialIds) {
     if (moduleId === "coup") {
       const cards = history.getByRole("img");
       const expectedCards = [
+        ["Bot 1 bloqueou a Ajuda externa de Ana com", "Duque", "duque.png"],
         ["Bot 1 perdeu uma influência", "Condessa", "condessa.png"],
         ["Ana perdeu uma influência", "Assassino", "assassino.png"],
         ["A influência mostrada no desafio foi trocada", "Capitão", "capitao.png"],
@@ -1423,6 +1429,12 @@ for (const moduleId of socialIds) {
       const income = history.getByRole("listitem").filter({ hasText: "Bot 1 pediu Renda." });
       await expect(income).toBeVisible();
       await expect(income.getByRole("img")).toHaveCount(0);
+      const blockChallenge = history.getByRole("listitem").filter({ hasText: "Ana duvidou do bloqueio de Bot 1." });
+      await expect(blockChallenge).toBeVisible();
+      await expect(blockChallenge.getByRole("img")).toHaveCount(0);
+      await expect(history).toContainText("Bot 1 deixou o bloqueio de Ana passar por falta de tempo.");
+      await expect(history).toContainText("Ana deixou o imposto de Bot 1 passar por falta de tempo.");
+      await expect(history).toContainText("Ana permitiu o roubo de Bot 1.");
       const reveal = history.getByRole("listitem").filter({ hasText: "Ana perdeu uma influência" });
       await expect(reveal.getByRole("link", { name: "Ana", exact: true }).locator('[data-slot="avatar"]')).toBeVisible();
       await expect(cards).toHaveCount(expectedCards.length);
@@ -1601,7 +1613,9 @@ for (const moduleId of socialIds) {
       await expect(declaration).toHaveCount(0);
       await expect(blocked).toHaveCount(0);
       await expect(history).toContainText("Bot 1 permitiu o bloqueio de Ana.");
-      await expect(history).toContainText("Ana manteve o bloqueio contra Bot 1 (Roubar).");
+      await expect(history).toContainText("O bloqueio de Ana contra Bot 1 valeu.");
+      const defense = history.getByRole("listitem").filter({ hasText: "Ana se defendeu de Bot 1 com" });
+      await expect(defense.getByRole("img", { name: "Embaixador", exact: true })).toBeVisible();
 
       move(0, "income");
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 12, state: driver.projectFor(state, seat) });
@@ -1622,6 +1636,9 @@ for (const moduleId of socialIds) {
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 14, state: driver.projectFor(state, seat) });
       sockets.emit("room", { room: loveRoom, frames: [], reset: true });
       await expect(status).toHaveText("Bot 1 precisa responder ao desafio.");
+      const actionChallenge = history.getByRole("listitem").filter({ hasText: "Ana duvidou da ação de Bot 1." });
+      await expect(actionChallenge).toBeVisible();
+      await expect(actionChallenge.getByRole("img")).toHaveCount(0);
       const doubt = ownHand.getByText("Eu duvido que você tenha um Duque!", { exact: true });
       await expect(doubt).toBeVisible();
       await expect(doubt.locator('[data-slot="badge"]')).toHaveClass(/\bbg-quaternary\b/);
@@ -1633,7 +1650,7 @@ for (const moduleId of socialIds) {
       await expect(proof.locator("img").first()).toHaveAttribute("src", /duque\.png/);
       await expect(proof).toBeHidden();
       await expect(opponent.getByRole("img", { name: "Oculta", exact: true })).toHaveCount(2);
-      const proofEntry = history.getByRole("listitem").filter({ hasText: "Bot 1 venceu o desafio de Ana e trocou a carta que mostrou" });
+      const proofEntry = history.getByRole("listitem").filter({ hasText: /^Bot 1 venceu o desafio de Ana e trocou a carta$/ });
       await expect(proofEntry.getByRole("img", { name: "Duque", exact: true })).toHaveAttribute("src", "/games/coup/duque.png");
 
       for (const pair of [ownHand.getByRole("button"), opponent.getByRole("img", { name: "Oculta", exact: true })]) {
@@ -1801,7 +1818,7 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   state = driver.apply(state, driver.automatic(state)!);
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 7, state: driver.projectFor(state, 0) });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
-  await expect(page.getByText("Ana venceu o desafio de Caio e trocou a carta que mostrou", { exact: true })).toBeVisible();
+  await expect(page.getByText("Ana venceu o desafio de Caio e trocou a carta", { exact: true })).toBeVisible();
   await expect(hand.getByRole("img", { name: "Duque · Influência perdida" })).toHaveCount(1);
   await expect(hand.locator("[data-coup-hidden]")).toHaveCount(1);
 
@@ -1902,6 +1919,10 @@ test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async
       }));
       expect(hands[1].x + hands[1].width / 2).toBeLessThan(deck.x);
       expect(hands[count - 1].x + hands[count - 1].width / 2).toBeGreaterThan(treasury.x + treasury.width);
+      if (count === 4 && width === 1440) {
+        expect(hands[1].y).toBeLessThan(deck.y);
+        expect(hands[3].y).toBeLessThan(deck.y);
+      }
       if (count === 6) {
         expect(hands[2].x).toBeGreaterThan(hands[1].x);
         expect(hands[4].x).toBeLessThan(hands[5].x);
@@ -2012,6 +2033,7 @@ test("Coup: termina a animação de prova e a perda antes de abrir o resultado",
   const proof = board.locator("[data-coup-proof]");
   const lost = board.getByRole("img", { name: "Duque · Influência perdida", exact: true });
   const result = page.getByRole("dialog");
+  const resultButton = board.locator("[data-game-actions]").getByRole("button", { name: "Ver resultado", exact: true });
   await expect.poll(() => roomWatches.some(watch => watch.code === code)).toBe(true);
   emit(proofRoom);
   await expect(proof).toBeVisible();
@@ -2024,8 +2046,14 @@ test("Coup: termina a animação de prova e a perda antes de abrir o resultado",
   await expect(lost).toBeVisible();
   await expect(board).toHaveAttribute("data-coup-animating", "");
   await expect(result).toHaveCount(0);
+  await expect(resultButton).toHaveCount(0);
   await expect(result).toBeVisible();
   await expect(board).not.toHaveAttribute("data-coup-animating", "");
+  await page.keyboard.press("Escape");
+  await expect(result).toBeHidden();
+  await expect(resultButton).toBeFocused();
+  await resultButton.click();
+  await expect(result).toBeVisible();
 
   const watchesBeforeReload = roomWatches.length;
   await page.emulateMedia({ reducedMotion: "reduce" });

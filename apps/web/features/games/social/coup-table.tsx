@@ -132,8 +132,58 @@ function CoupSpeechBubble({ play, players, seat }: {
   );
 }
 
+const historyActionNames = {
+  income: "a renda",
+  aid: "a ajuda externa",
+  coup: "o golpe",
+  tax: "o imposto",
+  steal: "o roubo",
+  exchange: "a troca de cartas",
+  kill: "o assassinato",
+} as const;
+
 export function formatCoupHistory(message: string, player?: string): Pick<GameHistoryEntry, "message" | "card"> {
   const event = player ? message.slice(player.length + 1) : "";
+  const challenge = /^desafiou (o bloqueio|a ação) de (.+) e contestou o papel: .+\.$/.exec(event);
+  if (challenge) {
+    const [, subject, target] = challenge;
+    const description = subject === "o bloqueio" ? "do bloqueio" : "da ação";
+    return { message: `${player} duvidou ${description} de ${target}.` };
+  }
+
+  const confirmedBlock = /^manteve o bloqueio contra (.+) \([^)]+\)\.$/.exec(event);
+  if (confirmedBlock) {
+    return { message: `O bloqueio de ${player} contra ${confirmedBlock[1]} valeu.` };
+  }
+
+  const actionReaction = /^(permitiu|deixou passar) a ação de (.+) \(([^)]+)\)(?: por tempo esgotado)?\.$/.exec(event);
+  if (actionReaction) {
+    const [, reaction, target, label] = actionReaction;
+    const action = findTurnAction(label);
+    if (action) {
+      const subject = `${historyActionNames[action.id]} de ${target}`;
+      return {
+        message: reaction === "permitiu"
+          ? `${player} permitiu ${subject}.`
+          : `${player} deixou ${subject} passar por falta de tempo.`,
+      };
+    }
+  }
+
+  const blockTimeout = /^deixou passar o bloqueio de (.+) por tempo esgotado\.$/.exec(event);
+  if (blockTimeout) {
+    return { message: `${player} deixou o bloqueio de ${blockTimeout[1]} passar por falta de tempo.` };
+  }
+
+  const block = /^bloqueou a ação de (.+) \(([^)]+)\) com ([^ ]+)\.$/.exec(event);
+  if (block) {
+    const [, target, label, role] = block;
+    const action = findTurnAction(label);
+    if (action?.id === "aid") message = `${player} bloqueou a Ajuda externa de ${target} com ${role}.`;
+    if (action?.id === "steal" || action?.id === "kill") message = `${player} se defendeu de ${target} com ${role}.`;
+  }
+
+  const proof = /^venceu o desafio de (.+) e trocou a carta que mostrou: (.+)\.$/.exec(event);
   const declaration = /^declarou (?:a ação )?(.+?)(?: contra (.+))?\.$/.exec(event);
   if (declaration) {
     const [, label, target] = declaration;
@@ -158,14 +208,15 @@ export function formatCoupHistory(message: string, player?: string): Pick<GameHi
   const legacyLoss = /^revelou (.+)\.$/.exec(event);
   const legacyBlock = /^bloqueou como (.+)\.$/.exec(event);
   const legacyProof = /^Reivindicação comprovada: (.+)\.$/.exec(message);
-  const role = legacyLoss?.[1] ?? legacyBlock?.[1] ?? legacyProof?.[1]
+  const role = legacyLoss?.[1] ?? legacyBlock?.[1] ?? legacyProof?.[1] ?? proof?.[2]
     ?? / (?:como|com) ([^ ]+)\.$/.exec(message)?.[1]
-    ?? /^(?:perdeu uma influência: |venceu o desafio .* e trocou a carta que mostrou: |desafiou .* e contestou o papel: )(.+)\.$/.exec(event)?.[1];
+    ?? /^perdeu uma influência: (.+)\.$/.exec(event)?.[1];
   const art = role ? roles.get(role)?.art : undefined;
   if (!role || !art) return { message };
   const description = legacyLoss ? `${player} perdeu uma influência`
     : legacyBlock ? `${player} bloqueou com`
     : legacyProof ? "A influência mostrada no desafio foi trocada"
+    : proof ? `${player} venceu o desafio de ${proof[1]} e trocou a carta`
     : message.slice(0, -(role.length + 1)).trimEnd().replace(/:$/, "");
   return {
     message: description,
@@ -252,7 +303,7 @@ function CoupSeat({ state, participants, seat, coins, stacked, playing, play, ta
         <CoupCoinCount coins={coins} />
       </div>
       <div className="flex items-end justify-center gap-1">
-        <span aria-hidden="true" data-coup-coins={seat} className="relative h-10 w-7 shrink-0">
+        <span aria-hidden="true" data-coup-coins={seat} className="relative w-8 shrink-0">
           {Array.from({ length: Math.min(coins, 6) }, (_, index) =>
             <CoinPiece key={index} style={{ bottom: 2 + index * 5 }} />)}
         </span>
@@ -267,7 +318,7 @@ function CoupSeat({ state, participants, seat, coins, stacked, playing, play, ta
 }
 
 export function CoupTable({ state, court, name, participants, ownSeat, playing, replaying, busy, play, replayControls,
-  reactionClock, history, header, renderPlayers, onAnimating, timeScale }: {
+  reactionClock, history, header, renderPlayers, onAnimating, timeScale, resultControl }: {
   state: SocialView;
   court: Court;
   name: string;
@@ -278,6 +329,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   busy: boolean;
   play?: GameTableProps["play"];
   replayControls?: GameTableProps["replayControls"];
+  resultControl?: ReactNode;
   reactionClock?: ReactNode;
   history: GameHistoryEntry[];
   header?: ReactNode;
@@ -451,6 +503,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                     <li key={seat} style={{ gridRow: row, gridColumn: `${column} / span 4` }} className={cn(
                       "relative z-10 grid w-full min-w-0 justify-items-center",
                       row === 1 && "translate-y-5 @[47rem]/coup:translate-y-0",
+                      court.seats.length === 4 && row === 2 && "-translate-y-3 @[47rem]/coup:-translate-y-8",
                       insetTopSeat && column === 1 && "translate-x-0.5 @[30rem]/coup:translate-x-3 @[47rem]/coup:translate-x-[15%]",
                       insetTopSeat && column === 9 && "-translate-x-0.5 @[30rem]/coup:-translate-x-3 @[47rem]/coup:-translate-x-[15%]",
                     )}>
@@ -524,6 +577,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
             selected={targeting.selected} onPreview={selected => setTargetPrompt(prompt => prompt && { ...prompt, selected })}
             onConfirm={targeting.choose} cancelShortcut={shortcut("cancel")} /> : status}>
           {replayControls}
+          {resultControl}
           {reactionClock}
           {targeting && <GameShortcutButton label="Cancelar" shortcut={shortcut("cancel")} variant="ghost" onClick={cancelTarget} />}
           {responses.length > 0 && <div role="group" aria-label="Respostas à jogada" className="flex shrink-0 items-center gap-1.5">

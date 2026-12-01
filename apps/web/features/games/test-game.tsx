@@ -72,11 +72,15 @@ export function TestGame({game,initialRoom=null,rankings}:{game:GameRecord;initi
  const controls=admin && room?.hostId===userId && room.status!=="lobby"?<div role="group" aria-label="Controles de desenvolvimento" className="flex items-center gap-1">{room.onlyBots && room.status==="playing" && <><Button size="icon" variant="ghost" disabled={busy || playback.animating} aria-label={running?"Pausar teste":"Reproduzir teste"} title={running?"Pausar teste":"Reproduzir teste"} aria-pressed={running} onClick={()=>setRunning(!running)}>{running?<Pause className="size-4"/>:<Play className="size-4"/>}</Button><Button size="icon" variant="ghost" disabled={busy || running || playback.animating} aria-label="Avançar jogada" title="Avançar jogada" onClick={()=>void step()}><StepForward className="size-4"/></Button></>}</div>:null;
  if(code && !room)return error?<div role="alert" className="space-y-4"><p>{error}</p><Button variant="secondary" onClick={()=>{setError("");void refresh().catch(e=>setError(e instanceof Error?e.message:"Não foi possível abrir a partida."));}}>Tentar novamente</Button></div>:<Skeleton className="min-h-96 w-full" aria-label="Carregando partida"/>;
  if(replaying && room && room.status!=="lobby")return <TestReplay game={game} room={room} onClose={()=>setReplaying(false)}/>;
+ const resultInActionBar=room?.game==="coup";
+ const result=room?.status==="finished" && !presentation.managesLive && !(resultInActionBar && playback.animating)
+  ? <MatchResult key={room.code} room={room} result={presentation.result(room)} onReplay={()=>setReplaying(true)} triggerVariant={resultInActionBar?"default":"secondary"}/>
+  : null;
  return <div className="space-y-4">
  {(!room || room.status==="lobby") && <LobbyScreen key={room?.id ?? "new"} development game={game} rankings={rankings} initial={{revision:code,match:null,lobby:room?.status==="lobby"?room:null,directory:{items:[],joined:[],owned:null,active:null},items:[],error:"",unavailable:false}} onTestOpen={setRoom} onTestStarted={openTest}/>}
  {room?.status==="abandoned" && <p role="status">Teste encerrado.</p>}
- {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || playback.animating || (!presentation.managesLive && !connected)} controls={controls} exit={exit} play={play} onAnimating={playback.setPresentationBusy} audio={audio}/>}
- {room && room.status!=="lobby" && !presentation.managesLive && !(room.game==="coup" && playback.animating) && <MatchResult onReplay={()=>setReplaying(true)} key={room.code} room={room} result={presentation.result(room)}/>}
+ {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || playback.animating || (!presentation.managesLive && !connected)} controls={controls} exit={exit} play={play} onAnimating={playback.setPresentationBusy} audio={audio} resultControl={resultInActionBar?result:undefined}/>}
+ {!resultInActionBar && result}
  {error && <p role="alert" className="text-sm text-danger">{error}</p>}
  </div>;
 }
