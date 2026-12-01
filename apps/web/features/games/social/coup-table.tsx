@@ -550,7 +550,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                   "pointer-events-none absolute bottom-0 grid place-items-center rounded-full bg-contrast/6",
                   expanded ? "inset-x-[10%]" : "inset-x-[15%]",
                   "top-[8%] my-auto max-h-[min(74cqi,18rem)] @[47rem]/coup:top-[22%] @[47rem]/coup:max-h-none",
-                  "max-sm:top-14 max-sm:my-0 max-sm:max-h-none"
+                  "max-sm:top-14 max-sm:my-0 max-sm:max-h-none inset-shadow-table"
                 )}
               >
                 <div className="flex items-center justify-center gap-2 max-sm:[--coup-card-width:clamp(2rem,10cqi,2.75rem)] sm:gap-4">
