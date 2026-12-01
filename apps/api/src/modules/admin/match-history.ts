@@ -23,6 +23,7 @@ export function historyItem(row: ArchiveRow, profiles?: Profiles) {
       const profile = person?.userId ? profiles?.get(person.userId) : undefined;
       return { seat, userId: person?.userId ?? null, ...(profile?.username && { username: profile.username }), name: profile?.name || person?.name || player.name,
         avatarUrl: profile?.avatarUrl ?? null, score: player.score,
+        ...(player.placement !== undefined && { placement: player.placement }),
         winner: row.status === "finished" && player.winner, bot: player.bot };
     }),
   });

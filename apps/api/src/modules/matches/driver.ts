@@ -17,7 +17,7 @@ export type GameSetup = {
   onlyBots?: boolean;
 };
 export type GameOutcome = { winners:number[]; humanSeats:number[] };
-export type GamePlayerSummary = {name:string;score:number;bot:boolean;winner:boolean};
+export type GamePlayerSummary = {name:string;score:number;bot:boolean;winner:boolean;placement?:number};
 
 /** Unknown values cross the registry boundary only through the module's parsers. */
 export type MatchDriver<View, Action> = GameDriver<unknown,View,GameSetup,Action> & {

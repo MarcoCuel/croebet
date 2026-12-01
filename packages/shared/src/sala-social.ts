@@ -129,6 +129,7 @@ export const socialViewSchema = z
         name: z.string(),
         kind: z.enum(["normal", "human"]),
         score: z.number().int(),
+        placement: z.number().int().positive().optional(),
         active: z.boolean(),
         detail: z.string(),
       }),

@@ -12,7 +12,11 @@ export type ResultMetadata = Pick<Exclude<GameRoom, { status: "lobby" }>, "parti
 export type GameResultSummary = {
   round: number;
   scoreLabel: string;
-  players: { seat: number; name: string; score: number; winner: boolean }[];
+  /** Overrides the standings heading; defaults to "Placar final". */
+  standingsTitle?: string;
+  /** Games ranked by elimination hide their points from the standings. */
+  showScores?: boolean;
+  players: { seat: number; name: string; score: number; winner: boolean; placement?: number }[];
 };
 
 export function resultDuration(seconds: number | null | undefined) {
@@ -26,8 +30,13 @@ export function resultDuration(seconds: number | null | undefined) {
 }
 
 export function GameResult({ result, match }: { result: GameResultSummary; match: ResultMetadata | null }) {
-  const standings = [...result.players].sort((a, b) => b.score - a.score);
+  const rankedByPlacement = result.players.every(player => player.placement !== undefined);
+  const standings = [...result.players].sort(rankedByPlacement
+    ? (a, b) => a.placement! - b.placement!
+    : (a, b) => b.score - a.score);
   const winners = standings.filter(player => player.winner);
+  const rank = (player: typeof standings[number]) => player.placement ?? standings.findIndex(person => person.score === player.score) + 1;
+  const showScores = result.showScores !== false;
   const identity = (player: typeof standings[number]) => playerProfile(match?.participants ?? [], player.seat, player.name);
   return <>
     <DialogTitle>Resultado da partida</DialogTitle>
@@ -41,17 +50,17 @@ export function GameResult({ result, match }: { result: GameResultSummary; match
       {!!match?.entryAmount && <div className="grid content-start justify-items-center gap-1 px-2 text-center"><dt className="text-xs text-muted">Prêmio (Pote)</dt><dd className="flex items-center gap-2 text-sm font-semibold tabular-nums"><CroinIcon className="size-4 text-[0.625rem]" />{match.potTotal.toLocaleString("pt-BR")}</dd></div>}
     </dl>
     {match?.activeDurationSeconds != null && <p className="mt-2 text-center text-xs text-muted">Em reprodução: {resultDuration(match.activeDurationSeconds)} · pausas descontadas</p>}
-    <h2 className="mt-5 mb-3 text-sm font-semibold">Placar final</h2>
+    <h2 className="mt-5 mb-3 text-sm font-semibold">{result.standingsTitle ?? "Placar final"}</h2>
     <ol aria-label="Classificação final" className="grid gap-2">
       {standings.map(player => {
         const payout = match?.payouts.find(item => item.seat === player.seat);
         return <li key={player.seat} className={cn("flex min-w-0 items-center gap-4 rounded-lg px-3 py-2.5 text-sm", player.winner ? "bg-selected" : "bg-contrast/6")}>
-          <span className="w-5 shrink-0 text-xs text-muted tabular-nums">{standings.findIndex(person => person.score === player.score) + 1}º</span>
+          <span className="w-5 shrink-0 text-xs text-muted tabular-nums">{rank(player)}º</span>
           <ProfileLink profile={identity(player)} className="flex min-w-0 flex-1 items-center gap-4">
             <ProfileAvatar profile={identity(player)} className="size-9" />
             <span data-profile-name className="min-w-0 break-words font-medium">{player.name}</span>
           </ProfileLink>
-          <span className="grid shrink-0 justify-items-end gap-0.5"><span className="font-semibold tabular-nums">{player.score} <span className="text-xs font-normal text-muted">{result.scoreLabel}</span></span>{payout && <span className="flex items-center gap-1 text-xs text-muted tabular-nums"><CroinIcon className="size-3.5 text-[0.625rem]" />{payout.amount.toLocaleString("pt-BR")}{payout.house && " · Casa"}</span>}</span>
+          <span className="grid shrink-0 justify-items-end gap-0.5">{showScores && <span className="font-semibold tabular-nums">{player.score} <span className="text-xs font-normal text-muted">{result.scoreLabel}</span></span>}{payout && <span className="flex items-center gap-1 text-xs text-muted tabular-nums"><CroinIcon className="size-3.5 text-[0.625rem]" />{payout.amount.toLocaleString("pt-BR")}{payout.house && " · Casa"}</span>}</span>
         </li>;
       })}
     </ol>

@@ -2483,6 +2483,13 @@ test("Coup: termina a animação de prova e a perda antes de abrir o resultado",
   await expect(result).toHaveCount(0);
   await expect(resultButton).toHaveCount(0);
   await expect(result).toBeVisible();
+  await expect(result.getByRole("heading", { name: "Classificação final", exact: true })).toBeVisible();
+  const standings = result.getByRole("list", { name: "Classificação final" });
+  await expect(standings.getByRole("listitem")).toHaveCount(2);
+  await expect(standings.getByRole("listitem").nth(0)).toContainText("1º");
+  await expect(standings.getByRole("listitem").nth(0)).toContainText("Ana");
+  await expect(standings.getByRole("listitem").nth(1)).toContainText("2º");
+  await expect(result.getByText("pts", { exact: true })).toHaveCount(0);
   await expect(board).not.toHaveAttribute("data-coup-animating", "");
   await page.keyboard.press("Escape");
   await expect(result).toBeHidden();

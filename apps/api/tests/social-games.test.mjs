@@ -91,6 +91,10 @@ for (const [count, copies] of [[2, 3], [3, 3], [4, 3], [5, 3], [6, 3], [7, 4], [
     assert.equal(state.phase, "over");
     assert.deepEqual(state.players.flatMap((player, seat) => player.active ? [seat] : []), state.winners);
     assert.equal(state.winners.length, 1);
+    assert.deepEqual(state.players.map(player => player.placement).sort((a, b) => a - b), Array.from({ length: count }, (_, index) => index + 1));
+    assert.equal(state.players[state.winners[0]].placement, 1);
+    assert.equal(state.eliminations.length, count - 1);
+    state.eliminations.slice().reverse().forEach((seat, index) => assert.equal(state.players[seat].placement, index + 2));
   });
 }
 
@@ -195,6 +199,7 @@ test("Coup: Golpe obrigatório seleciona o único alvo e revela a última carta 
   const resolved = automaticCoup(hit, "card:0");
   assert.deepEqual(resolved.winners, [0]);
   assert.deepEqual(resolved.cardEvents, [{ kind: "loss", seat: 1 }]);
+  assert.deepEqual(resolved.players.map(player => player.placement), [1, 2, 3]);
 });
 test("Coup: quem tem a influência pode ceder o desafio à ação ou ao bloqueio", () => {
   const driver = gameDriver("coup");

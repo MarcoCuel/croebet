@@ -91,6 +91,7 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
   assert.equal(replay.match.development, true);
   assert.equal(replay.match.rulesVersion, driver.rulesVersion);
   assert.equal(replay.finalState.phase, "over");
+  if (game === "coup") assert.deepEqual(replay.finalState.players.map(player => player.placement).sort((a, b) => a - b), actors.map((_, index) => index + 1));
   assert.ok(replay.frames.length >= 2);
   for (const { action, state } of replay.frames) {
     assert.ok(["start", "step"].includes(action.type));
@@ -126,11 +127,13 @@ test("PostgreSQL Coup: salas de 2 a 10 bots iniciam, concluem e preservam o repl
       }
       const { room } = await getRoomSync(pool, host[0], lobby.code);
       assert.equal(room.status, "finished");
+      assert.deepEqual(room.state.players.map(player => player.placement).sort((a, b) => a - b), Array.from({ length: bots }, (_, index) => index + 1));
       const { rows: [{ game_id: gameId }] } = await pool.query("select game_id from game_matches where id=$1", [lobby.id]);
       const replay = await readMatchReplay(pool, gameId, lobby.id, 0, 100);
       assert.equal(replay.match.players.length, bots);
       assert.equal(replay.frames[0].state.coup.deckCount, deckCount);
       assert.equal(replay.finalState.winners.length, 1);
+      assert.deepEqual(replay.finalState.players.map(player => player.placement).sort((a, b) => a - b), Array.from({ length: bots }, (_, index) => index + 1));
       assert.ok(replay.frames.every(({ state }) => state.coup.seats.length === bots && state.coup.ownHand.length === 0));
     });
   }

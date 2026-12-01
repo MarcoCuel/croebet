@@ -107,8 +107,6 @@ function CoupSpeechBubble({ play, players, seat, compact }: {
   return (
     <div aria-live="polite" aria-atomic="true" className="pointer-events-none absolute inset-x-0 bottom-full z-10 flex justify-center">
       {(declaration || block || reaction) && (
-        // Nas mesas cheias o balão usa a largura do assento e quebra a linha:
-        // a frase e o papel reivindicado continuam legíveis, sem corte.
         <div className={cn("relative grid min-w-0 w-max max-w-full rounded-xl bg-contrast/12 text-foreground backdrop-blur-xl motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:starting:translate-y-1 motion-safe:starting:opacity-0",
           compact ? "mb-1 gap-0.5 px-2 py-1 text-[0.6875rem] leading-3.5" : "mb-2 gap-2 p-2 pr-3 text-sm")}>
           <span className="sr-only">{players[seat].name}: </span>
@@ -353,11 +351,8 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   renderPlayers: (targeting?: PlayerTargetSelection) => ReactNode;
 }) {
   const guideId = useId();
-  // O painel reduzido permanece reduzido ao recarregar a partida.
   const [guideReduced, setGuideReduced] = useStoredFlag("croebet:coup:guide-reduced", false);
   const boardRef = useRef<HTMLElement>(null);
-  // Área da mesa (sem o painel de ações), usada para centralizar a barra
-  // inferior no meio da mesa em vez do meio da tela.
   const playAreaRef = useRef<HTMLDivElement>(null);
   const proof = court.cardEvents?.find(event => event.kind === "proof");
   const liveLayout = !replaying && (playing || state.phase === "over");
@@ -510,40 +505,37 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   const table = (
     <section ref={boardRef} aria-label="Mesa de influências" className="@container/coup relative min-w-0 [--coup-card-overlap:1.5]">
       <div className={cn("grid min-w-0 gap-4 [--coup-card-width:clamp(1.75rem,min(8.5vw,11dvh),3.25rem)] max-sm:[--coup-card-width:clamp(2.375rem,13.5cqi,3.25rem)] @[66rem]/coup:[--coup-card-width:clamp(3.25rem,min(5vw,11dvh),5.75rem)]",
-        liveLayout && (expanded ? "pb-44 sm:pb-52 @[47rem]/coup:pb-0" : "pb-56 sm:pb-60 @[47rem]/coup:pb-0"))}>
+        liveLayout && "pb-56 sm:pb-60 @[47rem]/coup:pb-0")}>
         <div className={cn(
           "grid min-w-0 items-start gap-4 [--coup-guide-width:clamp(15rem,25cqi,20rem)]",
           "@[47rem]/coup:transition-[grid-template-columns] duration-300 ease-in-out motion-reduce:transition-none",
           guideReduced ? "@[47rem]/coup:grid-cols-[4.125rem_minmax(0,1fr)]"
             : "@[47rem]/coup:grid-cols-[var(--coup-guide-width)_minmax(0,1fr)]",
         )}>
-          <div ref={playAreaRef} data-coup-play-area className={cn("min-w-0 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1", expanded && "@container/coup-board",
-            liveLayout && !expanded && "min-h-[calc(100dvh-var(--header-height))] max-sm:min-h-0 @[47rem]/coup:min-h-0")}>
+          <div ref={playAreaRef} data-coup-play-area className={cn(
+            "@container/coup-board min-w-0 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1",
+            liveLayout && "min-h-[calc(100dvh-var(--header-height))] max-sm:min-h-0 @[47rem]/coup:min-h-0"
+          )}>
             <div className={cn(
-                "relative grid w-full min-h-72 grid-cols-12 items-center px-1",
-                expanded
-                  ? cn(
-                      "gap-y-7 pt-9 pb-2 sm:grid-cols-[repeat(24,minmax(0,1fr))] sm:[--coup-card-width:clamp(2.25rem,min(8cqi,calc((100dvh-28rem)/6)),4.75rem)]",
-                      lastRow === 4
-                        ? "grid-rows-[auto_1fr_1fr_auto]"
-                        : "grid-rows-[auto_1fr_auto]"
-                    )
-                  : "grid-rows-[auto_1fr_auto] gap-y-6 py-14",
-                liveLayout && "min-h-[max(19rem,calc(100dvh-22rem))] @[47rem]/coup:min-h-[max(25rem,calc(100dvh-12.5rem))]",
-                "max-sm:gap-y-3 max-sm:pt-6 max-sm:pb-12",
-                liveLayout && expanded && "max-sm:gap-y-2 max-sm:pb-24",
-                // Os assentos compactos mostram o balão completo acima da fileira
-                // superior; o espaço extra evita que ele fique sob o cabeçalho.
-                expanded && "max-sm:pt-16",
-                liveLayout
-                  ? "max-sm:min-h-[calc(100dvh-var(--header-height)-7.5rem)]"
-                  : "max-sm:min-h-[calc(3.5rem+85cqi)]"
-              )}>
+              "relative grid w-full min-h-72 grid-cols-12 items-center gap-y-6 px-1 py-14",
+              lastRow === 4 ? "grid-rows-[auto_minmax(0,1fr)_minmax(0,1fr)_auto]" : "grid-rows-[auto_minmax(0,1fr)_auto]",
+              expanded && "sm:grid-cols-[repeat(24,minmax(0,1fr))]",
+              liveLayout && "min-h-[max(19rem,calc(100dvh-22rem))] @[47rem]/coup:h-[max(25rem,calc(100dvh-12.5rem))]",
+              liveLayout && expanded && [
+                "@[47rem]/coup:pt-[clamp(0rem,calc(100dvh-42rem),3.5rem)] @[47rem]/coup:pb-0 @[47rem]/coup:gap-y-0",
+                lastRow === 4 && "@[47rem]/coup:grid-rows-[repeat(4,minmax(0,1fr))]",
+              ],
+              "max-sm:gap-y-3 max-sm:pt-6 max-sm:pb-12",
+              liveLayout
+                ? "max-sm:min-h-[calc(100dvh-var(--header-height)-7.5rem)]"
+                : "max-sm:min-h-[calc(3.5rem+85cqi)]"
+            )}>
               <div
                 aria-hidden="true"
                 data-coup-surface
                 className={cn(
-                  "pointer-events-none absolute inset-x-[15%] bottom-0 rounded-full bg-contrast/6",
+                  "pointer-events-none absolute bottom-0 rounded-full bg-contrast/6",
+                  expanded ? "inset-x-[10%]" : "inset-x-[15%]",
                   "top-[8%] my-auto max-h-[min(74cqi,18rem)] @[47rem]/coup:top-[22%] @[47rem]/coup:max-h-none",
                   "max-sm:top-14 max-sm:my-0 max-sm:max-h-none"
                 )}
@@ -553,11 +545,9 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                   const { coins, hiddenCount, revealed } = court.seats[seat];
                   const [row, column] = positions[index];
                   const insetTopSeat = !expanded && otherSeats.length === 5 && row === 1;
-                  // A grade larga aproxima os assentos dos arcos da pílula e mantém
-                  // as laterais mais abertas nas fileiras do meio.
                   const desktopColumn = column === 5 ? 10
                     : row === 1 && (column === 2 || column === 8) ? (column < 5 ? 6 : 14)
-                    : row === 1 || row === lastRow ? (column < 5 ? 4 : 16)
+                    : row === 1 || row === lastRow ? (column < 5 ? 5 : 15)
                     : (column < 5 ? 1 : 19);
                   const position = expanded ? {
                     gridRow: row,
@@ -567,7 +557,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                   return (
                     <li key={seat} style={position} className={cn(
                       "relative z-10 grid w-full min-w-0 justify-items-center",
-                      expanded && "[grid-column:var(--coup-seat-column)/span_4] sm:[grid-column:var(--coup-desktop-column)/span_6]",
+                      expanded && "[grid-column:var(--coup-seat-column)/span_4] sm:[grid-column:var(--coup-desktop-column)/span_6] sm:[--coup-card-width:clamp(2.25rem,min(8cqi,calc((100dvh-28rem)/6)),4.75rem)]",
                       !expanded && row === 1 && "sm:translate-y-5 @[47rem]/coup:translate-y-0",
                       court.seats.length === 4 && row === 2 && "sm:-translate-y-3 @[47rem]/coup:-translate-y-8",
                       insetTopSeat && column === 1 && "translate-x-0.5 @[30rem]/coup:translate-x-3 @[47rem]/coup:translate-x-[15%]",
@@ -586,16 +576,14 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
               <div className={cn("relative col-start-5 col-end-9 row-start-2 flex items-center justify-center gap-2 max-sm:[--coup-card-width:clamp(2rem,10cqi,2.75rem)] sm:gap-4",
                 expanded && "sm:col-start-10 sm:col-end-16", lastRow === 4 && "row-end-4")}>
                 <div className="grid shrink-0 justify-items-center gap-1 font-medium">
-                  <span role="img" aria-label="Baralho" data-coup-deck className={cn(cardShape, "max-sm:justify-center max-sm:p-0", expanded && "p-2")}>
+                  <span role="img" aria-label="Baralho" data-coup-deck className={cn(cardShape, "max-sm:justify-center max-sm:p-0")}>
                     <InfluenceArt />
                     <div className={cn("relative z-2 opacity-60 max-sm:hidden")}>Baralho</div>
-                    <div className={cn("relative z-2 max-sm:mb-0 max-sm:text-lg max-sm:tabular-nums", expanded ? "-mb-4 text-6xl" : "-mb-4 text-8xl")}>{court.deckCount} </div>
+                    <div className="relative z-2 -mb-4 text-8xl max-sm:mb-0 max-sm:text-lg max-sm:tabular-nums">{court.deckCount} </div>
                   </span>
                 </div>
                 <div className="grid shrink-0 justify-items-center gap-1 text-xs text-muted">
-                  <div role="img" aria-label="Tesouro da corte" data-coup-treasury className={cn("relative max-sm:h-8 max-sm:w-7 max-sm:[&>img]:w-4", expanded
-                    ? "h-8 w-9 [&>img]:w-4 @[47rem]/coup:h-14 @[47rem]/coup:w-14 @[47rem]/coup:[&>img]:w-6"
-                    : "h-10 w-10 sm:h-20 sm:w-16")}>
+                  <div role="img" aria-label="Tesouro da corte" data-coup-treasury className="relative h-10 w-10 max-sm:h-8 max-sm:w-7 max-sm:[&>img]:w-4 sm:h-20 sm:w-16">
                     {treasuryCoins.map(([x, y]) => <CoinPiece key={`${x},${y}`} style={{ left: `${x}%`, top: `${y}%` }} />)}
                   </div>
                 </div>
@@ -625,7 +613,6 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                         aria-pressed={targeted ? selected : undefined} onClick={run}
                         className={cn(
                           "grid w-full grid-cols-[3rem_minmax(0,1fr)] items-start justify-start gap-2 overflow-hidden rounded-xl p-2 text-left text-foreground disabled:opacity-100",
-                          // A segunda coluna mantém a largura aberta para o texto quebrar nas mesmas linhas.
                           "@[47rem]/coup:grid-cols-[3rem_calc(var(--coup-guide-width)-4.5rem-2*var(--border-width-hairline))]",
                           "transition-[width,background-color,border-color] duration-300 ease-in-out motion-reduce:transition-none",
                           "enabled:cursor-pointer enabled:hover:border-contrast focus-visible:border-secondary",

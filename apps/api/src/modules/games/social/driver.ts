@@ -136,6 +136,7 @@ export function socialDriver<S extends Base>(
         score: p.score,
         bot: p.kind !== "human",
         winner: s.winners.includes(i),
+        ...(p.placement !== undefined && { placement: p.placement }),
       }));
     },
   };

@@ -43,6 +43,8 @@ const schema = base.extend({
   challenge: z.object({ challenger: z.number().int().nonnegative(), counter: z.boolean() }).optional(),
   after: z.enum(["end", "resolve", "blocked", "block", "retry"]),
   keep: z.number(),
+  /** Seats in the order their last influence was lost. */
+  eliminations: z.array(z.number().int().nonnegative()).default([]),
   cardEvents: z.array(coupCardEventSchema).optional(),
   proofSlot: z.number().int().nonnegative().optional(),
   returnSlot: z.number().int().nonnegative().optional(),
@@ -95,6 +97,22 @@ function lose(s: S, seat: number, after: S["after"]) {
   s.phase = "loss";
   s.turn = seat;
   s.after = after;
+}
+/** Rank the winner first and then the eliminated seats from last to first. */
+function classify(s: S) {
+  s.winners.forEach((seat, index) => {
+    s.players[seat].placement = index + 1;
+  });
+  let place = s.winners.length + 1;
+  for (let index = s.eliminations.length - 1; index >= 0; index--) {
+    const player = s.players[s.eliminations[index]];
+    if (player && player.placement === undefined) player.placement = place++;
+  }
+  // States created before elimination tracking lack the order; still give every
+  // non-winner a distinct placement once the match is over.
+  for (const [seat, player] of s.players.entries()) {
+    if (player.placement === undefined && !s.winners.includes(seat)) player.placement = place++;
+  }
 }
 function blocks(s: S) {
   return s.action === "aid"
@@ -295,6 +313,7 @@ export const coup: Rules<S> = {
       blockRole: "",
       after: "end",
       keep: 0,
+      eliminations: [],
     };
     log(state, `O baralho tem ${copies} cartas de cada personagem (${copies * roles.length} no total).`);
     return state;
@@ -415,6 +434,7 @@ export const coup: Rules<S> = {
         if (s.action === "steal" && s.target === i && (s.after === "block" || s.after === "resolve")) steal(s);
         s.players[i].active = false;
         s.coins[i] = 0;
+        if (!s.eliminations.includes(i)) s.eliminations.push(i);
         log(s, `${s.players[i].name} ficou sem influência e saiu da disputa.`);
       }
       if (s.after === "blocked") logBlockHeld(s);
@@ -422,6 +442,7 @@ export const coup: Rules<S> = {
       if (alive.length === 1) {
         s.players[alive[0]].score = 1;
         finish(s, alive, `${s.players[alive[0]].name} venceu a partida.`);
+        classify(s);
         return;
       }
       if (s.after === "block") offerBlock(s);

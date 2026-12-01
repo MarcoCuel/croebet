@@ -7,6 +7,8 @@ export const person = z.object({
   kind: z.enum(["human", "normal"]),
   active: z.boolean(),
   score: z.number().int(),
+  /** Final placement for games that rank by elimination instead of score. */
+  placement: z.number().int().positive().optional(),
 });
 export const base = z.object({
   players: z.array(person),

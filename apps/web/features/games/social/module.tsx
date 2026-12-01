@@ -281,12 +281,18 @@ export const presentation: GamePresentation = {
   Table,
   result: room => {
     const state = socialViewSchema.parse(room.state);
+    const players = state.players.map((player, seat) => ({
+      seat, name: player.name, score: player.score, winner: state.winners.includes(seat),
+      ...(player.placement !== undefined && { placement: player.placement }),
+    }));
     return {
       round: state.round,
       scoreLabel: "pts",
-      players: state.players.map((player, seat) => ({
-        seat, name: player.name, score: player.score, winner: state.winners.includes(seat),
-      })),
+      ...(state.game === "coup" && {
+        standingsTitle: "Classificação final",
+        showScores: false,
+      }),
+      players,
     };
   },
 };
