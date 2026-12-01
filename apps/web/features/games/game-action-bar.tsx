@@ -16,10 +16,9 @@ const barMargin = 16;
 
 export function GameActionPlayer({ profile }: { profile: ComponentProps<typeof ProfileAvatar>["profile"] }) {
   return (
-    <span className="inline-block min-w-0 max-w-full align-baseline text-left whitespace-normal">
-      <ProfileAvatar profile={profile} className="inline-flex size-6 align-middle" />
-      {" "}
-      <span className="wrap-anywhere">{profile.name}</span>
+    <span className="inline-flex min-w-0 max-w-full items-center gap-2 align-baseline leading-6">
+      <ProfileAvatar profile={profile} className="size-6 shrink-0" />
+      <span className="self-baseline wrap-anywhere">{profile.name}</span>
     </span>
   );
 }
@@ -69,9 +68,9 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
           "pointer-events-auto w-fit max-w-full rounded-panel border border-contrast/6 bg-surface/95 shadow-lg backdrop-blur-md",
           settings
             ? cn(
-                "grid min-h-[5.25rem] grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] items-center gap-x-2 gap-y-1 p-1.5",
+                "grid min-h-[5.25rem] grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] items-center gap-x-2 gap-y-2 p-2 pl-4",
                 "@[40rem]/game-actions:min-h-14",
-                "@[40rem]/game-actions:grid-cols-[minmax(7rem,1fr)_minmax(0,max-content)_auto]",
+                "@[40rem]/game-actions:grid-cols-[minmax(0,max-content)_minmax(0,max-content)_auto]",
                 "@[40rem]/game-actions:grid-rows-1"
               )
             : cn(
@@ -83,7 +82,7 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
       >
         {settings ? (
           <>
-            <div className="col-start-1 row-start-1 min-w-0 text-center text-sm leading-4 font-medium @[40rem]/game-actions:max-w-56">
+            <div className="col-start-1 row-start-1 min-w-0 text-center text-sm leading-6 font-medium">
               <div role="status" aria-live="polite" className="wrap-anywhere">
                 {status}
               </div>
