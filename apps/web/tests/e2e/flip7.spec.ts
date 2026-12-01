@@ -266,7 +266,7 @@ test("cartas e camadas de animação permanecem abaixo do navbar", async ({ page
     }
   } finally { await peer.context.close(); }
 });
-test("barra de ações mantém o tamanho e aplica posição e atalhos personalizados", async ({ page }) => {
+test("barra de ações mantém o tamanho, fica centralizada e aplica atalhos personalizados", async ({ page }) => {
   const code = "ABCDEF123456";
   const participants = matchUsers.map((user, seat) => ({ userId: user.id, username: user.username, displayName: user.displayName, avatarUrl: null, seat }));
   const game = createGame(participants.map(user => ({ name: user.username, kind: "human" })), 42);
@@ -294,8 +294,6 @@ test("barra de ações mantém o tamanho e aplica posição e atalhos personaliz
   await expect(draw).toHaveAttribute("aria-keyshortcuts", "Enter");
   await expect(stop).toHaveAttribute("aria-keyshortcuts", "Escape");
   await settings.click();
-  await expect(dialog.getByRole("button", { name: "Centro" })).toHaveAttribute("aria-pressed", "true");
-  await dialog.getByRole("button", { name: "Direita" }).click();
   const buyShortcut = dialog.getByLabel("Comprar", { exact: true });
   const stopShortcut = dialog.getByLabel("Parar", { exact: true });
   await buyShortcut.click();
@@ -320,14 +318,16 @@ test("barra de ações mantém o tamanho e aplica posição e atalhos personaliz
   await expect(draw).toHaveAttribute("aria-keyshortcuts", "Shift+A");
   await expect(stop).toHaveAttribute("aria-keyshortcuts", "F8");
   await expect(page.getByRole("button", { name: "Comprar carta do baralho" })).toHaveAttribute("title", "Comprar carta (Shift + A)");
-  await expect(panel).toHaveCSS("align-self", "flex-end");
   const deckCard = page.getByLabel(/cartas no baralho$/);
   const center = async (item: typeof deckCard) => {
     const box = (await item.boundingBox())!;
     return box.x + box.width / 2;
   };
-  const rightCenter = await center(panel);
-  expect(await center(deckCard)).toBeCloseTo(rightCenter, 0);
+  // A barra não oferece mais alinhamento: fica sempre no centro da tela.
+  const viewportCenter = await page.evaluate(() => document.documentElement.clientWidth / 2);
+  const centered = await center(panel);
+  expect(Math.abs(centered - viewportCenter)).toBeLessThan(1.5);
+  expect(await center(deckCard)).toBeCloseTo(centered, 0);
 
   const initial = await panel.boundingBox();
   await page.keyboard.press("Enter");
@@ -345,7 +345,6 @@ test("barra de ações mantém o tamanho e aplica posição e atalhos personaliz
   expect(await panel.boundingBox()).toEqual(initial);
 
   await settings.click();
-  await dialog.getByRole("button", { name: "Esquerda" }).click();
   await stopShortcut.click();
   await page.keyboard.press("Escape");
   await expect(stopShortcut).toHaveValue("Esc");
@@ -356,10 +355,8 @@ test("barra de ações mantém o tamanho e aplica posição e atalhos personaliz
   await expect(buyShortcut).toHaveValue("Enter");
   await expect(stopShortcut).toHaveValue("Esc");
   await dialog.getByRole("button", { name: "Fechar", exact: true }).click();
-  await expect(panel).toHaveCSS("align-self", "flex-start");
-  const leftCenter = await center(panel);
-  expect(leftCenter).toBeLessThan(rightCenter);
-  expect(await center(deckCard)).toBeCloseTo(leftCenter, 0);
+  expect(await center(panel)).toBeCloseTo(centered, 0);
+  expect(await center(deckCard)).toBeCloseTo(centered, 0);
 });
 
 test("baralho fica acima da barra inferior e os jogadores ficam no aside, acima do histórico", async ({ page }) => {

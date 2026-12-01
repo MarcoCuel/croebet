@@ -352,6 +352,9 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   const guideId = useId();
   const [guideReduced, setGuideReduced] = useState(false);
   const boardRef = useRef<HTMLElement>(null);
+  // Área da mesa (sem o painel de ações), usada para centralizar a barra
+  // inferior no meio da mesa em vez do meio da tela.
+  const playAreaRef = useRef<HTMLDivElement>(null);
   const proof = court.cardEvents?.find(event => event.kind === "proof");
   const liveLayout = !replaying && (playing || state.phase === "over");
   useCoupTableMotion(boardRef, court, state, ownSeat, liveLayout || replaying, onAnimating, timeScale);
@@ -510,7 +513,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
           guideReduced ? "@[47rem]/coup:grid-cols-[4.125rem_minmax(0,1fr)]"
             : "@[47rem]/coup:grid-cols-[var(--coup-guide-width)_minmax(0,1fr)]",
         )}>
-          <div className={cn("min-w-0 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1", expanded && "@container/coup-board",
+          <div ref={playAreaRef} data-coup-play-area className={cn("min-w-0 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1", expanded && "@container/coup-board",
             liveLayout && !expanded && "min-h-[calc(100dvh-var(--header-height))] max-sm:min-h-0 @[47rem]/coup:min-h-0")}>
             <div className={cn(
                 "relative grid w-full min-h-72 grid-cols-12 items-center px-1",
@@ -650,7 +653,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
         {proof && <span aria-hidden="true" data-coup-proof className={cn(cardShape, "pointer-events-none invisible absolute top-0 left-0 z-40")}>
           <InfluenceArt role={proof.role} />
         </span>}
-        <GameActionBar contained={!liveLayout} above={hand} inlineStatus={!replayControls} wide={Boolean(replayControls) || canConfigure}
+        <GameActionBar contained={!liveLayout} anchor={playAreaRef} above={hand} inlineStatus={!replayControls} wide={Boolean(replayControls) || canConfigure}
           settings={canConfigure ? settings : undefined}
           status={targeting ? <TargetPicker key={`${state.step}:${action?.id}`} status={targetStatus} playerCount={state.players.length}
             targets={targeting.seats.map(seat => ({ seat, ...playerProfile(participants, seat, state.players[seat].name) }))}

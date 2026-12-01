@@ -689,9 +689,7 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await panel.getByRole("button", { name: "Configurar barra de ações" }).click();
  const settings = page.getByRole("dialog", { name: "Barra de ações" });
  await expect(settings.getByLabel("Continuar", { exact: true })).toHaveValue("");
- await settings.getByRole("button", { name: "Direita", exact: true }).click();
  await settings.getByRole("button", { name: "Fechar", exact: true }).click();
- await expect(panel).toHaveCSS("align-self", "flex-end");
  const originalPanel = await panel.boundingBox();
  await selectLoveCard(page, "Descartar 1 · Guarda");
  await expect(actions.getByRole("status")).toHaveText("Toque no jogador que receberá a carta.");
@@ -1747,6 +1745,14 @@ test("Coup: reduz o painel e expande apenas o card sobre a mesa", async ({ page 
   const description = steal.getByText(/Roube até 2 moedas/);
   const coup = guide.getByRole("button", { name: "Golpe", exact: true });
   const coupDescription = coup.getByText(/Pague 7 moedas/);
+  const bar = table.locator("[data-game-actions]");
+  const felt = table.locator("[data-coup-play-area]");
+  // A barra fixa acompanha o meio da mesa, não o meio da tela.
+  const barGapToFelt = async () => {
+    const [barBox, feltBox] = await Promise.all([bar.locator("[data-game-action-panel]").boundingBox(), felt.boundingBox()]);
+    return Math.abs(barBox!.x + barBox!.width / 2 - feltBox!.x - feltBox!.width / 2);
+  };
+  await expect.poll(barGapToFelt).toBeLessThan(2);
   await expect(description).toBeInViewport();
   await expect(hotkey).toHaveText("R");
   await expect(hotkey).toBeInViewport();
@@ -1774,6 +1780,7 @@ test("Coup: reduz o painel e expande apenas o card sobre a mesa", async ({ page 
   expect(await rowPositions()).toEqual(fullRows);
   const widerTable = await seats.getByRole("listitem").first().boundingBox();
   expect(widerTable!.width).toBeGreaterThan(originalTable!.width);
+  await expect.poll(barGapToFelt).toBeLessThan(2);
 
   await steal.hover();
   await expect(description).toBeInViewport();
@@ -1862,11 +1869,9 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   await page.reload();
   await bar.getByRole("button", { name: "Configurar barra de ações" }).click();
   const settings = page.getByRole("dialog", { name: "Barra de ações" });
-  await settings.getByRole("button", { name: "Esquerda" }).click();
   await settings.getByLabel("Roubar", { exact: true }).press("Shift+KeyR");
   await settings.getByRole("button", { name: "Fechar", exact: true }).click();
   await page.reload();
-  await expect(bar).toHaveAttribute("data-position", "left");
   await expect(steal).toHaveAttribute("aria-keyshortcuts", "Shift+R");
   await page.keyboard.press("r");
   await expect(cancel).toHaveCount(0);

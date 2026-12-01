@@ -1,15 +1,18 @@
 "use client";
 
 import { Settings2, X } from "lucide-react";
-import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ProfileAvatar } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
-import { actionBarPositions, readShortcut, shortcutLabel, type useGameActionBar } from "./use-game-action-bar";
+import { readShortcut, shortcutLabel, type useGameActionBar } from "./use-game-action-bar";
 
 type ActionBarPreferences = ReturnType<typeof useGameActionBar>;
+
+// Margem lateral da barra fixa (`px-4`), usada para limitar o deslocamento.
+const barMargin = 16;
 
 export function GameActionPlayer({ profile }: { profile: ComponentProps<typeof ProfileAvatar>["profile"] }) {
   return <span className="inline-block min-w-0 max-w-full align-baseline text-left whitespace-normal">
@@ -18,7 +21,7 @@ export function GameActionPlayer({ profile }: { profile: ComponentProps<typeof P
   </span>;
 }
 
-export function GameActionBar({ children, status, inlineStatus = false, wide = false, contained = false, above, settings }: {
+export function GameActionBar({ children, status, inlineStatus = false, wide = false, contained = false, above, settings, anchor }: {
   children?: ReactNode;
   status?: ReactNode;
   inlineStatus?: boolean;
@@ -26,21 +29,26 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
   contained?: boolean;
   above?: ReactNode;
   settings?: ActionBarPreferences;
+  /** Mesa que a barra fixa acompanha, centralizando-a no meio da mesa. */
+  anchor?: RefObject<HTMLElement | null>;
 }) {
-  const alignment = settings?.position === "left" ? "self-start" : settings?.position === "right" ? "self-end" : undefined;
+  const hostRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const anchored = !contained && !!anchor;
+  useAnchoredOffset(anchored ? anchor : undefined, hostRef, panelRef);
   const compactWidth = "w-[min(20rem,calc(100%-1.5rem))] @[25rem]/game-actions:w-[25rem]";
   const panelWidth = wide ? "w-[min(48rem,100%)]" : compactWidth;
   return (
-    <div className={cn(
+    <div ref={hostRef} className={cn(
       "pointer-events-none z-30 @container/game-actions group/game-actions flex flex-col items-center gap-2",
       contained ? "relative w-full shrink-0" : "fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] px-4",
-    )} data-game-actions data-position={settings?.position}>
+      anchored && "[&>*]:[transform:translateX(var(--game-action-offset,0px))]",
+    )} data-game-actions>
       {above && (settings ? (
-        <div className={cn("flex justify-center", compactWidth, alignment)}>{above}</div>
+        <div className={cn("flex justify-center", compactWidth)}>{above}</div>
       ) : above)}
-      <div data-game-action-panel className={cn(
+      <div ref={panelRef} data-game-action-panel className={cn(
         "pointer-events-auto max-w-full rounded-panel border border-contrast/6 bg-surface/95 p-2 shadow-lg backdrop-blur-md",
-        alignment,
         settings
           ? cn(panelWidth, "grid h-[5.25rem] grid-cols-[minmax(0,1fr)_auto] grid-rows-[2rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 p-1.5 @[25rem]/game-actions:h-14 @[25rem]/game-actions:grid-cols-[minmax(0,1fr)_auto_auto] @[25rem]/game-actions:grid-rows-1",
             wide && "@[25rem]/game-actions:grid-cols-[minmax(7rem,1fr)_minmax(0,max-content)_auto]")
@@ -69,6 +77,43 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
   );
 }
 
+// A barra fixa permanece presa ao rodapé da janela, mas centraliza-se no meio
+// da mesa: com painéis laterais abertos, o centro da tela deixa de coincidir
+// com o centro da mesa. O deslocamento respeita a margem lateral e nunca
+// empurra o painel para fora da janela.
+function useAnchoredOffset(anchor: RefObject<HTMLElement | null> | undefined, host: RefObject<HTMLDivElement | null>, panel: RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const element = host.current;
+    if (!anchor || !element) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const table = anchor.current;
+      const bar = panel.current;
+      if (!table || !bar) return;
+      const viewport = document.documentElement.clientWidth;
+      const tableBox = table.getBoundingClientRect();
+      const limit = Math.max(0, (viewport - 2 * barMargin - bar.getBoundingClientRect().width) / 2);
+      const delta = tableBox.left + tableBox.width / 2 - viewport / 2;
+      element.style.setProperty("--game-action-offset", `${Math.min(limit, Math.max(-limit, delta))}px`);
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    measure();
+    const observer = new ResizeObserver(schedule);
+    if (anchor.current) observer.observe(anchor.current);
+    if (panel.current) observer.observe(panel.current);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, { passive: true });
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule);
+      element.style.removeProperty("--game-action-offset");
+    };
+  }, [anchor, host, panel]);
+}
+
 function ActionBarSettings({ settings }: { settings: ActionBarPreferences }) {
   return (
     <Dialog>
@@ -82,15 +127,6 @@ function ActionBarSettings({ settings }: { settings: ActionBarPreferences }) {
       }}>
         <DialogTitle className="sr-only">Barra de ações</DialogTitle>
         <div className="mt-5 grid gap-5">
-          <fieldset className="grid grid-cols-3 gap-2">
-            <legend className="mb-4 text-sm font-medium text-muted">Posição da barra</legend>
-            {actionBarPositions.map(({ id: position, label }) => (
-              <Button key={position} variant={settings.position === position ? "default" : "secondary"}
-                aria-pressed={settings.position === position} onClick={() => settings.setPosition(position)}>
-                {label}
-              </Button>
-            ))}
-          </fieldset>
           {settings.shortcuts.length > 0 && (
             <fieldset className="grid gap-3">
               <legend className="mb-4 text-sm font-medium text-muted">Atalhos deste jogo</legend>

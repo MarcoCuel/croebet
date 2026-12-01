@@ -2,19 +2,12 @@
 
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
-export const actionBarPositions = [
-  { id: "left", label: "Esquerda" },
-  { id: "center", label: "Centro" },
-  { id: "right", label: "Direita" },
-] as const;
 const modifiers = ["Control", "Alt", "Shift", "Meta"] as const;
 const ignoredKeys = new Set<string>([...modifiers, "AltGraph", "Tab", "Dead", "Unidentified", "Process"]);
 const storedShortcut = /^(?:(?:Control|Alt|Shift|Meta)\+)*[^+\s]+$/u;
-const positionKey = "croebet:game-action-bar:position";
 const changeEvent = "croebet:game-action-bar";
 const volatilePreferences = new Map<string, string>();
 
-type Position = (typeof actionBarPositions)[number]["id"];
 type GameShortcut = { id: string; label: string; defaultKey?: string; run?: () => void };
 
 function subscribe(notify: () => void) {
@@ -71,9 +64,7 @@ export function shortcutLabel(shortcut: string) {
 
 export function useGameActionBar(game: string, actions: readonly GameShortcut[]) {
   const shortcutsKey = `croebet:game-action-bar:shortcuts:${game}`;
-  const storedPosition = useSyncExternalStore(subscribe, () => read(positionKey), () => null);
   const storedShortcuts = useSyncExternalStore(subscribe, () => read(shortcutsKey), () => null);
-  const position = storedPosition === "left" || storedPosition === "right" ? storedPosition : "center";
   const preferences = parseShortcuts(storedShortcuts);
   const assigned = new Set<string>();
   const shortcuts = actions.map(action => {
@@ -108,8 +99,6 @@ export function useGameActionBar(game: string, actions: readonly GameShortcut[])
   }, []);
 
   return {
-    position,
-    setPosition: (value: Position) => save(positionKey, value),
     shortcuts,
     setShortcut: (id: string, key: string) => {
       if (key && shortcuts.some(shortcut => shortcut.id !== id && shortcut.key === key)) return false;

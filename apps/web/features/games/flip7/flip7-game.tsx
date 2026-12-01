@@ -705,7 +705,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
       {waitingActions.map(action => <div key={action.card.id} data-flight-card={action.card.id} aria-label={`${cardLabel(action.card)} de ${displayGame.players[action.source].name} aguardando ação`} className={flight?.card.id === action.card.id && !landed ? "invisible" : undefined}>
         <PlayingCard card={action.card} />
       </div>)}
-      <div ref={revealRef} data-card-reveal aria-hidden="true" className="absolute top-0 left-full ml-2 h-32 w-20 group-data-[position=right]/game-actions:right-full group-data-[position=right]/game-actions:left-auto group-data-[position=right]/game-actions:mr-2 group-data-[position=right]/game-actions:ml-0 sm:h-36 sm:w-24" />
+      <div ref={revealRef} data-card-reveal aria-hidden="true" className="absolute top-0 left-full ml-2 h-32 w-20 sm:h-36 sm:w-24" />
     </div>
   );
 
