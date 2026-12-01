@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { matchingTargets, targetQuery } from "../features/games/flip7/target-search.ts";
+import { matchingTargets, targetQuery } from "../features/games/player-target-search.ts";
 
 test("assento composto válido é preservado e assento inexistente usa o último dígito", () => {
   assert.equal(targetQuery("1", 8), "1");

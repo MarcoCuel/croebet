@@ -4,6 +4,7 @@ import { coupActionLabels, type SocialView } from "@croebet/shared";
 
 type Court = NonNullable<SocialView["coup"]>;
 type CoinSnapshot = { coins: number[]; pending: Court["pending"] };
+type TableSnapshot = CoinSnapshot & { step: number; ownHand: Court["ownHand"] };
 
 function animateCoins(board: HTMLElement, court: Court, previous: CoinSnapshot, bounds: DOMRect, timeline: gsap.core.Timeline) {
   const treasury = board.querySelector("[data-coup-treasury]");
@@ -58,8 +59,8 @@ function animateCoins(board: HTMLElement, court: Court, previous: CoinSnapshot, 
 }
 
 export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, court: Court, step: number, ownSeat: number | undefined, enabled: boolean) {
-  const previous = useRef({ step, coins: court.seats.map(({ coins }) => coins), pending: court.pending });
-  const animate = useEffectEvent((previous: CoinSnapshot) => {
+  const previous = useRef<TableSnapshot>({ step, coins: court.seats.map(({ coins }) => coins), pending: court.pending, ownHand: court.ownHand });
+  const animate = useEffectEvent((previous: TableSnapshot) => {
     const board = boardRef.current;
     const deck = board?.querySelector("[data-coup-deck]");
     if (!board || !deck || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -85,18 +86,40 @@ export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, cour
       }
 
       for (const event of court.cardEvents ?? []) {
-        const hand = board.querySelector(`[data-coup-seat="${event.seat}"]`);
+        const hand = board.querySelector<HTMLElement>(`[data-coup-seat="${event.seat}"]`);
         if (!hand) continue;
         const at = timeline.duration();
+        const hidden = Array.from(hand.querySelectorAll<HTMLElement>("[data-coup-hidden]"));
+        const local = ownSeat === event.seat;
         if (event.kind === "loss") {
-          const face = Array.from(hand.querySelectorAll("[data-coup-revealed] [data-coup-flip]")).at(-1);
-          if (face) timeline.fromTo(face, { rotationY: 180 }, { rotationY: 0, duration: 0.34 }, at)
-            .set(face, { clearProps: "transform" });
+          const revealed = hand.querySelector<HTMLElement>("[data-coup-revealed]:last-child");
+          const face = revealed?.querySelector("[data-coup-flip]");
+          const marker = revealed?.querySelector("[data-coup-loss-marker]");
+          if (!revealed || !face || !marker) continue;
+
+          const [remaining] = hidden;
+          if (hidden.length === 1 && court.seats[event.seat].revealed.length === 1) {
+            const distance = revealed.offsetLeft - remaining.offsetLeft;
+            const overlapRem = Number(getComputedStyle(hand).getPropertyValue("--coup-card-overlap"));
+            const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const offset = overlapRem * rootFontSize / 2;
+            const [first, second] = previous.ownHand;
+            const lostFirst = local && first !== second && second === court.ownHand[0];
+            const start = lostFirst ? distance - offset : offset;
+            timeline.fromTo(remaining, { x: start }, { x: 0, duration: 0.28 }, at)
+              .fromTo(revealed, { x: -start }, { x: 0, duration: 0.28 }, at)
+              .set([remaining, revealed], { clearProps: "transform" }, at + 0.28);
+          }
+          const showBack = !local || previous.ownHand.length === 0;
+          if (showBack) {
+            timeline.fromTo(face, { rotationY: 180 }, { rotationY: 0, duration: 0.34 }, at)
+              .set(face, { clearProps: "transform" }, at + 0.34);
+          }
+          timeline.fromTo(marker, { opacity: 0 }, { opacity: 1, duration: 0.14 }, at + 0.2)
+            .set(marker, { clearProps: "opacity" }, at + 0.34);
           continue;
         }
 
-        const hidden = Array.from(hand.querySelectorAll<HTMLElement>("[data-coup-hidden]"));
-        const local = ownSeat === event.seat;
         if (event.kind === "draw") {
           hidden.slice(-2).forEach((card, index) => draw(card, at + index * 0.12, local));
           continue;
@@ -125,9 +148,9 @@ export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, cour
 
   useLayoutEffect(() => {
     const last = previous.current;
-    previous.current = { step, coins: court.seats.map(({ coins }) => coins), pending: court.pending };
+    previous.current = { step, coins: court.seats.map(({ coins }) => coins), pending: court.pending, ownHand: court.ownHand };
     if (enabled && step === last.step + 1 && last.coins.length === court.seats.length) {
       return animate(last);
     }
-  }, [court.pending, court.seats, enabled, step]);
+  }, [court.ownHand, court.pending, court.seats, enabled, step]);
 }

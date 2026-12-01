@@ -66,7 +66,7 @@ test("Coup: Assassinar custa três moedas e desafiar por engano pode custar duas
     "Renda", "Ajuda externa", "Imposto · Duque", "Trocar · Embaixador", "Roubar · Pessoa 1", "Assassinar · Pessoa 1",
   ]);
   s = act(s, "coup", "kill:1");
-  assert.ok(driver.project(s).log.includes("Pessoa 0 declarou a ação Assassinar contra Pessoa 1."));
+  assert.ok(driver.project(s).log.includes("Pessoa 0 pagou 3 moedas para assassinar Pessoa 1 como Assassino."));
   const influences = [...s.deck, ...s.hands.flat()].sort();
   s = act(s, "coup", "challenge");
   assert.equal(s.phase, "answer-challenge");
@@ -79,6 +79,7 @@ test("Coup: Assassinar custa três moedas e desafiar por engano pode custar duas
   assert.equal(s.cardEvents.length, 0);
   assert.equal(driver.automatic(driver.replace(s, 0)).key, "prove:0");
   s = act(s, "coup", "prove:0");
+  assert.equal(s.log.at(-1), "Pessoa 0 venceu o desafio de Pessoa 1 e trocou a carta que mostrou: Assassino.");
   const proof = [{ kind: "proof", seat: 0, role: "Assassino" }];
   assert.deepEqual(driver.project(s).coup.cardEvents, proof);
   assert.equal(driver.project(s).coup.proofSlot, undefined);
@@ -100,6 +101,11 @@ test("Coup: Assassinar custa três moedas e desafiar por engano pode custar duas
   s = act(s, "coup", "pass");
   s = act(s, "coup", "card:0");
   assert.deepEqual(s.winners, [0]);
+  assert.deepEqual(s.log.slice(-3), [
+    "Pessoa 1 perdeu uma influência: Capitão.",
+    "Pessoa 1 ficou sem influência e saiu da disputa.",
+    "Pessoa 0 venceu a partida.",
+  ]);
   assert.equal(s.coins[0], 0);
   const x = setup("coup");
   x.coins[0] = 10;
@@ -239,7 +245,15 @@ test("Coup: expira silêncios, permite bloquear Ajuda externa fora da fila e rec
   t.mock.timers.tick(15_000);
   const resolved = driver.apply(bootstrapped, driver.automatic(bootstrapped));
   assert.deepEqual(resolved.coins, [4, 0, 2]);
-  assert.deepEqual(resolved.lastPlay.reactions, [{ seat: 1, kind: "accept" }, { seat: 2, kind: "accept" }]);
+  assert.deepEqual(resolved.lastPlay.reactions, [
+    { seat: 1, kind: "accept", timedOut: true },
+    { seat: 2, kind: "accept", timedOut: true },
+  ]);
+  assert.deepEqual(resolved.log.slice(-3), [
+    "Pessoa 1 deixou passar a ação de Pessoa 0 (Roubar) por tempo esgotado.",
+    "Pessoa 2 deixou passar a ação de Pessoa 0 (Roubar) por tempo esgotado.",
+    "Pessoa 0 roubou 2 moedas de Pessoa 1.",
+  ]);
 });
 
 test("Coup: devolve o custo de Assassinar derrubado por desafio e mantém o custo após bloqueio", () => {

@@ -59,6 +59,7 @@ const seat = z.number().int().min(0).max(11);
 export const coupReactionSchema = z.object({
   seat,
   kind: z.enum(["accept", "accept-block", "challenge", "challenge-block"]),
+  timedOut: z.literal(true).optional(),
 });
 const coupPlaySchema = z.object({
   action: z.string(),

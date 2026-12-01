@@ -72,10 +72,10 @@ function playDetails(s: S, actor: number) {
     ...(s.blocker >= 0 && { block: { seat: s.blocker, role: s.blockRole } }),
   };
 }
-function recordReaction(s: S, seat: number, kind: z.infer<typeof coupReactionSchema>["kind"]) {
+function recordReaction(s: S, seat: number, kind: z.infer<typeof coupReactionSchema>["kind"], timedOut = false) {
   const play = s.lastPlay ??= { actor: s.actor, reactions: [] };
   play.reactions = play.reactions.filter(reaction => reaction.seat !== seat);
-  play.reactions.push({ seat, kind });
+  play.reactions.push({ seat, kind, ...(timedOut && { timedOut: true }) });
 }
 function end(s: S) {
   s.actor = next(s, s.actor);
@@ -108,16 +108,24 @@ function steal(s: S) {
   const amount = Math.min(2, s.coins[s.target]);
   s.coins[s.target] -= amount;
   s.coins[s.actor] += amount;
+  log(s, `${s.players[s.actor].name} roubou ${amount} ${amount === 1 ? "moeda" : "moedas"} de ${s.players[s.target].name}.`);
 }
 function resolve(s: S) {
   const { actor: a, target: t, action: k } = s;
   if (k === "kill" || k === "coup") {
-    if (s.players[t].active) return lose(s, t, "end");
+    const target = s.players[t];
+    if (target.active) {
+      log(s, `${target.name} recebeu ${k === "kill" ? "o ataque" : "o golpe"} de ${s.players[a].name} e precisa revelar uma carta.`);
+      return lose(s, t, "end");
+    }
+    log(s, `${s.players[a].name} ficou sem alvo para a ação (${names[k]}).`);
   }
   if (k === "steal" && s.players[t].active) steal(s);
-  if (k === "tax") s.coins[a] += 3;
-  if (k === "income") s.coins[a]++;
-  if (k === "aid") s.coins[a] += 2;
+  const gain = k === "tax" ? 3 : k === "aid" ? 2 : k === "income" ? 1 : 0;
+  if (gain) {
+    s.coins[a] += gain;
+    log(s, `${s.players[a].name} recebeu ${gain} ${gain === 1 ? "moeda" : "moedas"} por ${names[k]}.`);
+  }
   if (k === "exchange") {
     s.keep = s.hands[a].length;
     s.hands[a].push(...s.deck.splice(-2));
@@ -147,7 +155,7 @@ function declareBlock(s: S, seat: number, role: string) {
   s.blocker = seat;
   s.blockRole = role;
   if (s.lastPlay) s.lastPlay.reactions = s.lastPlay.reactions.filter(reaction => reaction.seat !== seat);
-  log(s, s.players[seat].name + " bloqueou como " + role + ".");
+  log(s, `${s.players[seat].name} bloqueou a ação de ${s.players[s.actor].name} (${names[s.action]}) com ${role}.`);
   wait(s, "challenge-block", others(s, seat));
 }
 function canDefendClaim(s: S, seat: number) {
@@ -161,16 +169,29 @@ function proceed(s: S) {
   delete s.reactionDeadline;
   if (s.phase === "claim") offerBlock(s);
   else if (s.phase === "block") resolve(s);
-  else end(s);
+  else {
+    logBlockHeld(s);
+    end(s);
+  }
 }
-function accept(s: S, seat: number) {
+function logBlockHeld(s: S) {
+  log(s, `${s.players[s.blocker].name} manteve o bloqueio contra ${s.players[s.actor].name} (${names[s.action]}).`);
+}
+function accept(s: S, seat: number, timedOut = false) {
+  const counter = s.phase === "challenge-block";
+  const name = s.players[seat].name;
+  const subject = counter
+    ? `o bloqueio de ${s.players[s.blocker].name}`
+    : `a ação de ${s.players[s.actor].name} (${names[s.action]})`;
   if (canDefendClaim(s, seat)) s.defense = "pass";
-  recordReaction(s, seat, s.phase === "challenge-block" ? "accept-block" : "accept");
+  recordReaction(s, seat, counter ? "accept-block" : "accept", timedOut);
+  log(s, timedOut ? `${name} deixou passar ${subject} por tempo esgotado.` : `${name} permitiu ${subject}.`);
 }
 function challenge(s: S, seat: number) {
   const counter = s.phase === "challenge-block";
   const owner = counter ? s.blocker : s.actor;
-  log(s, s.players[seat].name + " desafiou " + s.players[owner].name + ".");
+  const role = counter ? s.blockRole : claim[s.action];
+  log(s, `${s.players[seat].name} desafiou ${counter ? "o bloqueio" : "a ação"} de ${s.players[owner].name} e contestou o papel: ${role}.`);
   s.challenge = { challenger: seat, counter };
   s.queue = [];
   delete s.reactionDeadline;
@@ -303,14 +324,17 @@ export const coup: Rules<S> = {
       delete s.defense;
       s.lastPlay = { actor: i, reactions: [] };
       s.coins[i] -= k === "kill" ? 3 : k === "coup" ? 7 : 0;
-      log(
-        s,
-        s.players[i].name +
-          " declarou a ação " +
-          names[k] +
-          (s.target >= 0 ? " contra " + s.players[s.target].name : "") +
-          ".",
-      );
+      const target = s.players[s.target]?.name;
+      const declarations: Record<string, string> = {
+        income: "pediu Renda",
+        aid: "pediu Ajuda externa",
+        tax: "cobrou Imposto como Duque",
+        steal: `tentou roubar de ${target} como Capitão`,
+        exchange: "pediu para trocar cartas como Embaixador",
+        kill: `pagou 3 moedas para assassinar ${target} como Assassino`,
+        coup: `pagou 7 moedas para dar um golpe em ${target}`,
+      };
+      log(s, `${s.players[i].name} ${declarations[k]}.`);
       if (claim[k]) wait(s, "claim", others(s, i));
       else if (k === "aid") offerBlock(s);
       else resolve(s);
@@ -326,27 +350,33 @@ export const coup: Rules<S> = {
         s.hands[i][slot] = s.deck.pop()!;
         s.cardEvents.push({ kind: "proof", seat: i, role });
         s.proofSlot = slot;
-        log(s, "Reivindicação comprovada: " + role + ".");
+        log(s, `${s.players[i].name} venceu o desafio de ${s.players[challenger].name} e trocou a carta que mostrou: ${role}.`);
         lose(s, challenger, counter ? "blocked" : "block");
         return;
       }
-      if (!counter && s.action === "kill") s.coins[i] += 3;
+      log(s, `${s.players[i].name} cedeu ao desafio de ${s.players[challenger].name}. ${counter ? "O bloqueio caiu." : "A ação foi anulada."}`);
+      if (!counter && s.action === "kill") {
+        s.coins[i] += 3;
+        log(s, `${s.players[i].name} recuperou as 3 moedas do assassinato.`);
+      }
       lose(s, i, counter ? "resolve" : "end");
     }
     if (s.phase === "loss") {
       const [role] = s.hands[i].splice(Number(arg), 1);
       s.shown[i].push(role);
       s.cardEvents.push({ kind: "loss", seat: i });
-      log(s, s.players[i].name + " revelou " + role + ".");
+      log(s, `${s.players[i].name} perdeu uma influência: ${role}.`);
       if (!s.hands[i].length) {
         if (s.after === "resolve" && s.action === "steal" && s.target === i) steal(s);
         s.players[i].active = false;
         s.coins[i] = 0;
+        log(s, `${s.players[i].name} ficou sem influência e saiu da disputa.`);
       }
+      if (s.after === "blocked") logBlockHeld(s);
       const alive = s.players.flatMap((p, j) => (p.active ? [j] : []));
       if (alive.length === 1) {
         s.players[alive[0]].score = 1;
-        finish(s, alive, "Fim da disputa de influência.");
+        finish(s, alive, `${s.players[alive[0]].name} venceu a partida.`);
         return;
       }
       if (s.after === "block") offerBlock(s);
@@ -358,6 +388,7 @@ export const coup: Rules<S> = {
       s.deck.push(...s.hands[i].splice(Number(arg), 1));
       if (s.hands[i].length === s.keep) {
         s.deck = shuffled(s.deck);
+        log(s, `${s.players[i].name} concluiu a troca de cartas.`);
         end(s);
       }
       return;
@@ -367,7 +398,7 @@ export const coup: Rules<S> = {
       return;
     }
     if (k === "timeout") {
-      for (const seat of s.queue) accept(s, seat);
+      for (const seat of s.queue) accept(s, seat, true);
       s.queue = [];
       proceed(s);
       return;

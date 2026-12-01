@@ -17,6 +17,7 @@ import { GameControls } from "../game-controls";
 import { GameTableLayout } from "../game-table-layout";
 import type { GamePresentation, GameTableProps } from "../game-module";
 import { playerProfile } from "../player-name";
+import { PlayerTargetButton, type PlayerTargetSelection } from "../player-target-picker";
 import { CoupCoinCount, CoupTable, formatCoupHistory } from "./coup-table";
 import { DixitCard } from "./face";
 
@@ -72,7 +73,8 @@ function PhaseClock({ deadline }: { deadline: number }) {
   </span>;
 }
 
-function Players({ state, participants, ownSeat, playing }: {
+function Players({ state, participants, ownSeat, playing, targeting }: {
+  targeting?: PlayerTargetSelection;
   state: SocialView; participants: readonly { seat: number; username?: string; avatarUrl: string | null }[]; ownSeat?: number; playing: boolean;
 }) {
   return <section aria-label="Jogadores da mesa" className="max-h-[min(45dvh,23rem)] shrink-0 overflow-y-auto overscroll-contain rounded-panel bg-surface p-2" data-lenis-prevent>
@@ -81,18 +83,24 @@ function Players({ state, participants, ownSeat, playing }: {
         const current = playing && state.turn === seat;
         const profile = playerProfile(participants, seat, player.name);
         const coupSeat = state.coup?.seats[seat];
-        return <li key={seat} data-player-seat={seat} className="flex min-w-0 items-center gap-2 rounded-panel p-2" aria-current={current || undefined}>
+        const target = targeting?.seats.includes(seat) ? targeting : undefined;
+        return <li key={seat} data-player-seat={seat} data-target-preview={targeting?.selected === seat || undefined}
+          className="relative flex min-w-0 items-center gap-2 rounded-panel p-2" aria-current={current || undefined}>
           <div className="relative shrink-0">
-            <ProfileLink profile={profile} aria-label={player.name} className="block">
-              <ProfileAvatar profile={profile} className={cn("size-9", current && "ring-2 ring-brand", !player.active && "opacity-50")} />
-            </ProfileLink>
+            {target ? <ProfileAvatar profile={profile} className="size-9" /> :
+              <ProfileLink profile={profile} aria-label={player.name} className="block">
+                <ProfileAvatar profile={profile} className={cn("size-9", current && "ring-2 ring-brand", !player.active && "opacity-50")} />
+              </ProfileLink>}
             {!coupSeat && player.kind !== "human" && <span role="img" aria-label="Bot" title="Bot" className="absolute -top-1 -left-1 rounded-full bg-surface">
               <Bot className="size-4" aria-hidden="true" />
             </span>}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <ProfileLink profile={profile} className={cn("truncate text-sm font-medium", current && "text-brand")}>{player.name}</ProfileLink>
+              {target ? <>
+                <span className="shrink-0 text-xs text-muted tabular-nums">#{seat + 1}</span>
+                <span className="truncate text-sm font-medium">{player.name}</span>
+              </> : <ProfileLink profile={profile} className={cn("truncate text-sm font-medium", current && "text-brand")}>{player.name}</ProfileLink>}
               {!coupSeat && seat === ownSeat && <span className="shrink-0 text-xs text-muted">você</span>}
             </div>
             {!coupSeat && <p className="break-words text-xs text-muted">{player.detail}</p>}
@@ -100,6 +108,8 @@ function Players({ state, participants, ownSeat, playing }: {
           {coupSeat ? <CoupCoinCount coins={coupSeat.coins} />
             : state.winners.includes(seat) ? <Trophy aria-label="Venceu" className="size-4 shrink-0 text-tertiary" />
             : !player.active && <CircleX aria-label="Fora da rodada" className="size-4 shrink-0 text-muted" />}
+          {target && <PlayerTargetButton label={`Escolher ${player.name} na lista de jogadores`} selected={target.selected === seat}
+            onChoose={() => target.choose(seat)} />}
         </li>;
       })}
     </ul>
@@ -178,12 +188,10 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
 }) {
   const hasChoices = playing && play && ownSeat !== undefined && state.choices.length > 0;
   const history = [...state.log].reverse().map(message => {
-    const coupSeat = state.game === "coup"
-      ? state.players.findIndex(({ name }) =>
-        ["declarou", "revelou", "bloqueou como", "desafiou"].some(action => message.startsWith(`${name} ${action} `)),
-      )
-      : -1;
-    const seat = coupSeat >= 0 ? coupSeat : state.players.findIndex(player => message.startsWith(player.name + " "));
+    const seat = state.game === "coup"
+      ? state.players.reduce((match, player, index) =>
+        message.startsWith(player.name + " ") && (match < 0 || player.name.length > state.players[match].name.length) ? index : match, -1)
+      : state.players.findIndex(player => message.startsWith(player.name + " "));
     const name = state.players[seat]?.name;
     return {
       ...(state.game === "coup" ? formatCoupHistory(message, name) : { message }),
@@ -193,47 +201,51 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
   const court = state.game === "coup" ? state.coup : undefined;
   const votingWithCards = hasChoices && state.game === "dixit" && state.phase === "vote";
 
-  return <GameTableLayout aside={<Players state={state} participants={participants} ownSeat={ownSeat} playing={playing} />} history={history}>
+  const renderPlayers = (targeting?: PlayerTargetSelection) => (
+    <Players state={state} participants={participants} ownSeat={ownSeat} playing={playing} targeting={targeting} />
+  );
+  if (court) {
+    return <CoupTable state={state} court={court} name={name} participants={participants} ownSeat={ownSeat} playing={playing}
+      animateCards={playing || replaying || state.phase === "over"} busy={busy} play={play} replayControls={replayControls}
+      reactionClock={playing && state.deadline !== null ? <PhaseClock deadline={state.deadline} /> : undefined}
+      history={history} header={header} renderPlayers={renderPlayers} />;
+  }
+
+  return <GameTableLayout aside={renderPlayers()} history={history}>
     <section aria-label={`Mesa de ${name}`} className="grid min-w-0 gap-4" data-testid={`${state.game}-table`}>
       {header}
-      {replayControls && !court && <GameActionBar contained wide>{replayControls}</GameActionBar>}
-      {court ? (
-        <CoupTable state={state} court={court} participants={participants} ownSeat={ownSeat} playing={playing}
-          animateCards={playing || replaying || state.phase === "over"} busy={busy} play={play} replayControls={replayControls}
-          reactionClock={playing && state.deadline !== null ? <PhaseClock deadline={state.deadline} /> : undefined} />
-      ) : (
-        <Card className="grid min-w-0 gap-4">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="font-semibold">{state.heading}</h2>
-            {playing && state.deadline !== null && <PhaseClock deadline={state.deadline} />}
+      {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
+      <Card className="grid min-w-0 gap-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-semibold">{state.heading}</h2>
+          {playing && state.deadline !== null && <PhaseClock deadline={state.deadline} />}
+        </div>
+        {state.board.length > 0 && <ul className="grid gap-1 text-sm text-muted">
+          {state.board.map((line, index) => <li key={index} className="wrap-anywhere">{line}</li>)}
+        </ul>}
+        {state.images.length > 0 && !votingWithCards && <ol aria-label="Galeria da rodada" className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
+          {state.images.map((image, index) => <li key={image}>
+            <DixitCard index={image} /><span className="block text-center text-xs text-muted">{index + 1}</span>
+          </li>)}
+        </ol>}
+        {ownSeat !== undefined && state.notes.length > 0 && <div aria-label="Informações privadas" className="grid gap-1 rounded-lg bg-contrast/6 p-3 text-sm">
+          {state.notes.map((note, index) => <p className="wrap-anywhere" key={index}>{note}</p>)}
+        </div>}
+        {ownSeat !== undefined && state.hand.length > 0 && !(hasChoices && state.choices.some(choice => choice.key.startsWith("card:"))) && <details className="text-sm">
+          <summary className="cursor-pointer font-medium">Sua mão · {state.hand.length} imagens</summary>
+          <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
+            {state.hand.map(image => <DixitCard key={image} index={image} />)}
           </div>
-          {state.board.length > 0 && <ul className="grid gap-1 text-sm text-muted">
-            {state.board.map((line, index) => <li key={index} className="wrap-anywhere">{line}</li>)}
-          </ul>}
-          {state.images.length > 0 && !votingWithCards && <ol aria-label="Galeria da rodada" className="grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
-            {state.images.map((image, index) => <li key={image}>
-              <DixitCard index={image} /><span className="block text-center text-xs text-muted">{index + 1}</span>
-            </li>)}
-          </ol>}
-          {ownSeat !== undefined && state.notes.length > 0 && <div aria-label="Informações privadas" className="grid gap-1 rounded-lg bg-contrast/6 p-3 text-sm">
-            {state.notes.map((note, index) => <p className="wrap-anywhere" key={index}>{note}</p>)}
-          </div>}
-          {ownSeat !== undefined && state.hand.length > 0 && !(hasChoices && state.choices.some(choice => choice.key.startsWith("card:"))) && <details className="text-sm">
-            <summary className="cursor-pointer font-medium">Sua mão · {state.hand.length} imagens</summary>
-            <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]">
-              {state.hand.map(image => <DixitCard key={image} index={image} />)}
-            </div>
-          </details>}
-          {state.locations.length > 0 && <details className="text-sm">
-            <summary className="cursor-pointer font-medium">Locais possíveis</summary>
-            <ul className="mt-2 columns-2 gap-4 text-muted sm:columns-3">
-              {state.locations.map(location => <li className="break-inside-avoid py-0.5" key={location}>{location}</li>)}
-            </ul>
-          </details>}
-          {hasChoices && <TableChoices key={state.step} state={state} seat={ownSeat} busy={busy} play={play} />}
-        </Card>
-      )}
-      {!court && playing && !hasChoices && <GameActionBar contained status={`Aguardando ${state.players[state.turn].name}.`} />}
+        </details>}
+        {state.locations.length > 0 && <details className="text-sm">
+          <summary className="cursor-pointer font-medium">Locais possíveis</summary>
+          <ul className="mt-2 columns-2 gap-4 text-muted sm:columns-3">
+            {state.locations.map(location => <li className="break-inside-avoid py-0.5" key={location}>{location}</li>)}
+          </ul>
+        </details>}
+        {hasChoices && <TableChoices key={state.step} state={state} seat={ownSeat} busy={busy} play={play} />}
+      </Card>
+      {playing && !hasChoices && <GameActionBar contained status={`Aguardando ${state.players[state.turn].name}.`} />}
     </section>
   </GameTableLayout>;
 }

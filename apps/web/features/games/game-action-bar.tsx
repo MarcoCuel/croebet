@@ -21,6 +21,7 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
 }) {
   const alignment = settings?.position === "left" ? "self-start" : settings?.position === "right" ? "self-end" : undefined;
   const compactWidth = "w-[min(20rem,calc(100%-1.5rem))] @[25rem]/game-actions:w-[25rem]";
+  const panelWidth = wide ? "w-[min(48rem,100%)]" : compactWidth;
   return (
     <div className={cn(
       "pointer-events-none z-30 @container/game-actions group/game-actions flex flex-col items-center gap-2",
@@ -33,7 +34,8 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
         "pointer-events-auto max-w-full rounded-panel border border-contrast/6 bg-surface/95 p-2 shadow-lg backdrop-blur-md",
         alignment,
         settings
-          ? cn(compactWidth, "grid h-[5.25rem] grid-cols-[minmax(0,1fr)_auto] grid-rows-[2rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 p-1.5 @[25rem]/game-actions:h-14 @[25rem]/game-actions:grid-cols-[minmax(0,1fr)_auto_auto] @[25rem]/game-actions:grid-rows-1")
+          ? cn(panelWidth, "grid h-[5.25rem] grid-cols-[minmax(0,1fr)_auto] grid-rows-[2rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 p-1.5 @[25rem]/game-actions:h-14 @[25rem]/game-actions:grid-cols-[minmax(0,1fr)_auto_auto] @[25rem]/game-actions:grid-rows-1",
+            wide && "@[25rem]/game-actions:grid-cols-[minmax(7rem,1fr)_minmax(0,max-content)_auto]")
           : cn("flex flex-wrap items-center justify-center [&:not(:has(button,summary))_h2]:p-2", inlineStatus ? "gap-2" : "gap-4", wide ? "w-xl" : "w-fit"),
       )}>
         {settings ? <>
@@ -42,7 +44,7 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
               {status}
             </div>
           </div>
-          <div className="col-span-full col-start-1 row-start-2 max-h-full min-w-0 overflow-auto @[25rem]/game-actions:col-span-1 @[25rem]/game-actions:col-start-2 @[25rem]/game-actions:row-start-1 @[25rem]/game-actions:max-w-[18rem] empty:hidden" data-lenis-prevent>
+          <div className={cn("col-span-full col-start-1 row-start-2 max-h-full min-w-0 overflow-auto @[25rem]/game-actions:col-span-1 @[25rem]/game-actions:col-start-2 @[25rem]/game-actions:row-start-1 empty:hidden", !wide && "@[25rem]/game-actions:max-w-[18rem]")} data-lenis-prevent>
             {children && <div className="flex min-h-8 items-center justify-center-safe gap-2 text-center [&>form]:shrink-0">{children}</div>}
           </div>
           <ActionBarSettings settings={settings} />
@@ -145,12 +147,13 @@ function ShortcutInput({ label, shortcut, onChange }: {
   </div>;
 }
 
-export function GameShortcutButton({ shortcut, label, ...props }: Omit<ComponentProps<typeof Button>, "asChild"> & {
+export function GameShortcutButton({ shortcut, label, children, ...props }: Omit<ComponentProps<typeof Button>, "asChild"> & {
   shortcut?: string;
   label: string;
 }) {
   return <Button size="sm" aria-keyshortcuts={shortcut} title={shortcut ? `${label} (${shortcutLabel(shortcut)})` : label} {...props}>
     {label}
+    {children}
     {shortcut && <kbd aria-hidden="true" className="hidden whitespace-nowrap font-sans text-xs opacity-70 sm:inline">{shortcutLabel(shortcut)}</kbd>}
   </Button>;
 }

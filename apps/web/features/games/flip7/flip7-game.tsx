@@ -40,7 +40,7 @@ import { cn } from "@/lib/utils";
 import { useSession } from "@/features/auth/session-context";
 import { canStay, cardLabel, isNumber, modeLabel, score, targets } from "./presentation";
 import type { Action, Card, Game, GameOptions } from "./presentation";
-import { TargetPicker } from "./target-picker";
+import { PlayerTargetButton, TargetPicker } from "../player-target-picker";
 import { cardChoices } from "./vengeance";
 import { drawTiming, forcedActionPresentation } from "./action-presentation";
 import { gameWithPlayerNames } from "./player-name";
@@ -878,8 +878,6 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                   } else send({ type: "cards", cards: [card.id] });
                 }}><span className="sr-only">Selecionar {cardLabel(card)} de {player.name}</span></Button>}
               </div>;
-              const targetOverlay = cn("absolute inset-0 size-full rounded-panel border hover:border-secondary hover:bg-secondary/10 focus-visible:border-secondary",
-                selectedTarget === i ? "border-secondary bg-secondary/10" : "border-field-border");
               return <section key={i} aria-label={`Mesa de ${player.name}`} className={cn(
                 "relative min-h-48 min-w-0 rounded-panel bg-surface p-4 transition-shadow duration-300 ease-in-out motion-reduce:transition-none",
                 visibleGame.phase === "playing" && activeSeat === i && "shadow-[0_0_0_2px_var(--color-brand)]",
@@ -900,8 +898,11 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                   {modifiers.length > 0 && <div className={rowClass}>{modifiers.map(renderCard)}</div>}
                   <div className={rowClass}>{numeric.map(renderCard)}</div>
                 </div>
-                {canChooseSeat(i) && game.pending && game.bonusChoice == null && <Button variant="flat" aria-label={game.pending.card.type === "steal" ? `${player.name} vai roubar` : game.pending.card.type === "remove" ? `${player.name} escolhe a carta para descartar` : `Escolher ${player.name}`} title={game.pending.card.type === "steal" ? `${player.name} receberá a carta roubada` : game.pending.card.type === "remove" ? `${player.name} poderá escolher uma carta de qualquer mão` : `Escolher ${player.name}`} className={targetOverlay} onClick={() => chooseSeat(i)}>{game.pending.card.type === "steal" ? <span>{player.name} vai roubar</span> : game.pending.card.type === "remove" ? <span>{player.name} escolhe o descarte</span> : <span className="sr-only">Escolher {player.name}</span>}</Button>}
-                {canChooseSeat(i) && game.bonusChoice != null && <Button variant="flat" aria-label={game.bonusChoice === i ? `Ganhar 15 pontos para ${player.name}` : `Tirar 15 pontos de ${player.name}`} className={targetOverlay} onClick={() => chooseSeat(i)}><span className="sr-only">{game.bonusChoice === i ? `Ganhar 15 pontos para ${player.name}` : `Tirar 15 pontos de ${player.name}`}</span></Button>}
+                {canChooseSeat(i) && <PlayerTargetButton label={seatActionLabel(i)} selected={selectedTarget === i}
+                  className="z-auto" onChoose={() => chooseSeat(i)}
+                  title={game.bonusChoice == null && game.pending?.card.type === "steal" ? `${player.name} receberá a carta roubada` : game.bonusChoice == null && game.pending?.card.type === "remove" ? `${player.name} poderá escolher uma carta de qualquer mão` : undefined}>
+                  {game.bonusChoice == null && (game.pending?.card.type === "steal" || game.pending?.card.type === "remove") ? seatActionLabel(i) : null}
+                </PlayerTargetButton>}
               </section>;
             })}
           </div>
