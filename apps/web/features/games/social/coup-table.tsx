@@ -512,18 +512,32 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
         )}>
           <div className={cn("min-w-0 @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1", expanded && "@container/coup-board",
             liveLayout && !expanded && "min-h-[calc(100dvh-var(--header-height))] max-sm:min-h-0 @[47rem]/coup:min-h-0")}>
-            <div className={cn("relative grid w-full grid-cols-12 items-center px-1",
-              expanded ? cn("gap-y-7 pt-9 pb-2 sm:grid-cols-[repeat(24,minmax(0,1fr))] sm:[--coup-card-width:clamp(2.25rem,min(8cqi,calc((100dvh-28rem)/6)),4.75rem)]",
-                lastRow === 4 ? "grid-rows-[auto_1fr_1fr_auto]" : "grid-rows-[auto_1fr_auto]",
-                liveLayout && "min-h-[calc(100dvh-var(--header-height)-13rem)]")
-                : cn("min-h-72 grid-rows-[auto_1fr_auto] gap-y-6 py-14",
-                  liveLayout && "min-h-[max(19rem,calc(100dvh-22rem))] @[47rem]/coup:min-h-[max(25rem,calc(100dvh-12.5rem))]"),
-              "max-sm:gap-y-3 max-sm:pt-6 max-sm:pb-12",
-              liveLayout && expanded && "max-sm:gap-y-2 max-sm:pb-24",
-              liveLayout ? "max-sm:min-h-[calc(100dvh-var(--header-height)-7.5rem)]" : "max-sm:min-h-[calc(3.5rem+85cqi)]")}>
-              <div aria-hidden="true" data-coup-surface className={cn("pointer-events-none absolute inset-x-[15%] bottom-0 rounded-full bg-contrast/6",
-                expanded ? "top-16" : "top-[8%] my-auto max-h-[min(74cqi,18rem)] @[47rem]/coup:top-[22%] @[47rem]/coup:max-h-none",
-                "max-sm:top-14 max-sm:my-0 max-sm:max-h-none")} />
+            <div className={cn(
+                "relative grid w-full min-h-72 grid-cols-12 items-center px-1",
+                expanded
+                  ? cn(
+                      "gap-y-7 pt-9 pb-2 sm:grid-cols-[repeat(24,minmax(0,1fr))] sm:[--coup-card-width:clamp(2.25rem,min(8cqi,calc((100dvh-28rem)/6)),4.75rem)]",
+                      lastRow === 4
+                        ? "grid-rows-[auto_1fr_1fr_auto]"
+                        : "grid-rows-[auto_1fr_auto]"
+                    )
+                  : "grid-rows-[auto_1fr_auto] gap-y-6 py-14",
+                liveLayout && "min-h-[max(19rem,calc(100dvh-22rem))] @[47rem]/coup:min-h-[max(25rem,calc(100dvh-12.5rem))]",
+                "max-sm:gap-y-3 max-sm:pt-6 max-sm:pb-12",
+                liveLayout && expanded && "max-sm:gap-y-2 max-sm:pb-24",
+                liveLayout
+                  ? "max-sm:min-h-[calc(100dvh-var(--header-height)-7.5rem)]"
+                  : "max-sm:min-h-[calc(3.5rem+85cqi)]"
+              )}>
+              <div
+                aria-hidden="true"
+                data-coup-surface
+                className={cn(
+                  "pointer-events-none absolute inset-x-[15%] bottom-0 rounded-full bg-contrast/6",
+                  "top-[8%] my-auto max-h-[min(74cqi,18rem)] @[47rem]/coup:top-[22%] @[47rem]/coup:max-h-none",
+                  "max-sm:top-14 max-sm:my-0 max-sm:max-h-none"
+                )}
+              />
               <ul aria-label="Assentos da mesa" role="list" className="contents">
                 {otherSeats.map((seat, index) => {
                   const { coins, hiddenCount, revealed } = court.seats[seat];
@@ -604,8 +618,8 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                           // A segunda coluna mantém a largura aberta para o texto quebrar nas mesmas linhas.
                           "@[47rem]/coup:grid-cols-[3rem_calc(var(--coup-guide-width)-4.5rem-2*var(--border-width-hairline))]",
                           "transition-[width,background-color,border-color] duration-300 ease-in-out motion-reduce:transition-none",
-                          "enabled:cursor-pointer enabled:hover:border-secondary/50 enabled:hover:bg-contrast/6 focus-visible:border-secondary",
-                          selected ? "border-secondary/60 bg-secondary/12" : "bg-contrast/6",
+                          "enabled:cursor-pointer enabled:hover:border-secondary enabled:hover:bg-contrast/6 focus-visible:border-secondary",
+                          selected ? "border-secondary bg-secondary" : "bg-contrast/6",
                           guideReduced && [
                             "@[47rem]/coup:relative @[47rem]/coup:z-20 @[47rem]/coup:disabled:pointer-events-auto",
                             "@[47rem]/coup:hover:w-(--coup-guide-width) @[47rem]/coup:focus-visible:w-(--coup-guide-width)",
