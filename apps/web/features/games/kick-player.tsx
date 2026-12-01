@@ -17,7 +17,7 @@ export function KickPlayer({code,version,userId,name,duringGame=false,withCroins
       <Button
         size={compact || duringGame ? "icon-sm" : "sm"}
         variant={duringGame ? "destructive" : "ghost"}
-        className={duringGame ? "size-7 rounded-full" : compact ? "absolute -top-2 -right-2 rounded-full" : undefined}
+        className={duringGame ? "size-6 rounded-full" : compact ? "absolute -top-1 -right-1 rounded-full" : undefined}
         disabled={disabled}
         aria-label={`Expulsar ${name}`}
         title={duringGame ? `Expulsar ${name}` : undefined}

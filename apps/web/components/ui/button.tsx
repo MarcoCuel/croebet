@@ -25,7 +25,7 @@ export const buttonVariants = cva(
         sm: "min-h-8 rounded-xl px-3 py-1 text-xs",
         lg: "min-h-12 rounded-panel px-6 py-2 text-base",
         icon: "size-11 rounded-panel p-0",
-        "icon-sm": "size-9 rounded-lg p-0",
+        "icon-sm": "size-6 rounded-lg p-0",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

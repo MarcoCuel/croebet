@@ -1004,20 +1004,16 @@ export function LobbyScreen({
                           <li
                             key={person?.userId ?? i}
                             aria-label={seatLabel}
-                            title={
-                              person
-                                ? playerName(person)
-                                : "Disponível"
-                            }
-                            className={cn(
-                              "relative shrink-0",
-                              dim && "opacity-40"
-                            )}
+                            title={person ? playerName(person) : "Disponível"}
+                            className="relative shrink-0"
                           >
                             {person ? (
                               <span className="relative block size-11">
                                 <ProfileLink profile={{ ...person, name: playerName(person) }} aria-label={playerName(person)} className="block">
-                                  <ProfileAvatar profile={{ ...person, name: playerName(person) }} className="size-11" />
+                                  <ProfileAvatar
+                                    profile={{ ...person, name: playerName(person) }}
+                                    className={cn("size-11", dim && "opacity-40")}
+                                  />
                                 </ProfileLink>
 
                                 {person.userId === lobby.hostId && (

@@ -60,8 +60,8 @@ export function Sidebar({
         <TooltipTrigger asChild>
           <Button
             variant="ghost"
-            size="icon-sm"
-            className="fixed top-4.25 left-[max(1.25rem,calc(var(--sidebar-width)-3rem))] z-40 hidden transition-[left,background-color,color,border-color] duration-300 ease-in-out motion-reduce:transition-none md:inline-flex"
+            size="icon"
+            className="fixed top-3.25 left-[max(1.25rem,calc(var(--sidebar-width)-3rem))] z-40 hidden transition-[left,background-color,color,border-color] duration-300 ease-in-out motion-reduce:transition-none md:inline-flex"
             aria-label={
               expanded ? "Ocultar menu lateral" : "Mostrar menu lateral"
             }
