@@ -162,5 +162,21 @@ export function useGameAudio(scope: "game" | "notifications" = "game", game?: st
     try { localStorage.setItem(key, JSON.stringify(preferences)); } catch { /* In-memory fallback. */ }
     listeners.forEach(listener => listener());
   }
-  return { ...settings, play, stop, preview, setPreviewMode, setCardSound, toggle: () => update({ muted: !preferences.muted }), setVolume: (volume: number) => update({ volume, muted: volume === 0 }) };
+  function toggle() {
+    if (preferences.volume === 0) update({ volume: defaults.volume, muted: false });
+    else update({ muted: !preferences.muted });
+  }
+
+  return {
+    ...settings,
+    muted: settings.muted || settings.volume === 0,
+    volume: settings.muted ? 0 : settings.volume,
+    play,
+    stop,
+    preview,
+    setPreviewMode,
+    setCardSound,
+    toggle,
+    setVolume: (volume: number) => update({ volume, muted: volume === 0 }),
+  };
 }

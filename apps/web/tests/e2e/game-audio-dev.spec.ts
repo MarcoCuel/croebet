@@ -74,7 +74,9 @@ test("aviso de turno toca uma vez e não repete ao reconectar", async ({ page, c
 
 async function openAudioPanel(page: Page) {
   await page.getByRole("button", { name: "Opções da partida", exact: true }).click();
-  await page.getByRole("button", { name: "Testar sons (dev)", exact: true }).click();
+  const sounds = page.getByRole("button", { name: "Testar sons (dev)", exact: true });
+  await expect(sounds).toHaveText("Testar sons (dev)");
+  await sounds.click();
 }
 
 async function recordNotifications(page: Page) {

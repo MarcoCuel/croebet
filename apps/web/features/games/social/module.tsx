@@ -13,6 +13,7 @@ import { Select } from "@/components/ui/select";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
 import { GameActionBar } from "../game-action-bar";
+import { GameOptionButton } from "../game-option-button";
 import { GameControls } from "../game-controls";
 import { GameTableLayout } from "../game-table-layout";
 import type { GamePresentation, GameTableProps } from "../game-module";
@@ -46,7 +47,7 @@ const rules = {
 
 function TableRules({ game, name }: { game: SocialView["game"]; name: string }) {
   return <Dialog>
-    <DialogTrigger asChild><Button variant="ghost" size="icon" aria-label="Como jogar" title="Como jogar"><CircleHelp className="size-4" /></Button></DialogTrigger>
+    <DialogTrigger asChild><GameOptionButton><CircleHelp className="size-4" aria-hidden="true" />Como jogar</GameOptionButton></DialogTrigger>
     <DialogContent aria-describedby={undefined} className="w-[min(32rem,calc(100%-2rem))]">
       <DialogTitle>Como jogar {name}</DialogTitle>
       <p className="mt-3 text-sm text-muted">{socialSettings[game].purpose}</p>

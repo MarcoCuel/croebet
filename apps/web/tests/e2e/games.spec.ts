@@ -25,11 +25,11 @@ async function checkTableControls(page: Page, table: Locator, desktop: boolean) 
  const controls = page.getByLabel("Controles da partida", {exact:true});
  const options = page.getByRole("menu", {name:"Opções da partida", exact:true});
  const fullscreen = controls.getByRole("button", {name:"Tela cheia", exact:true});
- const toggle = options.getByRole("button", {name:"Esconder histórico", exact:true});
+ const toggle = options.getByRole("button", {name:"Ocultar barra lateral", exact:true});
  await expect(fullscreen).toBeVisible();
  await expect(toggle).toHaveAttribute("aria-expanded", "true");
  const panel = page.getByRole("complementary", {name:"Histórico da partida"});
- await expect(toggle).toHaveAttribute("aria-controls", await panel.getAttribute("id") ?? "");
+ await expect(toggle).toHaveAttribute("aria-controls", await page.locator("[data-game-table-aside]").getAttribute("id") ?? "");
  if (desktop) {
   const panelBox = await panel.boundingBox();
   const tableBox = await table.boundingBox();
@@ -42,9 +42,9 @@ async function checkTableControls(page: Page, table: Locator, desktop: boolean) 
  await expect(panel).toBeVisible();
  await controls.getByRole("button", {name:"Sair da tela cheia", exact:true}).click();
  await openMatchOptions(page);
- await options.getByRole("button", {name:"Esconder histórico", exact:true}).click();
+ await options.getByRole("button", {name:"Ocultar barra lateral", exact:true}).click();
  await expect(page.getByRole("complementary",{name:"Histórico da partida"})).toHaveCount(0);
- await page.getByRole("button",{name:"Mostrar histórico",exact:true}).click();
+ await page.getByRole("button",{name:"Mostrar barra lateral",exact:true}).click();
  await expect(page.getByRole("complementary",{name:"Histórico da partida"})).toBeVisible();
  await closeMatchOptions(page);
 }
@@ -1411,14 +1411,14 @@ for (const moduleId of socialIds) {
     if (moduleId === "coup") {
       const cards = history.getByRole("img");
       const expectedCards = [
-        ["Bot 1 perdeu uma influência", "Condessa", "bg-brand"],
-        ["Ana perdeu uma influência", "Assassino", "bg-contrast/12"],
-        ["A influência mostrada no desafio foi trocada", "Capitão", "bg-secondary"],
-        ["Bot 1 bloqueou com", "Duque", "bg-quaternary"],
-        ["Ana cobrou Imposto como", "Duque", "bg-quaternary"],
-        ["A influência mostrada no desafio foi trocada", "Embaixador", "bg-tertiary"],
-        ["Bot 1 bloqueou com", "Embaixador", "bg-tertiary"],
-        ["Ana tentou roubar de Bot 1 como", "Capitão", "bg-secondary"],
+        ["Bot 1 perdeu uma influência", "Condessa", "condessa.png"],
+        ["Ana perdeu uma influência", "Assassino", "assassino.png"],
+        ["A influência mostrada no desafio foi trocada", "Capitão", "capitao.png"],
+        ["Bot 1 bloqueou com", "Duque", "duque.png"],
+        ["Ana cobrou Imposto como", "Duque", "duque.png"],
+        ["A influência mostrada no desafio foi trocada", "Embaixador", "embaixador.png"],
+        ["Bot 1 bloqueou com", "Embaixador", "embaixador.png"],
+        ["Ana tentou roubar de Bot 1 como", "Capitão", "capitao.png"],
       ];
       const income = history.getByRole("listitem").filter({ hasText: "Bot 1 pediu Renda." });
       await expect(income).toBeVisible();
@@ -1426,13 +1426,13 @@ for (const moduleId of socialIds) {
       const reveal = history.getByRole("listitem").filter({ hasText: "Ana perdeu uma influência" });
       await expect(reveal.getByRole("link", { name: "Ana", exact: true }).locator('[data-slot="avatar"]')).toBeVisible();
       await expect(cards).toHaveCount(expectedCards.length);
-      for (const [index, [message, role, color]] of expectedCards.entries()) {
+      for (const [index, [message, role, filename]] of expectedCards.entries()) {
         const row = history.getByRole("listitem").filter({
           hasText: message,
           has: page.getByRole("img", { name: role, exact: true }),
         });
         await expect(row).not.toContainText(role);
-        await expect(row.getByRole("img")).toHaveClass(["block", color].join(" "));
+        await expect(row.getByRole("img")).toHaveAttribute("src", `/games/coup/${filename}`);
         await expect(cards.nth(index)).toHaveAccessibleName(role);
       }
     }
@@ -1441,9 +1441,20 @@ for (const moduleId of socialIds) {
     expect(historyBox!.x).toBe(playersBox!.x);
     expect(historyBox!.y).toBeGreaterThan(playersBox!.y);
     await openMatchOptions(page);
-    await page.getByRole("button", { name: "Esconder histórico", exact: true }).click();
+    await page.getByRole("button", { name: "Ocultar barra lateral", exact: true }).click();
     await expect(history).toHaveCount(0);
+    await expect(players).toBeHidden();
+    await page.getByRole("button", { name: "Mostrar barra lateral", exact: true }).click();
     await expect(players).toBeVisible();
+    await expect(history).toBeVisible();
+    if (moduleId === "coup") {
+      const rules = page.getByRole("button", { name: "Como jogar", exact: true });
+      await expect(rules).toHaveText("Como jogar");
+      await rules.click();
+      const rulesDialog = page.getByRole("dialog", { name: "Como jogar Coup" });
+      await expect(rulesDialog).toBeVisible();
+      await rulesDialog.getByRole("button", { name: "Fechar", exact: true }).click();
+    }
     await closeMatchOptions(page);
 
     const choices = board.getByRole("form", { name: "Ações da partida" });
@@ -1623,7 +1634,7 @@ for (const moduleId of socialIds) {
       await expect(proof).toBeHidden();
       await expect(opponent.getByRole("img", { name: "Oculta", exact: true })).toHaveCount(2);
       const proofEntry = history.getByRole("listitem").filter({ hasText: "Bot 1 venceu o desafio de Ana e trocou a carta que mostrou" });
-      await expect(proofEntry.getByRole("img", { name: "Duque", exact: true })).toBeAttached();
+      await expect(proofEntry.getByRole("img", { name: "Duque", exact: true })).toHaveAttribute("src", "/games/coup/duque.png");
 
       for (const pair of [ownHand.getByRole("button"), opponent.getByRole("img", { name: "Oculta", exact: true })]) {
         await expect(pair).toHaveCount(2);
@@ -1889,6 +1900,10 @@ test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async
       }));
       expect(hands[1].x + hands[1].width / 2).toBeLessThan(deck.x);
       expect(hands[count - 1].x + hands[count - 1].width / 2).toBeGreaterThan(treasury.x + treasury.width);
+      if (count === 6) {
+        expect(hands[2].x).toBeGreaterThan(hands[1].x);
+        expect(hands[4].x).toBeLessThan(hands[5].x);
+      }
       expect(Math.max(...hands.slice(1).map(hand => hand.y + hand.height))).toBeLessThan(player.y);
       for (const [index, hand] of hands.entries()) {
         for (const other of [deck, treasury, ...hands.slice(index + 1)]) {

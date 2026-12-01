@@ -10,12 +10,12 @@ import { MatchHeader } from "@/components/layout/match-navbar";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { playerProfile } from "../player-name";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
 import { GameActionBar, GameShortcutButton } from "../game-action-bar";
 import { useGameActionBar } from "../use-game-action-bar";
+import { GameOptionButton } from "../game-option-button";
 import { GameControls } from "../game-controls";
 import { GameTableLayout } from "../game-table-layout";
 import { CancellationNotice } from "../match-cancellation";
@@ -38,7 +38,7 @@ function PhaseClock({ deadline }: { deadline: number }) {
 
 function Rules({ infiltrators }: { infiltrators: number }) {
   return <Dialog>
-    <DialogTrigger asChild><Button variant="ghost" size="icon" aria-label="Como jogar" title="Como jogar"><CircleHelp className="size-4" /></Button></DialogTrigger>
+    <DialogTrigger asChild><GameOptionButton><CircleHelp className="size-4" aria-hidden="true" />Como jogar</GameOptionButton></DialogTrigger>
     <DialogContent aria-describedby={undefined} className="w-[min(32rem,calc(100%-2rem))]">
       <DialogTitle>Como jogar Spyfall</DialogTitle>
       <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm text-muted">

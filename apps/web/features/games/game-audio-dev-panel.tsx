@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { SearchInput } from "@/components/ui/search-input";
+import { GameOptionButton } from "./game-option-button";
 import { defaultCardSound, gameAudioCatalog } from "./game-audio-catalog";
 import type { useGameAudio } from "./use-game-audio";
 
@@ -36,7 +37,7 @@ export function GameAudioDevPanel({ audio }: { audio: ReturnType<typeof useGameA
   if (process.env.NODE_ENV !== "development") return null;
   const files = gameAudioCatalog.filter(name => name.includes(query.trim().toLowerCase()));
   return <Dialog open={open} onOpenChange={changeOpen}>
-    <DialogTrigger asChild><Button size="icon" variant="ghost" title="Testar sons (dev)" aria-label="Testar sons (dev)"><FlaskConical className="size-4" aria-hidden="true" /></Button></DialogTrigger>
+    <DialogTrigger asChild><GameOptionButton><FlaskConical className="size-4" aria-hidden="true" />Testar sons (dev)</GameOptionButton></DialogTrigger>
     <DialogContent aria-describedby={undefined} className="flex max-h-[85dvh] w-[min(48rem,calc(100%-2rem))] flex-col gap-4">
       <DialogTitle>Áudios · Desenvolvimento</DialogTitle>
       <p className="text-sm text-muted">Som de puxar carta: <span className="text-foreground">{audio.cardSound}</span>. A escolha fica salva neste navegador. Os sons da partida ficam suspensos enquanto este painel estiver aberto.</p>

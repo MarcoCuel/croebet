@@ -1359,15 +1359,17 @@ test("controles da mesa persistem som e volume e sincronizam efeitos com cartas"
     await expect(volumeGroup.getByRole("button")).toHaveCount(1);
     await options.getByRole("button", { name: "Silenciar som", exact: true }).click();
     await expect(options.getByRole("button", { name: "Ativar som", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await expect(volume).toHaveValue("0");
     await page.reload();
     await openMatchOptions(page);
     await expect(options.getByRole("button", { name: "Ativar som", exact: true })).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { playedEffects: number }).playedEffects)).toBe(0);
     await options.getByRole("button", { name: "Ativar som", exact: true }).focus();
-    await expect(volume).toHaveValue("30");
+    await expect(volume).toHaveValue("0");
     await expect.poll(() => page.evaluate(() => (window as unknown as { decodedEffects: number }).decodedEffects)).toBe(14);
     await options.getByRole("button", { name: "Ativar som", exact: true }).click();
     await expect(options.getByRole("button", { name: "Silenciar som", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(volume).toHaveValue("30");
     await closeMatchOptions(page);
     if (testInfo.project.name === "desktop") {
       const fullscreen = controls.getByRole("button", { name: "Tela cheia", exact: true });
@@ -1549,7 +1551,7 @@ async function checkControlsDuringFlight(page: Page) {
   await openMatchOptions(page);
   const controls = page.getByLabel("Controles da partida", { exact: true });
   const options = matchOptions(page);
-  const history = options.getByRole("button", { name: "Esconder histórico", exact: true });
+  const history = options.getByRole("button", { name: "Ocultar barra lateral", exact: true });
   const views = options.getByRole("group", { name: "Interface da mesa", exact: true }).getByRole("button");
   await expect(page.locator("[data-flying-card]")).toBeVisible();
   // Layout changes stay locked during the flight without dimming every move.
@@ -1653,9 +1655,9 @@ test("mesa de teste leva badges e controles para a navbar e preserva suas açõe
  const menu = matchOptions(page);
  await menu.getByRole("button",{name:"Silenciar som",exact:true}).click();
  await expect(menu.getByRole("button",{name:"Ativar som",exact:true})).toBeVisible();
- await menu.getByRole("button",{name:"Esconder histórico",exact:true}).click();
+ await menu.getByRole("button",{name:"Ocultar barra lateral",exact:true}).click();
  await expect(page.getByRole("complementary",{name:"Histórico da partida"})).toBeHidden();
- await menu.getByRole("button",{name:"Mostrar histórico",exact:true}).click();
+ await menu.getByRole("button",{name:"Mostrar barra lateral",exact:true}).click();
  await expect(page.getByRole("complementary",{name:"Histórico da partida"})).toBeVisible();
  await expect(navbar.getByLabel("Controles da partida")).toBeVisible();
  const before = await controls.boundingBox();
@@ -1960,10 +1962,11 @@ for (const view of ["classic", "3d"] as const) {
       await verify();
     }
     await openMatchOptions(page);
-    await page.getByRole("button", { name: "Esconder histórico", exact: true }).click();
+    await page.getByRole("button", { name: "Ocultar barra lateral", exact: true }).click();
     await expect(history).toBeHidden();
-    if (view === "classic") await expect(users).toBeVisible();
-    await page.getByRole("button", { name: "Mostrar histórico", exact: true }).click();
+    await expect(aside).toBeHidden();
+    if (view === "classic") await expect(users).toBeHidden();
+    await page.getByRole("button", { name: "Mostrar barra lateral", exact: true }).click();
     await verify();
   });
 }

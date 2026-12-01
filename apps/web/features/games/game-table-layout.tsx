@@ -11,20 +11,20 @@ import {
 import { GameHistory, type GameHistoryEntry } from "./game-history";
 import { cn } from "@/lib/utils";
 
-const HistoryContext = createContext<{
+const GameSidebarContext = createContext<{
   id: string;
   visible: boolean;
   toggle: () => void;
 } | null>(null);
 
-export function useGameHistory() {
-  const history = useContext(HistoryContext);
+export function useGameSidebar() {
+  const sidebar = useContext(GameSidebarContext);
 
-  if (!history) {
+  if (!sidebar) {
     throw new Error("GameControls exige GameTableLayout.");
   }
 
-  return history;
+  return sidebar;
 }
 
 export function GameTableLayout({
@@ -38,13 +38,8 @@ export function GameTableLayout({
 }) {
   const id = useId();
   const [visible, setVisible] = useState(true);
-  // O conteúdo do aside (por exemplo, participantes) permanece visível quando
-  // apenas o histórico é escondido. Sem conteúdo próprio, o aside inteiro
-  // acompanha o histórico e libera a largura da mesa.
-  const showAside = visible || !!aside;
-
   return (
-    <HistoryContext.Provider
+    <GameSidebarContext.Provider
       value={{
         id,
         visible,
@@ -56,7 +51,7 @@ export function GameTableLayout({
           className={cn(
             "grid grid-cols-[minmax(0,1fr)] items-start",
             "[--history-width:clamp(8rem,25cqi,14rem)]",
-            showAside &&
+            visible &&
               "gap-4 @3xl:grid-cols-[minmax(0,1fr)_var(--history-width)]"
           )}
         >
@@ -68,9 +63,8 @@ export function GameTableLayout({
           </div>
 
           <div
+            id={id}
             data-game-table-aside
-            inert={!showAside}
-            aria-hidden={!showAside}
             className={cn(
               "flex min-w-0 flex-col gap-3",
               // Em telas estreitas o aside fica abaixo da mesa e precisa
@@ -78,24 +72,20 @@ export function GameTableLayout({
               "pb-60 sm:pb-64 @3xl:pb-0",
               "@3xl:sticky @3xl:top-[calc(var(--header-height))]",
               "@3xl:max-h-[calc(100dvh-var(--header-height)-1rem)]",
-              !showAside && "hidden"
+              !visible && "hidden"
             )}
           >
             {aside}
 
             <div
-              id={id}
               role="complementary"
               aria-label="Histórico da partida"
-              inert={!visible}
-              aria-hidden={!visible}
               className={cn(
                 "min-h-0 overflow-y-auto overscroll-contain",
                 "rounded-panel bg-surface p-4",
                 "text-xs leading-relaxed text-muted",
                 "max-h-[calc(100dvh-var(--header-height)-1rem)]",
-                "@3xl:max-h-none @3xl:flex-1",
-                !visible && "hidden"
+                "@3xl:max-h-none @3xl:flex-1"
               )}
               data-lenis-prevent
             >
@@ -104,6 +94,6 @@ export function GameTableLayout({
           </div>
         </div>
       </div>
-    </HistoryContext.Provider>
+    </GameSidebarContext.Provider>
   );
 }

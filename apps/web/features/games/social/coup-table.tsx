@@ -16,11 +16,11 @@ import { playerProfile } from "../player-name";
 import { useCoupTableMotion } from "./coup-table-motion";
 
 const roles = new Map([
-  ["Duque", { badge: "bg-quaternary", art: "duque.png" }],
-  ["Embaixador", { badge: "bg-tertiary", art: "embaixador.png" }],
-  ["Capitão", { badge: "bg-secondary", art: "capitao.png" }],
-  ["Condessa", { badge: "bg-brand", art: "condessa.png" }],
-  ["Assassino", { badge: "bg-contrast/12", art: "assassino.png" }],
+  ["Duque", { badge: "bg-quaternary", art: "/games/coup/duque.png" }],
+  ["Embaixador", { badge: "bg-tertiary", art: "/games/coup/embaixador.png" }],
+  ["Capitão", { badge: "bg-secondary", art: "/games/coup/capitao.png" }],
+  ["Condessa", { badge: "bg-brand", art: "/games/coup/condessa.png" }],
+  ["Assassino", { badge: "bg-contrast/12", art: "/games/coup/assassino.png" }],
 ]);
 
 function RoleBadge({ role }: { role: string }) {
@@ -161,15 +161,15 @@ export function formatCoupHistory(message: string, player?: string): Pick<GameHi
   const role = legacyLoss?.[1] ?? legacyBlock?.[1] ?? legacyProof?.[1]
     ?? / (?:como|com) ([^ ]+)\.$/.exec(message)?.[1]
     ?? /^(?:perdeu uma influência: |venceu o desafio .* e trocou a carta que mostrou: |desafiou .* e contestou o papel: )(.+)\.$/.exec(event)?.[1];
-  const color = role ? roles.get(role)?.badge : undefined;
-  if (!role || !color) return { message };
+  const art = role ? roles.get(role)?.art : undefined;
+  if (!role || !art) return { message };
   const description = legacyLoss ? `${player} perdeu uma influência`
     : legacyBlock ? `${player} bloqueou com`
     : legacyProof ? "A influência mostrada no desafio foi trocada"
     : message.slice(0, -(role.length + 1)).trimEnd().replace(/:$/, "");
   return {
     message: description,
-    card: <span role="img" aria-label={role} className={cn("block", color)} />,
+    card: <Image src={art} alt={role} width={36} height={56} unoptimized className="block object-contain" />,
   };
 }
 
@@ -181,7 +181,7 @@ function InfluenceArt({ role }: { role?: string }) {
   const art = role ? roles.get(role)?.art : undefined;
   return <span data-coup-flip className="absolute inset-0 rounded-[inherit] [transform-style:preserve-3d]">
     <span className={cardFace}>
-      <Image src={art ? `/games/coup/${art}` : cardBack} alt="" fill unoptimized loading="eager" className="object-contain" />
+      <Image src={art ?? cardBack} alt="" fill unoptimized loading="eager" className="object-contain" />
     </span>
     {art && <span className={cn(cardFace, "[transform:rotateY(180deg)]")}>
       <Image src={cardBack} alt="" fill unoptimized className="object-contain" />
@@ -446,8 +446,14 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                 {otherSeats.map((seat, index) => {
                   const { coins, hiddenCount, revealed } = court.seats[seat];
                   const [row, column] = seatPositions[otherSeats.length][index];
+                  const insetTopSeat = otherSeats.length === 5 && row === 1;
                   return (
-                    <li key={seat} style={{ gridRow: row, gridColumn: `${column} / span 4` }} className={cn("relative z-10 grid w-full min-w-0 justify-items-center", row === 1 && "translate-y-5 @[47rem]/coup:translate-y-0")}>
+                    <li key={seat} style={{ gridRow: row, gridColumn: `${column} / span 4` }} className={cn(
+                      "relative z-10 grid w-full min-w-0 justify-items-center",
+                      row === 1 && "translate-y-5 @[47rem]/coup:translate-y-0",
+                      insetTopSeat && column === 1 && "translate-x-0.5 @[30rem]/coup:translate-x-3 @[47rem]/coup:translate-x-[15%]",
+                      insetTopSeat && column === 9 && "-translate-x-0.5 @[30rem]/coup:-translate-x-3 @[47rem]/coup:-translate-x-[15%]",
+                    )}>
                           <CoupSeat state={state} participants={participants} seat={seat} coins={coins} stacked={hiddenCount === 2 && !revealed.length} playing={playing} play={visiblePlay} targeting={targeting}>
                         {Array.from({ length: hiddenCount }, (_, index) => <span key={index} role="img" aria-label="Oculta" data-coup-hidden className={cardShape}>
                           <InfluenceArt />
