@@ -357,6 +357,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   const canConfigure = playing && !!play && ownSeat !== undefined;
   const shortcut = (id: string) => settings.shortcuts.find(entry => entry.id === id)?.key;
   const turnName = state.players[state.turn].name;
+  const lastInfluence = court.seats[state.turn].hiddenCount === 1;
   const waiting = playing && !choices.length;
   const targetStatus = action ? `Quem vai ser o alvo? · ${coupActionLabels[action.id]}` : "";
   let status: ReactNode = state.heading;
@@ -367,12 +368,13 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   } else if (state.phase === "over" && state.winners.length === 1) {
     status = `${state.players[state.winners[0]].name} venceu a partida.`;
   } else if (answeringChallenge) {
-    const challenge = visiblePlay?.reactions.find(reaction => reaction.kind.startsWith("challenge"));
+    const challenge = visiblePlay?.reactions.find(reaction => reaction.kind === (pending?.block ? "challenge-block" : "challenge"));
     const challenger = challenge && state.players[challenge.seat].name;
-    status = choices.length ? challenger ? `${challenger} desafiou você.` : "Desafiaram você."
-      : `${turnName} precisa responder ao desafio.`;
+    if (choices.length) status = challenger ? `${challenger} desafiou você.` : "Desafiaram você.";
+    else status = lastInfluence ? `Resolvendo o desafio de ${turnName}.` : `${turnName} precisa responder ao desafio.`;
   } else if (state.phase === "loss") {
-    status = choices.length ? "Qual carta você vai perder?" : `${turnName} precisa revelar uma carta.`;
+    if (choices.length) status = "Qual carta você vai perder?";
+    else status = lastInfluence ? `${turnName} vai revelar a última influência.` : `${turnName} precisa revelar uma carta.`;
   } else if (state.phase === "exchange") {
     status = choices.length ? "Qual carta você vai devolver?" : `${turnName} está trocando cartas.`;
   } else if (pending) {

@@ -1763,6 +1763,55 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   await expect.poll(() => gameCommands[4]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "prove:0" });
   await bar.getByRole("button", { name: "Eu perco Duque" }).click();
   await expect.poll(() => gameCommands[5]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "card:1" });
+
+  state = driver.parse({ ...state as object, hands: [["Capitão"], ["Condessa", "Assassino"], ["Embaixador", "Duque"]],
+    shown: [["Duque"], [], []] });
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 6, state: driver.projectFor(state, 0) });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  await expect(bar.getByRole("status")).toHaveText("Resolvendo o desafio de Ana.");
+  await expect(bar.getByRole("group", { name: "Respostas à jogada" })).toHaveCount(0);
+  await hand.getByRole("img", { name: "Capitão", exact: true }).click();
+  await page.keyboard.press("p");
+  await page.keyboard.press("1");
+  expect(gameCommands).toHaveLength(6);
+
+  state = driver.apply(state, driver.automatic(state)!);
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 7, state: driver.projectFor(state, 0) });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  await expect(page.getByText("Ana venceu o desafio de Caio e trocou a carta que mostrou", { exact: true })).toBeVisible();
+  await expect(hand.getByRole("img", { name: "Duque · Influência perdida" })).toHaveCount(1);
+  await expect(hand.locator("[data-coup-hidden]")).toHaveCount(1);
+
+  state = driver.parse({ ...driver.create({ setup, options }, "Ana") as object, actor: 1, turn: 1, coins: [1, 7, 2],
+    hands: [["Capitão"], ["Condessa", "Assassino"], ["Embaixador", "Duque"]], shown: [["Duque"], [], []] });
+  move(1, "coup:0");
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 8, state: driver.projectFor(state, 0) });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  await expect(bar.getByRole("status")).toHaveText("Ana vai revelar a última influência.");
+  await expect(hand.getByRole("button")).toHaveCount(0);
+  state = driver.apply(state, driver.automatic(state)!);
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 9, state: driver.projectFor(state, 0) });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  await expect(hand.getByRole("img", { name: "Capitão · Influência perdida" })).toBeVisible();
+  await expect(bar.getByRole("status")).toHaveText("Vez de Caio");
+  expect(gameCommands).toHaveLength(6);
+
+  state = driver.parse({ ...driver.create({ setup, options }, "Ana") as object,
+    hands: [["Capitão", "Duque"], ["Condessa", "Assassino"], ["Embaixador", "Duque"]] });
+  move(0, "steal:2");
+  move(2, "block:Embaixador");
+  move(1, "challenge");
+  move(0, "prove:0");
+  move(1, "card:0");
+  move(0, "challenge");
+  loveRoom = gameRoomSchema.parse({
+    ...loveRoom, version: 10,
+    participants: [{ ...originalParticipants[0], seat: 2, displayName: "Caio" }],
+    state: driver.projectFor(state, 2),
+  });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  await expect(bar.getByRole("status")).toHaveText("Ana desafiou você.");
+  await expect(bar.getByRole("button", { name: "Eu mostro Embaixador" })).toBeEnabled();
 });
 
 test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async ({ page }) => {

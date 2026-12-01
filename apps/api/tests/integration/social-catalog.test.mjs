@@ -64,6 +64,14 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
     const sync = await getRoomSync(pool, actors[seat][0], lobby.code, started.version);
     assert.equal(sync.reset, true);
     assert.deepEqual(sync.frames, []);
+    if (game === "coup" && driver.automatic(state)) {
+      assert.deepEqual(sync.room.state.choices, []);
+      await pool.query("update game_matches set updated_at=now()-interval '2 seconds' where id=$1", [lobby.id]);
+      await Promise.all([advanceDeferredMatches(pool), advanceDeferredMatches(pool)]);
+      const { room } = await getRoomSync(pool, actors[seat][0], lobby.code);
+      assert.equal(room.version, version + 1);
+      continue;
+    }
     assert.ok(sync.room.state.choices.length > 0);
     const simulated = structuredClone(state);
     simulated.players[seat].kind = "normal";

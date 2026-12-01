@@ -26,6 +26,16 @@ function act(s, id, key, seat = s.turn, text) {
   assert.ok(d.authorize(s, seat, a), key);
   return d.apply(s, a);
 }
+function automaticCoup(state, key) {
+  const driver = gameDriver("coup");
+  const saved = driver.parse(JSON.parse(JSON.stringify(state)));
+  const action = { type: "social-choice", game: "coup", seat: state.turn, key };
+  assert.deepEqual(driver.projectFor(saved, state.turn).choices, []);
+  assert.equal(driver.decisionFor(saved, state.turn), null);
+  assert.deepEqual(driver.automatic(saved), action);
+  assert.equal(driver.authorize(saved, state.turn, action), false);
+  return driver.apply(saved, action);
+}
 for (const id of socialIds)
   test(
     id +
@@ -99,7 +109,7 @@ test("Coup: Assassinar custa três moedas e desafiar por engano pode custar duas
   assert.deepEqual(driver.projectFor(s, 0).coup, { ...court, ownHand: s.hands[0] });
   assert.deepEqual(driver.projectFor(s, 1).coup, { ...court, ownHand: ["Capitão"] });
   s = act(s, "coup", "pass");
-  s = act(s, "coup", "card:0");
+  s = automaticCoup(s, "card:0");
   assert.deepEqual(s.winners, [0]);
   assert.deepEqual(s.log.slice(-3), [
     "Pessoa 1 perdeu uma influência: Capitão.",
@@ -107,14 +117,50 @@ test("Coup: Assassinar custa três moedas e desafiar por engano pode custar duas
     "Pessoa 0 venceu a partida.",
   ]);
   assert.equal(s.coins[0], 0);
-  const x = setup("coup");
-  x.coins[0] = 10;
-  assert.deepEqual(
-    gameDriver("coup")
-      .projectFor(x, 0)
-      .choices.map((o) => o.key),
-    ["coup:1"],
-  );
+});
+test("Coup: a última influência responde ao desafio com prova ou perda automática", () => {
+  const initial = setup("coup");
+  initial.hands = [["Capitão"], ["Embaixador"]];
+  initial.shown = [["Condessa"], ["Assassino"]];
+  const stealing = act(initial, "coup", "steal:1");
+  const challengedAction = act(stealing, "coup", "challenge");
+  const proved = automaticCoup(challengedAction, "prove:0");
+  assert.equal(proved.hands[0].length, 1);
+  assert.deepEqual(proved.shown[0], ["Condessa"]);
+  assert.deepEqual(proved.cardEvents, [{ kind: "proof", seat: 0, role: "Capitão" }]);
+  const challengerLost = automaticCoup(proved, "card:0");
+  assert.deepEqual(challengerLost.shown[1], ["Assassino", "Embaixador"]);
+  assert.deepEqual(challengerLost.coins, [3, 0]);
+  assert.deepEqual(challengerLost.winners, [0]);
+
+  const bluff = { ...challengedAction, hands: [["Duque"], ["Embaixador"]] };
+  const yielded = automaticCoup(bluff, "card:0");
+  assert.deepEqual(yielded.shown[0], ["Condessa", "Duque"]);
+  assert.deepEqual(yielded.winners, [1]);
+
+  const blocked = act(stealing, "coup", "block:Embaixador");
+  const challengedBlock = act(blocked, "coup", "challenge");
+  const provedBlock = automaticCoup(challengedBlock, "prove:0");
+  assert.equal(provedBlock.hands[1].length, 1);
+  assert.deepEqual(automaticCoup(provedBlock, "card:0").winners, [1]);
+});
+
+test("Coup: Golpe obrigatório seleciona o único alvo e revela a última carta dele", () => {
+  const driver = gameDriver("coup");
+  const initial = setup("coup", 3);
+  initial.coins[0] = 10;
+  assert.deepEqual(driver.projectFor(initial, 0).choices.map(option => option.key), ["coup:1", "coup:2"]);
+  assert.equal(driver.automatic(initial), null);
+  initial.players[2].active = false;
+  initial.hands[1] = ["Duque"];
+  initial.hands[2] = [];
+  const hit = automaticCoup(initial, "coup:1");
+  assert.equal(hit.coins[0], 3);
+  assert.equal(hit.phase, "loss");
+  assert.equal(hit.reactionDeadline, undefined);
+  const resolved = automaticCoup(hit, "card:0");
+  assert.deepEqual(resolved.winners, [0]);
+  assert.deepEqual(resolved.cardEvents, [{ kind: "loss", seat: 1 }]);
 });
 test("Coup: quem tem a influência pode ceder o desafio à ação ou ao bloqueio", () => {
   const driver = gameDriver("coup");
@@ -275,7 +321,7 @@ test("Coup: rouba as moedas do alvo eliminado depois de perder o desafio ao bloq
     state = act(state, "coup", "block:Embaixador", 1);
     if (count === 3) state = act(state, "coup", "pass", 2);
     state = act(state, "coup", "challenge", 0);
-    state = act(state, "coup", "card:0", 1);
+    state = automaticCoup(state, "card:0");
     assert.equal(state.coins[0], initial.coins[0] + 2);
     assert.equal(state.coins[1], 0);
     assert.equal(state.players[1].active, false);

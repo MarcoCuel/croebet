@@ -198,6 +198,39 @@ function challenge(s: S, seat: number) {
   s.phase = "answer-challenge";
   s.turn = owner;
 }
+
+function turnChoices(s: S, seat: number) {
+  if (seat !== s.turn) return [];
+  if (s.phase === "action") {
+    const ops = s.coins[seat] >= 10
+      ? ["coup"]
+      : [
+          "income",
+          "aid",
+          "tax",
+          "exchange",
+          "steal",
+          ...(s.coins[seat] >= 3 ? ["kill"] : []),
+          ...(s.coins[seat] >= 7 ? ["coup"] : []),
+        ];
+    return ops.flatMap(k =>
+      ["kill", "coup", "steal"].includes(k)
+        ? others(s, seat)
+            .filter(target => k !== "steal" || s.coins[target] > 0)
+            .map(target => opt(k + ":" + target, names[k] + " · " + s.players[target].name))
+        : [opt(k, names[k] + (claim[k] ? " · " + claim[k] : ""))],
+    );
+  }
+  if (s.phase !== "answer-challenge" && s.phase !== "loss" && s.phase !== "exchange") return [];
+  const cards = s.hands[seat].map((role, index) => opt("card:" + index, role));
+  if (!s.challenge) return cards;
+  const role = s.challenge.counter ? s.blockRole : claim[s.action];
+  const slot = s.hands[seat].indexOf(role);
+  if (slot < 0) return cards;
+  const proof = opt("prove:" + slot, role);
+  return cards.length === 1 ? [proof] : [...cards, proof];
+}
+
 export const coup: Rules<S> = {
   id: "coup",
   schema,
@@ -279,39 +312,8 @@ export const coup: Rules<S> = {
       }
       return options;
     }
-    if (i !== s.turn || s.phase === "over") return [];
-    if (s.phase === "action") {
-      const ops =
-        s.coins[i] >= 10
-          ? ["coup"]
-          : [
-              "income",
-              "aid",
-              "tax",
-              "exchange",
-              "steal",
-              ...(s.coins[i] >= 3 ? ["kill"] : []),
-              ...(s.coins[i] >= 7 ? ["coup"] : []),
-            ];
-      return ops.flatMap((k) =>
-        ["kill", "coup", "steal"].includes(k)
-          ? others(s, i)
-              .filter((t) => k !== "steal" || s.coins[t] > 0)
-              .map((t) =>
-                opt(k + ":" + t, names[k] + " · " + s.players[t].name),
-              )
-          : [opt(k, names[k] + (claim[k] ? " · " + claim[k] : ""))],
-      );
-    }
-    if (s.challenge || s.phase === "loss" || s.phase === "exchange") {
-      const cards = s.hands[i].map((v, n) => opt("card:" + n, v));
-      if (!s.challenge) return cards;
-      const role = s.challenge.counter ? s.blockRole : claim[s.action];
-      const slot = s.hands[i].indexOf(role);
-      if (slot >= 0) cards.push(opt("prove:" + slot, role));
-      return cards;
-    }
-    return [];
+    const options = turnChoices(s, i);
+    return options.length === 1 ? [] : options;
   },
   move: (s, i, key) => {
     const [k, arg] = key.split("@", 1)[0].split(":");
@@ -367,7 +369,8 @@ export const coup: Rules<S> = {
       s.cardEvents.push({ kind: "loss", seat: i });
       log(s, `${s.players[i].name} perdeu uma influência: ${role}.`);
       if (!s.hands[i].length) {
-        if (s.after === "resolve" && s.action === "steal" && s.target === i) steal(s);
+        // A confirmed theft takes its coins before the eliminated target returns the rest.
+        if (s.action === "steal" && s.target === i && (s.after === "block" || s.after === "resolve")) steal(s);
         s.players[i].active = false;
         s.coins[i] = 0;
         log(s, `${s.players[i].name} ficou sem influência e saiu da disputa.`);
@@ -424,9 +427,13 @@ export const coup: Rules<S> = {
     declareBlock(s, i, arg);
   },
   systemAction: s => {
-    if (!reacting(s)) return undefined;
-    if (s.reactionDeadline === undefined) return "start-reactions";
-    if (expired(s)) return "timeout";
+    if (reacting(s)) {
+      if (s.reactionDeadline === undefined) return "start-reactions";
+      if (expired(s)) return "timeout";
+      return;
+    }
+    const options = turnChoices(s, s.turn);
+    if (options.length === 1) return options[0].key;
   },
   botSeat: s => reacting(s) ? s.queue.find(seat => s.players[seat].kind === "normal") : undefined,
   concurrentAction: action => action.game === "coup" && action.key.includes("@"),
