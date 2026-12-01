@@ -45,6 +45,7 @@ const schema = base.extend({
   keep: z.number(),
   cardEvents: z.array(coupCardEventSchema).optional(),
   proofSlot: z.number().int().nonnegative().optional(),
+  returnSlot: z.number().int().nonnegative().optional(),
   lastPlay: z.object({
     actor: z.number(),
     reactions: z.array(coupReactionSchema),
@@ -277,10 +278,10 @@ export const coup: Rules<S> = {
   id: "coup",
   schema,
   setup: (people) => {
-    const b = initial(people),
-      deck = shuffled([...roles, ...roles, ...roles]);
+    const copies = people.length <= 6 ? 3 : people.length <= 8 ? 4 : 5;
+    const deck = shuffled(roles.flatMap(role => Array<string>(copies).fill(role)));
     return {
-      ...b,
+      ...initial(people),
       phase: "action",
       hands: people.map(() => deck.splice(-2)),
       deck,
@@ -322,6 +323,7 @@ export const coup: Rules<S> = {
       ownHand: i === null ? [] : s.hands[i],
       ...(s.cardEvents?.length && { cardEvents: s.cardEvents }),
       ...(s.proofSlot !== undefined && s.cardEvents?.some(event => event.kind === "proof" && event.seat === i) && { proofSlot: s.proofSlot }),
+      ...(s.returnSlot !== undefined && s.cardEvents?.some(event => event.kind === "return" && event.seat === i) && { returnSlot: s.returnSlot }),
       ...(s.action && s.phase !== "action" && s.phase !== "over" ? {
         pending: playDetails(s, s.actor),
       } : {}),
@@ -356,6 +358,7 @@ export const coup: Rules<S> = {
     const [k, arg] = key.split("@", 1)[0].split(":");
     s.cardEvents = [];
     delete s.proofSlot;
+    delete s.returnSlot;
     if (s.phase === "action") {
       s.action = k;
       s.target = arg === undefined ? -1 : Number(arg);
@@ -425,7 +428,10 @@ export const coup: Rules<S> = {
       return;
     }
     if (s.phase === "exchange") {
-      s.deck.push(...s.hands[i].splice(Number(arg), 1));
+      const slot = Number(arg);
+      s.deck.push(...s.hands[i].splice(slot, 1));
+      s.cardEvents.push({ kind: "return", seat: i });
+      s.returnSlot = slot;
       if (s.hands[i].length === s.keep) {
         s.deck = shuffled(s.deck);
         log(s, `${s.players[i].name} concluiu a troca de cartas.`);

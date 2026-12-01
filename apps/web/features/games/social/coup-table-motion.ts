@@ -4,7 +4,13 @@ import { coupActionLabels, type SocialView } from "@croebet/shared";
 
 type Court = NonNullable<SocialView["coup"]>;
 type CoinSnapshot = { coins: number[]; pending: Court["pending"] };
-type TableSnapshot = CoinSnapshot & { step: number; ownHand: Court["ownHand"] };
+type ExchangeCard = { art: HTMLElement; x: number; y: number; width: number; height: number };
+type TableSnapshot = CoinSnapshot & {
+  step: number;
+  ownHand: Court["ownHand"];
+  ownSeat: number | undefined;
+  exchangeHand?: ExchangeCard[];
+};
 
 const cardLanding = 0.48;
 
@@ -62,9 +68,10 @@ function animateCoins(board: HTMLElement, court: Court, previous: CoinSnapshot, 
   return () => pieces.forEach(piece => piece.remove());
 }
 
-export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, court: Court, step: number,
+export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, court: Court,
+  { step, phase, turn }: Pick<SocialView, "step" | "phase" | "turn">,
   ownSeat: number | undefined, enabled: boolean, onAnimating?: (busy: boolean) => void, timeScale = 1) {
-  const previous = useRef<TableSnapshot>({ step, coins: court.seats.map(({ coins }) => coins), pending: court.pending, ownHand: court.ownHand });
+  const previous = useRef<TableSnapshot | null>(null);
   const activeTimeline = useRef<gsap.core.Timeline | null>(null);
   useLayoutEffect(() => { activeTimeline.current?.timeScale(timeScale); }, [timeScale]);
   const animate = useEffectEvent((previous: TableSnapshot) => {
@@ -76,8 +83,9 @@ export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, cour
     const origin = deck.getBoundingClientRect();
     const bounds = board.getBoundingClientRect();
     const context = gsap.context(() => {}, board);
-    const { timeline, removeCoins } = context.add(() => {
+    const { timeline, removeCoins, returnedCards } = context.add(() => {
       const timeline = gsap.timeline({ paused: true, defaults: { ease: "power2.inOut" } });
+      const returnedCards: HTMLElement[] = [];
 
       function draw(card: HTMLElement, at: number, faceUp: boolean) {
         const target = card.getBoundingClientRect();
@@ -146,6 +154,27 @@ export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, cour
           continue;
         }
 
+        if (event.kind === "return") {
+          const returned = previous.exchangeHand?.at(local ? court.returnSlot ?? -1 : -1);
+          const layer = board.querySelector("[data-coup-motion-layer]");
+          if (!returned || !layer) continue;
+          const card = document.createElement("span");
+          card.dataset.coupReturning = "";
+          card.className = "absolute top-0 left-0 overflow-hidden rounded-lg [perspective:700px]";
+          card.append(returned.art);
+          layer.append(card);
+          returnedCards.push(card);
+          gsap.set(card, { x: returned.x, y: returned.y, width: returned.width, height: returned.height, visibility: "hidden" });
+          timeline.set(card, { visibility: "visible" }, at)
+            .to(card, {
+              x: origin.left - bounds.left, y: origin.top - bounds.top,
+              width: origin.width, height: origin.height, rotation: -6, duration: cardLanding,
+            }, at);
+          if (local) timeline.to(returned.art, { rotationY: 180, duration: 0.28 }, at + 0.08);
+          timeline.set(card, { visibility: "hidden" }, at + cardLanding);
+          continue;
+        }
+
         const card = hidden[local ? court.proofSlot ?? 0 : 0];
         const proof = board.querySelector("[data-coup-proof]");
         const face = proof?.querySelector("[data-coup-flip]");
@@ -166,7 +195,7 @@ export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, cour
           .set(face, { clearProps: "transform" }, drawAt);
         draw(card, drawAt, local);
       }
-      return { timeline, removeCoins: animateCoins(board, court, previous, bounds, timeline) };
+      return { timeline, returnedCards, removeCoins: animateCoins(board, court, previous, bounds, timeline) };
     });
     if (!timeline.duration()) { context.revert(); return; }
     const finish = () => {
@@ -174,6 +203,7 @@ export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, cour
       activeTimeline.current = null;
       board.removeAttribute("data-coup-animating");
       removeCoins?.();
+      returnedCards.forEach(card => card.remove());
       onAnimating?.(false);
     };
     const skip = () => {
@@ -195,12 +225,23 @@ export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, cour
     };
   });
 
-  const snapshot = useEffectEvent(() => ({ step, coins: court.seats.map(({ coins }) => coins), pending: court.pending, ownHand: court.ownHand }));
+  const snapshot = useEffectEvent((): TableSnapshot => {
+    const current: TableSnapshot = { step, coins: court.seats.map(({ coins }) => coins), pending: court.pending, ownHand: court.ownHand, ownSeat };
+    const board = boardRef.current;
+    if (!enabled || phase !== "exchange" || !board) return current;
+    // React removes the chosen card before the next layout effect. Save the exchange hand before GSAP moves any of its cards.
+    const bounds = board.getBoundingClientRect();
+    current.exchangeHand = Array.from(board.querySelectorAll<HTMLElement>(`[data-coup-seat="${turn}"] [data-coup-hidden] [data-coup-flip]`), art => {
+      const { left, top, width, height } = art.getBoundingClientRect();
+      return { art: art.cloneNode(true) as HTMLElement, x: left - bounds.left, y: top - bounds.top, width, height };
+    });
+    return current;
+  });
   useLayoutEffect(() => {
     const last = previous.current;
     const current = snapshot();
     previous.current = current;
-    if (enabled && step === last.step + 1 && last.coins.length === current.coins.length) {
+    if (enabled && last && last.ownSeat === ownSeat && step === last.step + 1 && last.coins.length === current.coins.length) {
       return animate(last);
     }
   }, [enabled, ownSeat, step]);

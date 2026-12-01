@@ -1856,12 +1856,38 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   await expect(bar.getByRole("button", { name: "Eu perco Duque" })).toBeEnabled();
 });
 
+test("Coup: cria sala com dez vagas e dez bots", async ({ page }) => {
+  const gameId = "coup";
+  const code = "ABCDEF654321";
+  let creation: Record<string, unknown> | undefined;
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+  createRequest = input => {
+    creation = input;
+    loveRoom = lobbySchema.parse({
+      game: gameId, id: matchId, code, rulesVersion: gameDriver(gameId).rulesVersion,
+      version: 1, status: "lobby", state: null, hostId: id, participants: [],
+      options: input.options, capacity: input.capacity, development: input.development, bots: input.bots, onlyBots: input.onlyBots,
+    });
+    return loveRoom;
+  };
+  await page.goto(`/jogos/${gameId}?teste=1`);
+  await page.getByRole("button", { name: "Jogar", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Configurar sala" });
+  const capacity = dialog.getByRole("combobox", { name: "Número de jogadores" });
+  await expect(capacity.getByRole("option")).toHaveText(["2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+  await capacity.selectOption("10");
+  await dialog.getByRole("switch", { name: "Somente bots" }).click();
+  await expect(dialog.getByRole("combobox", { name: "Bots" })).toHaveValue("10");
+  await dialog.getByRole("button", { name: "Criar sala" }).click();
+  await expect.poll(() => creation).toMatchObject({ game: gameId, capacity: 10, bots: 10, onlyBots: true, development: true });
+});
+
 test("Coup: um avanço do teste resolve a janela de reação dos bots", async ({ page }) => {
   const gameId = "coup";
   const driver = gameDriver(gameId);
   const options = gameDefinitions[gameId].defaults;
   const code = "ABCDEF654321";
-  const setup = [1, 2, 3, 4, 5, 6].map(index => ({ name: `Bot ${index}`, kind: "normal" as const }));
+  const setup = Array.from({ length: 10 }, (_, index) => ({ name: `Bot ${index + 1}`, kind: "normal" as const }));
   const initial = driver.create({ setup, options }, "Admin");
   let state = driver.apply(initial, { type: "social-choice", game: gameId, seat: 0, key: "aid" });
   upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
@@ -1883,11 +1909,12 @@ test("Coup: um avanço do teste resolve a janela de reação dos bots", async ({
   });
 
   await page.goto(`/jogos/${gameId}?partida=${code}&teste=1`);
+  await expect(page.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem")).toHaveCount(10);
   const status = page.getByTestId("coup-table").locator("[data-game-actions]").getByRole("status");
   await expect(status).toHaveText("Bot 1 quer pedir ajuda externa. Aguardando respostas.");
   await openMatchOptions(page);
   await page.getByRole("button", { name: "Avançar jogada" }).click();
-  await expect(status).toHaveText(/^(Vez de Bot 2|Bot [2-6] bloqueou com Duque\. Aguardando respostas\.)$/);
+  await expect(status).toHaveText(/^(Vez de Bot 2|Bot (?:[2-9]|10) bloqueou com Duque\. Aguardando respostas\.)$/);
   expect(steps).toBe(1);
 });
 
@@ -1974,6 +2001,74 @@ test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async
   }
 });
 
+test("Coup: mesas de 7 a 10 pessoas mantêm os assentos separados e permitem escolher o décimo alvo", async ({ page }) => {
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+  for (const count of [7, 8, 9, 10]) {
+    const setup = Array.from({ length: count }, (_, seat) => ({
+      name: seat === 0 ? "Ana" : `Jogador ${seat + 1}`,
+      kind: "human" as const,
+    }));
+    const state = driver.create({ setup, options }, "Ana");
+    loveRoom = gameRoomSchema.parse({
+      id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 2,
+      capacity: count, options, hostId: id, development: true, status: "playing", bots: 0,
+      participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
+      state: driver.projectFor(state, 0),
+    });
+    await page.goto(`/jogos/${gameId}?partida=${code}`);
+    const seats = page.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem");
+    const sidebar = page.getByRole("region", { name: "Jogadores da mesa" });
+    await expect(seats).toHaveCount(count - 1);
+    await expect(sidebar.getByRole("listitem")).toHaveCount(count);
+    for (const [width, height] of [[320, 667], [390, 844], [1440, 768], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      const table = page.getByRole("region", { name: "Mesa de influências" });
+      const hand = table.getByRole("region", { name: "Sua mão" });
+      const boxes = await Promise.all([
+        ...(await seats.all()), hand, table.locator("[data-coup-deck]"), table.locator("[data-coup-treasury]"),
+      ].map(locator => locator.boundingBox()));
+      for (const [index, box] of boxes.entries()) {
+        expect(box).not.toBeNull();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+        for (const other of boxes.slice(index + 1)) {
+          expect(box!.x < other!.x + other!.width && box!.x + box!.width > other!.x
+            && box!.y < other!.y + other!.height && box!.y + box!.height > other!.y).toBe(false);
+        }
+      }
+      const overflow = await page.evaluate(() => ({
+        horizontal: document.documentElement.scrollWidth - innerWidth,
+        vertical: document.documentElement.scrollHeight - innerHeight,
+      }));
+      expect(overflow.horizontal).toBeLessThanOrEqual(1);
+      if (width === 1440) expect(overflow.vertical).toBeLessThanOrEqual(1);
+    }
+  }
+
+  const board = page.getByTestId("coup-table");
+  const steal = board.getByRole("button", { name: /^Roubar/ });
+  const tableTarget = board.getByRole("button", { name: "Escolher Jogador 10", exact: true });
+  const sidebarTarget = page.getByRole("button", { name: "Escolher Jogador 10 na lista de jogadores" });
+  for (const [index, confirm] of [
+    () => tableTarget.click(),
+    () => sidebarTarget.click(),
+    async () => {
+      await page.keyboard.type("10");
+      await expect(board.locator("[data-target-query]")).toHaveText("#10 · Jogador 10");
+      await page.keyboard.press("Enter");
+    },
+  ].entries()) {
+    await steal.click();
+    await confirm();
+    await expect.poll(() => gameCommands[index]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "steal:9" });
+    await page.reload();
+  }
+});
+
 test("Coup: receber renda e pagar assassinato movimentam moedas do tesouro", async ({ page }) => {
   const gameId = "coup";
   const driver = gameDriver(gameId);
@@ -2034,6 +2129,48 @@ test("Coup: receber renda e pagar assassinato movimentam moedas do tesouro", asy
   await expect(opponentRow.getByText("0 moedas", { exact: true })).toBeVisible();
   await expect(layer).toHaveAttribute("data-observed-coins", "4");
   await expect(layer.locator("img")).toHaveCount(0);
+});
+
+test("Coup: devolve as duas cartas da troca ao baralho com animação", async ({ page }) => {
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  const setup = ["Ana", "Beto"].map(name => ({ name, kind: "human" as const }));
+  const initial = driver.parse({ ...driver.create({ setup, options }, "Ana") as object,
+    hands: [["Assassino", "Embaixador"], ["Duque", "Capitão"]], deck: ["Condessa", "Capitão", "Duque"] });
+  const claim = driver.apply(initial, { type: "social-choice", game: gameId, seat: 0, key: "exchange" });
+  let state = driver.apply(claim, { type: "social-choice", game: gameId, seat: 1, key: "pass@1/claim" });
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+  loveRoom = gameRoomSchema.parse({
+    id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 4,
+    capacity: 2, options, hostId: id, development: true, status: "playing", bots: 0,
+    participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
+    state: driver.projectFor(state, 0),
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`/jogos/${gameId}?partida=${code}`);
+  const board = page.getByRole("region", { name: "Mesa de influências" });
+  const hand = board.getByRole("region", { name: "Sua mão" });
+  const returning = board.locator("[data-coup-returning]");
+  await expect.poll(() => roomWatches.some(watch => watch.code === code)).toBe(true);
+
+  for (const [role, art, slot, remaining] of [
+    ["Assassino", "assassino", 0, 3],
+    ["Duque", "duque", 2, 2],
+  ] as const) {
+    await hand.getByRole("button", { name: role, exact: true }).click();
+    await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "social-choice", game: gameId, seat: 0, key: `card:${slot}` });
+    state = driver.apply(state, { type: "social-choice", game: gameId, seat: 0, key: `card:${slot}` });
+    loveRoom = gameRoomSchema.parse({ ...loveRoom, version: loveRoom!.version + 1, state: driver.projectFor(state, 0) });
+    sockets.emit("room", { room: loveRoom, frames: [], reset: false });
+    await expect(returning).toBeVisible();
+    await expect(returning.locator("img").first()).toHaveAttribute("src", `/games/coup/${art}.png`);
+    await expect(board).toHaveAttribute("data-coup-animating", "");
+    await expect(returning).toHaveCount(0);
+    await expect(hand.locator("[data-coup-hidden]")).toHaveCount(remaining);
+  }
+  await expect(board.locator("[data-game-actions]").getByRole("status")).toHaveText("Vez de Beto");
 });
 
 test("Coup: termina a animação de prova e a perda antes de abrir o resultado", async ({ page }) => {

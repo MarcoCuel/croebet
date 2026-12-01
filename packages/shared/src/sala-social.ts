@@ -15,7 +15,7 @@ export const coupActionLabels = {
 export const socialSettings = {
   coup: {
     min: 2,
-    max: 6,
+    max: 10,
     title: "Coup",
     purpose:
       "Seja a última família com influência. Você pode reivindicar uma função mesmo sem ter a carta.",
@@ -72,6 +72,7 @@ export const coupCardEventSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("proof"), seat, role: z.string() }),
   z.object({ kind: z.literal("loss"), seat }),
   z.object({ kind: z.literal("draw"), seat }),
+  z.object({ kind: z.literal("return"), seat }),
 ]);
 export const socialActionSchema = z
   .object({
@@ -114,6 +115,7 @@ export const socialViewSchema = z
       lastPlay: coupPlaySchema.extend({ reactions: z.array(coupReactionSchema) }).optional(),
       cardEvents: z.array(coupCardEventSchema).optional(),
       proofSlot: z.number().int().nonnegative().optional(),
+      returnSlot: z.number().int().nonnegative().optional(),
       seats: z.array(z.object({
         coins: z.number().int().nonnegative(),
         hiddenCount: z.number().int().nonnegative(),

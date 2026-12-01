@@ -7,7 +7,7 @@ import { readMatchReplay } from "../../dist/modules/admin/match-history.js";
 import { tokenHash } from "../../dist/modules/auth/security.js";
 import { gameDriver } from "../../dist/modules/games/registry.js";
 import { validateDeploymentMatches } from "../../dist/modules/matches/deployment.js";
-import { advanceDeferredMatches, commandMatch, createMatch, getRoomSync, inviteLobbyPlayer, lobbyAction } from "../../dist/modules/matches/service.js";
+import { advanceDeferredMatches, commandMatch, createMatch, getRoomSync, inviteLobbyPlayer, lobbyAction, stepTest } from "../../dist/modules/matches/service.js";
 
 async function participant(pool, role) {
   const name = "Mesa_" + randomUUID().replaceAll("-", "").slice(0, 12);
@@ -97,5 +97,41 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
     assert.deepEqual(state.notes, []);
     assert.deepEqual(state.hand, []);
     assert.deepEqual(state.choices, []);
+  }
+});
+
+test("PostgreSQL Coup: salas de 2 a 10 bots iniciam, concluem e preservam o replay", async t => {
+  assert.ok(process.env.TEST_DATABASE_URL);
+  const { pool } = createDatabase(process.env.TEST_DATABASE_URL);
+  t.after(() => pool.end());
+  assert.equal((await pool.query("select environment from application_environment where id=1")).rows[0]?.environment, "test");
+  const host = await participant(pool, "admin");
+  const input = { game: "coup", options: gameDefinitions.coup.defaults, development: true, onlyBots: true };
+  await assert.rejects(createMatch(pool, ...host, { ...input, requestId: randomUUID(), capacity: 11, bots: 11 }));
+
+  for (const [bots, deckCount] of [[2, 11], [3, 9], [4, 7], [5, 5], [6, 3], [7, 6], [8, 4], [9, 7], [10, 5]]) {
+    await t.test(`${bots} bots`, async () => {
+      // A sala pode começar com algumas vagas vazias.
+      const capacity = bots === 7 ? 10 : bots;
+      const lobby = await createMatch(pool, ...host, { ...input, requestId: randomUUID(), capacity, bots });
+      const started = await lobbyAction(pool, ...host, lobby.code, "start", { commandId: randomUUID(), expectedVersion: lobby.version });
+      assert.equal(started.capacity, capacity);
+      assert.equal(started.state.coup.deckCount, deckCount);
+      assert.deepEqual(started.state.coup.seats.map(seat => seat.hiddenCount), Array(bots).fill(2));
+      let version = started.version;
+      for (let step = 0; step < 2000; step++) {
+        await stepTest(pool, ...host, lobby.code, { commandId: randomUUID(), expectedVersion: version++ });
+        const { rows: [match] } = await pool.query("select status from game_matches where id=$1", [lobby.id]);
+        if (match.status === "finished") break;
+      }
+      const { room } = await getRoomSync(pool, host[0], lobby.code);
+      assert.equal(room.status, "finished");
+      const { rows: [{ game_id: gameId }] } = await pool.query("select game_id from game_matches where id=$1", [lobby.id]);
+      const replay = await readMatchReplay(pool, gameId, lobby.id, 0, 100);
+      assert.equal(replay.match.players.length, bots);
+      assert.equal(replay.frames[0].state.coup.deckCount, deckCount);
+      assert.equal(replay.finalState.winners.length, 1);
+      assert.ok(replay.frames.every(({ state }) => state.coup.seats.length === bots && state.coup.ownHand.length === 0));
+    });
   }
 });

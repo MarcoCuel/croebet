@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gameDriver } from "../dist/modules/games/registry.js";
-import { socialIds, socialSettings, gameDefinitions } from "@croebet/shared";
+import { socialIds, socialSettings, gameDefinitions, socialViewSchema } from "@croebet/shared";
 function setup(id, n = socialSettings[id].min, options = gameDefinitions[id].defaults) {
   return gameDriver(id).create(
     {
@@ -64,6 +64,39 @@ for (const id of socialIds)
       }
     },
   );
+for (const [count, copies] of [[2, 3], [3, 3], [4, 3], [5, 3], [6, 3], [7, 4], [8, 4], [9, 5], [10, 5]]) {
+  test(`Coup: distribui duas influências e conclui a partida de ${count} bots`, () => {
+    const driver = gameDriver("coup");
+    let state = setup("coup", count);
+    assert.deepEqual(state.hands.map(hand => hand.length), Array(count).fill(2));
+    assert.deepEqual(state.coins, count === 2 ? [1, 2] : Array(count).fill(2));
+    assert.equal(state.deck.length, 5 * copies - 2 * count);
+    const expectedCards = ["Assassino", "Capitão", "Condessa", "Duque", "Embaixador"].flatMap(role => Array(copies).fill(role));
+    for (const seat of state.players.keys()) {
+      assert.deepEqual(socialViewSchema.parse(driver.projectFor(state, seat)).coup.ownHand, state.hands[seat]);
+      state = driver.replace(state, seat);
+    }
+    for (let step = 0; step < 2000; step++) {
+      const frame = socialViewSchema.parse(driver.project(state));
+      assert.equal(frame.coup.seats.length, count);
+      assert.equal(frame.coup.deckCount, state.deck.length);
+      assert.deepEqual(frame.coup.ownHand, []);
+      assert.deepEqual([...state.deck, ...state.hands.flat(), ...state.shown.flat()].sort(), expectedCards);
+      if (driver.finished(state)) break;
+      const action = driver.automatic(state);
+      assert.ok(action);
+      state = driver.apply(state, action);
+    }
+    assert.equal(state.phase, "over");
+    assert.deepEqual(state.players.flatMap((player, seat) => player.active ? [seat] : []), state.winners);
+    assert.equal(state.winners.length, 1);
+  });
+}
+
+test("Coup: recusa uma partida com onze jogadores", () => {
+  assert.throws(() => setup("coup", 11), /Quantidade de jogadores inválida/);
+});
+
 test("Coup: Assassinar custa três moedas e desafiar por engano pode custar duas influências", () => {
   const driver = gameDriver("coup");
   let s = setup("coup");
@@ -219,6 +252,18 @@ test("Coup: o Embaixador contestado pode ser mostrado, e só outra carta pode se
   assert.deepEqual(resolved.shown[1], ["Duque"]);
   assert.equal(resolved.phase, "exchange");
 
+  const firstReturn = act(resolved, "coup", "card:1");
+  const secondReturn = act(firstReturn, "coup", "card:0");
+  for (const [returned, slot] of [[firstReturn, 1], [secondReturn, 0]]) {
+    const publicCourt = driver.project(returned).coup;
+    assert.deepEqual(publicCourt.cardEvents, [{ kind: "return", seat: 0 }]);
+    assert.equal(publicCourt.returnSlot, undefined);
+    assert.equal(driver.projectFor(returned, 1).coup.returnSlot, undefined);
+    assert.equal(driver.projectFor(returned, 0).coup.returnSlot, slot);
+  }
+  assert.equal(secondReturn.phase, "action");
+  assert.equal(secondReturn.hands[0].length, 2);
+
   const identical = { ...challenged, hands: [["Embaixador", "Embaixador"], ...challenged.hands.slice(1)] };
   assert.equal(driver.automatic(identical).key, "prove:0");
   const bluff = { ...challenged, hands: [["Assassino", "Duque"], ...challenged.hands.slice(1)] };
@@ -269,12 +314,12 @@ test("Coup: reações públicas identificam os assentos até a próxima declara�
 test("Coup: respostas simultâneas preservam o prazo e comandos ficam vinculados à janela", t => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
   const driver = gameDriver("coup");
-  const initial = setup("coup", 4);
+  const initial = setup("coup", 10);
   const claim = act(initial, "coup", "steal:1");
   const reaction = (seat, key) => ({ type: "social-choice", game: "coup", seat, key });
-  const challenge = reaction(3, "challenge@1/claim");
-  assert.ok(driver.authorize(claim, 3, challenge));
-  assert.equal(driver.decisionFor(claim, 3).key, "1/claim");
+  const challenge = reaction(9, "challenge@1/claim");
+  assert.ok(driver.authorize(claim, 9, challenge));
+  assert.equal(driver.decisionFor(claim, 9).key, "1/claim");
   assert.equal(driver.decisionFor(claim, 0), null);
   assert.equal(driver.concurrentActions(challenge), true);
   assert.equal(driver.concurrentActions(reaction(0, "prove:0")), false);
@@ -283,23 +328,23 @@ test("Coup: respostas simultâneas preservam o prazo e comandos ficam vinculados
   t.mock.timers.tick(5_000);
   const accepted = act(claim, "coup", "pass", 2);
   assert.equal(driver.decisionFor(accepted, 2), null);
-  assert.equal(driver.decisionFor(accepted, 3).key, "1/claim");
+  assert.equal(driver.decisionFor(accepted, 9).key, "1/claim");
   assert.equal(driver.project(driver.parse(JSON.parse(JSON.stringify(accepted)))).deadline, 16_000);
-  assert.ok(driver.authorize(accepted, 3, challenge));
+  assert.ok(driver.authorize(accepted, 9, challenge));
   const challenged = driver.apply(accepted, challenge);
   assert.equal(driver.project(challenged).deadline, null);
   assert.equal(driver.authorize(challenged, 1, reaction(1, "challenge@1/claim")), false);
 
   const declaringBlock = act(accepted, "coup", "block:Embaixador", 1);
   t.mock.timers.tick(10_000);
-  assert.equal(driver.authorize(declaringBlock, 3, challenge), false);
+  assert.equal(driver.authorize(declaringBlock, 9, challenge), false);
   assert.equal(driver.authorize(declaringBlock, 3, reaction(3, "timeout")), false);
   const awaitingBlockChallenge = driver.apply(declaringBlock, driver.automatic(declaringBlock));
   assert.equal(awaitingBlockChallenge.phase, "challenge-block");
   assert.equal(driver.project(awaitingBlockChallenge).deadline, 31_000);
   assert.ok(driver.authorize(awaitingBlockChallenge, 0, reaction(0, "challenge@1/challenge-block")));
-  assert.ok(driver.authorize(awaitingBlockChallenge, 3, reaction(3, "challenge@1/challenge-block")));
-  assert.equal(driver.authorize(awaitingBlockChallenge, 3, challenge), false);
+  assert.ok(driver.authorize(awaitingBlockChallenge, 9, reaction(9, "challenge@1/challenge-block")));
+  assert.equal(driver.authorize(awaitingBlockChallenge, 9, challenge), false);
   t.mock.timers.tick(15_000);
   const resolved = driver.apply(awaitingBlockChallenge, driver.automatic(awaitingBlockChallenge));
   assert.equal(resolved.phase, "action");

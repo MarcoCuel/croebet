@@ -24,6 +24,8 @@ import { DixitCard } from "./face";
 
 const rules = {
   coup: [
+    `Jogue com ${socialSettings.coup.min} a ${socialSettings.coup.max} pessoas. Cada pessoa recebe duas influências dos mesmos cinco personagens.`,
+    "O baralho tem 15 cartas para 2 a 6 pessoas, 20 para 7 a 8 e 25 para 9 a 10.",
     "Use Renda, Ajuda externa ou Golpe, ou declare uma ação de personagem. A mesa pode desafiar a influência declarada ou bloquear certas ações.",
     "Quem perde um desafio revela uma influência. Com sete moedas você pode dar um golpe e, a partir de dez, ele é obrigatório.",
     "Vence quem conservar a última influência.",
@@ -78,6 +80,8 @@ function Players({ state, participants, ownSeat, playing, targeting }: {
   targeting?: PlayerTargetSelection;
   state: SocialView; participants: readonly { seat: number; username?: string; avatarUrl: string | null }[]; ownSeat?: number; playing: boolean;
 }) {
+  const compact = state.game === "coup" && state.players.length > 6;
+  const avatarSize = compact ? "size-7" : "size-9";
   return <section aria-label="Jogadores da mesa" className="max-h-[min(45dvh,23rem)] shrink-0 overflow-y-auto overscroll-contain rounded-panel bg-surface p-2" data-lenis-prevent>
     <ul className="space-y-1">
       {state.players.map((player, seat) => {
@@ -86,11 +90,11 @@ function Players({ state, participants, ownSeat, playing, targeting }: {
         const coupSeat = state.coup?.seats[seat];
         const target = targeting?.seats.includes(seat) ? targeting : undefined;
         return <li key={seat} data-player-seat={seat} data-target-preview={targeting?.selected === seat || undefined}
-          className="relative flex min-w-0 items-center gap-2 rounded-panel p-2" aria-current={current || undefined}>
+          className={cn("relative flex min-w-0 items-center gap-2 rounded-panel", compact ? "p-1.5" : "p-2")} aria-current={current || undefined}>
           <div className="relative shrink-0">
-            {target ? <ProfileAvatar profile={profile} className="size-9" /> :
+            {target ? <ProfileAvatar profile={profile} className={avatarSize} /> :
               <ProfileLink profile={profile} aria-label={player.name} className="block">
-                <ProfileAvatar profile={profile} className={cn("size-9", current && "ring-2 ring-brand", !player.active && "opacity-50")} />
+                <ProfileAvatar profile={profile} className={cn(avatarSize, current && "ring-2 ring-brand", !player.active && "opacity-50")} />
               </ProfileLink>}
             {!coupSeat && player.kind !== "human" && <span role="img" aria-label="Bot" title="Bot" className="absolute -top-1 -left-1 rounded-full bg-surface">
               <Bot className="size-4" aria-hidden="true" />
