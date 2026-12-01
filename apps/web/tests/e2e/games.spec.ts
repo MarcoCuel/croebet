@@ -1525,7 +1525,7 @@ for (const moduleId of socialIds) {
       await expect(seats.getByRole("img", { name: "Oculta", exact: true })).toHaveCount(2);
       const deck = board.getByRole("img", { name: "Baralho", exact: true });
       const deckArt = deck.locator("img");
-      const firstCard = ownHand.getByRole("img", { name: projection.coup!.ownHand[0], exact: true }).first();
+      const firstCard = ownHand.locator("[data-coup-hidden]").first();
       const faceArt = firstCard.locator("img").first();
       await expect(deckArt).toHaveAttribute("src", "/games/coup/card.png");
       await expect(faceArt).toHaveAttribute("src", /^\/games\/coup\/(assassino|capitao|condessa|duque|embaixador)\.png$/);
@@ -1545,7 +1545,9 @@ for (const moduleId of socialIds) {
       }
       await expect(deck).toHaveText(/11$/);
       await expect(firstCard).toBeVisible();
-      await expect(ownHand.getByRole("button")).toHaveCount(0);
+      const roleActions: Record<string, string> = { Duque: "tax", Capitão: "steal", Embaixador: "exchange", Assassino: "kill" };
+      const available = new Set(projection.choices.map(choice => choice.key.split("@", 1)[0].split(":")[0]));
+      await expect(ownHand.getByRole("button")).toHaveCount(projection.coup!.ownHand.filter(role => available.has(roleActions[role] ?? "")).length);
       const guide = board.getByRole("region", { name: "Ações do turno" });
       const bar = board.locator("[data-game-actions]");
       await expect(guide.getByRole("listitem")).toHaveCount(7);
@@ -1700,13 +1702,13 @@ for (const moduleId of socialIds) {
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 16, state: driver.projectFor(state, seat) });
       sockets.emit("room", { room: loveRoom, frames: [], reset: false });
       const lost = ownHand.getByRole("img", { name: "Condessa · Influência perdida", exact: true });
-      const remaining = ownHand.getByRole("img", { name: "Capitão", exact: true });
+      const remaining = ownHand.getByRole("button", { name: "Capitão · Roubar", exact: true });
       const lossMarker = lost.locator("[data-coup-loss-marker]");
       await expect(lossMarker).toHaveCSS("opacity", "1");
       const lostArt = lost.locator("img").first();
       await expect(lostArt).toHaveAttribute("src", "/games/coup/condessa.png");
       await expect(lostArt).toHaveCSS("filter", "none");
-      await expect(ownHand.getByRole("button")).toHaveCount(0);
+      await expect(remaining).toBeEnabled();
       await expect.poll(async () => {
         const [active, revealed] = await Promise.all([remaining.boundingBox(), lost.boundingBox()]);
         return active && revealed ? revealed.x - (active.x + active.width) : 0;
@@ -2028,6 +2030,61 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   await expect(bar.getByRole("button", { name: "Eu mostro Embaixador" })).toBeEnabled();
   await expect(bar.getByRole("button", { name: "Eu perco Embaixador" })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "Eu perco Duque" })).toBeEnabled();
+});
+
+test("Coup: declara a ação ao clicar na própria influência", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  const setup = ["Ana", "Beto", "Caio"].map(name => ({ name, kind: "human" as const }));
+  const deal = (hands: string[][], extra: Record<string, unknown> = {}) => driver.parse({
+    ...driver.create({ setup, options }, "Ana") as object, hands, ...extra,
+  });
+  let state = deal([["Duque", "Capitão"], ["Condessa", "Assassino"], ["Embaixador", "Duque"]]);
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+  loveRoom = gameRoomSchema.parse({
+    id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 2,
+    capacity: 3, options, hostId: id, development: true, status: "playing", bots: 0,
+    participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
+    state: driver.projectFor(state, 0),
+  });
+  await page.goto(`/jogos/${gameId}?partida=${code}`);
+  const board = page.getByTestId("coup-table");
+  const bar = board.locator("[data-game-actions]");
+  const hand = board.getByRole("region", { name: "Sua mão" });
+  const seats = board.getByRole("list", { name: "Assentos da mesa" });
+  const duque = hand.getByRole("button", { name: "Duque · Imposto", exact: true });
+  const capitao = hand.getByRole("button", { name: "Capitão · Roubar", exact: true });
+  await expect(duque).toBeEnabled();
+  await expect(duque).toHaveAttribute("aria-keyshortcuts", "I");
+  await expect(capitao).toHaveAttribute("aria-keyshortcuts", "R");
+
+  await duque.click();
+  await expect.poll(() => gameCommands[0]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "tax" });
+
+  await capitao.click();
+  await expect(bar.getByRole("status")).toHaveText(/^Quem vai ser o alvo\? · Roubar/);
+  expect(gameCommands).toHaveLength(1);
+  await seats.getByRole("button", { name: "Escolher Caio" }).click();
+  await expect.poll(() => gameCommands[1]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "steal:2" });
+  await expect(bar.getByRole("status")).toHaveText("Sua vez. Qual é a jogada?");
+
+  state = deal([["Assassino", "Condessa"], ["Duque", "Capitão"], ["Embaixador", "Duque"]]);
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 3, state: driver.projectFor(state, 0) });
+  await page.reload();
+  await expect(hand.getByRole("button")).toHaveCount(0);
+  await hand.getByRole("img", { name: "Assassino", exact: true }).click();
+  await expect(bar.getByRole("status")).toHaveText("Sua vez. Qual é a jogada?");
+  expect(gameCommands).toHaveLength(2);
+
+  state = deal([["Assassino", "Condessa"], ["Duque", "Capitão"], ["Embaixador", "Duque"]], { coins: [3, 2, 2] });
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 4, state: driver.projectFor(state, 0) });
+  await page.reload();
+  await hand.getByRole("button", { name: "Assassino · Assassinar", exact: true }).click();
+  await expect(bar.getByRole("status")).toHaveText(/^Quem vai ser o alvo\? · Assassinar/);
 });
 
 test("Coup: cria sala com dez vagas e dez bots", async ({ page }) => {

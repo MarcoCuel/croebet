@@ -316,7 +316,7 @@ function CoupSeat({ state, participants, seat, coins, stacked, playing, play, ta
         <CoupCoinCount coins={coins} />
       </div>
       <div className="flex items-end justify-center gap-1">
-        <span aria-hidden="true" data-coup-coins={seat} className={cn("relative w-8 shrink-0 max-sm:absolute max-sm:bottom-0 max-sm:w-0 max-sm:[&>img]:hidden", compact && "w-4 sm:w-6 [&>img]:w-5 sm:[&>img]:w-6")}>
+        <span aria-hidden="true" data-coup-coins={seat} className={cn("relative w-8 shrink-0 max-sm:absolute max-sm:bottom-0 max-sm:w-0 max-sm:[&>img]:hidden", compact && "w-4 sm:w-7 [&>img]:w-5 sm:[&>img]:w-6")}>
           {Array.from({ length: Math.min(coins, 6) }, (_, index) =>
             <CoinPiece key={index} style={{ bottom: 2 + index * 5 }} />)}
         </span>
@@ -412,13 +412,14 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
     const direct = options.length === 1 ? options[0] : onTurn && choices.find(choice => choice.key === entry.id);
     const targeted = options.length > 1;
     const selected = action?.id === entry.id;
-    const run = busy || (!direct && !targeted) ? undefined : () => {
+    const available = Boolean(direct || targeted);
+    const run = busy || !available ? undefined : () => {
       if (direct) {
         setTargetPrompt(undefined);
         choose(direct);
       } else setTargetPrompt(selected ? undefined : { step: state.step, action: entry.id, selected: null });
     };
-    return { ...entry, targeted, selected, run };
+    return { ...entry, available, targeted, selected, run };
   });
   const settings = useGameActionBar("coup", [
     ...actions.map(({ id, defaultKey, run }) => ({ id, label: coupActionLabels[id], defaultKey, run: targeting ? undefined : run })),
@@ -489,13 +490,26 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
       <CoupSeat state={state} participants={participants} seat={ownSeat} coins={ownPlayer.coins} stacked={court.ownHand.length === 2 && !ownPlayer.revealed.length} playing={playing} play={visiblePlay}>
         {court.ownHand.map((role, index) => {
           const choice = answeringChallenge ? undefined : choices.find(option => option.key === `card:${index}`);
-          const key = choice && shortcut(choice.key);
-          return choice ? (
-            <Button key={index} variant="flat" aria-label={role} aria-keyshortcuts={key} title={key ? `${role} (${shortcutLabel(key)})` : role} data-coup-hidden disabled={busy} onClick={() => choose(choice)}
-              className={cn(cardShape, "p-0 enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")}>
+          if (choice) {
+            const key = shortcut(choice.key);
+            return (
+              <Button key={index} variant="flat" aria-label={role} aria-keyshortcuts={key} title={key ? `${role} (${shortcutLabel(key)})` : role} data-coup-hidden disabled={busy} onClick={() => choose(choice)}
+                className={cn(cardShape, "p-0 enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")}>
+                <InfluenceArt role={role} />
+              </Button>
+            );
+          }
+          const playable = onTurn ? actions.find(entry => entry.role === role && entry.available) : undefined;
+          if (!playable) return <span key={index} role="img" aria-label={role} data-coup-hidden className={cardShape}><InfluenceArt role={role} /></span>;
+          const key = canConfigure ? shortcut(playable.id) : undefined;
+          const label = `${role} · ${coupActionLabels[playable.id]}`;
+          return (
+            <Button key={index} variant="flat" aria-label={label} aria-keyshortcuts={key} title={key ? `${label} (${shortcutLabel(key)})` : label}
+              data-coup-hidden disabled={busy} onClick={() => playable.run?.()}
+              className={cn(cardShape, "p-0 enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")}>
               <InfluenceArt role={role} />
             </Button>
-          ) : <span key={index} role="img" aria-label={role} data-coup-hidden className={cardShape}><InfluenceArt role={role} /></span>;
+          );
         })}
         <RevealedInfluences roles={ownPlayer.revealed} />
       </CoupSeat>
@@ -616,7 +630,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                           "@[47rem]/coup:grid-cols-[3rem_calc(var(--coup-guide-width)-4.5rem-2*var(--border-width-hairline))]",
                           "transition-[width,background-color,border-color] duration-300 ease-in-out motion-reduce:transition-none",
                           "enabled:cursor-pointer enabled:hover:border-contrast focus-visible:border-secondary",
-                          selected ? "border-secondary bg-secondary" : "bg-contrast/6",
+                          selected ? "border-secondary bg-secondary/10" : "bg-contrast/6",
                           guideReduced && [
                             "@[47rem]/coup:relative @[47rem]/coup:z-20 @[47rem]/coup:disabled:pointer-events-auto",
                             "@[47rem]/coup:hover:w-(--coup-guide-width) @[47rem]/coup:focus-visible:w-(--coup-guide-width)",
