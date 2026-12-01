@@ -703,7 +703,7 @@ export async function trackTestPlayback(pool:Pool,actor:string,sessionHash:strin
  });
 }
 
-/** One persisted bot decision per interval, with a row lock shared by human commands.
+/** One persisted automatic step per interval, with a row lock shared by human commands.
  * Only-bot development playback remains controlled by test-step. */
 export async function advanceDeferredMatches(pool:Pool){
  for(const game of Object.keys(gameDefinitions) as GameId[]){

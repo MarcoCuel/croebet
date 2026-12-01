@@ -20,7 +20,7 @@ const roles = new Map([
   ["Embaixador", { badge: "bg-tertiary", art: "/games/coup/embaixador.png" }],
   ["Capitão", { badge: "bg-secondary", art: "/games/coup/capitao.png" }],
   ["Condessa", { badge: "bg-brand", art: "/games/coup/condessa.png" }],
-  ["Assassino", { badge: "bg-contrast/12", art: "/games/coup/assassino.png" }],
+  ["Assassino", { badge: "bg-[#795037]", art: "/games/coup/assassino.png" }],
 ]);
 
 function RoleBadge({ role }: { role: string }) {

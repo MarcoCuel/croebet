@@ -318,7 +318,7 @@ test("Coup: expira silêncios, permite bloquear Ajuda externa fora da fila e rec
   delete claim.reactionDeadline;
   const bootstrapped = driver.apply(claim, driver.automatic(claim));
   assert.equal(driver.project(bootstrapped).deadline, 16_000);
-  assert.equal(driver.automatic(driver.replace(bootstrapped, 2)).seat, 2);
+  assert.equal(driver.automatic(driver.replace(bootstrapped, 2)).key, "bot-reactions");
   t.mock.timers.tick(15_000);
   const resolved = driver.apply(bootstrapped, driver.automatic(bootstrapped));
   assert.deepEqual(resolved.coins, [4, 0, 2]);
@@ -331,6 +331,35 @@ test("Coup: expira silêncios, permite bloquear Ajuda externa fora da fila e rec
     "Pessoa 2 deixou passar a ação de Pessoa 0 (Roubar) por tempo esgotado.",
     "Pessoa 0 roubou 2 moedas de Pessoa 1.",
   ]);
+});
+
+test("Coup: todos os bots pendentes reagem no mesmo avanço automático", () => {
+  const driver = gameDriver("coup");
+  const initial = setup("coup", 6);
+  const bots = [1, 2, 4, 5];
+  const claim = bots.reduce((state, seat) => driver.replace(state, seat), act(initial, "coup", "tax"));
+  const action = driver.automatic(claim);
+  assert.equal(action.key, "bot-reactions");
+  assert.equal(driver.authorize(claim, action.seat, action), false);
+
+  const resolved = driver.apply(claim, action);
+  assert.equal(resolved.step, claim.step + 1);
+  assert.equal(resolved.round, claim.round);
+  if (resolved.phase === "claim") {
+    assert.equal(driver.automatic(resolved), null);
+    assert.deepEqual(resolved.queue, [3]);
+    assert.equal(resolved.reactionDeadline, claim.reactionDeadline);
+    assert.deepEqual(resolved.lastPlay.reactions.map(reaction => reaction.seat).sort(), bots);
+    assert.ok(resolved.lastPlay.reactions.every(reaction => reaction.kind === "accept" && !reaction.timedOut));
+    assert.ok(driver.decisionFor(resolved, 3));
+  } else {
+    assert.equal(resolved.phase, "answer-challenge");
+    assert.deepEqual(resolved.queue, []);
+    const reactions = resolved.lastPlay.reactions;
+    assert.equal(reactions.at(-1).kind, "challenge");
+    assert.ok(reactions.slice(0, -1).every(reaction => reaction.kind === "accept"));
+    assert.ok(reactions.every(reaction => bots.includes(reaction.seat) && !reaction.timedOut));
+  }
 });
 
 test("Coup: devolve o custo de Assassinar derrubado por desafio e mantém o custo após bloqueio", () => {

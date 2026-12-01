@@ -87,7 +87,6 @@ export interface Rules<S extends Base> {
   ) => { key: string; text?: string };
   expired?: (s: S) => boolean;
   systemAction?: (s: S) => string | undefined;
-  botSeat?: (s: S) => number | undefined;
   concurrentAction?: (action: SocialAction) => boolean;
   decisionKey?: (s: S, seat: number) => string;
 }

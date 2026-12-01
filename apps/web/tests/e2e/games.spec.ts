@@ -1856,6 +1856,41 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   await expect(bar.getByRole("button", { name: "Eu perco Duque" })).toBeEnabled();
 });
 
+test("Coup: um avanço do teste resolve a janela de reação dos bots", async ({ page }) => {
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  const setup = [1, 2, 3, 4, 5, 6].map(index => ({ name: `Bot ${index}`, kind: "normal" as const }));
+  const initial = driver.create({ setup, options }, "Admin");
+  let state = driver.apply(initial, { type: "social-choice", game: gameId, seat: 0, key: "aid" });
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+  loveRoom = gameRoomSchema.parse({
+    id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 2,
+    capacity: setup.length, options, hostId: id, development: true, status: "playing",
+    bots: setup.length, onlyBots: true, participants: [], state: driver.project(state),
+  });
+  let steps = 0;
+  await page.route(`**/api/v1/matches/${code}/test-playback`, route => route.fulfill({ json: { ok: true } }));
+  await page.route(`**/api/v1/matches/${code}/test-step`, async route => {
+    expect(route.request().postDataJSON().expectedVersion).toBe(2);
+    const action = driver.automatic(state);
+    expect(action?.type === "social-choice" && action.key).toBe("bot-reactions");
+    state = driver.apply(state, action!);
+    loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 3, state: driver.project(state) });
+    steps++;
+    await route.fulfill({ json: { ok: true } });
+  });
+
+  await page.goto(`/jogos/${gameId}?partida=${code}&teste=1`);
+  const status = page.getByTestId("coup-table").locator("[data-game-actions]").getByRole("status");
+  await expect(status).toHaveText("Bot 1 quer pedir ajuda externa. Aguardando respostas.");
+  await openMatchOptions(page);
+  await page.getByRole("button", { name: "Avançar jogada" }).click();
+  await expect(status).toHaveText(/^(Vez de Bot 2|Bot [2-6] bloqueou com Duque\. Aguardando respostas\.)$/);
+  expect(steps).toBe(1);
+});
+
 test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async ({ page }) => {
   const gameId = "coup";
   const driver = gameDriver(gameId);

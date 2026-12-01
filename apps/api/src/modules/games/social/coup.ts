@@ -199,6 +199,49 @@ function challenge(s: S, seat: number) {
   s.turn = owner;
 }
 
+function reactionChoices(s: S, seat: number) {
+  const options = [opt("pass", s.phase === "block" ? "Passar" : "Aceitar")];
+  if (s.phase !== "block") options.push(opt("challenge", "Desafiar"));
+  if (s.phase === "block" || canDefendClaim(s, seat)) {
+    options.push(...blocks(s).map(role => opt("block:" + role, "Bloquear como " + role)));
+  }
+  return options;
+}
+function react(s: S, seat: number, kind: string, role: string) {
+  if (kind === "challenge") {
+    recordReaction(s, seat, s.phase === "challenge-block" ? "challenge-block" : "challenge");
+    challenge(s, seat);
+    return;
+  }
+  if (kind === "pass") accept(s, seat);
+  else if (canDefendClaim(s, seat)) {
+    // Finish challenges to the action before opening challenges to the defense.
+    s.defense = role;
+  } else return declareBlock(s, seat, role);
+  s.queue = s.queue.filter(waiting => waiting !== seat);
+  proceed(s);
+}
+function pendingBots(s: S) {
+  return s.queue.filter(seat => s.players[seat].kind === "normal");
+}
+function reactAsBots(s: S) {
+  const phase = s.phase;
+  const replies = shuffled(pendingBots(s)).map(seat => ({
+    seat,
+    key: choose(reactionChoices(s, seat)).key,
+  }));
+  // Register simultaneous accepts before a challenge or block can close the window.
+  for (const { seat, key } of replies) {
+    if (key === "pass") react(s, seat, key, "");
+  }
+  for (const { seat, key } of replies) {
+    if (s.phase !== phase) break;
+    if (key === "pass") continue;
+    const [kind, role] = key.split(":");
+    react(s, seat, kind, role);
+  }
+}
+
 function turnChoices(s: S, seat: number) {
   if (seat !== s.turn) return [];
   if (s.phase === "action") {
@@ -304,12 +347,7 @@ export const coup: Rules<S> = {
     if (reacting(s)) {
       if (!s.queue.includes(i) || (s.players[i].kind === "human" && expired(s))) return [];
       const scope = reactionScope(s);
-      const options = [opt(`pass@${scope}`, s.phase === "block" ? "Passar" : "Aceitar")];
-      if (s.phase !== "block") options.push(opt(`challenge@${scope}`, "Desafiar"));
-      if (s.phase === "block" || canDefendClaim(s, i)) {
-        options.push(...blocks(s).map(role => opt(`block:${role}@${scope}`, "Bloquear como " + role)));
-      }
-      return options;
+      return reactionChoices(s, i).map(option => ({ ...option, key: `${option.key}@${scope}` }));
     }
     const options = turnChoices(s, i);
     return options.length === 1 ? [] : options;
@@ -405,36 +443,19 @@ export const coup: Rules<S> = {
       proceed(s);
       return;
     }
-    if (k === "pass") {
-      accept(s, i);
-      s.queue = s.queue.filter(seat => seat !== i);
-      proceed(s);
-      return;
-    }
-    if (k === "challenge") {
-      recordReaction(s, i, s.phase === "challenge-block" ? "challenge-block" : "challenge");
-      challenge(s, i);
-      return;
-    }
-    if (canDefendClaim(s, i)) {
-      // Finish challenges to the action before opening challenges to the defense.
-      s.defense = arg;
-      s.queue = s.queue.filter(seat => seat !== i);
-      proceed(s);
-      return;
-    }
-    declareBlock(s, i, arg);
+    if (k === "bot-reactions") return reactAsBots(s);
+    react(s, i, k, arg);
   },
   systemAction: s => {
     if (reacting(s)) {
       if (s.reactionDeadline === undefined) return "start-reactions";
       if (expired(s)) return "timeout";
+      if (pendingBots(s).length) return "bot-reactions";
       return;
     }
     const options = turnChoices(s, s.turn);
     if (options.length === 1) return options[0].key;
   },
-  botSeat: s => reacting(s) ? s.queue.find(seat => s.players[seat].kind === "normal") : undefined,
   concurrentAction: action => action.game === "coup" && action.key.includes("@"),
   decisionKey: s => reacting(s) ? reactionScope(s) : s.round + ":" + s.step,
   bot: (options) => {

@@ -93,7 +93,7 @@ export function socialDriver<S extends Base>(
       if (s.phase === "over") return null;
       const key = systemAction(s);
       if (key) return { type: "social-choice", game: rules.id, seat: s.turn, key };
-      const seat = rules.botSeat?.(s) ?? s.turn;
+      const seat = s.turn;
       const a = { type: "social-choice" as const, game: rules.id, seat };
       if (s.players[seat].kind === "human") return null;
       const opts = rules.choices(s, seat);
