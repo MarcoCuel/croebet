@@ -6,6 +6,8 @@ type Court = NonNullable<SocialView["coup"]>;
 type CoinSnapshot = { coins: number[]; pending: Court["pending"] };
 type TableSnapshot = CoinSnapshot & { step: number; ownHand: Court["ownHand"] };
 
+const cardLanding = 0.48;
+
 function animateCoins(board: HTMLElement, court: Court, previous: CoinSnapshot, bounds: DOMRect, timeline: gsap.core.Timeline) {
   const treasury = board.querySelector("[data-coup-treasury]");
   const layer = board.querySelector("[data-coup-motion-layer]");
@@ -15,6 +17,7 @@ function animateCoins(board: HTMLElement, court: Court, previous: CoinSnapshot, 
   const pieces: HTMLElement[] = [];
   const deltas = court.seats.map(({ coins }, seat) => coins - previous.coins[seat]);
   const seatStack = (seat: number) => board.querySelector(`[data-coup-coins="${seat}"]`);
+  let startAt = timeline.duration();
   function fly(from: Element | null, to: Element | null, amount: number) {
     if (!from || !to || !piece || !layer) return;
     const start = from.getBoundingClientRect();
@@ -29,11 +32,13 @@ function animateCoins(board: HTMLElement, court: Court, previous: CoinSnapshot, 
       const y = start.bottom - bounds.top - coin.offsetHeight / 2 - 8;
       const toX = x + end.left + (end.width - start.width) / 2 - start.left;
       const toY = y + end.bottom - start.bottom;
-      const at = index * 0.055;
-      timeline.set(coin, { x, y, opacity: 0 }, 0)
-        .set(coin, { opacity: 1 }, at)
-        .to(coin, { x: toX, y: toY, duration: 0.38 }, at)
-        .to(coin, { opacity: 0, duration: 0.12 }, at + 0.33);
+      const at = startAt + index * 0.08;
+      gsap.set(coin, { x, y, opacity: 0, scale: 0.9 });
+      timeline.to(coin, { opacity: 1, scale: 1.08, duration: 0.15 }, at)
+        .to(coin, { x: toX, duration: 0.56 }, at)
+        .to(coin, { y: Math.min(y, toY) - 18, duration: 0.25, ease: "power2.out" }, at)
+        .to(coin, { y: toY, scale: 0.92, duration: 0.31, ease: "power2.inOut" }, at + 0.25)
+        .to(coin, { opacity: 0, duration: 0.12 }, at + 0.5);
     }
   }
 
@@ -46,6 +51,7 @@ function animateCoins(board: HTMLElement, court: Court, previous: CoinSnapshot, 
       fly(seatStack(target), seatStack(actor), amount);
       deltas[actor] -= amount;
       deltas[target] += amount;
+      startAt = timeline.duration();
     }
   }
 
@@ -53,35 +59,37 @@ function animateCoins(board: HTMLElement, court: Court, previous: CoinSnapshot, 
     if (delta > 0) fly(treasury, seatStack(seat), delta);
     if (delta < 0) fly(seatStack(seat), treasury, -delta);
   }
-  const cleanup = () => pieces.forEach(piece => piece.remove());
-  timeline.eventCallback("onComplete", cleanup);
-  return cleanup;
+  return () => pieces.forEach(piece => piece.remove());
 }
 
-export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, court: Court, step: number, ownSeat: number | undefined, enabled: boolean) {
+export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, court: Court, step: number,
+  ownSeat: number | undefined, enabled: boolean, onAnimating?: (busy: boolean) => void, timeScale = 1) {
   const previous = useRef<TableSnapshot>({ step, coins: court.seats.map(({ coins }) => coins), pending: court.pending, ownHand: court.ownHand });
+  const activeTimeline = useRef<gsap.core.Timeline | null>(null);
+  useLayoutEffect(() => { activeTimeline.current?.timeScale(timeScale); }, [timeScale]);
   const animate = useEffectEvent((previous: TableSnapshot) => {
     const board = boardRef.current;
     const deck = board?.querySelector("[data-coup-deck]");
-    if (!board || !deck || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (!board || !deck || document.hidden || reduced.matches) return;
 
     const origin = deck.getBoundingClientRect();
     const bounds = board.getBoundingClientRect();
-    let removeCoins: (() => void) | undefined;
-    const context = gsap.context(() => {
-      const timeline = gsap.timeline({ defaults: { ease: "power2.inOut" } });
+    const context = gsap.context(() => {}, board);
+    const { timeline, removeCoins } = context.add(() => {
+      const timeline = gsap.timeline({ paused: true, defaults: { ease: "power2.inOut" } });
 
       function draw(card: HTMLElement, at: number, faceUp: boolean) {
         const target = card.getBoundingClientRect();
         const face = card.querySelector("[data-coup-flip]");
-        timeline.set(card, { visibility: "hidden" }, 0)
-          .set(card, { visibility: "visible", zIndex: 30 }, at)
-          .fromTo(card, { x: origin.left - target.left, y: origin.top - target.top }, { x: 0, y: 0, duration: 0.3 }, at)
-          .set(card, { clearProps: "transform,visibility,zIndex" }, at + 0.3);
+        gsap.set(card, { visibility: "hidden", x: origin.left - target.left, y: origin.top - target.top, rotation: -6 });
+        timeline.set(card, { visibility: "visible", zIndex: 30 }, at)
+          .to(card, { x: 0, y: 0, rotation: 0, duration: cardLanding }, at)
+          .set(card, { clearProps: "transform,visibility,zIndex" }, at + cardLanding);
         if (face && faceUp) {
-          timeline.set(face, { rotationY: 180 }, 0)
-            .to(face, { rotationY: 0, duration: 0.24 }, at + 0.12)
-            .set(face, { clearProps: "transform" }, at + 0.36);
+          gsap.set(face, { rotationY: 180 });
+          timeline.to(face, { rotationY: 0, duration: 0.32 }, at + 0.16)
+            .set(face, { clearProps: "transform" }, at + cardLanding);
         }
       }
 
@@ -106,22 +114,35 @@ export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, cour
             const [first, second] = previous.ownHand;
             const lostFirst = local && first !== second && second === court.ownHand[0];
             const start = lostFirst ? distance - offset : offset;
-            timeline.fromTo(remaining, { x: start }, { x: 0, duration: 0.28 }, at)
-              .fromTo(revealed, { x: -start }, { x: 0, duration: 0.28 }, at)
-              .set([remaining, revealed], { clearProps: "transform" }, at + 0.28);
+            timeline.fromTo(remaining, { x: start }, { x: 0, duration: 0.43 }, at)
+              .fromTo(revealed, { x: -start }, { x: 0, duration: 0.43 }, at)
+              .set(remaining, { clearProps: "transform" }, at + 0.43);
+          } else if (hidden.length === 0) {
+            const alreadyRevealed = hand.querySelector<HTMLElement>("[data-coup-revealed]:first-child");
+            if (alreadyRevealed && alreadyRevealed !== revealed) {
+              const distance = revealed.offsetLeft - alreadyRevealed.offsetLeft;
+              timeline.fromTo(alreadyRevealed, { x: distance }, { x: 0, duration: 0.43 }, at)
+                .fromTo(revealed, { x: -distance }, { x: 0, duration: 0.43 }, at)
+                .set(alreadyRevealed, { clearProps: "transform" }, at + 0.43);
+            }
           }
+          gsap.set(marker, { opacity: 0, scale: 0.85 });
+          timeline.to(revealed, { y: -10, duration: 0.21, ease: "power2.out" }, at)
+            .to(revealed, { y: 0, duration: 0.27 }, at + 0.27)
+            .set(revealed, { clearProps: "transform" }, at + 0.54);
           const showBack = !local || previous.ownHand.length === 0;
           if (showBack) {
-            timeline.fromTo(face, { rotationY: 180 }, { rotationY: 0, duration: 0.34 }, at)
-              .set(face, { clearProps: "transform" }, at + 0.34);
+            gsap.set(face, { rotationY: 180 });
+            timeline.to(face, { rotationY: 0, duration: 0.34 }, at + 0.13)
+              .set(face, { clearProps: "transform" }, at + 0.47);
           }
-          timeline.fromTo(marker, { opacity: 0 }, { opacity: 1, duration: 0.14 }, at + 0.2)
-            .set(marker, { clearProps: "opacity" }, at + 0.34);
+          timeline.to(marker, { opacity: 1, scale: 1, duration: 0.2, ease: "power2.out" }, at + 0.49)
+            .set(marker, { clearProps: "opacity,transform" }, at + 0.69);
           continue;
         }
 
         if (event.kind === "draw") {
-          hidden.slice(-2).forEach((card, index) => draw(card, at + index * 0.12, local));
+          hidden.slice(-2).forEach((card, index) => draw(card, at + index * 0.21, local));
           continue;
         }
 
@@ -130,27 +151,57 @@ export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, cour
         const face = proof?.querySelector("[data-coup-flip]");
         if (!card || !proof || !face) continue;
         const target = card.getBoundingClientRect();
+        const deckX = origin.left - bounds.left;
+        const deckY = origin.top - bounds.top;
+        const revealAt = at + 0.22;
+        const returnAt = revealAt + 0.32 + 0.42;
+        const drawAt = returnAt + 0.34;
+        gsap.set(face, { rotationY: 180 });
         timeline.set(proof, { x: target.left - bounds.left, y: target.top - bounds.top, visibility: "visible" }, at)
-          .fromTo(face, { rotationY: 180 }, { rotationY: 0, duration: 0.22 }, at)
-          .to(proof, { x: origin.left - bounds.left, y: origin.top - bounds.top, duration: 0.26 }, at + 0.48)
-          .to(face, { rotationY: 180, duration: 0.2 }, at + 0.54)
-          .set(proof, { clearProps: "transform,visibility" }, at + 0.74)
-          .set(face, { clearProps: "transform" }, at + 0.74);
-        draw(card, at + 0.74, local);
+          .to(proof, { x: deckX, y: deckY - origin.height * 0.24, scale: 1.13, duration: 0.32, ease: "power2.out" }, at)
+          .to(face, { rotationY: 0, duration: 0.32 }, revealAt)
+          .to(face, { rotationY: 180, duration: 0.25 }, returnAt)
+          .to(proof, { y: deckY, scale: 1, duration: 0.34 }, returnAt)
+          .set(proof, { clearProps: "transform,visibility" }, drawAt)
+          .set(face, { clearProps: "transform" }, drawAt);
+        draw(card, drawAt, local);
       }
-      removeCoins = animateCoins(board, court, previous, bounds, timeline);
-    }, board);
-    return () => {
-      context.revert();
+      return { timeline, removeCoins: animateCoins(board, court, previous, bounds, timeline) };
+    });
+    if (!timeline.duration()) { context.revert(); return; }
+    const finish = () => {
+      if (activeTimeline.current !== timeline) return;
+      activeTimeline.current = null;
+      board.removeAttribute("data-coup-animating");
       removeCoins?.();
+      onAnimating?.(false);
+    };
+    const skip = () => {
+      if (!document.hidden && !reduced.matches) return;
+      context.revert();
+      finish();
+    };
+    document.addEventListener("visibilitychange", skip);
+    reduced.addEventListener("change", skip);
+    activeTimeline.current = timeline;
+    board.setAttribute("data-coup-animating", "");
+    onAnimating?.(true);
+    timeline.eventCallback("onComplete", finish).timeScale(timeScale).play();
+    return () => {
+      document.removeEventListener("visibilitychange", skip);
+      reduced.removeEventListener("change", skip);
+      context.revert();
+      finish();
     };
   });
 
+  const snapshot = useEffectEvent(() => ({ step, coins: court.seats.map(({ coins }) => coins), pending: court.pending, ownHand: court.ownHand }));
   useLayoutEffect(() => {
     const last = previous.current;
-    previous.current = { step, coins: court.seats.map(({ coins }) => coins), pending: court.pending, ownHand: court.ownHand };
-    if (enabled && step === last.step + 1 && last.coins.length === court.seats.length) {
+    const current = snapshot();
+    previous.current = current;
+    if (enabled && step === last.step + 1 && last.coins.length === current.coins.length) {
       return animate(last);
     }
-  }, [court.ownHand, court.pending, court.seats, enabled, step]);
+  }, [enabled, ownSeat, step]);
 }

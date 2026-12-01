@@ -76,7 +76,7 @@ export function TestGame({game,initialRoom=null,rankings}:{game:GameRecord;initi
  {(!room || room.status==="lobby") && <LobbyScreen key={room?.id ?? "new"} development game={game} rankings={rankings} initial={{revision:code,match:null,lobby:room?.status==="lobby"?room:null,directory:{items:[],joined:[],owned:null,active:null},items:[],error:"",unavailable:false}} onTestOpen={setRoom} onTestStarted={openTest}/>}
  {room?.status==="abandoned" && <p role="status">Teste encerrado.</p>}
  {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || playback.animating || (!presentation.managesLive && !connected)} controls={controls} exit={exit} play={play} onAnimating={playback.setPresentationBusy} audio={audio}/>}
- {room && room.status!=="lobby" && !presentation.managesLive && <MatchResult onReplay={()=>setReplaying(true)} key={room.code} room={room} result={presentation.result(room)}/>}
+ {room && room.status!=="lobby" && !presentation.managesLive && !(room.game==="coup" && playback.animating) && <MatchResult onReplay={()=>setReplaying(true)} key={room.code} room={room} result={presentation.result(room)}/>}
  {error && <p role="alert" className="text-sm text-danger">{error}</p>}
  </div>;
 }

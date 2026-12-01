@@ -33,6 +33,7 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
   const [index,setIndex]=useState(0);
   const [playing,setPlaying]=useState(false);
   const [delay,setDelay]=useState(1000);
+  const [presenting,setPresenting]=useState(false);
   const [error,setError]=useState("");
   const [retry,setRetry]=useState(0);
   const [savedValidity, setSavedValidity] = useState<boolean>();
@@ -49,11 +50,11 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
     return ()=>{active=false;};
   },[initial,requestedOffset,retry,replayPath]);
   useEffect(()=>{
-    if(!playing||loading||!frame)return;
+    if(!playing||presenting||loading||!frame)return;
     if(index>=initial.match.frameCount-1)return;
     const timer=setTimeout(()=>setIndex(value=>value+1),delay);
     return ()=>clearTimeout(timer);
-  },[playing,loading,frame,index,delay,initial.match.frameCount]);
+  },[playing,presenting,loading,frame,index,delay,initial.match.frameCount]);
   function seek(value:number) {setPlaying(false);setError("");setIndex(value);}
   const match = { ...initial.match, validForStats: savedValidity ?? initial.match.validForStats };
   const participants = match.players.flatMap(player => player.userId ? [{ userId: player.userId, seat: player.seat, username: player.username ?? "", displayName: player.name, avatarUrl: player.avatarUrl }] : []);
@@ -80,9 +81,9 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
       <div className="grid min-w-0 gap-4">
         <Card className="grid gap-4">
           <h2 className="font-semibold">Reprodução</h2>
-          <ReplayControls index={index} count={match.frameCount} playing={playing && index < match.frameCount - 1} delay={delay} loading={loading} error={error} seek={seek} toggle={() => setPlaying(value => !value)} setDelay={setDelay} />
+          <ReplayControls index={index} count={match.frameCount} playing={playing && index < match.frameCount - 1} delay={delay} loading={loading} error={error} presenting={presenting} seek={seek} toggle={() => setPlaying(value => !value)} setDelay={setDelay} />
         </Card>
-        {error ? <Card role="alert" className="grid justify-items-start gap-4 text-sm">{error}<Button variant="secondary" size="sm" onClick={() => { setError(""); setRetry(value => value + 1); }}>Tentar novamente</Button></Card> : loading || !frame ? <Card role="status" className="text-sm text-muted">Carregando jogadas…</Card> : "choices" in frame.state ? <SocialBoard state={frame.state} name={socialSettings[frame.state.game].title} participants={match.players} replaying/> : <>
+        {error ? <Card role="alert" className="grid justify-items-start gap-4 text-sm">{error}<Button variant="secondary" size="sm" onClick={() => { setError(""); setRetry(value => value + 1); }}>Tentar novamente</Button></Card> : loading || !frame ? <Card role="status" className="text-sm text-muted">Carregando jogadas…</Card> : "choices" in frame.state ? <SocialBoard state={frame.state} name={socialSettings[frame.state.game].title} participants={match.players} replaying replayDelay={delay} onAnimating={setPresenting}/> : <>
           {"game" in frame.state && frame.state.game==="spyfall" ? <SpyfallBoard state={frame.state} participants={match.players}/> : "game" in frame.state && frame.state.game==="solo" ? <SoloTable state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={participants}/> : !("brutal" in frame.state) && !("game" in frame.state) ? <LoveTable state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={participants} /> : "brutal" in frame.state ? <Card className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Rodada {frame.state.round}</h2><Badge variant="secondary">{frame.state.phase === "over" ? "Fim da partida" : frame.state.phase === "summary" ? "Fim da rodada" : `Vez de ${match.players.find(player => player.seat === frame.state.turn)?.name ?? frame.state.players[frame.state.turn].name}`}</Badge></div>
             <div className="divide-y divide-contrast/6">{frame.state.players.map((player, seat) => {

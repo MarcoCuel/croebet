@@ -5,6 +5,9 @@ import type { GameRoom, GameRoomSync } from "@croebet/shared";
 import { lovePlaybackView } from "./love-letter/playback-view";
 import { standardLogLength } from "./standard-decision";
 
+const coupFrameSpacing = 220;
+const coupQueueLimit = 3;
+
 /** Public frames are presentation only. Commands always use the confirmed room. */
 export function useGamePlayback(viewerId?: string, initialRoom: GameRoom | null = null, cue?: () => void) {
   const [room, setRoom] = useState<GameRoom | null>(initialRoom);
@@ -40,7 +43,7 @@ export function useGamePlayback(viewerId?: string, initialRoom: GameRoom | null 
     cueFrame(next);
     setRoom(next);
     const summary = next.status !== "lobby" && next.state.phase === "summary";
-    timer.current = setTimeout(nextFrame, summary ? 2400 : 1400);
+    timer.current = setTimeout(nextFrame, next.game === "coup" ? coupFrameSpacing : summary ? 2400 : 1400);
   }, [stop, cueFrame]);
   useEffect(() => { resume.current = advance; }, [advance]);
   const setPresentationBusy = useCallback((busy: boolean) => {
@@ -54,6 +57,23 @@ export function useGamePlayback(viewerId?: string, initialRoom: GameRoom | null 
     const previous = confirmed.current;
     if (previous?.code === sync.room.code && previous.version > sync.room.version) return;
     confirmed.current = sync.room;
+    if (previous?.code === sync.room.code && previous.status === "playing" && sync.room.game === "coup" &&
+        (sync.room.status === "playing" || sync.room.status === "finished") &&
+        !document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      // Coup receives private snapshots, including after a local command.
+      // Repeated snapshots should neither cut an animation nor replay it.
+      if (previous.version === sync.room.version) {
+        if (!timer.current) setRoom(sync.room);
+        return;
+      }
+      if (sync.room.version !== previous.version + 1 || queue.current.length >= coupQueueLimit) {
+        queue.current = [sync.room];
+      } else {
+        queue.current.push(sync.room);
+      }
+      if (!timer.current) { setAnimating(true); advance(); }
+      return;
+    }
     if (previous?.code === sync.room.code && previous.version === sync.room.version) {
       if (sync.reset) { stop(); setAnimating(false); logLength.current = standardLogLength(sync.room.state); }
       if (!timer.current) setRoom(sync.room);

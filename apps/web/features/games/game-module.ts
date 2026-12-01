@@ -10,6 +10,7 @@ export type GameTableProps = {
   viewerId:string|null; busy:boolean; controls:ReactNode; exit:ReactNode;
   play:(action:GameAction)=>Promise<void>;
   replayControls?:ReactNode;
+  replayDelay?:number;
   onAnimating?:(busy:boolean)=>void;
   audio?:ReturnType<typeof useGameAudio>;
 };

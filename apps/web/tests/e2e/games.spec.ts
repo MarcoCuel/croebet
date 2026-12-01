@@ -1467,7 +1467,8 @@ for (const moduleId of socialIds) {
     } else if (moduleId === "coup") {
       const seats = board.getByRole("list", { name: "Assentos da mesa" });
       await expect(seats.getByRole("img", { name: "Oculta", exact: true })).toHaveCount(2);
-      const deckArt = board.getByRole("img", { name: "Baralho", exact: true }).locator("img");
+      const deck = board.getByRole("img", { name: "Baralho", exact: true });
+      const deckArt = deck.locator("img");
       const firstCard = ownHand.getByRole("img", { name: projection.coup!.ownHand[0], exact: true }).first();
       const faceArt = firstCard.locator("img").first();
       await expect(deckArt).toHaveAttribute("src", "/games/coup/card.png");
@@ -1475,7 +1476,18 @@ for (const moduleId of socialIds) {
       for (const art of [deckArt, faceArt]) {
         await expect.poll(() => art.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
       }
-      await expect(board.getByRole("img", { name: "Baralho", exact: true })).toHaveText(/11$/);
+      for (const card of [deck, firstCard, seats.getByRole("img", { name: "Oculta", exact: true }).first()]) {
+        await expect(card).toHaveCSS("overflow", "hidden");
+        await expect(card).not.toHaveCSS("border-radius", "0px");
+        const radius = await card.evaluate(element => getComputedStyle(element).borderRadius);
+        const faces = card.locator("[data-coup-flip] > span");
+        await expect(faces).toHaveCount(card === firstCard ? 2 : 1);
+        for (const face of await faces.all()) {
+          await expect(face).toHaveCSS("border-radius", radius);
+          expect(await face.evaluate(element => getComputedStyle(element, "::after").borderTopWidth)).toBe("1px");
+        }
+      }
+      await expect(deck).toHaveText(/11$/);
       await expect(firstCard).toBeVisible();
       await expect(ownHand.getByRole("button")).toHaveCount(0);
       const guide = board.getByRole("region", { name: "Ações do turno" });
@@ -1949,4 +1961,62 @@ test("Coup: receber renda e pagar assassinato movimentam moedas do tesouro", asy
   await expect(opponentRow.getByText("0 moedas", { exact: true })).toBeVisible();
   await expect(layer).toHaveAttribute("data-observed-coins", "4");
   await expect(layer.locator("img")).toHaveCount(0);
+});
+
+test("Coup: termina a animação de prova e a perda antes de abrir o resultado", async ({ page }) => {
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  const setup = ["Ana", "Beto"].map(name => ({ name, kind: "human" as const }));
+  const initial = driver.parse({ ...driver.create({ setup, options }, "Ana") as object,
+    hands: [["Capitão"], ["Duque"]], shown: [["Assassino"], ["Condessa"]] });
+  const stealing = driver.apply(initial, { type: "social-choice", game: gameId, seat: 0, key: "steal:1" });
+  const challenged = driver.apply(stealing, { type: "social-choice", game: gameId, seat: 1, key: "challenge@1/claim" });
+  const proved = driver.apply(challenged, driver.automatic(challenged)!);
+  const finished = driver.apply(proved, driver.automatic(proved)!);
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+  loveRoom = gameRoomSchema.parse({
+    id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 4,
+    capacity: 2, options, hostId: id, development: true, status: "playing", bots: 0,
+    participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
+    state: driver.projectFor(challenged, 0),
+  });
+  const opened = loveRoom;
+  const proofRoom = gameRoomSchema.parse({ ...opened, version: 5, state: driver.projectFor(proved, 0) });
+  const finalRoom = gameRoomSchema.parse({ ...opened, version: 6, status: "finished", state: driver.projectFor(finished, 0) });
+  function emit(room: typeof opened) {
+    loveRoom = room;
+    sockets.emit("room", { room, frames: [], reset: true });
+  }
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`/jogos/${gameId}?partida=${code}`);
+  const board = page.getByRole("region", { name: "Mesa de influências" });
+  const proof = board.locator("[data-coup-proof]");
+  const lost = board.getByRole("img", { name: "Duque · Influência perdida", exact: true });
+  const result = page.getByRole("dialog");
+  await expect.poll(() => roomWatches.some(watch => watch.code === code)).toBe(true);
+  emit(proofRoom);
+  await expect(proof).toBeVisible();
+  emit(proofRoom);
+  emit(finalRoom);
+  await expect(proof).toBeVisible();
+  await expect(lost).toHaveCount(0);
+  await expect(result).toHaveCount(0);
+  await expect(proof).toBeHidden();
+  await expect(lost).toBeVisible();
+  await expect(board).toHaveAttribute("data-coup-animating", "");
+  await expect(result).toHaveCount(0);
+  await expect(result).toBeVisible();
+  await expect(board).not.toHaveAttribute("data-coup-animating", "");
+
+  const watchesBeforeReload = roomWatches.length;
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  loveRoom = opened;
+  await page.reload();
+  await expect(board).toBeVisible();
+  await expect.poll(() => roomWatches.length).toBeGreaterThan(watchesBeforeReload);
+  emit(finalRoom);
+  await expect(result).toBeVisible();
+  await expect(board).not.toHaveAttribute("data-coup-animating", "");
 });

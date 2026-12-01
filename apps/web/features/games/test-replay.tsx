@@ -12,6 +12,7 @@ type Replay = ReturnType<typeof gameReplaySchema.parse>;
 export function TestReplay({ game, room, onClose }: { game: GameRecord; room: Exclude<GameRoom,{status:"lobby"}>; onClose:()=>void }) {
  const [initial,setInitial]=useState<Replay|null>(null),[page,setPage]=useState<Replay|null>(null);
  const [index,setIndex]=useState(0),[playing,setPlaying]=useState(false),[delay,setDelay]=useState(1000),[error,setError]=useState("");
+ const [presenting,setPresenting]=useState(false);
  const [retry,setRetry]=useState(0);
  const offset=Math.floor(index/100)*100;
  const visible=offset===0?initial:page;
@@ -23,14 +24,14 @@ export function TestReplay({ game, room, onClose }: { game: GameRecord; room: Ex
   return()=>{active=false;};
  },[room.code,offset,retry]);
  useEffect(()=>{
-  if(!playing || loading || error || !initial || index>=initial.match.frameCount-1)return;
+  if(!playing || presenting || loading || error || !initial || index>=initial.match.frameCount-1)return;
   const timer=setTimeout(()=>setIndex(i=>i+1),delay);
   return()=>clearTimeout(timer);
- },[playing,loading,error,initial,index,delay]);
+ },[playing,presenting,loading,error,initial,index,delay]);
  const Table=gamePresentations[room.game].Table;
- const replayControls=<ReplayControls index={index} count={initial?.match.frameCount ?? 0} playing={playing && index < (initial?.match.frameCount ?? 0)-1} delay={delay} loading={loading} error={error} seek={value=>{setPlaying(false);setIndex(value);}} toggle={()=>setPlaying(p=>!p)} setDelay={setDelay}/>;
+ const replayControls=<ReplayControls index={index} count={initial?.match.frameCount ?? 0} playing={playing && index < (initial?.match.frameCount ?? 0)-1} delay={delay} loading={loading} error={error} presenting={presenting} seek={value=>{setPlaying(false);setIndex(value);}} toggle={()=>setPlaying(p=>!p)} setDelay={setDelay}/>;
  return <div className="grid min-w-0 gap-4">
  {(error || loading || !frame) && <Button className="justify-self-end" variant="secondary" size="sm" onClick={onClose}>Voltar ao resultado</Button>}
- {error?<div role="alert">{error}<Button variant="secondary" onClick={()=>setRetry(r=>r+1)}>Tentar novamente</Button></div>:loading?<p role="status">Carregando jogadas…</p>:frame?<Table game={game} room={{...room,state:frame.state,status:"finished"}} viewerId={null} busy controls={null} exit={<Button variant="secondary" size="sm" onClick={onClose}>Voltar ao resultado</Button>} replayControls={replayControls} play={async()=>{}}/>:<p>Nenhuma jogada disponível.</p>}
+ {error?<div role="alert">{error}<Button variant="secondary" onClick={()=>setRetry(r=>r+1)}>Tentar novamente</Button></div>:loading?<p role="status">Carregando jogadas…</p>:frame?<Table game={game} room={{...room,state:frame.state,status:"finished"}} viewerId={null} busy controls={null} exit={<Button variant="secondary" size="sm" onClick={onClose}>Voltar ao resultado</Button>} replayControls={replayControls} replayDelay={delay} onAnimating={room.game==="coup"?setPresenting:undefined} play={async()=>{}}/>:<p>Nenhuma jogada disponível.</p>}
  </div>;
 }
