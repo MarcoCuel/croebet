@@ -1958,6 +1958,8 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   await page.reload();
   await expect(bar.getByRole("button", { name: "Eu duvido que você tenha um Capitão!" })).toBeEnabled();
   await expect(timer).toHaveText("0:03");
+  // O relógio fixo congela o ticker do GSAP; libere o tempo real antes das animações de prova.
+  await page.clock.setSystemTime(Date.now());
 
   move(2, "challenge");
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 5, participants: originalParticipants, state: driver.projectFor(state, 0) });
@@ -2030,6 +2032,20 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   await expect(bar.getByRole("button", { name: "Eu mostro Embaixador" })).toBeEnabled();
   await expect(bar.getByRole("button", { name: "Eu perco Embaixador" })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "Eu perco Duque" })).toBeEnabled();
+
+  // Duas cópias do papel contestado não podem ser comprovadas automaticamente: isso entregaria a mão.
+  state = driver.parse({ ...driver.create({ setup, options }, "Ana") as object,
+    hands: [["Embaixador", "Embaixador"], ["Condessa", "Assassino"], ["Duque", "Duque"]] });
+  move(0, "exchange");
+  move(1, "challenge");
+  expect(driver.automatic(state)).toBeNull();
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 11, state: driver.projectFor(state, 0) });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  await expect(bar.getByRole("status")).toHaveText("B Beto desafiou você.");
+  await expect(bar.getByRole("button", { name: "Eu mostro Embaixador" })).toBeEnabled();
+  await expect(bar.getByRole("button", { name: "Eu perco Embaixador" })).toHaveCount(0);
+  await bar.getByRole("button", { name: "Eu mostro Embaixador" }).click();
+  await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "prove:0" });
 });
 
 test("Coup: declara a ação ao clicar na própria influência", async ({ page }) => {

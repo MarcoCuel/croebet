@@ -271,7 +271,12 @@ test("Coup: o Embaixador contestado pode ser mostrado, e só outra carta pode se
   assert.equal(secondReturn.hands[0].length, 2);
 
   const identical = { ...challenged, hands: [["Embaixador", "Embaixador"], ...challenged.hands.slice(1)] };
-  assert.equal(driver.automatic(identical).key, "prove:0");
+  assert.equal(driver.automatic(identical), null);
+  assert.deepEqual(driver.projectFor(identical, 0).choices.map(choice => choice.key), ["prove:0"]);
+  assert.equal(driver.automatic(driver.replace(identical, 0)).key, "prove:0");
+  const identicalProof = driver.apply(identical, response("prove:0"));
+  assert.equal(identicalProof.hands[0].length, 2);
+  assert.ok(identicalProof.hands[0].includes("Embaixador"));
   const bluff = { ...challenged, hands: [["Assassino", "Duque"], ...challenged.hands.slice(1)] };
   assert.deepEqual(driver.projectFor(bluff, 0).choices.map(choice => choice.key), ["card:0", "card:1"]);
 });

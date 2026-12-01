@@ -291,6 +291,14 @@ function turnChoices(s: S, seat: number) {
   if (slot < 0) return cards;
   return [...cards.filter(card => card.label !== role), opt("prove:" + slot, role)];
 }
+/**
+ * With two hidden copies of the challenged role, proving is the only option.
+ * Resolving it automatically would expose that both cards are the same role,
+ * so the player confirms the proof instead.
+ */
+function duplicateProof(s: S, seat: number) {
+  return s.phase === "answer-challenge" && s.hands[seat].length > 1;
+}
 
 export const coup: Rules<S> = {
   id: "coup",
@@ -373,7 +381,7 @@ export const coup: Rules<S> = {
       return reactionChoices(s, i).map(option => ({ ...option, key: `${option.key}@${scope}` }));
     }
     const options = turnChoices(s, i);
-    return options.length === 1 ? [] : options;
+    return options.length === 1 && !duplicateProof(s, i) ? [] : options;
   },
   move: (s, i, key) => {
     const [k, arg] = key.split("@", 1)[0].split(":");
@@ -483,7 +491,7 @@ export const coup: Rules<S> = {
       return;
     }
     const options = turnChoices(s, s.turn);
-    if (options.length === 1) return options[0].key;
+    if (options.length === 1 && !duplicateProof(s, s.turn)) return options[0].key;
   },
   concurrentAction: action => action.game === "coup" && action.key.includes("@"),
   decisionKey: s => reacting(s) ? reactionScope(s) : s.round + ":" + s.step,

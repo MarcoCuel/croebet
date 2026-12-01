@@ -1,3 +1,4 @@
+
 "use client";
 
 import { Settings2, X } from "lucide-react";
@@ -11,14 +12,16 @@ import { readShortcut, shortcutLabel, type useGameActionBar } from "./use-game-a
 
 type ActionBarPreferences = ReturnType<typeof useGameActionBar>;
 
-// Margem lateral da barra fixa (`px-4`), usada para limitar o deslocamento.
 const barMargin = 16;
 
 export function GameActionPlayer({ profile }: { profile: ComponentProps<typeof ProfileAvatar>["profile"] }) {
-  return <span className="inline-block min-w-0 max-w-full align-baseline text-left whitespace-normal">
-    <ProfileAvatar profile={profile} className="inline-flex size-5 align-middle" />
-    {" "}<span className="wrap-anywhere">{profile.name}</span>
-  </span>;
+  return (
+    <span className="inline-block min-w-0 max-w-full align-baseline text-left whitespace-normal">
+      <ProfileAvatar profile={profile} className="inline-flex size-6 align-middle" />
+      {" "}
+      <span className="wrap-anywhere">{profile.name}</span>
+    </span>
+  );
 }
 
 export function GameActionBar({ children, status, inlineStatus = false, wide = false, contained = false, above, settings, anchor }: {
@@ -29,86 +32,160 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
   contained?: boolean;
   above?: ReactNode;
   settings?: ActionBarPreferences;
-  /** Mesa que a barra fixa acompanha, centralizando-a no meio da mesa. */
   anchor?: RefObject<HTMLElement | null>;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const anchored = !contained && !!anchor;
+
   useAnchoredOffset(anchored ? anchor : undefined, hostRef, panelRef);
+
   const compactWidth = "w-[min(20rem,calc(100%-1.5rem))] @[25rem]/game-actions:w-[25rem]";
-  const panelWidth = wide ? "w-[min(48rem,100%)]" : compactWidth;
+
   return (
-    <div ref={hostRef} className={cn(
-      "pointer-events-none z-30 @container/game-actions group/game-actions flex flex-col items-center gap-2",
-      contained ? "relative w-full shrink-0" : "fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] px-4",
-      anchored && "[&>*]:[transform:translateX(var(--game-action-offset,0px))]",
-    )} data-game-actions>
-      {above && (settings ? (
-        <div className={cn("flex justify-center", compactWidth)}>{above}</div>
-      ) : above)}
-      <div ref={panelRef} data-game-action-panel className={cn(
-        "pointer-events-auto max-w-full rounded-panel border border-contrast/6 bg-surface/95 p-2 shadow-lg backdrop-blur-md",
-        settings
-          ? cn(panelWidth, "grid h-[5.25rem] grid-cols-[minmax(0,1fr)_auto] grid-rows-[2rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1 p-1.5 @[25rem]/game-actions:h-14 @[25rem]/game-actions:grid-cols-[minmax(0,1fr)_auto_auto] @[25rem]/game-actions:grid-rows-1",
-            wide && "@[25rem]/game-actions:grid-cols-[minmax(7rem,1fr)_minmax(0,max-content)_auto]")
-          : cn("flex flex-wrap items-center justify-center [&:not(:has(button,summary))_h2]:p-2", inlineStatus ? "gap-2" : "gap-4", wide ? "w-xl" : "w-fit"),
-      )}>
-        {settings ? <>
-          <div className="col-start-1 row-start-1 max-h-full min-w-0 overflow-auto text-center text-sm leading-4 font-medium" data-lenis-prevent>
-            <div role="status" aria-live="polite" className="wrap-anywhere">
-              {status}
-            </div>
+    <div
+      ref={hostRef}
+      className={cn(
+        "pointer-events-none z-30 @container/game-actions group/game-actions flex flex-col items-center gap-2",
+        contained
+          ? "relative w-full shrink-0"
+          : "fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] px-4",
+        anchored && "[&>*]:[transform:translateX(var(--game-action-offset,0px))]",
+      )}
+      data-game-actions
+    >
+      {above && (
+        settings ? (
+          <div className={cn("flex justify-center", compactWidth)}>
+            {above}
           </div>
-          <div className={cn("col-span-full col-start-1 row-start-2 max-h-full min-w-0 overflow-auto @[25rem]/game-actions:col-span-1 @[25rem]/game-actions:col-start-2 @[25rem]/game-actions:row-start-1 empty:hidden", !wide && "@[25rem]/game-actions:max-w-[18rem]")} data-lenis-prevent>
-            {children && <div className="flex min-h-8 items-center justify-center-safe gap-2 text-center [&>form]:shrink-0">{children}</div>}
-          </div>
-          <ActionBarSettings settings={settings} />
-        </> : <>
-          {status && (
-            <div role="status" className={cn("px-2 py-1 text-center text-sm font-medium wrap-anywhere", inlineStatus ? "min-w-0 max-w-full" : "basis-full")}>
-              {status}
+        ) : above
+      )}
+
+      <div
+        ref={panelRef}
+        data-game-action-panel
+        className={cn(
+          "pointer-events-auto w-fit max-w-full rounded-panel border border-contrast/6 bg-surface/95 shadow-lg backdrop-blur-md",
+          settings
+            ? cn(
+                "grid min-h-[5.25rem] grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] items-center gap-x-2 gap-y-1 p-1.5",
+                "@[40rem]/game-actions:min-h-14",
+                "@[40rem]/game-actions:grid-cols-[minmax(7rem,1fr)_minmax(0,max-content)_auto]",
+                "@[40rem]/game-actions:grid-rows-1"
+              )
+            : cn(
+                "flex flex-wrap items-center justify-center p-2 [&:not(:has(button,summary))_h2]:p-2",
+                inlineStatus ? "gap-2" : "gap-4",
+                wide && "min-w-[min(36rem,100%)]"
+              )
+        )}
+      >
+        {settings ? (
+          <>
+            <div className="col-start-1 row-start-1 min-w-0 text-center text-sm leading-4 font-medium @[40rem]/game-actions:max-w-56">
+              <div role="status" aria-live="polite" className="wrap-anywhere">
+                {status}
+              </div>
             </div>
-          )}
-          {children}
-        </>}
+
+            <div
+              className={cn(
+                "col-span-full col-start-1 row-start-2 min-w-0 empty:hidden",
+                "@[40rem]/game-actions:col-span-1",
+                "@[40rem]/game-actions:col-start-2",
+                "@[40rem]/game-actions:row-start-1"
+              )}
+            >
+              {children && (
+                <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-center gap-2 text-center [&>*]:max-w-full [&>*]:shrink-0 [&>form]:flex-wrap">
+                  {children}
+                </div>
+              )}
+            </div>
+
+            <ActionBarSettings settings={settings} />
+          </>
+        ) : (
+          <>
+            {status && (
+              <div
+                role="status"
+                className={cn(
+                  "px-2 py-1 text-center text-sm font-medium wrap-anywhere",
+                  inlineStatus ? "min-w-0 max-w-full" : "basis-full"
+                )}
+              >
+                {status}
+              </div>
+            )}
+
+            {children}
+          </>
+        )}
       </div>
     </div>
   );
 }
 
-// A barra fixa permanece presa ao rodapé da janela, mas centraliza-se no meio
-// da mesa: com painéis laterais abertos, o centro da tela deixa de coincidir
-// com o centro da mesa. O deslocamento respeita a margem lateral e nunca
-// empurra o painel para fora da janela.
-function useAnchoredOffset(anchor: RefObject<HTMLElement | null> | undefined, host: RefObject<HTMLDivElement | null>, panel: RefObject<HTMLDivElement | null>) {
+function useAnchoredOffset(
+  anchor: RefObject<HTMLElement | null> | undefined,
+  host: RefObject<HTMLDivElement | null>,
+  panel: RefObject<HTMLDivElement | null>
+) {
   useLayoutEffect(() => {
     const element = host.current;
+
     if (!anchor || !element) return;
+
     let frame = 0;
+
     const measure = () => {
       frame = 0;
+
       const table = anchor.current;
       const bar = panel.current;
+
       if (!table || !bar) return;
+
       const viewport = document.documentElement.clientWidth;
       const tableBox = table.getBoundingClientRect();
-      const limit = Math.max(0, (viewport - 2 * barMargin - bar.getBoundingClientRect().width) / 2);
+
+      const limit = Math.max(
+        0,
+        (viewport - 2 * barMargin - bar.getBoundingClientRect().width) / 2
+      );
+
       const delta = tableBox.left + tableBox.width / 2 - viewport / 2;
-      element.style.setProperty("--game-action-offset", `${Math.min(limit, Math.max(-limit, delta))}px`);
+
+      element.style.setProperty(
+        "--game-action-offset",
+        `${Math.min(limit, Math.max(-limit, delta))}px`
+      );
     };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
+
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+
     measure();
+
     const observer = new ResizeObserver(schedule);
+
     if (anchor.current) observer.observe(anchor.current);
     if (panel.current) observer.observe(panel.current);
+
     window.addEventListener("resize", schedule);
     window.addEventListener("scroll", schedule, { passive: true });
+
     return () => {
       if (frame) cancelAnimationFrame(frame);
+
       observer.disconnect();
+
       window.removeEventListener("resize", schedule);
       window.removeEventListener("scroll", schedule);
+
       element.style.removeProperty("--game-action-offset");
     };
   }, [anchor, host, panel]);
@@ -118,23 +195,53 @@ function ActionBarSettings({ settings }: { settings: ActionBarPreferences }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="flat" size="icon-sm" className="col-start-2 row-start-1 size-6 @[25rem]/game-actions:col-start-3 @[25rem]/game-actions:size-9" aria-label="Configurar barra de ações" title="Configurar barra de ações">
+        <Button
+          variant="flat"
+          size="icon-sm"
+          className="col-start-2 row-start-1 size-6 shrink-0 @[40rem]/game-actions:col-start-3 @[40rem]/game-actions:size-9"
+          aria-label="Configurar barra de ações"
+          title="Configurar barra de ações"
+        >
           <Settings2 className="size-4" aria-hidden="true" />
         </Button>
       </DialogTrigger>
-      <DialogContent aria-describedby={undefined} onEscapeKeyDown={event => {
-        if (document.activeElement?.matches('[data-recording="true"]')) event.preventDefault();
-      }}>
-        <DialogTitle className="sr-only">Barra de ações</DialogTitle>
+
+      <DialogContent
+        aria-describedby={undefined}
+        onEscapeKeyDown={event => {
+          if (document.activeElement?.matches('[data-recording="true"]')) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <DialogTitle className="sr-only">
+          Barra de ações
+        </DialogTitle>
+
         <div className="mt-5 grid gap-5">
           {settings.shortcuts.length > 0 && (
             <fieldset className="grid gap-3">
-              <legend className="mb-4 text-sm font-medium text-muted">Atalhos deste jogo</legend>
+              <legend className="mb-4 text-sm font-medium text-muted">
+                Atalhos deste jogo
+              </legend>
+
               {settings.shortcuts.map(shortcut => (
-                <ShortcutInput key={shortcut.id} label={shortcut.label} shortcut={shortcut.key}
-                  onChange={key => settings.setShortcut(shortcut.id, key)} />
+                <ShortcutInput
+                  key={shortcut.id}
+                  label={shortcut.label}
+                  shortcut={shortcut.key}
+                  onChange={key => settings.setShortcut(shortcut.id, key)}
+                />
               ))}
-              <Button variant="secondary" size="sm" className="justify-self-start w-full" onClick={settings.resetShortcuts}>Restaurar atalhos</Button>
+
+              <Button
+                variant="secondary"
+                size="sm"
+                className="w-full justify-self-start"
+                onClick={settings.resetShortcuts}
+              >
+                Restaurar atalhos
+              </Button>
             </fieldset>
           )}
         </div>
@@ -159,45 +266,96 @@ function ShortcutInput({ label, shortcut, onChange }: {
     setRecording(true);
   }
 
-  return <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] items-center gap-2 text-sm">
-    <label htmlFor={id}>{label}</label>
-    <Input id={id} readOnly inputMode="none" className="text-sm" value={shortcut ? shortcutLabel(shortcut) : ""}
-      placeholder={recording ? "Pressione e solte" : "Sem atalho"} data-recording={recording}
-      aria-invalid={conflict || undefined} aria-describedby={conflict ? `${id}-conflict` : undefined}
-      onClick={startRecording} onFocus={startRecording} onBlur={() => {
-        pending.current = null;
-        setRecording(false);
-        setConflict(false);
-      }}
-      onKeyDown={event => {
-        if (!recording || event.key === "Tab" || event.nativeEvent.isComposing) return;
-        event.preventDefault();
-        if (event.repeat) return;
-        const shortcut = readShortcut(event.nativeEvent);
-        if (shortcut) pending.current = { code: event.code, shortcut };
-      }}
-      onKeyUp={event => {
-        if (!recording || !pending.current || pending.current.code !== event.code) return;
-        event.preventDefault();
-        const saved = onChange(pending.current.shortcut);
-        pending.current = null;
-        setConflict(!saved);
-        setRecording(!saved);
-      }}
-    />
-    <Button size="icon-sm" variant="flat" aria-label={`Remover atalho de ${label}`} disabled={!shortcut}
-      onClick={() => onChange("")}><X className="size-4" aria-hidden="true" /></Button>
-    {conflict && <p id={`${id}-conflict`} role="alert" className="col-span-full text-xs text-destructive">Esse atalho já está em uso.</p>}
-  </div>;
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] items-center gap-2 text-sm">
+      <label htmlFor={id}>{label}</label>
+
+      <Input
+        id={id}
+        readOnly
+        inputMode="none"
+        className="text-sm"
+        value={shortcut ? shortcutLabel(shortcut) : ""}
+        placeholder={recording ? "Pressione e solte" : "Sem atalho"}
+        data-recording={recording}
+        aria-invalid={conflict || undefined}
+        aria-describedby={conflict ? `${id}-conflict` : undefined}
+        onClick={startRecording}
+        onFocus={startRecording}
+        onBlur={() => {
+          pending.current = null;
+          setRecording(false);
+          setConflict(false);
+        }}
+        onKeyDown={event => {
+          if (!recording || event.key === "Tab" || event.nativeEvent.isComposing) return;
+
+          event.preventDefault();
+
+          if (event.repeat) return;
+
+          const shortcut = readShortcut(event.nativeEvent);
+
+          if (shortcut) {
+            pending.current = { code: event.code, shortcut };
+          }
+        }}
+        onKeyUp={event => {
+          if (!recording || !pending.current || pending.current.code !== event.code) return;
+
+          event.preventDefault();
+
+          const saved = onChange(pending.current.shortcut);
+
+          pending.current = null;
+
+          setConflict(!saved);
+          setRecording(!saved);
+        }}
+      />
+
+      <Button
+        size="icon-sm"
+        variant="flat"
+        aria-label={`Remover atalho de ${label}`}
+        disabled={!shortcut}
+        onClick={() => onChange("")}
+      >
+        <X className="size-4" aria-hidden="true" />
+      </Button>
+
+      {conflict && (
+        <p
+          id={`${id}-conflict`}
+          role="alert"
+          className="col-span-full text-xs text-destructive"
+        >
+          Esse atalho já está em uso.
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function GameShortcutButton({ shortcut, label, children, ...props }: Omit<ComponentProps<typeof Button>, "asChild"> & {
   shortcut?: string;
   label: string;
 }) {
-  return <Button size="sm" aria-keyshortcuts={shortcut} title={shortcut ? `${label} (${shortcutLabel(shortcut)})` : label} {...props}>
-    {label}
-    {children}
-    {shortcut && <kbd aria-hidden="true" className="hidden whitespace-nowrap font-sans text-xs opacity-70 sm:inline">{shortcutLabel(shortcut)}</kbd>}
-  </Button>;
+  return (
+    <Button
+      size="sm"
+      aria-keyshortcuts={shortcut}
+      title={shortcut ? `${label} (${shortcutLabel(shortcut)})` : label}
+      {...props}
+    >
+      {label}
+      {children}
+
+      {shortcut && (
+        <kbd aria-hidden="true" className="hidden whitespace-nowrap font-sans text-xs opacity-70 sm:inline">
+          {shortcutLabel(shortcut)}
+        </kbd>
+      )}
+    </Button>
+  );
 }
