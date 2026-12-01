@@ -77,8 +77,8 @@ export function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close asChild>
             <Button
-              variant="secondary"
-              size="icon-sm"
+              variant="ghost"
+              size="icon"
               className="absolute top-3 right-3 z-10"
               aria-label="Fechar"
             >
@@ -98,7 +98,7 @@ export function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("pr-9 text-xl font-bold", className)}
+      className={cn("pr-10 text-lg font-bold", className)}
       {...props}
     />
   );

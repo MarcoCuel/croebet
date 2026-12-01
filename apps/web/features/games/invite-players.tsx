@@ -58,7 +58,7 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange}:{gameSlug:string
             const group=players.items.filter(person=>person.online===online);
             return <details key={String(online)} open>
               <summary className="cursor-pointer text-sm font-medium">{online?"Online":"Offline"} <span className="text-muted">({group.length})</span></summary>
-              {group.length===0?<p className="py-3 text-xs text-muted">Nenhum jogador {online?"online":"offline"} encontrado.</p>:<ul className="mt-2 space-y-1">{group.map(person=><li key={person.userId} className="flex items-center gap-4 py-2">
+              {group.length===0?<p className="text-sm text-muted text-center p-4 rounded-xl border border-contrast/6 mt-2">Nenhum jogador {online?"online":"offline"} encontrado.</p>:<ul className="mt-2 space-y-1">{group.map(person=><li key={person.userId} className="flex items-center gap-4 py-2">
                 <ProfileLink profile={{ ...person, name: person.username }} onNavigate={() => onOpenChange(false)} className="flex min-w-0 flex-1 items-center gap-4">
                   <ProfileAvatar profile={{ ...person, name: person.username }} className="size-10" />
                   <span data-profile-name className="truncate text-sm">{person.username}</span>

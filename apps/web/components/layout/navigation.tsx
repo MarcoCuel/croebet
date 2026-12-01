@@ -201,7 +201,7 @@ function NavigationLayout({ children }: { children: ReactNode }) {
                     <div className="flex min-w-0 items-center gap-2 rounded-panel bg-contrast/6 p-1.5">
                       <Button
                         asChild
-                        variant="ghost"
+                        variant="flat"
                         className="min-w-0 flex-1 justify-start overflow-hidden px-2 font-normal text-foreground"
                       >
                         <Link

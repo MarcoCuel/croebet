@@ -63,8 +63,8 @@ function OnlineUsersList({ count, close }: { count: number | null; close: () => 
   const results = items?.filter(user => user.username.toLowerCase().includes(search) || user.displayName.toLocaleLowerCase("pt-BR").includes(search));
   const onlineCount = items?.length ?? count;
   return <>
-    <DialogTitle>{onlineCount === null ? "Usuários online" : `Usuários online (${onlineCount})`}</DialogTitle>
-    <SearchInput className="mt-4" aria-label="Buscar usuários online" placeholder="Buscar por nome de usuário" value={query} onChange={event => setQuery(event.target.value)} />
+    <DialogTitle className="mb-4">{onlineCount === null ? "Usuários online" : `Usuários online (${onlineCount})`}</DialogTitle>
+    <SearchInput aria-label="Buscar usuários online" placeholder="Buscar por nome de usuário" value={query} onChange={event => setQuery(event.target.value)} />
     {results?.length ? <ul className="mt-3 min-h-0 divide-y divide-contrast/6 overflow-y-auto overscroll-contain" data-lenis-prevent>
       {results.map(user => {
         const profile = { ...user, name: user.displayName };
