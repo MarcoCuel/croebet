@@ -1811,6 +1811,46 @@ test("Coup: reduz o painel e expande apenas o card sobre a mesa", async ({ page 
   await expect(coupDescription).toBeInViewport();
 });
 
+test("Coup: mantém barra lateral e ações do turno ocultas ao recarregar", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  const setup = ["Ana", "Beto"].map(name => ({ name, kind: "human" as const }));
+  const state = driver.create({ setup, options }, "Ana");
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+  loveRoom = gameRoomSchema.parse({
+    id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 2,
+    capacity: 2, options, hostId: id, development: true, status: "playing", bots: 0,
+    participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
+    state: driver.projectFor(state, 0),
+  });
+  await page.goto(`/jogos/${gameId}?partida=${code}`);
+  const board = page.getByRole("region", { name: "Mesa de influências" });
+  const guide = board.getByRole("region", { name: "Ações do turno" });
+  const optionsMenu = page.getByRole("menu", { name: "Opções da partida", exact: true });
+  const sidebarToggle = (label: string) => optionsMenu.getByRole("button", { name: label, exact: true });
+  await expect(guide.getByRole("button", { name: "Reduzir ações do turno" })).toHaveAttribute("aria-expanded", "true");
+  await guide.getByRole("button", { name: "Reduzir ações do turno" }).click();
+  await expect(guide.getByRole("button", { name: "Expandir ações do turno" })).toHaveAttribute("aria-expanded", "false");
+  await openMatchOptions(page);
+  await sidebarToggle("Esconder barra lateral").click();
+  await expect(sidebarToggle("Mostrar barra lateral")).toHaveAttribute("aria-expanded", "false");
+  await closeMatchOptions(page);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("croebet:coup:guide-reduced"))).toBe("true");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("croebet:game-sidebar:pinned"))).toBe("false");
+
+  await page.reload();
+  await expect(guide.getByRole("button", { name: "Expandir ações do turno" })).toHaveAttribute("aria-expanded", "false");
+  await openMatchOptions(page);
+  await expect(sidebarToggle("Mostrar barra lateral")).toHaveAttribute("aria-expanded", "false");
+  await sidebarToggle("Mostrar barra lateral").click();
+  await closeMatchOptions(page);
+  await expect(guide.getByRole("button", { name: "Expandir ações do turno" })).toHaveAttribute("aria-expanded", "false");
+});
+
 test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", async ({ page }) => {
   await page.route("**/avatar-fixture.svg", route => route.fulfill({
     contentType: "image/svg+xml",
@@ -2233,6 +2273,63 @@ test("Coup: mesas de 7 a 10 pessoas preservam a mão local e permitem escolher o
     await expect.poll(() => gameCommands[index]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "steal:9" });
     await page.reload();
   }
+});
+
+test("Coup: balões de ação das mesas cheias mostram a frase completa", async ({ page }) => {
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  const count = 8;
+  const setup = Array.from({ length: count }, (_, seat) => ({
+    name: seat === 0 ? "Ana" : `Bot ${seat}`,
+    kind: "human" as const,
+  }));
+  const state = driver.create({ setup, options }, "Ana");
+  const projection = socialViewSchema.parse(driver.projectFor(state, 0));
+  projection.coup!.pending = { action: "Imposto", actor: 0, role: "Duque" };
+  projection.coup!.lastPlay = {
+    action: "Imposto", actor: 0, role: "Duque",
+    reactions: [{ seat: 1, kind: "challenge" }, { seat: 4, kind: "challenge" }, { seat: 7, kind: "accept" }],
+  };
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+  loveRoom = gameRoomSchema.parse({
+    id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 2,
+    capacity: count, options, hostId: id, development: true, status: "playing", bots: 0,
+    participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
+    state: projection,
+  });
+  await page.goto(`/jogos/${gameId}?partida=${code}`);
+  const table = page.getByRole("region", { name: "Mesa de influências" });
+  const seats = table.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem");
+  await expect(seats).toHaveCount(count - 1);
+  const challenge = seats.nth(0).locator('[aria-live="polite"] > div');
+  const declaration = table.getByRole("region", { name: "Sua mão" }).locator('[aria-live="polite"] > div');
+  await expect(challenge).toContainText("Eu duvido que você tenha um Duque!");
+  await expect(declaration).toContainText("Eu cobro imposto");
+  const textIsWhole = async (locator: Locator) => locator.evaluate(node => ({
+    scrollWidth: node.scrollWidth, clientWidth: node.clientWidth,
+    scrollHeight: node.scrollHeight, clientHeight: node.clientHeight,
+    left: node.getBoundingClientRect().left, right: node.getBoundingClientRect().right,
+    top: node.getBoundingClientRect().top,
+  }));
+  for (const [width, height] of [[1440, 900], [1061, 617], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    for (const locator of [challenge, declaration]) {
+      const box = await textIsWhole(locator);
+      // A frase e o papel reivindicado quebram a linha em vez de serem cortados.
+      expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth + 1);
+      expect(box.scrollHeight).toBeLessThanOrEqual(box.clientHeight + 1);
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(width + 1);
+    }
+    // A fileira superior precisa de espaço acima para o balão não ficar sob o cabeçalho.
+    if (width < 640) {
+      const header = (await page.locator("header").first().boundingBox())!;
+      expect((await textIsWhole(challenge)).top).toBeGreaterThanOrEqual(header.y + header.height - 1);
+    }
+  }
+  await expect(challenge.getByText("Duque", { exact: true })).toBeVisible();
 });
 
 test("Coup: receber renda e pagar assassinato movimentam moedas do tesouro", async ({ page }) => {

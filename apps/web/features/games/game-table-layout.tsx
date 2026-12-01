@@ -4,11 +4,11 @@ import {
   createContext,
   useContext,
   useId,
-  useState,
   type ReactNode,
 } from "react";
 
 import { GameHistory, type GameHistoryEntry } from "./game-history";
+import { useStoredFlag } from "./use-stored-flag";
 import { cn } from "@/lib/utils";
 
 const panelInteraction = "pointer-events-none group-hover/panel:pointer-events-auto group-focus-within/panel:pointer-events-auto";
@@ -70,13 +70,14 @@ export function GameTableLayout({
   aside?: ReactNode;
 }) {
   const id = useId();
-  const [pinned, setPinned] = useState(true);
+  // A visibilidade escolhida continua valendo entre partidas e recarregamentos.
+  const [pinned, setPinned] = useStoredFlag("croebet:game-sidebar:pinned", true);
   return (
     <GameSidebarContext.Provider
       value={{
         id,
         pinned,
-        toggle: () => setPinned((value) => !value),
+        toggle: () => setPinned(!pinned),
       }}
     >
       <div className="@container min-w-0" data-game-table-layout>
