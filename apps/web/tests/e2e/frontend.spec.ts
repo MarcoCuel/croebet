@@ -277,9 +277,28 @@ test("bônus diário mantém o Croin 3D decorativo fora do conteúdo e do clique
   await expect(page.getByRole("dialog").getByRole("heading")).toHaveText("Entrar na Croebet");
 });
 
+test("tema salvo é aplicado antes de carregar o JavaScript do Next", async ({ page }) => {
+  await page.route("**/_next/static/**", route =>
+    route.request().resourceType() === "script" ? route.abort() : route.continue(),
+  );
+  await page.addInitScript(() => localStorage.setItem("croebet:theme", "dark-contrast"));
+
+  await page.goto("/");
+
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-theme-preference", "dark-contrast");
+  await expect(root).toHaveAttribute("data-theme", "dark-contrast");
+});
+
 test("tema persiste e System acompanha a preferência do sistema", async ({
   page,
 }) => {
+  const scriptWarnings: string[] = [];
+  page.on("console", message => {
+    if (message.type() === "error" && message.text().includes("Encountered a script tag while rendering React component")) {
+      scriptWarnings.push(message.text());
+    }
+  });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
   await signIn(page);
@@ -330,6 +349,7 @@ test("tema persiste e System acompanha a preferência do sistema", async ({
   await expect(root).toHaveAttribute("data-theme", "dark");
   await page.reload();
   await expect(root).toHaveAttribute("data-theme-preference", "system");
+  expect(scriptWarnings).toEqual([]);
 });
 
 test("configurações alternam seções, aplicam tema e devolvem foco ao fechar", async ({

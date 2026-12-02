@@ -3,7 +3,6 @@ import { GameLinksProvider } from "@/features/games/game-links";
 import { getPublicGames } from "@/features/games/server-games";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import Script from "next/script";
 import type { ReactNode } from "react";
 import "lenis/dist/lenis.css";
 import "./globals.css";
@@ -15,6 +14,7 @@ import { loadPageLinks } from "@/features/pages/api";
 import { loadNavigation } from "@/features/menus/api";
 import { AppInstallProvider } from "@/components/layout/app-install";
 import { PushRegistration } from "@/components/layout/push-registration";
+import { ThemeScript } from "@/features/theme/theme-script";
 
 const inter = localFont({
   src: "./fonts/InterVariable.woff2",
@@ -42,10 +42,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const [initialSession, initialPages, initialNavigation, initialGames] = await Promise.all([getInitialSession(), loadPageLinks(apiUrl), loadNavigation(apiUrl), getPublicGames()]);
   return (
     <html lang="pt-BR" className={inter.variable} suppressHydrationWarning>
-      <head>
-        <Script id="croebet-theme" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: `(() => { let theme = 'system'; try { const saved = localStorage.getItem('croebet:theme'); if (saved === 'light' || saved === 'dark' || saved === 'dark-contrast') theme = saved; } catch {} document.documentElement.dataset.themePreference = theme; document.documentElement.dataset.theme = theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme; })();` }} />
-      </head>
       <body className="bg-background font-sans text-base text-foreground">
+        <ThemeScript />
         <Motion />
         <Providers initialSession={initialSession} initialPages={initialPages} initialNavigation={initialNavigation}>
           <PushRegistration />
