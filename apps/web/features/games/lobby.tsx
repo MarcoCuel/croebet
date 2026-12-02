@@ -116,7 +116,7 @@ function RoomCard({
         <p className="mr-auto min-w-0 truncate text-base font-semibold" title={titleText}>
           {title}
         </p>
-        <span className={cn("flex shrink-0 items-center gap-1.5 text-xs font-medium", state.className)}>
+        <span className={cn("flex shrink-0 items-center gap-1.5 text-sm font-medium", state.className)}>
           {status !== "own" && status !== "joined" && (
             <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
           )}
@@ -130,7 +130,7 @@ function RoomCard({
           {settings}
         </div>
         {entryAmount > 0 && (
-          <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted tabular-nums">
+          <span className="flex shrink-0 items-center gap-1.5 text-sm font-medium text-muted tabular-nums">
             <CroinIcon className="size-4 text-[0.5rem]" />
             {formatBalance.format(entryAmount)} Croins
           </span>
@@ -147,7 +147,7 @@ function RoomCard({
       </div>
 
       <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <p className="min-w-0 flex-1 basis-32 text-xs leading-relaxed text-muted">
+        <p className="min-w-0 flex-1 basis-32 text-sm leading-relaxed text-muted">
           {description}
         </p>
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
