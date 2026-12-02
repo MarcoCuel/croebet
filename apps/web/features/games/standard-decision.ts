@@ -11,13 +11,16 @@ type DecisionView = {
   inspection?: { controller?: unknown } | null;
 };
 
-export function standardDecision(state: unknown): { seat: number; key: string } | null {
+export function standardDecision(state: unknown, viewerSeat?: number): { seat: number; key: string } | null {
   if (!state || typeof state !== "object") return null;
   if ("choices" in state) {
     const social = socialViewSchema.safeParse(state);
-    return social.success && social.data.choices.length > 0
-      ? { seat: social.data.turn, key: `${social.data.round}:${social.data.step}` }
-      : null;
+    if (!social.success || !social.data.choices.length) return null;
+    const { game, turn, choices, round, step } = social.data;
+    // A timed Coup reaction belongs to every eligible viewer, not just state.turn.
+    const reaction = game === "coup" ? choices[0].key.split("@")[1] : undefined;
+    if (reaction && viewerSeat !== undefined) return { seat: viewerSeat, key: reaction };
+    return { seat: turn, key: `${round}:${step}` };
   }
   const view = state as DecisionView;
   if (view.phase !== "playing" || !Array.isArray(view.legalActions) || view.legalActions.length === 0) return null;

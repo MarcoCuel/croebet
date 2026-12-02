@@ -57,6 +57,13 @@ export function useGamePlayback(viewerId?: string, initialRoom: GameRoom | null 
     const previous = confirmed.current;
     if (previous?.code === sync.room.code && previous.version > sync.room.version) return;
     confirmed.current = sync.room;
+    const { room: latest } = sync;
+    if (latest.game === "coup" && latest.status === "playing" && "choices" in latest.state &&
+        latest.state.deadline !== null && latest.state.choices.some(choice => choice.key.includes("@"))) {
+      // The deadline runs on the server. A viewer who can react needs the
+      // current controls immediately, even with older animations queued.
+      stop(); setRoom(latest); setAnimating(false); logLength.current = standardLogLength(latest.state); return;
+    }
     if (previous?.code === sync.room.code && previous.status === "playing" && sync.room.game === "coup" &&
         (sync.room.status === "playing" || sync.room.status === "finished") &&
         !document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches) {

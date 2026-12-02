@@ -37,8 +37,8 @@ export function TestGame({game,initialRoom=null,rankings}:{game:GameRecord;initi
  const [running,setRunning]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const presentation=gamePresentations[gameIdSchema.parse(game.moduleId ?? game.slug)],Table=presentation.Table;
  const admin=permissions.canManageSite;
- const decision=room?.status==="playing"?standardDecision(room.state):null;
  const ownSeat=room?.participants.find(person=>person.userId===userId)?.seat;
+ const decision=room?.status==="playing"?standardDecision(room.state,ownSeat):null;
  const notifiedTurn=useRef<string|null>(null);
  useEffect(()=>{
   if(replaying || !room || room.status==="lobby" || ownSeat==null || decision?.seat!==ownSeat){notifiedTurn.current=null;return;}
@@ -65,7 +65,12 @@ export function TestGame({game,initialRoom=null,rankings}:{game:GameRecord;initi
   return()=>{active=false;window.clearInterval(timer);document.removeEventListener("visibilitychange",update);void report(false).catch(()=>{});};
  },[code,admin,room?.hostId,room?.onlyBots,room?.status,userId,running]);
  useEffect(()=>{if(!running || busy || playback.animating || room?.status!=="playing" || !room.onlyBots)return;const timer=window.setTimeout(()=>void step(),1000);return()=>window.clearTimeout(timer);});
- async function play(action:GameAction){await run(async()=>{const result=await sendGameCommand(code,{commandId:randomUUID(),expectedVersion:playback.confirmed.current!.version,action});const next=await managementRequest(`/matches/${code}`,gameRoomSchema);playback.receive({room:next,frames:"frames" in result?result.frames:[],reset:!("frames" in result)});});}
+ async function play(action:GameAction){
+  if(!room)return;
+  // Card indices and target choices refer to the snapshot that rendered the controls.
+  const expectedVersion=room.game==="coup"?room.version:playback.confirmed.current!.version;
+  await run(async()=>{const result=await sendGameCommand(code,{commandId:randomUUID(),expectedVersion,action});const next=await managementRequest(`/matches/${code}`,gameRoomSchema);playback.receive({room:next,frames:"frames" in result?result.frames:[],reset:!("frames" in result)});});
+ }
  const canAbandon=room?.status==="playing" && !room.onlyBots && room.participants.some(p=>p.userId===userId && room.state.players[p.seat]?.kind==="human");
  const canEnd=room?.status==="playing" && admin && room.hostId===userId;
  const exit=room?.status==="playing" && (canAbandon || canEnd)?<MatchExitControl match={room} onOpen={()=>setRunning(false)} onIndividual={canAbandon?async()=>{await abandonGame(code,randomUUID(),playback.confirmed.current!.version);await refresh();}:undefined} onEndTest={canEnd?async()=>{await managementRequest(`/matches/${code}/end-test`,commandResultSchema,"POST",{commandId:randomUUID(),expectedVersion:playback.confirmed.current!.version});setRoom(null);window.history.replaceState(null,"",gameUrl(game.slug,{development:admin}));}:undefined}/>:null;

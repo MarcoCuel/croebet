@@ -474,7 +474,7 @@ export const coup: Rules<S> = {
       startReactionClock(s);
       return;
     }
-    if (k === "timeout") {
+    if (k === "timeout" || (k === "bot-reactions" && expired(s))) {
       for (const seat of s.queue) accept(s, seat, true);
       s.queue = [];
       proceed(s);
@@ -486,8 +486,10 @@ export const coup: Rules<S> = {
   systemAction: s => {
     if (reacting(s)) {
       if (s.reactionDeadline === undefined) return "start-reactions";
-      if (expired(s)) return "timeout";
+      // Keep the automatic key stable if the deadline passes between selection
+      // and application. The move checks expiry before taking any bot replies.
       if (pendingBots(s).length) return "bot-reactions";
+      if (expired(s)) return "timeout";
       return;
     }
     const options = turnChoices(s, s.turn);

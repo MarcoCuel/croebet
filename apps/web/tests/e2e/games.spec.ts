@@ -2467,6 +2467,58 @@ test("Coup: receber renda e pagar assassinato movimentam moedas do tesouro", asy
   await expect(layer.locator("img")).toHaveCount(0);
 });
 
+test("Coup: disponibiliza a reação fora da fila durante a animação e ao reconectar", async ({ page }) => {
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  const setup = ["Ana", "Beto", "Caio", "Duda"].map(name => ({ name, kind: "human" as const }));
+  let state = driver.parse({ ...driver.create({ setup, options }, "Ana") as object, coins: [2, 3, 2, 2] });
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+  loveRoom = gameRoomSchema.parse({
+    id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 2,
+    capacity: 4, options, hostId: id, development: true, status: "playing", bots: 0,
+    participants: [{ userId: id, username: "Admin", displayName: "Duda", avatarUrl: null, seat: 3 }],
+    state: driver.projectFor(state, 3),
+  });
+  const move = (seat: number, key: string) => {
+    state = driver.apply(state, { type: "social-choice", game: gameId, seat, key });
+    loveRoom = gameRoomSchema.parse({ ...loveRoom, version: loveRoom!.version + 1, state: driver.projectFor(state, 3) });
+    sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  };
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`/jogos/${gameId}?partida=${code}`);
+  const board = page.getByRole("region", { name: "Mesa de influências" });
+  const response = "Eu duvido que você tenha um Assassino!";
+  const challenge = board.getByRole("button", { name: response });
+  await expect.poll(() => roomWatches.some(watch => watch.code === code)).toBe(true);
+  await board.evaluate((element, label) => {
+    const observer = new MutationObserver(() => {
+      const enabled = Array.from(element.querySelectorAll("button")).some(button =>
+        button.getAttribute("aria-label") === label && !button.disabled);
+      if (!enabled) return;
+      element.setAttribute("data-reaction-while-animating", String(element.hasAttribute("data-coup-animating")));
+      observer.disconnect();
+    });
+    observer.observe(element, { attributes: true, childList: true, subtree: true });
+  }, response);
+  move(0, "income");
+  await expect(board).toHaveAttribute("data-coup-animating", "");
+  move(1, "kill:3");
+  await expect(challenge).toBeEnabled();
+  await expect(board).toHaveAttribute("data-reaction-while-animating", "true");
+
+  const previousWatches = roomWatches.length;
+  for (const socket of sockets.sockets.sockets.values()) socket.conn.close();
+  move(2, "pass@2/claim");
+  await expect.poll(() => roomWatches.length).toBeGreaterThan(previousWatches);
+  await expect(challenge).toBeEnabled();
+  await challenge.click();
+  await expect.poll(() => gameCommands).toEqual([
+    { type: "social-choice", game: gameId, seat: 3, key: "challenge@2/claim" },
+  ]);
+});
+
 test("Coup: devolve as duas cartas da troca ao baralho com animação", async ({ page }) => {
   const gameId = "coup";
   const driver = gameDriver(gameId);

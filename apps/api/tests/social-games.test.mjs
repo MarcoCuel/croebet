@@ -418,6 +418,99 @@ test("Coup: todos os bots pendentes reagem no mesmo avanço automático", () => 
   }
 });
 
+test("Coup: avanço de bots selecionado antes do prazo resolve o silêncio se o prazo vencer", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
+  const driver = gameDriver("coup");
+  const initial = driver.replace(setup("coup", 3), 1);
+  const claim = act(initial, "coup", "tax");
+  const saved = driver.parse(JSON.parse(JSON.stringify(claim)));
+  t.mock.timers.tick(14_999);
+  const automatic = driver.automatic(saved);
+  assert.equal(automatic.key, "bot-reactions");
+  assert.ok(driver.decisionFor(saved, 2));
+
+  t.mock.timers.tick(1);
+  assert.equal(driver.decisionFor(saved, 2), null);
+  assert.equal(driver.authorize(saved, 2, { ...automatic, seat: 2, key: "challenge@1/claim" }), false);
+  const resolved = driver.apply(saved, automatic);
+  assert.equal(resolved.phase, "action");
+  assert.equal(resolved.turn, 1);
+  assert.deepEqual(resolved.coins, [5, 2, 2]);
+  assert.deepEqual(resolved.lastPlay.reactions, [
+    { seat: 1, kind: "accept", timedOut: true },
+    { seat: 2, kind: "accept", timedOut: true },
+  ]);
+  assert.throws(() => driver.apply(resolved, automatic), /ILLEGAL_ACTION/);
+});
+
+test("Coup: qualquer adversário pode blefar um Duque, e derrubar o bloqueio paga a Ajuda externa uma vez", () => {
+  const driver = gameDriver("coup");
+  const initial = setup("coup", 4);
+  initial.hands[2] = ["Assassino", "Condessa"];
+  let state = act(initial, "coup", "aid");
+  assert.deepEqual(driver.projectFor(state, 0).choices, []);
+  assert.deepEqual(driver.projectFor(state, 2).choices.map(option => option.key), ["pass@1/block", "block:Duque@1/block"]);
+  state = act(state, "coup", "block:Duque", 2);
+  assert.deepEqual(driver.projectFor(state, 2).choices, []);
+  assert.equal(driver.authorize(state, 1, { type: "social-choice", game: "coup", seat: 1, key: "block:Duque@1/block" }), false);
+  state = act(state, "coup", "challenge", 3);
+  assert.equal(state.turn, 2);
+  state = act(state, "coup", "card:1", 2);
+  assert.deepEqual(state.shown[2], ["Condessa"]);
+  assert.deepEqual(state.shown[3], []);
+  assert.deepEqual(state.coins, [4, 2, 2, 2]);
+  assert.equal(state.phase, "action");
+  assert.equal(state.turn, 1);
+});
+
+test("Coup: preserva a Condessa pré-declarada enquanto outro jogador desafia o Assassino", () => {
+  const driver = gameDriver("coup");
+  const initial = setup("coup", 4);
+  initial.hands[0] = ["Assassino", "Duque"];
+  initial.hands[1] = ["Condessa", "Capitão"];
+  initial.coins[0] = 3;
+  let state = act(initial, "coup", "kill:1");
+  assert.deepEqual(driver.projectFor(state, 2).choices.map(option => option.key), ["pass@1/claim", "challenge@1/claim"]);
+  state = act(state, "coup", "block:Condessa", 1);
+  assert.equal(driver.project(state).coup.pending.block, undefined);
+  state = act(state, "coup", "challenge", 3);
+  state = act(state, "coup", "prove:0");
+  state = act(state, "coup", "card:0");
+  assert.equal(state.phase, "challenge-block");
+  assert.deepEqual(driver.project(state).coup.pending.block, { seat: 1, role: "Condessa" });
+  assert.deepEqual(state.queue, [2, 3, 0]);
+
+  state = act(state, "coup", "challenge", 0);
+  state = act(state, "coup", "prove:0", 1);
+  state = act(state, "coup", "card:0", 0);
+  assert.equal(state.phase, "action");
+  assert.equal(state.turn, 1);
+  assert.deepEqual(state.hands.map(hand => hand.length), [1, 2, 2, 1]);
+  assert.deepEqual(state.coins, [0, 2, 2, 2]);
+});
+
+test("Coup: retoma Trocar com uma influência e devolve exatamente duas cartas", () => {
+  const driver = gameDriver("coup");
+  const initial = setup("coup", 3);
+  initial.shown[0].push(initial.hands[0].pop());
+  const allCards = state => [...state.deck, ...state.hands.flat(), ...state.shown.flat()].sort();
+  let state = act(initial, "coup", "exchange");
+  state = act(act(state, "coup", "pass"), "coup", "pass");
+  assert.equal(state.phase, "exchange");
+  assert.equal(state.hands[0].length, 3);
+  state = act(state, "coup", "card:2");
+  state = driver.parse(JSON.parse(JSON.stringify(state)));
+  assert.deepEqual(driver.projectFor(state, 0).choices.map(option => option.key), ["card:0", "card:1"]);
+  assert.equal(driver.projectFor(state, 1).coup.returnSlot, undefined);
+  assert.equal(driver.authorize(state, 1, { type: "social-choice", game: "coup", seat: 1, key: "card:1" }), false);
+  state = act(state, "coup", "card:1");
+  assert.equal(state.phase, "action");
+  assert.equal(state.turn, 1);
+  assert.equal(state.hands[0].length, 1);
+  assert.deepEqual(state.shown[0], initial.shown[0]);
+  assert.deepEqual(allCards(state), allCards(initial));
+});
+
 test("Coup: devolve o custo de Assassinar derrubado por desafio e mantém o custo após bloqueio", () => {
   const initial = setup("coup");
   initial.hands = [["Duque", "Capitão"], ["Condessa", "Embaixador"]];

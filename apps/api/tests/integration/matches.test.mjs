@@ -1137,8 +1137,8 @@ for (const game of ['flip7','love-letter']) test(`PostgreSQL: ${game} arquiva te
  assert.equal((await readMatchReplay(pool,gameId,room.id,0,100)).match.frameCount,first.match.frameCount);
 });
 
-test("PostgreSQL: Coup confirma respostas da mesma janela e resolve só um desafio concorrente", async t => {
-  const { pool, actors, sessions, lobby } = await environment(t);
+test("PostgreSQL/Socket.IO: Coup confirma reações concorrentes e retoma um desafio com a mão privada", { timeout: 20_000 }, async t => {
+  const { pool, actors, sessions, tokens, lobby, cleanup } = await environment(t);
   const { inviteLobbyPlayer } = await import("../../dist/modules/matches/service.js");
   await pool.query("update users set role='admin' where id=$1", [actors[0]]);
   const room = await createMatch(pool, actors[0], sessions[0], {
@@ -1155,8 +1155,9 @@ test("PostgreSQL: Coup confirma respostas da mesma janela e resolve só um desaf
   const seat = index => started.participants.find(person => person.userId === actors[index]).seat;
   const actor = actors.findIndex((_, index) => seat(index) === started.state.turn);
   const [target, first, second] = [0, 1, 2, 3].filter(index => index !== actor);
-  const command = (index, expectedVersion, key) => commandMatch(pool, actors[index], sessions[index], room.code, {
-    commandId: randomUUID(), expectedVersion,
+  await pool.query("update game_matches set state=jsonb_set(state, array['hands',$2], to_jsonb($3::text[])) where id=$1", [room.id, String(seat(target)), ["Condessa", "Embaixador"]]);
+  const command = (index, expectedVersion, key, commandId = randomUUID()) => commandMatch(pool, actors[index], sessions[index], room.code, {
+    commandId, expectedVersion,
     action: { type: "social-choice", game: "coup", seat: seat(index), key },
   });
   const view = index => getMatch(pool, actors[index], room.code);
@@ -1177,6 +1178,37 @@ test("PostgreSQL: Coup confirma respostas da mesma janela e resolve só um desaf
 
   const blocking = await view(first);
   assert.equal(blocking.state.phase, "challenge-block");
+
+  const config = { APP_ENV: "test", WEB_ORIGIN: "http://localhost:3000", CSRF_SECRET: "test-secret-multiplayer-32-characters" };
+  const app = createApp(async () => {});
+  cleanup.push(() => app.close());
+  await app.register(authRoutes, { pool, config });
+  const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+  const nonce = newToken();
+  const socket = io(origin, { path: "/api/v1/realtime", addTrailingSlash: false, transports: ["websocket"],
+    reconnection: false, autoConnect: false,
+    extraHeaders: { origin: config.WEB_ORIGIN, cookie: `croebet-session=${tokens[target]}; croebet-csrf=${nonce}` },
+    auth: { csrf: csrfToken(config.CSRF_SECRET, nonce, tokens[target]) },
+  });
+  cleanup.push(() => socket.disconnect());
+  const connect = () => new Promise((resolve, reject) => {
+    socket.once("connect", resolve);
+    socket.once("connect_error", reject);
+    socket.connect();
+  });
+  const watch = async afterVersion => {
+    const snapshot = new Promise(resolve => socket.once("room", resolve));
+    const result = await socket.timeout(5000).emitWithAck("watch", { code: room.code, afterVersion });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    return snapshot;
+  };
+  await connect();
+  const observed = await watch(blocking.version);
+  assert.equal(observed.room.version, blocking.version);
+  assert.deepEqual(observed.room.state.coup.ownHand, ["Condessa", "Embaixador"]);
+  assert.deepEqual(observed.room.state.choices, []);
+  socket.disconnect();
+
   const challenge = choice(blocking, "challenge");
   const results = await Promise.allSettled([first, second].map(index => command(index, blocking.version, challenge)));
   assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
@@ -1186,6 +1218,29 @@ test("PostgreSQL: Coup confirma respostas da mesma janela e resolve só um desaf
   assert.equal(challenged.state.phase, "answer-challenge");
   assert.equal(challenged.state.deadline, null);
   assert.equal(challenged.state.coup.lastPlay.reactions.filter(reaction => reaction.kind === "challenge-block").length, 1);
+  await connect();
+  const resumed = await watch(blocking.version);
+  assert.equal(resumed.reset, true);
+  assert.deepEqual(resumed.frames, []);
+  assert.deepEqual(resumed.room.state, challenged.state);
+  assert.equal(choice(resumed.room, "prove:1"), "prove:1");
+  await assert.rejects(command(first, challenged.version, "prove:1"), { code: "NOT_YOUR_TURN" });
+  await assert.rejects(command(target, blocking.version, "prove:1"), { code: "VERSION_CONFLICT" });
+
+  const proofId = randomUUID();
+  const receipts = await Promise.all([0, 1].map(() => command(target, challenged.version, "prove:1", proofId)));
+  assert.deepEqual(receipts, [{ ok: true }, { ok: true }]);
+  await assert.rejects(command(target, challenged.version, "card:0", proofId), { code: "IDEMPOTENCY_CONFLICT" });
+  const [owner, opponent] = await Promise.all([view(target), view(first)]);
+  assert.equal(owner.version, challenged.version + 1);
+  assert.equal(owner.state.coup.proofSlot, 1);
+  assert.equal(opponent.state.coup.proofSlot, undefined);
+  assert.deepEqual(opponent.state.coup.cardEvents, [{ kind: "proof", seat: seat(target), role: "Embaixador" }]);
+  const { rows: [{ event }] } = await pool.query("select event from game_match_events where match_id=$1 and version=$2", [room.id, owner.version]);
+  assert.deepEqual(event.action, { type: "step" });
+  assert.deepEqual(event.state.coup.ownHand, []);
+  assert.deepEqual(event.state.choices, []);
+  assert.equal(event.state.coup.proofSlot, undefined);
 });
 
 test('PostgreSQL: inspeção do Padre persiste, reconecta, protege valores e confirma uma única vez',async t=>{
