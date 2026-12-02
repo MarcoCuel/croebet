@@ -19,7 +19,7 @@ import type { FastifyPluginAsync } from "fastify";
 import cookie from "@fastify/cookie";
 import { hash, verify, argon2id } from "argon2";
 import type { Pool, PoolClient } from "pg";
-import { registerSchema, deleteAccountSchema, changeUsernameSchema, loginSchema, profileSchema, publicProfileSchema, publicUserSchema, sessionSchema, usernameSchema } from "@croebet/shared";
+import { registerSchema, deleteAccountSchema, changeUsernameSchema, loginSchema, profileSchema, publicProfileSchema, publicUserSchema, sessionSchema, usernameAvailabilitySchema, usernameSchema } from "@croebet/shared";
 import { allowedWebOrigins, pushConfig, type readConfig } from "../../config.ts";
 import { newToken, tokenHash, csrfToken, validCsrf } from "./security.ts";
 import { readProfileActivity } from "./profile-activity.ts";
@@ -264,6 +264,14 @@ export const authRoutes: FastifyPluginAsync<{ pool: Pool; config: ReturnType<typ
       }
     }
     return reply.code(404).send({ error: { code: "PROFILE_NOT_FOUND", message: "Perfil não encontrado." } });
+  });
+  app.get<{ Querystring: { username?: string } }>("/api/v1/auth/username-availability", async (request, reply) => {
+    const parsed = usernameSchema.safeParse(request.query.username);
+    if (!parsed.success) return reply.code(400).send({ error: { code: "INVALID_INPUT", message: parsed.error.issues[0].message } });
+    const address = clientAddress(request.ip, request.headers["cf-connecting-ip"], secure && config.TRUST_CLOUDFLARE_PROXY);
+    if (!await limit(`username-availability:${address}`, 120)) return reply.code(429).send({ error: { code: "RATE_LIMIT", message: "Muitas tentativas. Tente novamente mais tarde." } });
+    const result = await pool.query("select 1 from users where lower(username) = $1", [parsed.data.toLowerCase()]);
+    return usernameAvailabilitySchema.parse({ available: result.rows.length === 0 });
   });
   app.post("/api/v1/auth/register", async (request, reply) => {
     if (!await limit(`register:${clientAddress(request.ip, request.headers["cf-connecting-ip"], config.APP_ENV === "production" && config.TRUST_CLOUDFLARE_PROXY)}`, 10)) return reply.code(429).send({ error: { code: "RATE_LIMIT", message: "Muitas tentativas. Tente novamente mais tarde." } });

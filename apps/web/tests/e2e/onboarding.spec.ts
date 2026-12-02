@@ -74,14 +74,121 @@ test("cadastro exige confirmação de senha idêntica antes de criar a conta", a
   await dialog.getByLabel("Senha", { exact: true }).fill("senha-segura");
   const confirmation = dialog.getByLabel("Confirmar senha", { exact: true });
   await confirmation.fill("senha-segur");
+  await expect(confirmation).toHaveAccessibleDescription("Digite a mesma senha do campo acima.");
   await dialog.getByRole("button", { name: "Criar conta", exact: true }).click();
-  await expect.poll(() => confirmation.evaluate(element => (element as HTMLInputElement).validationMessage)).toBe("As senhas não coincidem.");
+  await expect(confirmation).toHaveAccessibleDescription("Digite a mesma senha do campo acima.");
+  await expect(confirmation).toBeFocused();
   expect(state.counts().registrations).toBe(0);
   await confirmation.fill("senha-segura");
   await dialog.getByRole("button", { name: "Criar conta", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Como você quer aparecer?" })).toBeVisible();
   await expect(dialog.getByRole("heading", { name: "Criar conta", exact: true })).toHaveCount(0);
   expect(state.counts().registrations).toBe(1);
+});
+
+test("cadastro indica o campo inválido e preserva a senha ao corrigir o usuário", async ({ page }) => {
+  await setup(page);
+  const password = "🎲".repeat(100);
+  let attempts = 0;
+  await page.route("**/api/v1/auth/register", async route => {
+    attempts++;
+    expect(route.request().postDataJSON()).toEqual({ username: "Tonho", password });
+    return route.fulfill({ status: 409, json: { error: { code: "USERNAME_TAKEN", message: "Conflito" } } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar", exact: true }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Cadastre-se", exact: true }).click();
+  const username = dialog.getByLabel("Nome de usuário", { exact: true });
+  const passwordField = dialog.getByLabel("Senha", { exact: true });
+  const confirmation = dialog.getByLabel("Confirmar senha", { exact: true });
+  const submit = dialog.getByRole("button", { name: "Criar conta", exact: true });
+  await expect(username).not.toHaveAttribute("aria-describedby");
+  await username.fill("tesãoeo");
+  await expect(username).toHaveAccessibleDescription(/troque “ã” por “a”/);
+  await passwordField.fill(password);
+  await confirmation.fill(password);
+  await submit.click();
+  await expect(username).toHaveAttribute("aria-invalid", "true");
+  await expect(username).toHaveAccessibleDescription(/troque “ã” por “a”/);
+  await expect(username).toBeFocused();
+  expect(attempts).toBe(0);
+
+  await username.fill("Tonho");
+  await expect(username).not.toHaveAttribute("aria-invalid", "true");
+  await submit.click();
+  await expect(username).toHaveAccessibleDescription("Esse nome de usuário já está em uso. Escolha outro.");
+  await expect(username).toBeFocused();
+  await expect(passwordField).toHaveValue(password);
+  await expect(confirmation).toHaveValue(password);
+  expect(attempts).toBe(1);
+});
+
+test("cadastro consulta disponibilidade enquanto digita e mostra dicas só durante a edição", async ({ page }) => {
+  await setup(page);
+  const checked: string[] = [];
+  await page.route("**/api/v1/auth/username-availability?*", route => {
+    const username = new URL(route.request().url()).searchParams.get("username")!;
+    checked.push(username);
+    return route.fulfill({ json: { available: username !== "tonho" } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar", exact: true }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Cadastre-se", exact: true }).click();
+  const username = dialog.getByLabel("Nome de usuário", { exact: true });
+  const password = dialog.getByLabel("Senha", { exact: true });
+  const availableIcon = dialog.locator('[data-slot="username-available"]');
+  const unavailableIcon = dialog.locator('[data-slot="username-unavailable"]');
+  await expect(username).not.toHaveAttribute("aria-describedby");
+  await expect(password).not.toHaveAttribute("aria-describedby");
+  await username.fill("Te");
+  await expect(username).toHaveAccessibleDescription(/pelo menos 3 caracteres/);
+  await username.fill("TONHO");
+  await expect(username).toHaveAccessibleDescription(/já está em uso/);
+  await expect(username).toHaveAttribute("aria-invalid", "true");
+  await expect(unavailableIcon).toBeVisible();
+  await username.fill("Outro.nome");
+  await expect(unavailableIcon).toHaveCount(0);
+  await expect(username).toHaveAccessibleDescription("Nome de usuário disponível.");
+  await expect(availableIcon).toBeVisible();
+  await password.fill("curta");
+  await expect(password).toHaveAttribute("aria-invalid", "true");
+  await expect(availableIcon).toBeVisible();
+  await expect(dialog.getByText("Nome de usuário disponível.")).toHaveClass(/\bsr-only\b/);
+  await password.fill("senha-segura");
+  await expect(password).toHaveAccessibleDescription("Use de 8 a 128 caracteres.");
+  await dialog.getByLabel("Confirmar senha", { exact: true }).focus();
+  await expect(password).not.toHaveAttribute("aria-describedby");
+  expect(checked).toEqual(["tonho", "outro.nome"]);
+});
+
+test("login diferencia credenciais incorretas, limite de tentativas e falha de conexão", async ({ page }) => {
+  await setup(page);
+  let status = 401;
+  await page.route("**/api/v1/auth/login", route => {
+    if (status === 503) return route.abort("failed");
+    const code = status === 401 ? "INVALID_CREDENTIALS" : "RATE_LIMIT";
+    return route.fulfill({ status, json: { error: { code, message: "Falha" } } });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Entrar", exact: true }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Entrar na Croebet" });
+  const username = dialog.getByLabel("Nome de usuário", { exact: true });
+  const password = dialog.getByLabel("Senha", { exact: true });
+  const submit = dialog.getByRole("button", { name: "Entrar", exact: true });
+  await username.fill("Tonho");
+  await password.fill("senha-segura");
+  await submit.click();
+  await expect(dialog.getByRole("alert")).toHaveText(/Usuário ou senha incorretos/);
+  status = 429;
+  await submit.click();
+  await expect(dialog.getByRole("alert")).toHaveText(/Muitas tentativas/);
+  status = 503;
+  await submit.click();
+  await expect(dialog.getByRole("alert")).toHaveText(/Não foi possível conectar à Croebet/);
+  await expect(username).toHaveValue("Tonho");
+  await expect(password).toHaveValue("senha-segura");
 });
 
 test("cadastro permite escolher nome e avatar com prévia e mantém o perfil após recarregar", async ({ page }) => {

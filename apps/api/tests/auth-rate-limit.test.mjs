@@ -71,3 +71,37 @@ test("conexão direta e header inválido não permitem escolher o IP do limite",
   await f.request("/api/v1/auth/login", "127.0.0.1", { "cf-connecting-ip": "203.0.113.20, 203.0.113.21" });
   assert.deepEqual(f.keys, [tokenHash("register:192.168.1.2"), tokenHash("login-ip:127.0.0.1")]);
 });
+
+test("disponibilidade consulta o nome normalizado e tem limite separado do cadastro", async t => {
+  const app = createApp(async () => {});
+  t.after(() => app.close());
+  const lookups = [];
+  const keys = [];
+  let attempts = 0;
+  const pool = {
+    query: async (sql, [value] = []) => {
+      if (sql.includes("application_environment")) return { rows: [{ environment: "test" }] };
+      if (sql.includes("auth_rate_limits")) {
+        keys.push(value);
+        return { rows: [{ attempts: ++attempts }] };
+      }
+      assert.equal(sql, "select 1 from users where lower(username) = $1");
+      lookups.push(value);
+      return { rows: value === "tonho" ? [{ "?column?": 1 }] : [] };
+    },
+  };
+  await app.register(authRoutes, { pool, config: { APP_ENV: "test", WEB_ORIGIN: "http://localhost:3000" } });
+  const path = "/api/v1/auth/username-availability?username=";
+  const taken = await app.inject(path + "TONHO");
+  assert.equal(taken.statusCode, 200);
+  assert.deepEqual(taken.json(), { available: false });
+  assert.equal(taken.headers["cache-control"], "no-store");
+  const available = await app.inject(path + "Outro.nome");
+  assert.equal(available.statusCode, 200);
+  assert.deepEqual(available.json(), { available: true });
+  assert.equal((await app.inject(path + "te")).statusCode, 400);
+  attempts = 120;
+  assert.equal((await app.inject(path + "Outro.nome")).statusCode, 429);
+  assert.deepEqual(lookups, ["tonho", "outro.nome"]);
+  assert.deepEqual(keys, Array(3).fill(tokenHash("username-availability:127.0.0.1")));
+});
