@@ -20,12 +20,12 @@ export function PasswordInput({
         {...props}
         type={visible ? "text" : "password"}
         disabled={disabled}
-        className={cn("pr-12", className)}
+        className={cn("pr-10", className)}
       />
       <Button
         variant="ghost"
-        size="icon"
-        className="absolute top-1/2 right-0 -translate-y-1/2 rounded-lg"
+        size="icon-sm"
+        className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg"
         aria-label={visible ? "Ocultar senha" : "Mostrar senha"}
         aria-controls={props.id}
         disabled={disabled}

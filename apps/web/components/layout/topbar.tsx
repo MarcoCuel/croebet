@@ -285,7 +285,6 @@ export function Topbar({
 
           <Button
             variant="secondary"
-            className="px-2.5 text-xs sm:px-4 sm:text-sm"
             aria-haspopup="dialog"
             onClick={openLogin}
           >
@@ -293,7 +292,7 @@ export function Topbar({
           </Button>
 
           <Button
-            className="px-2.5 text-xs sm:px-4 sm:text-sm"
+            className="bg-tertiary"
             aria-haspopup="dialog"
             onClick={openRegister}
           >

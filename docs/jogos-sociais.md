@@ -11,6 +11,8 @@ Coup, Dixit, Secret Hitler e [Spyfall](spyfall.md) usam a [base compartilhada de
 
 ## Coup
 
+O Coup tem salas públicas gratuitas para 2 a 10 jogadores. Partidas concluídas ficam no histórico com replay. O registro do jogo mantém ranking e apostas em Croins desabilitados. O modo Desenvolvimento continua disponível para administradores.
+
 O baralho usa os cinco personagens clássicos. A quantidade de participantes no início da partida, incluindo bots, determina sua composição.
 
 | Jogadores | Cartas por personagem | Total de cartas |

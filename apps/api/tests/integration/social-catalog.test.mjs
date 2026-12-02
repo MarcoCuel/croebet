@@ -3,11 +3,12 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { gameDefinitions, socialIds } from "@croebet/shared";
 import { createDatabase } from "../../dist/db/client.js";
-import { readMatchReplay } from "../../dist/modules/admin/match-history.js";
+import { readMatchReplay, readOwnMatchReplay } from "../../dist/modules/admin/match-history.js";
 import { tokenHash } from "../../dist/modules/auth/security.js";
 import { gameDriver } from "../../dist/modules/games/registry.js";
 import { validateDeploymentMatches } from "../../dist/modules/matches/deployment.js";
-import { advanceDeferredMatches, commandMatch, createMatch, getRoomSync, inviteLobbyPlayer, lobbyAction, stepTest } from "../../dist/modules/matches/service.js";
+import { advanceDeferredMatches, commandMatch, createMatch, getRoomSync, inviteLobbyPlayer, listLobbies, lobbyAction, stepTest } from "../../dist/modules/matches/service.js";
+import { readRanking } from "../../dist/modules/rankings/service.js";
 
 async function participant(pool, role) {
   const name = "Mesa_" + randomUUID().replaceAll("-", "").slice(0, 12);
@@ -28,7 +29,7 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
   const invited = await Promise.all(Array.from({ length: definition.minPlayers - 1 }, () => participant(pool, "user")));
   const actors = [host, ...invited];
   const input = { game, requestId: randomUUID(), capacity: actors.length, options: definition.defaults, development: true };
-  await assert.rejects(createMatch(pool, ...host, { ...input, development: false }), { code: "DEVELOPMENT_ONLY" });
+  if (definition.developmentOnly) await assert.rejects(createMatch(pool, ...host, { ...input, development: false }), { code: "DEVELOPMENT_ONLY" });
   await assert.rejects(createMatch(pool, ...host, { ...input, entryAmount: 5 }), { code: "TEST_ECONOMY" });
   await assert.rejects(createMatch(pool, ...invited[0], input), { code: "ADMIN_ONLY" });
   const lobby = await createMatch(pool, ...host, input);
@@ -98,6 +99,55 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
     assert.deepEqual(state.notes, []);
     assert.deepEqual(state.hand, []);
     assert.deepEqual(state.choices, []);
+  }
+});
+
+test("PostgreSQL Coup público: contas comuns criam, retomam e terminam uma sala gratuita", async t => {
+  assert.ok(process.env.TEST_DATABASE_URL);
+  const { pool } = createDatabase(process.env.TEST_DATABASE_URL);
+  t.after(() => pool.end());
+  assert.equal((await pool.query("select environment from application_environment where id=1")).rows[0]?.environment, "test");
+  const actors = await Promise.all([participant(pool, "user"), participant(pool, "user")]);
+  const [host, guest] = actors;
+  const game = "coup";
+  const input = { game, requestId: randomUUID(), capacity: 2, options: gameDefinitions.coup.defaults };
+  await assert.rejects(createMatch(pool, ...host, { ...input, entryAmount: 5 }), { code: "ECONOMY_UNAVAILABLE" });
+  await assert.rejects(createMatch(pool, ...host, { ...input, bots: 1 }), { code: "INVALID_INPUT" });
+  const lobby = await createMatch(pool, ...host, input);
+  assert.ok((await listLobbies(pool, guest[0])).items.some(room => room.code === lobby.code));
+  const joined = await lobbyAction(pool, ...guest, lobby.code, "join", { commandId: randomUUID() });
+  for (const [id] of actors) {
+    await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values ($1,$2,$3,now()+interval '1 hour')", [randomUUID(), lobby.id, id]);
+  }
+  const started = await lobbyAction(pool, ...host, lobby.code, "start", { commandId: randomUUID(), expectedVersion: joined.version });
+  assert.equal(started.status, "playing");
+  assert.deepEqual((await getRoomSync(pool, null, lobby.code)).room.state.coup.ownHand, []);
+  assert.equal((await getRoomSync(pool, guest[0], lobby.code, joined.version)).room.state.coup.ownHand.length, 2);
+
+  const driver = gameDriver(game);
+  for (let step = 0; step < 100; step++) {
+    const { rows: [{ state, version, status }] } = await pool.query("select state,version,status from game_matches where id=$1", [lobby.id]);
+    if (status === "finished") break;
+    if (driver.automatic(state)) {
+      await pool.query("update game_matches set updated_at=now()-interval '2 seconds' where id=$1", [lobby.id]);
+      await advanceDeferredMatches(pool);
+      continue;
+    }
+    const seat = state.turn;
+    const choices = driver.projectFor(state, seat).choices;
+    const key = (choices.find(choice => choice.key.startsWith("coup:")) ?? choices[0]).key;
+    await commandMatch(pool, ...actors[seat], lobby.code, { commandId: randomUUID(), expectedVersion: version, action: { type: "social-choice", game, seat, key } });
+  }
+  const { room: finished } = await getRoomSync(pool, guest[0], lobby.code);
+  assert.equal(finished.status, "finished");
+  const replay = await readOwnMatchReplay(pool, guest[0], lobby.code, 0, 100);
+  assert.equal(replay.match.development, false);
+  assert.equal(replay.finalState.phase, "over");
+  assert.equal((await pool.query("select 1 from game_match_stakes where match_id=$1", [lobby.id])).rowCount, 0);
+  for (const category of ["wins", "losers"]) {
+    const ranking = await readRanking(pool, { category, period: "all", page: 1 }, guest[0]);
+    assert.equal(ranking.own, null);
+    assert.ok(ranking.items.every(item => actors.every(([id]) => id !== item.userId)));
   }
 });
 

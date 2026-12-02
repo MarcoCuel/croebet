@@ -1,7 +1,9 @@
 import type { Pool } from "pg";
-import { rankingSchema, type RankingQuery } from "@croebet/shared";
+import { gameDefinitions, getGameDefinition, rankingSchema, type RankingQuery } from "@croebet/shared";
 import { avatarUrl } from "../avatars/storage.ts";
 import { finalMatchSeats, finishedMatchForStats, humanMatchSeat } from "../matches/statistics.ts";
+
+const unrankedGames = Object.keys(gameDefinitions).filter(id => getGameDefinition(id)?.ranked === false);
 
 // One snapshot ranks every eligible account before applying pagination or selecting the viewer.
 export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery, viewer: string | null = null) {
@@ -12,6 +14,11 @@ export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery
   const limit = query.limit ?? 10;
   const offset = (query.page - 1) * limit;
   const end = offset + limit;
+  const params: (string | number | null | string[])[] = [period, offset, viewer, end + 1];
+  if (game) params.push(game);
+  const rankedGamesOnly = query.category !== "richest" && query.category !== "flip7s"
+    ? `and not exists (select 1 from games g where g.id=a.game_id and g.module_id=any($${params.push(unrankedGames)}::text[]))`
+    : "";
   const result = await pool.query(`with bounds as (
     select case when $1='month' then date_trunc('month',now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo' else '-infinity'::timestamptz end as since
   ), metrics as (${query.category === "richest" ? `
@@ -39,7 +46,7 @@ export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery
     from game_match_archives a cross join bounds
     ${finalMatchSeats}
     where ${finishedMatchForStats} and ${humanMatchSeat}
-      and a.ended_at>=bounds.since ${gameFilter}
+      and a.ended_at>=bounds.since ${gameFilter} ${rankedGamesOnly}
     group by person->>'userId'
   `}), ranked as (
     select u.id as "userId",u.username,u.display_name as "displayName",u.avatar_key,
@@ -48,7 +55,7 @@ export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery
     from metrics m join users u on u.id::text=m.user_id
     where u.status='active' and u.deletion_scheduled_at is null ${query.category === "richest" ? "" : "and m.value>0"}
   ) select * from ranked where (ordering>$2 and ordering<=$4) or "userId"=$3::uuid
-    order by ordering`, game ? [period, offset, viewer, end + 1, game] : [period, offset, viewer, end + 1]);
+    order by ordering`, params);
   const entry = (row: typeof result.rows[number]) => ({
     userId: row.userId, username: row.username, displayName: row.displayName, avatarUrl: avatarUrl(row.avatar_key),
     position: Number(row.position), value: Number(row.value), games: Number(row.games),

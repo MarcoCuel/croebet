@@ -24,6 +24,7 @@ export type GameDefinition = {
   options: z.ZodType; action: z.ZodType; view: z.ZodType;
   defaults: Record<string,string|boolean>;
   developmentOnly: boolean; croins: boolean; replay: boolean; kickDuringPlay:boolean; media:GameMedia;
+  ranked?: boolean;
   minPlayers: number; maxPlayers: (options:unknown)=>number;
   settings: SettingField[];
 };
@@ -87,6 +88,8 @@ export const gameDefinitions = {
   },
   coup: {
     ...socialDefinition("coup"),
+    developmentOnly: false,
+    ranked: false,
     options: coupOptionsSchema,
     defaults: coupOptionsSchema.parse({ mode: "social" }),
     settings: [{

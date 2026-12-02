@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {useSearchParams} from "next/navigation";
+import {useRouter,useSearchParams} from "next/navigation";
 import {gameRoomSchema,gameIdSchema,commandResultSchema,type GameRecord,type GameAction} from "@croebet/shared";
 import type {GameRankings} from "./game-ranking";
 import {randomUUID} from "@/lib/uuid";
@@ -10,21 +10,22 @@ import {Skeleton} from "@/components/ui/skeleton";
 import {Button} from "@/components/ui/button";
 import {Pause,Play,StepForward} from "lucide-react";
 import {gameUrl} from "./game-url";
-import {MatchExitControl} from "./match-cancellation";
+import {CancellationNotice,MatchExitControl} from "./match-cancellation";
 import {LobbyScreen} from "./lobby";
 import {useRoomLive} from "./use-room-live";
 import {gamePresentations} from "./registry";
 import {useGamePlayback} from "./use-game-playback";
 import {sendGameCommand,abandonGame} from "./match-api";
-import {TestReplay} from "./test-replay";
+import {GameReplay} from "./game-replay";
 import {MatchResult} from "./match-result";
 import {useGameAudio} from "./use-game-audio";
 import {notifyTurn} from "./game-notifications";
 import {standardDecision} from "./standard-decision";
 
 type Room=ReturnType<typeof gameRoomSchema.parse>;
-export function TestGame({game,initialRoom=null,rankings}:{game:GameRecord;initialRoom?:Room|null;rankings?:GameRankings}){
+export function GameSession({game,initialRoom=null,rankings,development=false}:{game:GameRecord;initialRoom?:Room|null;rankings?:GameRankings;development?:boolean}){
  const {userId,permissions}=useSession(),query=useSearchParams();
+ const router=useRouter();
  const code=query.get("partida") ?? "";
  const audio=useGameAudio("game",game.moduleId ?? game.slug);
  const playback=useGamePlayback(userId ?? undefined,initialRoom,()=>audio.play("card"));
@@ -48,7 +49,7 @@ export function TestGame({game,initialRoom=null,rankings}:{game:GameRecord;initi
   notifyTurn(game.name,room.code,gameUrl(game.slug,{code:room.code}));
  },[replaying,room,ownSeat,decision?.seat,decision?.key,audio,game.name,game.slug]);
  useEffect(()=>{if(!code)return;let active=true;void managementRequest(`/matches/${code}`,gameRoomSchema).then(next=>{if(active)setRoom(next);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[code,setRoom]);
- const watchedCode=!replaying && userId && room?.status!=="lobby" && !presentation.managesLive?room?.code:undefined;
+ const watchedCode=!replaying && (!development || userId) && room?.status==="playing" && !presentation.managesLive?room.code:undefined;
  const connected=useRoomLive(watchedCode,room?.version ?? 0,!!watchedCode,sync=>playback.receive(sync),()=>{},message=>{setRunning(false);setError(message);},undefined,()=>setError(""));
  async function run(action:()=>Promise<void>){if(busy)return;setBusy(true);setError("");try{await action();}catch(e){setRunning(false);setError(e instanceof Error?e.message:"Não foi possível concluir.");}finally{setBusy(false);}}
  async function refresh(nextCode=code){setRoom(await managementRequest(`/matches/${nextCode}`,gameRoomSchema));}
@@ -72,19 +73,21 @@ export function TestGame({game,initialRoom=null,rankings}:{game:GameRecord;initi
   await run(async()=>{const result=await sendGameCommand(code,{commandId:randomUUID(),expectedVersion,action});const next=await managementRequest(`/matches/${code}`,gameRoomSchema);playback.receive({room:next,frames:"frames" in result?result.frames:[],reset:!("frames" in result)});});
  }
  const canAbandon=room?.status==="playing" && !room.onlyBots && room.participants.some(p=>p.userId===userId && room.state.players[p.seat]?.kind==="human");
- const canEnd=room?.status==="playing" && admin && room.hostId===userId;
- const exit=room?.status==="playing" && (canAbandon || canEnd)?<MatchExitControl match={room} onOpen={()=>setRunning(false)} onIndividual={canAbandon?async()=>{await abandonGame(code,randomUUID(),playback.confirmed.current!.version);await refresh();}:undefined} onEndTest={canEnd?async()=>{await managementRequest(`/matches/${code}/end-test`,commandResultSchema,"POST",{commandId:randomUUID(),expectedVersion:playback.confirmed.current!.version});setRoom(null);window.history.replaceState(null,"",gameUrl(game.slug,{development:admin}));}:undefined}/>:null;
- const controls=admin && room?.hostId===userId && room.status!=="lobby"?<div role="group" aria-label="Controles de desenvolvimento" className="flex items-center gap-1">{room.onlyBots && room.status==="playing" && <><Button size="icon" variant="ghost" disabled={busy || playback.animating} aria-label={running?"Pausar teste":"Reproduzir teste"} title={running?"Pausar teste":"Reproduzir teste"} aria-pressed={running} onClick={()=>setRunning(!running)}>{running?<Pause className="size-4"/>:<Play className="size-4"/>}</Button><Button size="icon" variant="ghost" disabled={busy || running || playback.animating} aria-label="Avançar jogada" title="Avançar jogada" onClick={()=>void step()}><StepForward className="size-4"/></Button></>}</div>:null;
+ const canEnd=room?.status==="playing" && room.development && admin && room.hostId===userId;
+ const backToLobby=()=>router.push(gameUrl(game.slug),{scroll:false});
+ const exit=room?.status==="playing" && (canAbandon || canEnd)?<MatchExitControl match={room} onOpen={()=>setRunning(false)} onLeave={development?undefined:backToLobby} onIndividual={canAbandon?async()=>{await abandonGame(code,randomUUID(),playback.confirmed.current!.version);if(development)await refresh();else backToLobby();}:undefined} onEndTest={canEnd?async()=>{await managementRequest(`/matches/${code}/end-test`,commandResultSchema,"POST",{commandId:randomUUID(),expectedVersion:playback.confirmed.current!.version});setRoom(null);window.history.replaceState(null,"",gameUrl(game.slug,{development:admin}));}:undefined}/>:null;
+ const controls=room?.development && admin && room.hostId===userId && room.status==="playing" && room.onlyBots?<div role="group" aria-label="Controles de desenvolvimento" className="flex items-center gap-1"><Button size="icon" variant="ghost" disabled={busy || playback.animating} aria-label={running?"Pausar teste":"Reproduzir teste"} title={running?"Pausar teste":"Reproduzir teste"} aria-pressed={running} onClick={()=>setRunning(!running)}>{running?<Pause className="size-4"/>:<Play className="size-4"/>}</Button><Button size="icon" variant="ghost" disabled={busy || running || playback.animating} aria-label="Avançar jogada" title="Avançar jogada" onClick={()=>void step()}><StepForward className="size-4"/></Button></div>:null;
  if(code && !room)return error?<div role="alert" className="space-y-4"><p>{error}</p><Button variant="secondary" onClick={()=>{setError("");void refresh().catch(e=>setError(e instanceof Error?e.message:"Não foi possível abrir a partida."));}}>Tentar novamente</Button></div>:<Skeleton className="min-h-96 w-full" aria-label="Carregando partida"/>;
- if(replaying && room && room.status!=="lobby")return <TestReplay game={game} room={room} onClose={()=>setReplaying(false)}/>;
+ if(replaying && room && room.status!=="lobby")return <GameReplay game={game} code={room.code} room={room} onClose={()=>setReplaying(false)}/>;
  const resultInActionBar=room?.game==="coup";
  const result=room?.status==="finished" && !presentation.managesLive && !(resultInActionBar && playback.animating)
-  ? <MatchResult key={room.code} room={room} result={presentation.result(room)} onReplay={()=>setReplaying(true)} triggerVariant={resultInActionBar?"default":"secondary"}/>
+  ? <MatchResult key={room.code} room={room} result={presentation.result(room)} onReplay={room.participants.some(person=>person.userId===userId) || (room.development && room.hostId===userId) ? ()=>setReplaying(true) : undefined} triggerVariant={resultInActionBar?"default":"secondary"}/>
   : null;
  return <div className="space-y-4">
- {(!room || room.status==="lobby") && <LobbyScreen key={room?.id ?? "new"} development game={game} rankings={rankings} initial={{revision:code,match:null,lobby:room?.status==="lobby"?room:null,directory:{items:[],joined:[],owned:null,active:null},items:[],error:"",unavailable:false}} onTestOpen={setRoom} onTestStarted={openTest}/>}
- {room?.status==="abandoned" && <p role="status">Teste encerrado.</p>}
- {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || playback.animating || (!presentation.managesLive && !connected)} controls={controls} exit={exit} play={play} onAnimating={playback.setPresentationBusy} audio={audio} resultControl={resultInActionBar?result:undefined}/>}
+ {development && (!room || room.status==="lobby") && <LobbyScreen key={room?.id ?? "new"} development game={game} rankings={rankings} initial={{revision:code,match:null,lobby:room?.status==="lobby"?room:null,directory:{items:[],joined:[],owned:null,active:null},items:[],error:"",unavailable:false}} onTestOpen={setRoom} onTestStarted={openTest}/>}
+ {room?.status==="abandoned" && <p role="status">{development?"Teste encerrado.":"Partida encerrada."}</p>}
+ {room?.status==="playing" && !development && <CancellationNotice match={room}/>}
+ {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || playback.animating || (!presentation.managesLive && !connected)} controls={controls} exit={exit ?? (!development ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : null)} play={play} onAnimating={playback.setPresentationBusy} audio={audio} resultControl={resultInActionBar?result:undefined}/>}
  {!resultInActionBar && result}
  {error && <p role="alert" className="text-sm text-danger">{error}</p>}
  </div>;

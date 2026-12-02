@@ -1,5 +1,5 @@
 import { getInitialSession } from "@/features/auth/server-session";
-import { TestGame } from "@/features/games/test-game";
+import { GameSession } from "@/features/games/game-session";
 import { GameOverview } from "@/features/games/lobby-aside";
 import { PlaytestButton } from "@/features/games/playtest-button";
 import { getGameDefinition, gameIdSchema, matchCodeSchema, type GameRecord } from "@croebet/shared";
@@ -25,11 +25,11 @@ async function renderTestGame(game: GameRecord, code?: string) {
   if (code && !matchCodeSchema.safeParse(code).success) notFound();
   const [room, rankings] = await Promise.all([
     code ? getInitialTestRoom(code) : null,
-    getGameRankings(game),
+    getGameDefinition(game.moduleId ?? game.slug)?.ranked === false ? undefined : getGameRankings(game),
   ]);
   if (code && !room) return <PageShell><ManagementUnavailable /></PageShell>;
-  if (room && room.game !== (game.moduleId ?? game.slug)) notFound();
-  return <PageShell><TestGame key={code ?? "new"} game={game} initialRoom={room} rankings={rankings}/></PageShell>;
+  if (room && (room.game !== (game.moduleId ?? game.slug) || !room.development)) notFound();
+  return <PageShell><GameSession key={code ?? "new"} game={game} initialRoom={room} rankings={rankings} development/></PageShell>;
 }
 
 export default async function Game({ params, searchParams }: Props) {
@@ -57,7 +57,7 @@ export default async function Game({ params, searchParams }: Props) {
     return <PageShell><GameOverview game={game} definition={definition ?? undefined} comingSoon action={<PlaytestButton gameId={game.id} />} /></PageShell>;
   }
   const initial = data ? archivedInitial ?? (loadInitial?await loadInitial(query.partida):null) : null;
-  const rankings = data && initial && !initial.match && !initial.replay && !initial.unavailable
+  const rankings = data && definition?.ranked !== false && initial && !initial.match && !initial.replay && !initial.unavailable
     ? await getGameRankings(data.items[0])
     : undefined;
   return <PageShell>{data ? <><h1 className="sr-only">{data.items[0].name}</h1><GameScreen slug={slug} game={data.items[0]} initial={initial!} rankings={rankings} /></> : <ManagementUnavailable />}</PageShell>;

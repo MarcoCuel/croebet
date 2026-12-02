@@ -1364,7 +1364,8 @@ export function LobbyScreen({
     <div className="w-full space-y-4">
       <div
         className={cn(
-          "grid min-w-0 items-start gap-4 xl:grid-cols-[21rem_minmax(0,1fr)_21rem]",
+          "grid min-w-0 items-start gap-4",
+          definition.ranked === false ? "xl:grid-cols-[21rem_minmax(0,1fr)]" : "xl:grid-cols-[21rem_minmax(0,1fr)_21rem]",
           columnHeight
         )}
       >
@@ -1380,10 +1381,10 @@ export function LobbyScreen({
           {rooms}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-4 [--ranking-half-height:calc((var(--column-height)_-_1rem)/2)] xl:sticky xl:top-(--header-height)">
+        {definition.ranked !== false && <div className="flex min-w-0 flex-col gap-4 [--ranking-half-height:calc((var(--column-height)_-_1rem)/2)] xl:sticky xl:top-(--header-height)">
           <GameRanking gameName={game.name} category="wins" data={rankings?.wins ?? null} className={rankings?.flip7s === undefined ? "max-h-(--ranking-half-height) xl:h-(--column-height) xl:max-h-none" : "max-h-(--ranking-half-height)"} />
           {rankings?.flip7s !== undefined && <GameRanking gameName={game.name} category="flip7s" data={rankings.flip7s} className="max-h-(--ranking-half-height)" />}
-        </div>
+        </div>}
       </div>
 
       <LobbyCreateDialog

@@ -80,6 +80,11 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
     return { status: 200, data: { interested: playtestInterest } };
   }
   if(loveRoom && path===`/api/v1/matches/${loveRoom.code}`)return {status:200,data:loveRoom};
+  if(upcoming?.moduleId==="coup" && path==="/api/v1/matches")return {status:200,data:{items:[]}};
+  if(upcoming?.moduleId==="coup" && path==="/api/v1/matches/lobbies"){
+    const lobby=loveRoom?.status==="lobby" && !loveRoom.development ? loveRoom : null;
+    return {status:200,data:{items:lobby?[lobby]:[],joined:lobby?[lobby]:[],owned:lobby,active:null}};
+  }
   if(path===`/api/v1/admin/games/${id}/matches`) {
     const development=url.searchParams.get("source")==="development";
     developmentHistory=development;
@@ -167,6 +172,15 @@ test.beforeAll(async () => {
         socket.emit("personal-matches",personalMatches);ack?.({ok:true,data:{id:matchId,code:request.code,game:"flip7",rulesVersion:1,version:2,status:"lobby",state:null,hostId:id,capacity:2,options:{mode:"classic",brutal:false},participants:[],lobbyExpiresAt:personalMatches.items.find(item=>item.code===request.code)?.lobbyExpiresAt}});
       }
       else if(request.type==="create" && createRequest)ack?.({ok:true,data:createRequest(request.input)});
+      else if(request.type==="start" && loveRoom?.code===request.code && loveRoom.game==="coup" && loveRoom.status==="lobby" && !loveRoom.development){
+        const driver=gameDriver("coup");
+        const state=driver.create({setup:loveRoom.participants.map(person=>({name:person.displayName,kind:"human"})),options:loveRoom.options},"Ana");
+        const {lobbyExpiresAt:_expires,pendingInvitations:_pending,onlineUserIds:_online,confirmedUserIds:_confirmed,...room}=loveRoom;
+        void _expires; void _pending; void _online; void _confirmed;
+        loveRoom=gameRoomSchema.parse({...room,version:room.version+1,status:"playing",state:driver.projectFor(state,0)});
+        ack?.({ok:true,data:loveRoom});
+        socket.emit("room",{room:loveRoom,frames:[],reset:true});
+      }
       else if(request.type==="command"){gameCommands.push(request.input.action);ack?.({ok:true,data:{ok:true}});}
       else if(request.type==="abandon")ack?.({ok:true,data:{ok:true}});
       else ack?.({ok:false,error:{code:"UNSUPPORTED",message:"Operação não configurada na fixture."}});
@@ -2101,6 +2115,41 @@ test("Coup: declara a ação ao clicar na própria influência", async ({ page }
   await page.reload();
   await hand.getByRole("button", { name: "Assassino · Assassinar", exact: true }).click();
   await expect(bar.getByRole("status")).toHaveText(/^Quem vai ser o alvo\? · Assassinar/);
+});
+
+test("Coup público: uma conta comum cria, inicia e retoma a mesa gratuita", async ({ page }) => {
+  sessionRole = "user";
+  const code = "ABCDEF654321";
+  const gameId = "coup";
+  let creation: Record<string, unknown> | undefined;
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+  createRequest = input => {
+    creation = input;
+    loveRoom = lobbySchema.parse({
+      game: gameId, id: matchId, code, rulesVersion: 1,
+      version: 1, status: "lobby", state: null, hostId: id, onlineUserIds: [id, matchId],
+      participants: [{ userId: id, username: "Ana", displayName: "Ana", avatarUrl: null, seat: 0 },
+        { userId: matchId, username: "Beto", displayName: "Beto", avatarUrl: null, seat: 1 }],
+      options: input.options, capacity: input.capacity, development: input.development, bots: input.bots, onlyBots: input.onlyBots,
+    });
+    return loveRoom;
+  };
+  await page.goto("/jogos/coup");
+  await page.getByRole("button", { name: "Jogar", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Configurar sala" });
+  await expect(dialog.getByRole("switch", { name: "Jogar apostando" })).toHaveCount(0);
+  await expect(dialog.getByRole("combobox", { name: "Bots" })).toHaveCount(0);
+  await dialog.getByRole("combobox", { name: "Número de jogadores" }).selectOption("2");
+  await dialog.getByRole("button", { name: "Criar sala" }).click();
+  await expect.poll(() => creation).toMatchObject({ game: gameId, development: false, bots: 0, entryAmount: 0 });
+  await page.getByRole("button", { name: "Iniciar", exact: true }).click();
+  const board = page.getByTestId("coup-table");
+  await expect(board).toBeVisible();
+  await expect(page).toHaveURL(`/jogos/coup?partida=${code}`);
+  await page.reload();
+  await expect(board.getByRole("button", { name: "Renda", exact: true })).toBeEnabled();
+  await board.getByRole("button", { name: "Renda", exact: true }).click();
+  await expect.poll(() => gameCommands.at(-1)).toMatchObject({ type: "social-choice", game: gameId, key: "income" });
 });
 
 test("Coup: cria sala com dez bots e tempo de reação configurado", async ({ page }) => {
