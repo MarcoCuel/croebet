@@ -80,7 +80,7 @@ function ProfilePreviewContent({ profile, username, onNavigate }: { profile: Pro
   }, [username]);
 
   const identity = preview ? { username: preview.username, name: preview.displayName, avatarUrl: preview.avatarUrl } : profile;
-  return <div className="grid gap-4">
+  return <div className="grid gap-2">
     <div className="flex min-w-0 items-center gap-4">
       <ProfileAvatar profile={identity} className="size-11" />
       <div className="min-w-0">

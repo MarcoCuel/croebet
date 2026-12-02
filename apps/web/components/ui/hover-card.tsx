@@ -32,7 +32,7 @@ export function HoverCardContent({ className, align = "start", sideOffset = 6, c
       sideOffset={sideOffset}
       collisionPadding={12}
       hideWhenDetached
-      className={cn("z-[60] w-72 max-w-[calc(100vw-1.5rem)] rounded-panel border border-contrast/10 bg-surface p-4 text-sm text-foreground shadow-lg", className)}
+      className={cn("z-[60] w-72 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-contrast/6 backdrop-blur-3xl p-2 text-sm text-foreground shadow-lg", className)}
       {...props}
     />
   </HoverCardPrimitive.Portal>;
