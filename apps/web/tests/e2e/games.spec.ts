@@ -2,7 +2,7 @@ import { gameDriver } from "../../../api/src/modules/games/registry";
 import { flip7Driver } from "../../../api/src/modules/games/flip7/driver";
 import { applySpyfall, createSpyfall, legalSignals, projectSpyfall } from "../../../api/src/modules/games/spyfall/engine";
 import { Server as SocketServer } from "socket.io";
-import { gameDefinitions, socialIds, socialSettings, socialViewSchema, gameRoomSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
+import { gameDefinitions, socialIds, socialSettings, socialViewSchema, gameReplaySchema, gameRoomSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
 import { createServer, type Server } from "node:http";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import type { GameRecord, LoveView } from "@croebet/shared";
@@ -68,6 +68,7 @@ let developmentHistory=false;
 let validForStats = true;
 let expandedRankings = false;
 let loveRoom: ReturnType<typeof gameRoomSchema.parse> | null = null;
+let archivedReplay: ReturnType<typeof gameReplaySchema.parse> | null = null;
 let personalMatches: PersonalMatches = {items:[]};
 let gameCommands:unknown[]=[];
 let createRequest:((input:Record<string,unknown>)=>unknown)|undefined;
@@ -90,6 +91,7 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
     developmentHistory=development;
     return {status:200,data:{items:url.searchParams.get("q")==="ninguém"?[]:[{...historyMatch,development,validForStats:development?null:validForStats,durationSeconds:3600,activeDurationSeconds:development?120:null}],hasMore:false,averages:development?[{game:"flip7",options:historyMatch.options,players:2,onlyBots:true,count:3,durationSeconds:3600,activeDurationSeconds:120}]:[]}};
   }
+  if (archivedReplay && path === `/api/v1/me/matches/${archivedReplay.match.code}`) return { status: 200, data: archivedReplay };
   if(loveRoom && loveRoom.status!=="lobby" && path===`/api/v1/me/matches/${loveRoom.code}`) {
     const state=loveRoom.state;
     if(!("tokens" in state.players[0]))throw Error("Fixture de outro jogo");
@@ -220,6 +222,7 @@ test.beforeEach(async ({ page, context }) => {
   developmentHistory=false;
   validForStats = true;
   expandedRankings = false;
+  archivedReplay = null;
   loveRoom = null;createRequest=undefined;roomWatches=[];gameCommands=[];personalMatches={items:[]};
   game = { id, seo: seoFieldsSchema.parse({}), slug: "flip7", name: "Flip 7", description: "", enabled: true, imageUrl: null, version: 1 }; failure = false; upcoming = null; sessionRole = "admin";
   await context.addCookies([{ name: "croebet-session", value: "games-test", url: "http://127.0.0.1:3100" }]);
@@ -2628,6 +2631,49 @@ test("Coup: devolve as duas cartas da troca ao baralho com animação", async ({
     await expect.poll(grouped).toBe(true);
   }
   await expect(board.locator("[data-game-actions]").getByRole("status")).toHaveText("Vez de B Beto");
+});
+
+test("Coup: agrupa as cartas da troca do adversário ao vivo e no replay, separadas da influência perdida", async ({ page }) => {
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  const setup = ["Ana", "Beto"].map(name => ({ name, kind: "human" as const }));
+  const initial = driver.parse({ ...driver.create({ setup, options }, "Ana") as object,
+    hands: [["Embaixador"], ["Duque", "Capitão"]], shown: [["Assassino"], []], deck: ["Condessa", "Capitão", "Duque"] });
+  const claim = driver.apply(initial, { type: "social-choice", game: gameId, seat: 0, key: "exchange" });
+  const exchange = driver.apply(claim, { type: "social-choice", game: gameId, seat: 1, key: "pass@1/claim" });
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+  loveRoom = gameRoomSchema.parse({
+    id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 4,
+    capacity: 2, options, hostId: id, status: "playing", bots: 0,
+    participants: [{ userId: id, username: "Admin", displayName: "Beto", avatarUrl: null, seat: 1 }],
+    state: driver.projectFor(exchange, 1),
+  });
+  const url = `/jogos/${gameId}?partida=${code}`;
+  const hand = page.getByRole("region", { name: "Mesa de influências" }).locator('[data-coup-seat="0"]');
+  const checkHand = async () => {
+    await expect(hand.getByRole("img", { name: "Oculta", exact: true })).toHaveCount(3);
+    await expect(hand.getByRole("img", { name: "Assassino · Influência perdida" })).toBeVisible();
+    await expect.poll(() => hand.locator(":scope > [data-coup-hidden], :scope > [data-coup-revealed]").evaluateAll(cards => {
+      const boxes = cards.map(card => card.getBoundingClientRect());
+      return boxes.slice(1).map((box, index) => box.left - boxes[index].right < 0);
+    })).toEqual([true, true, false]);
+  };
+
+  await page.goto(url);
+  await expect(page.getByRole("region", { name: "Sua mão" })).toBeVisible();
+  await checkHand();
+
+  archivedReplay = gameReplaySchema.parse({
+    match: { ...historyMatch, game: gameId, code, options, rulesVersion: driver.rulesVersion, frameCount: 1 },
+    frames: [{ version: 4, action: { type: "step" }, state: driver.project(exchange) }],
+    offset: 0, hasMore: false,
+  });
+  loveRoom = null;
+  await page.goto(url);
+  await expect(page.getByLabel("Controles de reprodução")).toBeVisible();
+  await checkHand();
 });
 
 test("Coup: termina a animação de prova e a perda antes de abrir o resultado", async ({ page }) => {
