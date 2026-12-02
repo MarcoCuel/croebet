@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { Clock3, UsersRound } from "lucide-react";
 import {

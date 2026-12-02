@@ -573,6 +573,7 @@ test("Love Letter em desenvolvimento não permite criação por jogador comum",a
  upcoming={...game,id:"93089d02-0b34-4b78-9d3e-f2679c190b5e",slug:"love-letter",name:"Love Letter"};sessionRole="user";
  await page.goto("/jogos/love-letter");
  await expect(page.getByText("Em breve",{exact:true})).toBeVisible();
+ await expect(page.getByLabel("Informações do jogo").getByText("2 / 6", {exact:true})).toBeVisible();
  await expect(page.getByRole("button",{name:"Criar partida de teste",exact:true})).toHaveCount(0);
  await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).toHaveCount(0);
 });
