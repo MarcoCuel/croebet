@@ -1302,19 +1302,19 @@ export function LobbyScreen({
                     {!active && joined && cardHost && (
                       <>
                         <Button
-                          variant="secondary"
-                          disabled={busy || !connected}
-                          onClick={() => void act(lobby, "leave")}
-                        >
-                          Cancelar
-                        </Button>
-
-                        <Button
                           className="bg-tertiary text-white min-w-32"
                           disabled={busy || !connected || !enoughPlayers || !allOnline || !allConfirmed}
                           onClick={() => void act(lobby, "start")}
                         >
                           Iniciar
+                        </Button>
+
+                        <Button
+                          variant="secondary"
+                          disabled={busy || !connected}
+                          onClick={() => void act(lobby, "leave")}
+                        >
+                          Cancelar
                         </Button>
                       </>
                     )}
