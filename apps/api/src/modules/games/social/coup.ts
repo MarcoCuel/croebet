@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { coupActionLabels, coupCardEventSchema, coupReactionSchema } from "@croebet/shared";
+import { coupActionLabels, coupCardEventSchema, coupOptionsSchema, coupReactionSchema, coupReactionSecondsSchema } from "@croebet/shared";
 import {
   base,
   initial,
@@ -26,7 +26,6 @@ const claim: Record<string, string> = {
   exchange: "Embaixador",
 };
 const names: Readonly<Record<string, string>> = coupActionLabels;
-const reactionDurationMs = 15_000;
 const schema = base.extend({
   deck: z.array(z.string()),
   hands: z.array(z.array(z.string())),
@@ -36,6 +35,7 @@ const schema = base.extend({
   target: z.number(),
   action: z.string(),
   queue: z.array(z.number()),
+  reactionSeconds: coupReactionSecondsSchema,
   reactionDeadline: z.number().int().positive().optional(),
   blocker: z.number(),
   blockRole: z.string(),
@@ -64,7 +64,7 @@ function expired(s: S) {
   return s.reactionDeadline !== undefined && Date.now() >= s.reactionDeadline;
 }
 function startReactionClock(s: S) {
-  s.reactionDeadline = Date.now() + reactionDurationMs;
+  s.reactionDeadline = Date.now() + Number(s.reactionSeconds) * 1000;
 }
 function playDetails(s: S, actor: number) {
   return {
@@ -303,7 +303,8 @@ function duplicateProof(s: S, seat: number) {
 export const coup: Rules<S> = {
   id: "coup",
   schema,
-  setup: (people) => {
+  setup: (people, options) => {
+    const { reactionSeconds } = coupOptionsSchema.parse(options);
     const copies = people.length <= 6 ? 3 : people.length <= 8 ? 4 : 5;
     const deck = shuffled(roles.flatMap(role => Array<string>(copies).fill(role)));
     const state: S = {
@@ -317,6 +318,7 @@ export const coup: Rules<S> = {
       target: -1,
       action: "",
       queue: [],
+      reactionSeconds,
       blocker: -1,
       blockRole: "",
       after: "end",

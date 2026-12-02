@@ -1151,7 +1151,12 @@ test("PostgreSQL/Socket.IO: Coup confirma reações concorrentes e retoma um des
     await inviteLobbyPlayer(pool, actors[0], sessions[0], room.code, actors[index]);
     ready = await lobby(room.code, index, "join");
   }
+  const settings = { expectedVersion: ready.version, capacity: ready.capacity, options: { ...ready.options, reactionSeconds: "20" } };
+  ready = await lobby(room.code, 0, "update", settings);
+  assert.equal((await getMatch(pool, actors[1], room.code)).options.reactionSeconds, "20");
   const started = await lobby(room.code, 0, "start", { expectedVersion: ready.version });
+  assert.equal(started.options.reactionSeconds, "20");
+  await assert.rejects(lobby(room.code, 0, "update", { ...settings, expectedVersion: started.version }), { code: "LOBBY_CLOSED" });
   const seat = index => started.participants.find(person => person.userId === actors[index]).seat;
   const actor = actors.findIndex((_, index) => seat(index) === started.state.turn);
   const [target, first, second] = [0, 1, 2, 3].filter(index => index !== actor);
@@ -1163,11 +1168,12 @@ test("PostgreSQL/Socket.IO: Coup confirma reações concorrentes e retoma um des
   const view = index => getMatch(pool, actors[index], room.code);
   const choice = (match, key) => match.state.choices.find(option => option.key.split("@", 1)[0] === key).key;
 
+  const openedAt = Date.now();
   await command(actor, started.version, `steal:${seat(target)}`);
   const snapshots = await Promise.all([first, second].map(view));
   assert.equal(snapshots[0].version, snapshots[1].version);
   const deadline = snapshots[0].state.deadline;
-  assert.ok(deadline > Date.now());
+  assert.ok(deadline >= openedAt + 20_000);
   await Promise.all([first, second].map((index, position) =>
     command(index, snapshots[position].version, choice(snapshots[position], "pass"))
   ));

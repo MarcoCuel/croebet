@@ -48,6 +48,10 @@ export const socialOptionsSchema = z
     brutal: z.literal(false).default(false),
   })
   .strict();
+export const coupReactionSecondsSchema = z.enum(["10", "15", "20", "30"]).default("15");
+export const coupOptionsSchema = socialOptionsSchema.extend({
+  reactionSeconds: coupReactionSecondsSchema,
+});
 export const investigationOptionsSchema = z.object({
   mode: z.enum(["investigation", "investigation-expanded"]),
   brutal: z.literal(false).default(false),

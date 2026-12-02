@@ -2103,7 +2103,7 @@ test("Coup: declara a ação ao clicar na própria influência", async ({ page }
   await expect(bar.getByRole("status")).toHaveText(/^Quem vai ser o alvo\? · Assassinar/);
 });
 
-test("Coup: cria sala com dez vagas e dez bots", async ({ page }) => {
+test("Coup: cria sala com dez bots e tempo de reação configurado", async ({ page }) => {
   const gameId = "coup";
   const code = "ABCDEF654321";
   let creation: Record<string, unknown> | undefined;
@@ -2120,13 +2120,17 @@ test("Coup: cria sala com dez vagas e dez bots", async ({ page }) => {
   await page.goto(`/jogos/${gameId}?teste=1`);
   await page.getByRole("button", { name: "Jogar", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Configurar sala" });
+  const reaction = dialog.getByRole("combobox", { name: "Tempo de reação" });
+  await expect(reaction.getByRole("option")).toHaveText(["10 s", "15 s", "20 s", "30 s"]);
+  await expect(reaction).toHaveValue("15");
+  await reaction.selectOption("30");
   const capacity = dialog.getByRole("combobox", { name: "Número de jogadores" });
   await expect(capacity.getByRole("option")).toHaveText(["2", "3", "4", "5", "6", "7", "8", "9", "10"]);
   await capacity.selectOption("10");
   await dialog.getByRole("switch", { name: "Somente bots" }).click();
   await expect(dialog.getByRole("combobox", { name: "Bots" })).toHaveValue("10");
   await dialog.getByRole("button", { name: "Criar sala" }).click();
-  await expect.poll(() => creation).toMatchObject({ game: gameId, capacity: 10, bots: 10, onlyBots: true, development: true });
+  await expect.poll(() => creation).toMatchObject({ game: gameId, capacity: 10, bots: 10, onlyBots: true, development: true, options: { reactionSeconds: "30" } });
 });
 
 test("Coup: um avanço do teste resolve a janela de reação dos bots", async ({ page }) => {

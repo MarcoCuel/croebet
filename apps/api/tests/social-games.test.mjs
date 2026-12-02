@@ -363,6 +363,31 @@ test("Coup: respostas simultâneas preservam o prazo e comandos ficam vinculados
   assert.deepEqual(resolved.coins, initial.coins);
 });
 
+test("Coup: usa o tempo configurado em cada janela e preserva o prazo ao retomar", t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
+  const driver = gameDriver("coup");
+  for (const reactionSeconds of ["10", "15", "20", "30"]) {
+    const initial = setup("coup", 3, { ...gameDefinitions.coup.defaults, reactionSeconds });
+    const startedAt = Date.now();
+    const duration = Number(reactionSeconds) * 1000;
+    const claim = act(initial, "coup", "steal:1");
+    assert.equal(driver.project(claim).deadline, startedAt + duration);
+    const attemptedBlock = act(claim, "coup", "block:Capitão", 1);
+    t.mock.timers.tick(500);
+    const resumed = driver.parse(JSON.parse(JSON.stringify(attemptedBlock)));
+    assert.equal(driver.project(resumed).deadline, startedAt + duration);
+    const declaredBlock = act(resumed, "coup", "pass", 2);
+    assert.equal(driver.project(declaredBlock).deadline, startedAt + 500 + duration);
+    const challenged = act(declaredBlock, "coup", "challenge", 0);
+    assert.equal(driver.project(challenged).deadline, null);
+  }
+
+  const old = setup("coup", 2, { mode: "social" });
+  delete old.reactionSeconds;
+  const claim = act(old, "coup", "tax");
+  assert.equal(driver.project(claim).deadline, Date.now() + 15_000);
+});
+
 test("Coup: expira silêncios, permite bloquear Ajuda externa fora da fila e recupera janelas antigas", t => {
   t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
   const driver = gameDriver("coup");

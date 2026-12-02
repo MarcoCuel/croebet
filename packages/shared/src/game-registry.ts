@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { investigationMaxPlayers, investigationOptionsSchema, socialActionSchema, socialOptionsSchema, socialSettings, socialViewSchema, type SocialId } from "./sala-social.js";
+import { coupOptionsSchema, coupReactionSecondsSchema, investigationMaxPlayers, investigationOptionsSchema, socialActionSchema, socialOptionsSchema, socialSettings, socialViewSchema, type SocialId } from "./sala-social.js";
 import { flip7OptionsSchema, flip7ActionSchema, flip7EventActionSchema, flip7ViewSchema } from "./flip7.js";
 import { soloOptionsSchema, soloActionSchema, soloViewSchema } from "./solo.js";
 import { loveOptionsSchema, loveActionSchema, loveViewSchema } from "./love-letter.js";
@@ -85,13 +85,21 @@ export const gameDefinitions = {
       { value: "investigation", label: "Clássico" }, { value: "investigation-expanded", label: "Expandido" },
     ] }],
   },
-  coup: socialDefinition("coup"),
+  coup: {
+    ...socialDefinition("coup"),
+    options: coupOptionsSchema,
+    defaults: coupOptionsSchema.parse({ mode: "social" }),
+    settings: [{
+      key: "reactionSeconds", label: "Tempo de reação", type: "select",
+      choices: coupReactionSecondsSchema.unwrap().options.map(value => ({ value, label: `${value} s` })),
+    }],
+  },
   dixit: socialDefinition("dixit"),
   "secret-hitler": socialDefinition("secret-hitler"),
 } satisfies Record<string,GameDefinition>;
 export const gameIdSchema=z.enum(Object.keys(gameDefinitions) as [keyof typeof gameDefinitions,...(keyof typeof gameDefinitions)[]]);
 export type GameId=z.infer<typeof gameIdSchema>;
-export const gameOptionsSchema=z.union([flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,spyfallOptionsSchema,socialOptionsSchema,investigationOptionsSchema]);
+export const gameOptionsSchema=z.union([flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,spyfallOptionsSchema,socialOptionsSchema,coupOptionsSchema,investigationOptionsSchema]);
 export const gameActionSchema=z.union([flip7ActionSchema,loveActionSchema,soloActionSchema,spyfallActionSchema,socialActionSchema]);
 export type GameOptions=z.infer<typeof gameOptionsSchema>;
 export type GameAction=z.infer<typeof gameActionSchema>;
@@ -148,7 +156,7 @@ export function gameOptionsForPlayers(definition:GameDefinition,options:unknown,
 }
 export function gameSettingBadges(definition:GameDefinition,options:unknown):{label:string;variant:"default"|"secondary"}[] {
   return visibleSettings(definition,options).flatMap(field=>{
-    const value=settingValue(options,field.key);
+    const value=settingValue(options,field.key) ?? definition.defaults[field.key];
     const label=field.type==="switch"?(value?field.badgeLabel ?? field.label:null):field.choices?.find(c=>c.value===value);
     if(!label)return [];
     return [{label:typeof label==="string"?label:label.shortLabel ?? label.label,variant:field.badgeVariant ?? "secondary"}];
