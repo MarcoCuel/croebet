@@ -12,7 +12,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { Edit, Eye, Play, Plus, UserRound, UsersRound } from "lucide-react";
+import { Clock3, Edit, Eye, Play, Plus, UserRound, UsersRound } from "lucide-react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -76,11 +76,11 @@ const columnHeight =
 type RoomCardStatus = "own" | "joined" | "open" | "full" | "active";
 
 const roomCardStatuses: Record<RoomCardStatus, { label: string; className: string }> = {
-  own: { label: "Sua sala", className: "text-secondary" },
-  joined: { label: "Na sala", className: "text-secondary" },
-  open: { label: "Aberta", className: "text-tertiary" },
-  full: { label: "Lotada", className: "text-muted" },
-  active: { label: "Em andamento", className: "text-muted" },
+  own: { label: "Sua sala", className: "text-muted" },
+  joined: { label: "", className: "text-muted" },
+  open: { label: "", className: "text-tertiary" },
+  full: { label: "", className: "text-muted" },
+  active: { label: "Em andamento", className: "text-secondary" },
 };
 
 function RoomCard({
@@ -105,52 +105,62 @@ function RoomCard({
   seats: ReactNode;
   seatsLabel: string;
   count: ReactNode;
-  description: ReactNode;
+  description?: ReactNode;
   actions: ReactNode;
 }) {
   const state = roomCardStatuses[status];
 
   return (
-    <Card className="relative isolate flex h-full min-w-0 flex-col gap-3 p-4">
-      <div className="flex min-h-8 min-w-0 items-center gap-2">
+    <Card className="relative isolate flex h-full min-w-0 flex-col gap-2 p-4">
+      <div className="flex min-h-7 min-w-0 items-center gap-2">
         <p className="mr-auto min-w-0 truncate text-base font-semibold" title={titleText}>
           {title}
         </p>
-        <span className={cn("flex shrink-0 items-center gap-1.5 text-sm font-medium", state.className)}>
-          {status !== "own" && status !== "joined" && (
-            <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
-          )}
-          {state.label}
-        </span>
+        {state.label && (
+          <span className={cn("flex shrink-0 items-center gap-2 text-sm font-medium", state.className)}>
+            {status === "active" && (
+              <span className="size-2 rounded-full bg-current" aria-hidden="true" />
+            )}
+            {state.label}
+          </span>
+        )}
         {edit}
       </div>
 
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {settings}
         </div>
         {entryAmount > 0 && (
-          <span className="flex shrink-0 items-center gap-1.5 text-sm font-medium text-muted tabular-nums">
-            <CroinIcon className="size-4 text-[0.5rem]" />
-            {formatBalance.format(entryAmount)} Croins
+          <span
+            className="ml-auto flex shrink-0 items-center gap-2 text-sm font-medium text-muted tabular-nums"
+            title={`Entrada: ${formatBalance.format(entryAmount)} Croins`}
+          >
+            <span aria-hidden="true"><CroinIcon className="size-4 text-[0.5rem]" /></span>
+            <span className="sr-only">Entrada em Croins: </span>
+            {formatBalance.format(entryAmount)}
           </span>
         )}
       </div>
 
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-4">
+      <div className="flex min-w-0 items-center justify-between gap-2 pt-4">
         <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label={seatsLabel}>
           {seats}
         </ul>
-        <span className="shrink-0 text-sm text-muted tabular-nums">
+        <span className="flex shrink-0 items-center gap-2 text-sm text-muted tabular-nums">
+          {status === "active" && <UsersRound className="size-4" aria-hidden="true" />}
           {count}
         </span>
       </div>
 
       <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <p className="min-w-0 flex-1 basis-32 text-sm leading-relaxed text-muted">
-          {description}
-        </p>
-        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+        {description && (
+          <p className="flex min-w-0 flex-1 basis-28 items-center gap-2 text-sm leading-snug text-muted">
+            {status !== "active" && <Clock3 className="size-3.5 shrink-0" aria-hidden="true" />}
+            <span>{description}</span>
+          </p>
+        )}
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
           {actions}
         </div>
       </div>
@@ -170,7 +180,7 @@ function SeatOutline() {
       <circle
         cx="32"
         cy="32"
-        r="31.5"
+        r="32"
         stroke="currentColor"
         strokeWidth="1"
         strokeDasharray="3 5"
@@ -924,22 +934,23 @@ export function LobbyScreen({
             <button
               type="button"
               className={cn(
-                "group flex h-full min-h-44 w-full flex-col items-center justify-center gap-4 rounded-panel border border border-contrast/6 p-4 text-center transition-colors",
+                "group flex h-full min-h-40 w-full flex-col items-center justify-center gap-4 rounded-panel border border border-contrast/6 p-4 text-center transition-colors",
                 "hover:bg-contrast/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
                 "disabled:cursor-not-allowed disabled:opacity-50"
               )}
               disabled={busy || !connected || creationBlocked}
               onClick={openCreate}
             >
-              <span className="flex size-12 items-center justify-center rounded-full bg-contrast/6 group-hover:bg-tertiary transition-all">
+              <span className="flex size-10 items-center justify-center rounded-full bg-contrast/6 group-hover:bg-tertiary transition-all">
                 <Plus className="size-6" aria-hidden="true" />
               </span>
-              <span className="text-lg font-semibold">Criar sala</span>
+              <span className="text-base font-semibold">Criar sala</span>
             </button>
           </li>
         )}
 
-        {listedRooms.map((lobby) => {
+        {[
+          ...listedRooms.map((lobby) => {
           const active = lobby.status !== "lobby";
 
           const people = [
@@ -1031,28 +1042,27 @@ export function LobbyScreen({
                   ? "full"
                   : "open";
 
-          const availableSeats = Math.max(0, lobby.capacity - filled);
           const description = active
-            ? "Partida iniciada"
+            ? undefined
             : joined && cardHost
               ? !enoughPlayers
-                ? "Aguardando mais jogadores"
-                : !allOnline
-                  ? "Aguardando convidados entrarem na sala"
-                  : !allConfirmed
-                    ? "Aguardando todos confirmarem a entrada"
-                    : "Tudo pronto para iniciar"
-              : joined
-                ? lobby.entryAmount > 0 && !confirmed
-                  ? "Confirme sua entrada"
-                  : "Aguardando o host"
-                : reserved
-                  ? "Você recebeu um convite"
-                  : full
-                    ? "Sem vagas disponíveis"
-                    : `${availableSeats} ${availableSeats === 1 ? "vaga disponível" : "vagas disponíveis"}`;
+                ? "Aguardando jogadores"
+                : pending.length > 0
+                  ? "Aguardando convidados"
+                  : !allOnline
+                    ? "Jogadores offline"
+                    : !allConfirmed
+                      ? "Aguardando confirmações"
+                      : undefined
+              : joined && (lobby.entryAmount === 0 || confirmed)
+                ? "Aguardando o host"
+                : undefined;
 
-          return (
+          const priority = active
+            ? joined ? 2 : 5
+            : cardHost ? 0 : joined || reserved ? 1 : full ? 4 : 3;
+
+          return { priority, node: (
             <li key={lobby.code} className="min-w-0">
               <RoomCard
                 title={<>Sala de <ProfileLink profile={hostProfile}>{hostName}</ProfileLink></>}
@@ -1081,10 +1091,10 @@ export function LobbyScreen({
                 entryAmount={lobby.entryAmount}
                 seatsLabel={active ? "Jogadores da partida" : "Vagas do lobby"}
                 count={active ? (
-                  <>{filled} jogadores</>
+                  <><span className="sr-only">Jogadores: </span>{filled}</>
                 ) : (
                   <span aria-label={`${filled} de ${lobby.capacity} lugares ocupados`}>
-                    {filled}/{lobby.capacity}
+                    {filled} / {lobby.capacity}
                   </span>
                 )}
                 description={description}
@@ -1128,11 +1138,11 @@ export function LobbyScreen({
                         className="relative shrink-0"
                       >
                         {person ? (
-                          <span className="relative block size-11">
+                          <span className="relative block size-10">
                             <ProfileLink profile={{ ...person, name: playerName(person) }} aria-label={playerName(person)} className="block">
                               <ProfileAvatar
                                 profile={{ ...person, name: playerName(person) }}
-                                className={cn("size-11", dim && "opacity-40")}
+                                className={cn("size-10", dim && "opacity-40")}
                               />
                             </ProfileLink>
 
@@ -1175,56 +1185,37 @@ export function LobbyScreen({
                                 />
                               )}
                           </span>
-                        ) : active ? (
-                          <span className="relative flex size-11 items-center justify-center rounded-full">
-                            <SeatOutline />
-                            <UserRound className="size-4 text-muted" />
-                          </span>
-                        ) : joined ? (
-                          cardHost && i === nextSeat ? (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="relative size-11 rounded-full! border-0 p-0"
-                              aria-label="Convidar jogadores"
-                              disabled={busy || !connected}
-                              onClick={() =>
-                                setInviteCode(lobby.code)
-                              }
-                            >
-                              <SeatOutline />
-                              <Plus
-                                className="size-4"
-                                aria-hidden="true"
-                              />
-                            </Button>
-                          ) : (
-                            <span className="relative flex size-11 items-center justify-center rounded-full">
-                              <SeatOutline />
-                              <UserRound className="size-4 text-muted" />
-                            </span>
-                          )
-                        ) : (
+                        ) : !active && joined && cardHost && i === nextSeat ? (
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="relative size-11 rounded-full! border-0 p-0"
-                            aria-label={`Entrar na sala de ${hostName}, vaga ${i + 1}`}
-                            disabled={
-                              busy ||
-                              !connected ||
-                              (full && !reserved)
-                            }
-                            onClick={() =>
-                              void act(lobby, "join")
-                            }
+                            className="relative size-10 rounded-full! border-0 p-0"
+                            aria-label="Convidar jogadores"
+                            title="Convidar jogadores"
+                            disabled={busy || !connected}
+                            onClick={() => setInviteCode(lobby.code)}
                           >
                             <SeatOutline />
-                            <Plus
-                              className="size-4"
-                              aria-hidden="true"
-                            />
+                            <Plus className="size-4" aria-hidden="true" />
                           </Button>
+                        ) : !active && !joined ? (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="relative size-10 rounded-full! border-0 p-0"
+                            aria-label={`Entrar na sala de ${hostName}, vaga ${i + 1}`}
+                            title="Entrar na sala"
+                            disabled={busy || !connected || (full && !reserved)}
+                            onClick={() => void act(lobby, "join")}
+                          >
+                            <SeatOutline />
+                            <UserRound className="size-4 text-muted" aria-hidden="true" />
+                          </Button>
+                        ) : (
+                          <span className="relative flex size-10 items-center justify-center rounded-full">
+                            <SeatOutline />
+                            <UserRound className="size-4 text-muted" aria-hidden="true" />
+                          </span>
                         )}
                       </li>
                     );
@@ -1288,6 +1279,7 @@ export function LobbyScreen({
 
                     {!active && !joined && !reserved && (
                       <Button
+                        className="min-w-24 bg-tertiary text-white"
                         disabled={
                           busy ||
                           !connected ||
@@ -1302,25 +1294,33 @@ export function LobbyScreen({
                     {!active && joined && cardHost && (
                       <>
                         <Button
-                          className="bg-tertiary text-white min-w-32"
-                          disabled={busy || !connected || !enoughPlayers || !allOnline || !allConfirmed}
-                          onClick={() => void act(lobby, "start")}
-                        >
-                          Iniciar
-                        </Button>
-
-                        <Button
                           variant="secondary"
                           disabled={busy || !connected}
                           onClick={() => void act(lobby, "leave")}
                         >
-                          Cancelar
+                          Sair
+                        </Button>
+
+                        <Button
+                          className="min-w-24 bg-tertiary text-white"
+                          disabled={busy || !connected || !enoughPlayers || !allOnline || !allConfirmed}
+                          onClick={() => void act(lobby, "start")}
+                        >
+                          Iniciar
                         </Button>
                       </>
                     )}
 
                     {!active && joined && !cardHost && (
                       <>
+                        <Button
+                          variant="secondary"
+                          disabled={busy || !connected}
+                          onClick={() => void act(lobby, "leave")}
+                        >
+                          Sair
+                        </Button>
+
                         {lobby.entryAmount > 0 && !confirmed ? (
                           <Button
                             className="bg-tertiary text-white"
@@ -1329,35 +1329,27 @@ export function LobbyScreen({
                               void confirmEntry(lobby)
                             }
                           >
-                            Confirmar entrada de{" "}
-                            {formatBalance.format(
-                              lobby.entryAmount
-                            )}{" "}
-                            Croins
+                            Confirmar entrada
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <span aria-hidden="true"><CroinIcon className="size-4 text-[0.5rem]" /></span>
+                              {formatBalance.format(lobby.entryAmount)}
+                              <span className="sr-only"> Croins</span>
+                            </span>
                           </Button>
                         ) : null}
-
-                        <Button
-                          variant="secondary"
-                          disabled={busy || !connected}
-                          onClick={() => void act(lobby, "leave")}
-                        >
-                          Cancelar
-                        </Button>
                       </>
                     )}
                   </>
                 }
               />
             </li>
-          );
-        })}
-
-        {listedMatches.map((match) => {
+          ) };
+        }),
+        ...listedMatches.map((match) => {
           const playing = !!userId && match.controllerIds.includes(userId);
           const host = match.participants.find((person) => person.userId === match.hostId);
 
-          return (
+          return { priority: playing ? 2 : 5, node: (
             <li key={match.code} className="min-w-0">
               <RoomCard
                 title={<>Sala de <ProfileLink profile={playerProfile(match.participants, host?.seat ?? -1, playerName(host))}>{playerName(host)}</ProfileLink></>}
@@ -1371,15 +1363,15 @@ export function LobbyScreen({
                 ))}
                 entryAmount={match.entryAmount}
                 seatsLabel="Jogadores da partida"
-                count={<>{match.participants.length} jogadores</>}
-                description={<>Rodada {match.round} · #{match.code.slice(-6)}</>}
+                count={<><span className="sr-only">Jogadores: </span>{match.participants.length}</>}
+                description={<>Rodada {match.round}</>}
                 seats={match.participants.map((person) => {
                     const name = playerName(person);
                     const profile = playerProfile(match.participants, person.seat, name);
                     return (
                       <li key={person.seat} title={name} className="relative shrink-0">
                         <ProfileLink profile={profile} aria-label={name} className="block">
-                          <ProfileAvatar profile={profile} className="size-11" />
+                          <ProfileAvatar profile={profile} className="size-10" />
                         </ProfileLink>
                         {person.userId === match.hostId && (
                           <span className="pointer-events-none absolute -top-2 -left-1" title="Host">
@@ -1400,8 +1392,9 @@ export function LobbyScreen({
                 }
               />
             </li>
-          );
-        })}
+          ) };
+        }),
+        ].sort((a, b) => a.priority - b.priority).map(({ node }) => node)}
       </ul>
     </section>
   );
