@@ -12,7 +12,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { Eye, Plus, UserRound, UsersRound } from "lucide-react";
+import { Edit, Eye, Play, Plus, UserRound, UsersRound } from "lucide-react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -32,13 +32,11 @@ import type {
 } from "@croebet/shared";
 import { useSession } from "@/features/auth/session-context";
 import { CroinIcon } from "@/components/shared/croin-icon";
-import { EmptyState } from "@/components/shared/empty-state";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { formatBalance } from "@/features/wallet/wallet";
-import { Heading } from "@/components/shared/heading";
 import { cn } from "@/lib/utils";
 import {
   createServerMatch,
@@ -74,6 +72,91 @@ const serverSnapshot = () => false;
 
 const columnHeight =
   "[--column-height:calc(100dvh_-_var(--header-height)_-1rem)]";
+
+type RoomCardStatus = "own" | "joined" | "open" | "full" | "active";
+
+const roomCardStatuses: Record<RoomCardStatus, { label: string; className: string }> = {
+  own: { label: "Sua sala", className: "text-secondary" },
+  joined: { label: "Na sala", className: "text-secondary" },
+  open: { label: "Aberta", className: "text-tertiary" },
+  full: { label: "Lotada", className: "text-muted" },
+  active: { label: "Em andamento", className: "text-muted" },
+};
+
+function RoomCard({
+  title,
+  titleText,
+  status,
+  edit,
+  settings,
+  entryAmount,
+  seats,
+  seatsLabel,
+  count,
+  description,
+  actions,
+}: {
+  title: ReactNode;
+  titleText: string;
+  status: RoomCardStatus;
+  edit?: ReactNode;
+  settings: ReactNode;
+  entryAmount: number;
+  seats: ReactNode;
+  seatsLabel: string;
+  count: ReactNode;
+  description: ReactNode;
+  actions: ReactNode;
+}) {
+  const state = roomCardStatuses[status];
+
+  return (
+    <Card className="relative isolate flex h-full min-w-0 flex-col gap-3 p-4">
+      <div className="flex min-h-8 min-w-0 items-center gap-2">
+        <p className="mr-auto min-w-0 truncate text-base font-semibold" title={titleText}>
+          {title}
+        </p>
+        <span className={cn("flex shrink-0 items-center gap-1.5 text-xs font-medium", state.className)}>
+          {status !== "own" && status !== "joined" && (
+            <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+          )}
+          {state.label}
+        </span>
+        {edit}
+      </div>
+
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {settings}
+        </div>
+        {entryAmount > 0 && (
+          <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted tabular-nums">
+            <CroinIcon className="size-4 text-[0.5rem]" />
+            {formatBalance.format(entryAmount)} Croins
+          </span>
+        )}
+      </div>
+
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-4">
+        <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label={seatsLabel}>
+          {seats}
+        </ul>
+        <span className="shrink-0 text-sm text-muted tabular-nums">
+          {count}
+        </span>
+      </div>
+
+      <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <p className="min-w-0 flex-1 basis-32 text-xs leading-relaxed text-muted">
+          {description}
+        </p>
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+          {actions}
+        </div>
+      </div>
+    </Card>
+  );
+}
 
 function SeatOutline() {
   return (
@@ -296,7 +379,6 @@ export function LobbyScreen({
   useEffect(() => {
     if (
       !development &&
-      !directory.active &&
       directory.owned &&
       !room &&
       !leaving.current &&
@@ -334,6 +416,7 @@ export function LobbyScreen({
           items: current.items.filter(
             (lobby) => lobby.code !== room.code
           ),
+          testLobbies: current.testLobbies?.filter((lobby) => lobby.code !== room.code),
         }));
 
         visit(null);
@@ -342,31 +425,6 @@ export function LobbyScreen({
     development ? () => {} : setMatches,
     () => setError("")
   );
-
-  const lobbies = [
-    ...new Map(
-      (
-        development
-          ? (directory.testLobbies ?? [])
-          : [...directory.items, ...directory.joined]
-      )
-        .filter((lobby) => lobby.game === gameId)
-        .map((lobby) => [lobby.id, lobby])
-    ).values(),
-  ];
-
-  const listedMatches = matches.filter(
-    (match) => match.game === gameId
-  );
-
-  const listedRooms = development
-    ? [
-        ...lobbies,
-        ...(directory.testMatches ?? []).filter(
-          (match) => match.game === gameId
-        ),
-      ]
-    : lobbies;
 
   const host = !!userId && room?.hostId === userId;
 
@@ -382,23 +440,60 @@ export function LobbyScreen({
     definition.options.parse(options)
   );
 
-  const ownedRoom = room && host && room.status === "lobby"
-    ? room
+  const lobbiesByCode = new Map<string, Lobby>();
+  const lobbyCandidates = development
+    ? [...(directory.testLobbies ?? [])]
+    : [...directory.items, ...directory.joined, ...(directory.owned ? [directory.owned] : [])];
+
+  if (room?.status === "lobby") lobbyCandidates.push(room);
+
+  for (const lobby of lobbyCandidates) {
+    if (lobby.game !== gameId || lobby.status !== "lobby") continue;
+    const current = lobbiesByCode.get(lobby.code);
+    if (!current || current.version <= lobby.version) {
+      lobbiesByCode.set(lobby.code, lobby);
+    }
+  }
+
+  const runningCodes = new Set(
+    (development ? directory.testMatches ?? [] : matches)
+      .filter((match) => match.game === gameId)
+      .map((match) => match.code)
+  );
+
+  for (const code of runningCodes) lobbiesByCode.delete(code);
+
+  const openRooms = [...lobbiesByCode.values()];
+  const editableRoom = userId
+    ? openRooms.find((lobby) => lobby.hostId === userId) ?? null
     : null;
 
-  const editableRoom = development
-    ? ownedRoom
-    : directory.owned
-      ? ownedRoom?.code === directory.owned.code &&
-        ownedRoom.version >= directory.owned.version
-        ? ownedRoom
-        : directory.owned
-      : ownedRoom;
-
   const hasLobby = !!editableRoom;
+  const creationBlocked = hasLobby;
 
-  const activeMatchCode = development ? undefined : directory.active?.code;
-  const creationBlocked = !development && !!directory.owned;
+  const testMatches = development
+    ? [...new Map(
+        (directory.testMatches ?? [])
+          .filter((match) => match.game === gameId && !lobbiesByCode.has(match.code))
+          .map((match) => [match.code, match])
+      ).values()]
+    : [];
+
+  const listedRooms = [
+    ...(editableRoom ? [editableRoom] : []),
+    ...openRooms.filter((lobby) => lobby.code !== editableRoom?.code),
+    ...testMatches,
+  ];
+
+  const roomCodes = new Set(listedRooms.map((lobby) => lobby.code));
+  const listedMatches = [...new Map(
+    matches
+      .filter((match) => match.game === gameId && !roomCodes.has(match.code))
+      .map((match) => [match.code, match])
+  ).values()].sort((a, b) => {
+    if (!userId) return 0;
+    return Number(b.controllerIds.includes(userId)) - Number(a.controllerIds.includes(userId));
+  });
 
   const startReady =
     !!editableRoom &&
@@ -613,6 +708,10 @@ export function LobbyScreen({
           joined: current.joined.filter(
             (room) => room.code !== lobby.code
           ),
+          items: lobby.hostId === userId || response.status !== "lobby"
+            ? current.items.filter((item) => item.code !== lobby.code)
+            : current.items.map((item) => item.code === lobby.code ? response : item),
+          testLobbies: current.testLobbies?.filter((item) => item.code !== lobby.code),
         }));
 
         if (current) visit(null);
@@ -809,13 +908,7 @@ export function LobbyScreen({
   }
 
   const rooms = (
-    <section
-      className={cn(
-        "min-w-0 space-y-4",
-        listedRooms.length === 0 && "flex flex-1 flex-col"
-      )}
-      aria-label="Lobbies abertos"
-    >
+    <section className="min-w-0 space-y-4" aria-label="Salas e partidas">
       {!connected && (
         <p
           role="status"
@@ -825,536 +918,493 @@ export function LobbyScreen({
         </p>
       )}
 
-      {listedRooms.length === 0 ? (
-        connected && (
-          <EmptyState
-            title="Nenhuma sala aberta"
-            description="Crie uma sala para começar a jogar."
-            icon={<UserRound className="size-6" />}
-            className="flex-1 justify-center rounded-panel bg-surface"
-            button={{
-              disabled: busy || !connected || creationBlocked,
-              onClick: openCreate,
-              children: (
-                <>
-                  <Plus className="size-4" />
-                  Criar sala
-                </>
-              ),
-            }}
-          />
-        )
-      ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(28rem,100%),1fr))] gap-4">
-          {listedRooms.map((lobby) => {
-            const active = lobby.status === "playing";
+      <ul className="grid min-w-0 auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(30rem,100%),1fr))] gap-4">
+        {!hasLobby && (
+          <li key="create-room" className="min-w-0">
+            <button
+              type="button"
+              className={cn(
+                "group flex h-full min-h-44 w-full flex-col items-center justify-center gap-4 rounded-panel border border border-contrast/6 p-4 text-center transition-colors",
+                "hover:border-brand/50 hover:bg-contrast/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+                "disabled:cursor-not-allowed disabled:opacity-50"
+              )}
+              disabled={busy || !connected || creationBlocked}
+              onClick={openCreate}
+            >
+              <span className="flex size-12 items-center justify-center rounded-full bg-contrast/6 group-hover:bg-tertiary transition-all">
+                <Plus className="size-6" aria-hidden="true" />
+              </span>
+              <span className="text-lg font-semibold">Criar sala</span>
+            </button>
+          </li>
+        )}
 
-            const people = [
-              ...lobby.participants,
-              ...(lobby.status === "lobby"
-                ? lobby.pendingInvitations
-                : []),
-              ...Array.from(
-                { length: lobby.bots },
-                (_, i) => ({
-                  userId: `bot-${i}`,
-                  username: `Bot ${i + 1}`,
-                  displayName: `Bot ${i + 1}`,
-                  avatarUrl: null,
-                  seat: lobby.participants.length + i,
-                })
-              ),
-            ];
+        {listedRooms.map((lobby) => {
+          const active = lobby.status !== "lobby";
 
-            const filled = people.length;
+          const people = [
+            ...lobby.participants,
+            ...(lobby.status === "lobby"
+              ? lobby.pendingInvitations
+              : []),
+            ...Array.from(
+              { length: lobby.bots },
+              (_, i) => ({
+                userId: `bot-${i}`,
+                username: `Bot ${i + 1}`,
+                displayName: `Bot ${i + 1}`,
+                avatarUrl: null,
+                seat: lobby.participants.length + i,
+              })
+            ),
+          ];
 
-            const host = lobby.participants.find(p => p.userId === lobby.hostId);
-            const hostName = host ? playerName(host) : lobby.hostId === userId ? displayName || username || "Você" : "Administrador";
-            const hostProfile = { ...host, name: hostName, username: host?.username ?? (lobby.hostId === userId ? username : null) };
+          const filled = people.length;
 
-            const cardHost = lobby.hostId === userId;
+          const host = lobby.participants.find(p => p.userId === lobby.hostId);
+          const hostName = host ? playerName(host) : lobby.hostId === userId ? displayName || username || "Você" : "Administrador";
+          const hostProfile = { ...host, name: hostName, username: host?.username ?? (lobby.hostId === userId ? username : null) };
 
-            const member = lobby.participants.some(
-              (p) => p.userId === userId
+          const cardHost = lobby.hostId === userId;
+
+          const member = lobby.participants.some(
+            (p) => p.userId === userId
+          );
+
+          const joined = (development && cardHost) || member;
+
+          const pending =
+            lobby.status === "lobby"
+              ? lobby.pendingInvitations
+              : [];
+
+          const confirmedIds =
+            lobby.status === "lobby"
+              ? lobby.confirmedUserIds
+              : [];
+
+          const onlineIds =
+            lobby.status === "lobby"
+              ? lobby.onlineUserIds
+              : [];
+
+          const reserved =
+            lobby.status === "lobby" &&
+            pending.some((p) => p.userId === userId);
+
+          const canCancel =
+            development &&
+            permissions.canManageSite &&
+            cardHost &&
+            active;
+
+          const full = filled >= lobby.capacity;
+
+          const confirmed =
+            !!userId && confirmedIds.includes(userId);
+
+          const allConfirmed =
+            lobby.entryAmount === 0 ||
+            lobby.participants.every((p) =>
+              confirmedIds.includes(p.userId)
             );
 
-            const joined = (development && cardHost) || member;
+          const allOnline =
+            pending.length === 0 &&
+            lobby.participants.every((p) =>
+              onlineIds.includes(p.userId)
+            );
 
-            const pending =
-              lobby.status === "lobby"
-                ? lobby.pendingInvitations
-                : [];
+          const enoughPlayers =
+            lobby.participants.length + lobby.bots >=
+            definition.minPlayers;
 
-            const confirmedIds =
-              lobby.status === "lobby"
-                ? lobby.confirmedUserIds
-                : [];
+          const nextSeat = filled;
 
-            const onlineIds =
-              lobby.status === "lobby"
-                ? lobby.onlineUserIds
-                : [];
+          const status: RoomCardStatus = active
+            ? "active"
+            : cardHost
+              ? "own"
+              : joined
+                ? "joined"
+                : full && !reserved
+                  ? "full"
+                  : "open";
 
-            const reserved =
-              lobby.status === "lobby" &&
-              pending.some((p) => p.userId === userId);
+          const availableSeats = Math.max(0, lobby.capacity - filled);
+          const description = active
+            ? "Partida iniciada"
+            : joined && cardHost
+              ? !enoughPlayers
+                ? "Aguardando mais jogadores"
+                : !allOnline
+                  ? "Aguardando convidados entrarem na sala"
+                  : !allConfirmed
+                    ? "Aguardando todos confirmarem a entrada"
+                    : "Tudo pronto para iniciar"
+              : joined
+                ? lobby.entryAmount > 0 && !confirmed
+                  ? "Confirme sua entrada"
+                  : "Aguardando o host"
+                : reserved
+                  ? "Você recebeu um convite"
+                  : full
+                    ? "Sem vagas disponíveis"
+                    : `${availableSeats} ${availableSeats === 1 ? "vaga disponível" : "vagas disponíveis"}`;
 
-            const canCancel =
-              development &&
-              permissions.canManageSite &&
-              cardHost &&
-              active;
-
-            const full = filled >= lobby.capacity;
-
-            const confirmed =
-              !!userId && confirmedIds.includes(userId);
-
-            const allConfirmed =
-              lobby.entryAmount === 0 ||
-              lobby.participants.every((p) =>
-                confirmedIds.includes(p.userId)
-              );
-
-            const allOnline =
-              pending.length === 0 &&
-              lobby.participants.every((p) =>
-                onlineIds.includes(p.userId)
-              );
-
-            const enoughPlayers =
-              lobby.participants.length + lobby.bots >=
-              definition.minPlayers;
-
-            const nextSeat = filled;
-
-            return (
-              <li key={lobby.code}>
-                <Card
-                  className={cn(
-                    "relative isolate flex h-full flex-col gap-4"
-                  )}
-                >
-                  <div className="min-w-0 space-y-2">
-                    <p
-                      className="truncate text-lg font-semibold"
-                      title={`Sala de ${hostName}`}
-                    >
-                      Sala de <ProfileLink profile={hostProfile}>{hostName}</ProfileLink>
-                    </p>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {active && (
-                        <Badge variant="secondary">
-                          Em andamento
-                        </Badge>
-                      )}
-
-                      {gameSettingBadges(
-                        getGameDefinition(gameId, lobby.options)!,
-                        lobby.options
-                      ).map((badge) => (
-                        <Badge
-                          key={badge.label}
-                          variant={badge.variant}
-                        >
-                          {badge.label}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-
-                  <ul
-                    className="flex flex-wrap gap-2 mt-2"
-                    aria-label="Vagas do lobby"
+          return (
+            <li key={lobby.code} className="min-w-0">
+              <RoomCard
+                title={<>Sala de <ProfileLink profile={hostProfile}>{hostName}</ProfileLink></>}
+                titleText={`Sala de ${hostName}`}
+                status={status}
+                edit={!active && joined && cardHost && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 shrink-0 text-muted"
+                    aria-label="Editar sala"
+                    disabled={busy || !connected}
+                    onClick={() => openEdit(lobby)}
                   >
-                    {Array.from(
-                      { length: lobby.capacity },
-                      (_, i) => {
-                        const person = people[i];
+                    <Edit className="size-4" aria-hidden="true" />
+                  </Button>
+                )}
+                settings={gameSettingBadges(
+                  getGameDefinition(gameId, lobby.options)!,
+                  lobby.options
+                ).map((badge) => (
+                  <Badge key={badge.label} variant={badge.variant}>
+                    {badge.label}
+                  </Badge>
+                ))}
+                entryAmount={lobby.entryAmount}
+                seatsLabel={active ? "Jogadores da partida" : "Vagas do lobby"}
+                count={active ? (
+                  <>{filled} jogadores</>
+                ) : (
+                  <span aria-label={`${filled} de ${lobby.capacity} lugares ocupados`}>
+                    {filled}/{lobby.capacity}
+                  </span>
+                )}
+                description={description}
+                seats={Array.from(
+                  { length: active ? filled : lobby.capacity },
+                  (_, i) => {
+                    const person = people[i];
 
-                        const pending =
-                          !!person &&
-                          lobby.status === "lobby" &&
-                          !lobby.participants.some(
-                            (p) => p.userId === person.userId
-                          );
+                    const pending =
+                      !!person &&
+                      lobby.status === "lobby" &&
+                      !lobby.participants.some(
+                        (p) => p.userId === person.userId
+                      );
 
-                        const offline =
-                          !!person &&
-                          lobby.status === "lobby" &&
-                          lobby.participants.some(
-                            (p) => p.userId === person.userId
-                          ) &&
-                          person.userId !== userId &&
-                          !lobby.onlineUserIds.includes(
-                            person.userId
-                          );
+                    const offline =
+                      !!person &&
+                      lobby.status === "lobby" &&
+                      lobby.participants.some(
+                        (p) => p.userId === person.userId
+                      ) &&
+                      person.userId !== userId &&
+                      !lobby.onlineUserIds.includes(
+                        person.userId
+                      );
 
-                        const dim =
-                          !!person &&
-                          !person.userId.startsWith("bot-") &&
-                          (pending || offline);
+                    const dim =
+                      !!person &&
+                      !person.userId.startsWith("bot-") &&
+                      (pending || offline);
 
-                        const seatLabel = person
-                          ? `${playerName(person)}, vaga ${i + 1}`
-                          : `Disponível, vaga ${i + 1}`;
+                    const seatLabel = person
+                      ? `${playerName(person)}, vaga ${i + 1}`
+                      : `Disponível, vaga ${i + 1}`;
 
-                        return (
-                          <li
-                            key={person?.userId ?? i}
-                            aria-label={seatLabel}
-                            title={person ? playerName(person) : "Disponível"}
-                            className="relative shrink-0"
-                          >
-                            {person ? (
-                              <span className="relative block size-11">
-                                <ProfileLink profile={{ ...person, name: playerName(person) }} aria-label={playerName(person)} className="block">
-                                  <ProfileAvatar
-                                    profile={{ ...person, name: playerName(person) }}
-                                    className={cn("size-11", dim && "opacity-40")}
-                                  />
-                                </ProfileLink>
+                    return (
+                      <li
+                        key={person?.userId ?? i}
+                        aria-label={seatLabel}
+                        title={person ? playerName(person) : "Disponível"}
+                        className="relative shrink-0"
+                      >
+                        {person ? (
+                          <span className="relative block size-11">
+                            <ProfileLink profile={{ ...person, name: playerName(person) }} aria-label={playerName(person)} className="block">
+                              <ProfileAvatar
+                                profile={{ ...person, name: playerName(person) }}
+                                className={cn("size-11", dim && "opacity-40")}
+                              />
+                            </ProfileLink>
 
-                                {person.userId === lobby.hostId && (
-                                  <span
-                                    className="pointer-events-none absolute -top-2 -left-1"
-                                    title="Host"
-                                  >
-                                    <Image
-                                      src="/host.svg"
-                                      width={21}
-                                      height={20}
-                                      className="h-5 w-auto"
-                                      alt="Host"
-                                    />
-                                  </span>
-                                )}
-
-                                {cardHost &&
-                                  member &&
-                                  !active &&
-                                  person.userId !== userId &&
-                                  !person.userId.startsWith(
-                                    "bot-"
-                                  ) && (
-                                    <KickPlayer
-                                      code={lobby.code}
-                                      version={lobby.version}
-                                      userId={person.userId}
-                                      name={playerName(person)}
-                                      compact
-                                      disabled={busy || !connected}
-                                      onSuccess={(response) => {
-                                        if (
-                                          response.status === "lobby"
-                                        ) {
-                                          acceptLobby(response);
-                                        }
-                                      }}
-                                    />
-                                  )}
-                              </span>
-                            ) : active ? (
-                              <span className="relative flex size-11 items-center justify-center rounded-full">
-                                <SeatOutline />
-                                <UserRound className="size-4 text-muted" />
-                              </span>
-                            ) : joined ? (
-                              cardHost && i === nextSeat ? (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="relative size-11 rounded-full! border-0 p-0"
-                                  aria-label="Convidar jogadores"
-                                  disabled={busy || !connected}
-                                  onClick={() =>
-                                    setInviteCode(lobby.code)
-                                  }
-                                >
-                                  <SeatOutline />
-                                  <Plus
-                                    className="size-4"
-                                    aria-hidden="true"
-                                  />
-                                </Button>
-                              ) : (
-                                <span className="relative flex size-11 items-center justify-center rounded-full">
-                                  <SeatOutline />
-                                  <UserRound className="size-4 text-muted" />
-                                </span>
-                              )
-                            ) : (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="relative size-11 rounded-full! border-0 p-0"
-                                aria-label={`Entrar na sala de ${hostName}, vaga ${i + 1}`}
-                                disabled={
-                                  busy ||
-                                  !connected
-                                }
-                                onClick={() =>
-                                  void act(lobby, "join")
-                                }
+                            {person.userId === lobby.hostId && (
+                              <span
+                                className="pointer-events-none absolute -top-2 -left-1"
+                                title="Host"
                               >
-                                <SeatOutline />
-                                <Plus
-                                  className="size-4"
-                                  aria-hidden="true"
+                                <Image
+                                  src="/host.svg"
+                                  width={21}
+                                  height={20}
+                                  className="h-5 w-auto"
+                                  alt="Host"
                                 />
-                              </Button>
+                              </span>
                             )}
-                          </li>
-                        );
-                      }
-                    )}
-                  </ul>
 
-                  {joined &&
-                    !active &&
-                    cardHost &&
-                    (!enoughPlayers ||
-                      !allOnline ||
-                      !allConfirmed) && (
-                      <p className="text-xs text-muted">
-                        {!enoughPlayers
-                          ? "Aguardando mais jogadores."
-                          : !allOnline
-                            ? "Aguardando convidados entrarem na sala."
-                            : "Aguardando todos confirmarem a entrada."}
-                      </p>
-                    )}
-
-                  <div className="relative z-20 mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-contrast/6 px-3 py-2">
-                    <span
-                      className="flex items-center gap-2 text-xs font-semibold tabular-nums"
-                      aria-label={`${filled} de ${lobby.capacity} lugares ocupados`}
-                    >
-                      <UsersRound
-                        className="size-4 text-muted"
-                        aria-hidden="true"
-                      />
-                      {filled} / {lobby.capacity}
-                    </span>
-
-                    {lobby.entryAmount > 0 && (
-                      <span className="flex items-center gap-2 text-xs font-semibold">
-                        <CroinIcon className="size-4 text-[0.625rem]" />
-                        {formatBalance.format(lobby.entryAmount)} Croins
-                      </span>
-                    )}
-
-                    <div className="ml-auto flex flex-wrap items-center gap-2">
-                      {active && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() =>
-                            onTestStarted?.(lobby.code)
-                          }
-                        >
-                          <Eye
-                            className="size-4"
-                            aria-hidden="true"
-                          />
-                          Visualizar
-                        </Button>
-                      )}
-
-                      {canCancel && (
-                        <MatchExitControl
-                          label="Cancelar"
-                          match={lobby}
-                          onIndividual={
-                            active && !lobby.onlyBots
-                              ? async () => {
-                                  await managementRequest(
-                                    `/matches/${lobby.code}/abandon`,
-                                    {
-                                      parse: (v: unknown) => v,
-                                    },
-                                    "POST",
-                                    {
-                                      commandId: randomUUID(),
-                                      expectedVersion: lobby.version,
+                            {cardHost &&
+                              member &&
+                              !active &&
+                              person.userId !== userId &&
+                              !person.userId.startsWith(
+                                "bot-"
+                              ) && (
+                                <KickPlayer
+                                  code={lobby.code}
+                                  version={lobby.version}
+                                  userId={person.userId}
+                                  name={playerName(person)}
+                                  compact
+                                  disabled={busy || !connected}
+                                  onSuccess={(response) => {
+                                    if (
+                                      response.status === "lobby"
+                                    ) {
+                                      acceptLobby(response);
                                     }
-                                  );
-                                }
-                              : undefined
-                          }
-                          onEndTest={() => cancelTest(lobby.code)}
-                        />
-                      )}
-
-                      {!active && !joined && reserved && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={
-                            busy ||
-                            !connected
-                          }
-                          onClick={() => void act(lobby, "join")}
-                        >
-                          Aceitar convite
-                        </Button>
-                      )}
-
-                      {!active && !joined && !reserved && (
-                        <Button
-                          size="sm"
-                          className="bg-tertiary text-white"
-                          disabled={
-                            busy ||
-                            !connected ||
-                            full
-                          }
-                          onClick={() => void act(lobby, "join")}
-                        >
-                          Entrar
-                        </Button>
-                      )}
-
-                      {!active && joined && cardHost && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={busy || !connected}
-                            onClick={() => openEdit(lobby)}
-                          >
-                            Editar
-                          </Button>
-
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={busy || !connected}
-                            onClick={() => void act(lobby, "leave")}
-                          >
-                            Cancelar
-                          </Button>
-                        </>
-                      )}
-
-                      {!active && joined && !cardHost && (
-                        <>
-                          {lobby.entryAmount > 0 && !confirmed ? (
+                                  }}
+                                />
+                              )}
+                          </span>
+                        ) : active ? (
+                          <span className="relative flex size-11 items-center justify-center rounded-full">
+                            <SeatOutline />
+                            <UserRound className="size-4 text-muted" />
+                          </span>
+                        ) : joined ? (
+                          cardHost && i === nextSeat ? (
                             <Button
-                              size="sm"
-                              className="bg-tertiary text-white"
+                              variant="ghost"
+                              size="icon"
+                              className="relative size-11 rounded-full! border-0 p-0"
+                              aria-label="Convidar jogadores"
                               disabled={busy || !connected}
                               onClick={() =>
-                                void confirmEntry(lobby)
+                                setInviteCode(lobby.code)
                               }
                             >
-                              Confirmar entrada de{" "}
-                              {formatBalance.format(
-                                lobby.entryAmount
-                              )}{" "}
-                              Croins
+                              <SeatOutline />
+                              <Plus
+                                className="size-4"
+                                aria-hidden="true"
+                              />
                             </Button>
                           ) : (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled
-                            >
-                              Aguardando o host
-                            </Button>
-                          )}
-
+                            <span className="relative flex size-11 items-center justify-center rounded-full">
+                              <SeatOutline />
+                              <UserRound className="size-4 text-muted" />
+                            </span>
+                          )
+                        ) : (
                           <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={busy || !connected}
-                            onClick={() => void act(lobby, "leave")}
+                            variant="ghost"
+                            size="icon"
+                            className="relative size-11 rounded-full! border-0 p-0"
+                            aria-label={`Entrar na sala de ${hostName}, vaga ${i + 1}`}
+                            disabled={
+                              busy ||
+                              !connected ||
+                              (full && !reserved)
+                            }
+                            onClick={() =>
+                              void act(lobby, "join")
+                            }
                           >
-                            Cancelar
+                            <SeatOutline />
+                            <Plus
+                              className="size-4"
+                              aria-hidden="true"
+                            />
                           </Button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-
-  const matchesSection =
-    listedMatches.length > 0 ? (
-      <section
-        className="min-w-0 space-y-4"
-        aria-label="Partidas em andamento"
-      >
-        <Heading variant="section">
-          Partidas em andamento
-        </Heading>
-
-        <ul className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-          {listedMatches.map((match) => {
-            const playing =
-              !!userId && match.controllerIds.includes(userId);
-            const host = match.participants.find(p => p.userId === match.hostId);
-
-            return (
-              <li key={match.code}>
-                <Card className="space-y-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-lg font-semibold">
-                      Sala de{" "}
-                      <ProfileLink profile={playerProfile(match.participants, host?.seat ?? -1, playerName(host))}>{playerName(host)}</ProfileLink>
-                    </p>
-
-                    {gameSettingBadges(
-                      getGameDefinition(gameId, match.options)!,
-                      match.options
-                    ).map((badge) => (
-                      <Badge
-                        key={badge.label}
-                        variant={badge.variant}
-                      >
-                        {badge.label}
-                      </Badge>
-                    ))}
-
-                    {match.entryAmount > 0 && (
-                      <Badge
+                        )}
+                      </li>
+                    );
+                  }
+                )}
+                actions={
+                  <>
+                    {active && (
+                      <Button
                         variant="secondary"
-                        className="gap-2"
+                        onClick={() =>
+                          onTestStarted?.(lobby.code)
+                        }
                       >
-                        <CroinIcon className="size-4 text-[0.625rem]" />
-                        {formatBalance.format(match.entryAmount)}{" "}
-                        Croins
-                      </Badge>
+                        {member ? (
+                          <Play className="size-4" aria-hidden="true" />
+                        ) : (
+                          <Eye className="size-4" aria-hidden="true" />
+                        )}
+                        {member ? "Continuar" : "Assistir"}
+                      </Button>
                     )}
-                  </div>
 
-                  <p className="text-xs text-muted">
-                    Rodada {match.round} ·{" "}
-                    {match.participants.length} jogadores · #{match.code.slice(-6)}
-                  </p>
+                    {canCancel && (
+                      <MatchExitControl
+                        label="Cancelar"
+                        match={lobby}
+                        onIndividual={
+                          active && !lobby.onlyBots
+                            ? async () => {
+                                await managementRequest(
+                                  `/matches/${lobby.code}/abandon`,
+                                  {
+                                    parse: (v: unknown) => v,
+                                  },
+                                  "POST",
+                                  {
+                                    commandId: randomUUID(),
+                                    expectedVersion: lobby.version,
+                                  }
+                                );
+                              }
+                            : undefined
+                        }
+                        onEndTest={() => cancelTest(lobby.code)}
+                      />
+                    )}
 
+                    {!active && !joined && reserved && (
+                      <Button
+                        variant="secondary"
+                        disabled={
+                          busy ||
+                          !connected
+                        }
+                        onClick={() => void act(lobby, "join")}
+                      >
+                        Aceitar convite
+                      </Button>
+                    )}
+
+                    {!active && !joined && !reserved && (
+                      <Button
+                        disabled={
+                          busy ||
+                          !connected ||
+                          full
+                        }
+                        onClick={() => void act(lobby, "join")}
+                      >
+                        {full ? "Lotada" : "Entrar"}
+                      </Button>
+                    )}
+
+                    {!active && joined && cardHost && (
+                      <>
+                        <Button
+                          variant="secondary"
+                          disabled={busy || !connected}
+                          onClick={() => void act(lobby, "leave")}
+                        >
+                          Cancelar
+                        </Button>
+
+                        <Button
+                          className="bg-tertiary text-white min-w-32"
+                          disabled={busy || !connected || !enoughPlayers || !allOnline || !allConfirmed}
+                          onClick={() => void act(lobby, "start")}
+                        >
+                          Iniciar
+                        </Button>
+                      </>
+                    )}
+
+                    {!active && joined && !cardHost && (
+                      <>
+                        {lobby.entryAmount > 0 && !confirmed ? (
+                          <Button
+                            className="bg-tertiary text-white"
+                            disabled={busy || !connected}
+                            onClick={() =>
+                              void confirmEntry(lobby)
+                            }
+                          >
+                            Confirmar entrada de{" "}
+                            {formatBalance.format(
+                              lobby.entryAmount
+                            )}{" "}
+                            Croins
+                          </Button>
+                        ) : null}
+
+                        <Button
+                          variant="secondary"
+                          disabled={busy || !connected}
+                          onClick={() => void act(lobby, "leave")}
+                        >
+                          Cancelar
+                        </Button>
+                      </>
+                    )}
+                  </>
+                }
+              />
+            </li>
+          );
+        })}
+
+        {listedMatches.map((match) => {
+          const playing = !!userId && match.controllerIds.includes(userId);
+          const host = match.participants.find((person) => person.userId === match.hostId);
+
+          return (
+            <li key={match.code} className="min-w-0">
+              <RoomCard
+                title={<>Sala de <ProfileLink profile={playerProfile(match.participants, host?.seat ?? -1, playerName(host))}>{playerName(host)}</ProfileLink></>}
+                titleText={`Sala de ${playerName(host)}`}
+                status="active"
+                settings={gameSettingBadges(
+                  getGameDefinition(gameId, match.options)!,
+                  match.options
+                ).map((badge) => (
+                  <Badge key={badge.label} variant={badge.variant}>{badge.label}</Badge>
+                ))}
+                entryAmount={match.entryAmount}
+                seatsLabel="Jogadores da partida"
+                count={<>{match.participants.length} jogadores</>}
+                description={<>Rodada {match.round} · #{match.code.slice(-6)}</>}
+                seats={match.participants.map((person) => {
+                    const name = playerName(person);
+                    const profile = playerProfile(match.participants, person.seat, name);
+                    return (
+                      <li key={person.seat} title={name} className="relative shrink-0">
+                        <ProfileLink profile={profile} aria-label={name} className="block">
+                          <ProfileAvatar profile={profile} className="size-11" />
+                        </ProfileLink>
+                        {person.userId === match.hostId && (
+                          <span className="pointer-events-none absolute -top-2 -left-1" title="Host">
+                            <Image src="/host.svg" width={21} height={20} className="h-5 w-auto" alt="Host" />
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                actions={
                   <Button
-                    size="sm"
-                    variant="secondary"
+                    variant={playing ? "default" : "secondary"}
                     onClick={() => openMatch(match.code)}
                   >
-                    <Eye className="size-4" aria-hidden="true" />
-                    {playing ? "Continuar partida" : "Visualizar"}
+                    {playing ? <Play className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                    {playing ? "Continuar" : "Assistir"}
                   </Button>
-                </Card>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-    ) : null;
+                }
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 
   const editRoom = editCode
     ? listedRooms.find(
@@ -1399,12 +1449,11 @@ export function LobbyScreen({
           onLogin={openLogin}
           onPlay={play}
           onCreate={openCreate}
-          onResume={activeMatchCode ? () => openMatch(activeMatchCode) : undefined}
+          onResume={undefined}
         />
 
-        <div className="@container flex min-w-0 flex-col space-y-6 xl:self-stretch">
+        <div className="@container min-w-0">
           {rooms}
-          {matchesSection}
         </div>
 
         <div className="flex min-w-0 flex-col gap-4 [--ranking-half-height:calc((var(--column-height)_-_1rem)/2)] xl:sticky xl:top-(--header-height)">
