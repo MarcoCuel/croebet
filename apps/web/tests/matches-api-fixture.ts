@@ -11,7 +11,6 @@ export const matchUsers=[{id:"93089d02-0b34-4b78-9d3e-f2679c190b5b",username:"Ma
 export const fixtureUser=(req:IncomingMessage)=>!req.headers.cookie?.includes("game-fixture-")?null:matchUsers[req.headers.cookie?.includes("game-fixture-beto")?1:0];
 export function matchesFixture() {
   const states=new Map<string,{room:Room;privateState?:Game;frames:MatchFrame[]}>();
-  const creators=new Map<string,string>();
   const receipts=new Map<string,unknown>();
   const commands:unknown[]=[];
   const invitations=new Map<string,{code:string;sender:string;target:string}>();
@@ -27,7 +26,7 @@ export function matchesFixture() {
     }
     const items=[...states.values()].map(s=>s.room).filter(room=>room.status==="lobby");
     const joined=items.filter(room=>room.participants.some(person=>person.userId===actor));
-    const owned=joined.find(room=>creators.get(room.code)===actor && room.hostId===actor) ?? null;
+    const owned=joined.find(room=>!room.development && room.hostId===actor) ?? null;
     const active=[...states.values()].map(s=>s.room).find(room=>room.status==="playing" && room.participants.some(p=>p.userId===actor && room.state.players[p.seat].kind==="human")) ?? null;
     const testRooms=[...states.values()].map(s=>s.room).filter(r=>r.development && (r.hostId===actor || r.participants.some(p=>p.userId===actor)));
     const testLobbies=testRooms.filter(r=>r.status==="lobby");
@@ -55,7 +54,7 @@ export function matchesFixture() {
     stream.socket.emit("invitations",{items:[...invitations.values()].filter(i=>i.target===stream.actor && states.get(i.code)?.room.status==="lobby").map(i=>({code:i.code,username:matchUsers.find(u=>u.id===i.sender)!.username,avatarUrl:null}))});
     if(!stream.code)continue;
     const saved=states.get(stream.code);
-    if(!saved){stream.socket.emit("room-closed",{message:"Sala encerrada."});stream.code=null;continue;}
+    if(!saved){stream.socket.emit("room-closed",{matchCode:stream.code,message:"Sala encerrada."});stream.code=null;continue;}
     if(saved.room.version<=stream.version && saved.room.status!=="lobby")continue;
     const frames=saved.frames.filter(f=>f.version>stream.version);
     const reset=!frames.length || frames[0].version!==stream.version+1;
@@ -123,7 +122,7 @@ export function matchesFixture() {
       if(directory(actor.id).owned)return send({error:{message:"Você já tem um lobby criado."}},409);
       const input=createMatchSchema.parse(body),code=(++createdCount).toString(16).padStart(12,"0").toUpperCase();
       const room:Room={development:false,bots:0,onlyBots:false,entryAmount:input.entryAmount,potTotal:0,payouts:[],settlement:null,confirmedUserIds:input.entryAmount>0?[actor.id]:[],id:randomUUID(),code,game:"flip7",rulesVersion:1,version:1,status:"lobby",state:null,pendingInvitations:[],onlineUserIds:[],capacity:input.capacity,options:input.options,hostId:actor.id,participants:[person(0)]};
-      creators.set(code,actor.id);states.set(code,{room,frames:[]});receipts.set(key,room);notify();return send(room);
+      states.set(code,{room,frames:[]});receipts.set(key,room);notify();return send(room);
     }
     const saved=states.get(code);if(!saved)return send({error:{message:"Sala não encontrada."}},404);
     if(path.endsWith("/kick")){
@@ -151,10 +150,19 @@ export function matchesFixture() {
       invitations.delete(`${code}:${actor.id}`);
       receipts.set(key,saved.room);notify();return send(saved.room);
     }
-    if(path.endsWith("/leave")){
+    if(path.endsWith("/leave") || path.endsWith("/close")){
+      const closing=path.endsWith("/close");
+      if(saved.room.status!=="lobby" || !saved.room.participants.some(p=>p.userId===actor.id))return send({error:{message:"Sala indisponível."}},409);
+      const isHost=saved.room.hostId===actor.id;
+      if(closing && (!isHost || saved.room.version!==body.expectedVersion))return send({error:{message:"Não foi possível encerrar a sala."}},409);
       const people=saved.room.participants.filter(p=>p.userId!==actor.id);
-      if(!people.length){const closed={code:saved.room.code,status:"closed"};states.delete(code);receipts.set(key,closed);notify();return send(closed);}
-      saved.room={...saved.room,version:saved.room.version+1,participants:people,hostId:people[0]?.userId ?? actor.id};
+      const nextHost=isHost ? people.find(person=>![...states.values()].some(({room})=>room.status==="lobby" && room.game===saved.room.game && room.hostId===person.userId))?.userId : saved.room.hostId;
+      if(closing || !nextHost){
+        const reason=closing ? "host-closed" : "no-eligible-host";
+        for(const stream of streams)if(saved.room.participants.some(person=>person.userId===stream.actor))stream.socket.emit("lobby-closed",{code,reason});
+        const closed={code,status:"closed"};states.delete(code);receipts.set(key,closed);notify();return send(closed);
+      }
+      saved.room={...saved.room,version:saved.room.version+1,participants:people,hostId:nextHost};
       receipts.set(key,saved.room);notify();return send(saved.room);
     }
     if(path.endsWith("/start")){

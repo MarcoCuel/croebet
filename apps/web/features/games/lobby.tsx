@@ -36,6 +36,7 @@ import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { formatBalance } from "@/features/wallet/wallet";
 import { cn } from "@/lib/utils";
 import {
@@ -277,6 +278,7 @@ export function LobbyScreen({
   const [setup, setSetup] = useState<"create" | "edit" | null>(null);
   const [editCode, setEditCode] = useState<string | null>(null);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [closeCode, setCloseCode] = useState<string | null>(null);
   const [error, setError] = useState(initial.error);
 
   const pendingCreate = useRef<CreateMatch | null>(null);
@@ -334,6 +336,22 @@ export function LobbyScreen({
     onTestOpen?.(next);
   }
 
+  function removeLobby(code: string, remaining?: Lobby) {
+    setRoom((current) => current?.code === code ? null : current);
+    const keep = (lobby: Lobby) => lobby.code !== code || (!!remaining && lobby.version > remaining.version);
+    setDirectory((current) => ({
+      ...current,
+      owned: current.owned && keep(current.owned) ? current.owned : null,
+      ownedLobbies: current.ownedLobbies?.filter(keep),
+      joined: current.joined.filter(keep),
+      items: remaining && !remaining.development
+        ? current.items.map((lobby) => lobby.code === code && lobby.version < remaining.version ? remaining : lobby)
+        : current.items.filter(keep),
+      testLobbies: current.testLobbies?.filter(keep),
+    }));
+    if (room?.code === code) visit(null);
+  }
+
   function accept(next: GameRoomSync) {
     if (leaving.current || navigating.current) return;
 
@@ -359,20 +377,7 @@ export function LobbyScreen({
     navigating.current = true;
 
     if (next.room.status === "abandoned") {
-      setRoom(null);
-
-      setDirectory((current) => ({
-        ...current,
-        owned:
-          current.owned?.code === next.room.code
-            ? null
-            : current.owned,
-        joined: current.joined.filter(
-          (lobby) => lobby.code !== next.room.code
-        ),
-      }));
-
-      visit(null);
+      removeLobby(next.room.code);
       return;
     }
 
@@ -411,26 +416,7 @@ export function LobbyScreen({
 
       setError(message);
 
-      if (room && roomClosed) {
-        setRoom(null);
-
-        setDirectory((current) => ({
-          ...current,
-          owned:
-            current.owned?.code === room.code
-              ? null
-              : current.owned,
-          joined: current.joined.filter(
-            (lobby) => lobby.code !== room.code
-          ),
-          items: current.items.filter(
-            (lobby) => lobby.code !== room.code
-          ),
-          testLobbies: current.testLobbies?.filter((lobby) => lobby.code !== room.code),
-        }));
-
-        visit(null);
-      }
+      if (room && roomClosed) removeLobby(room.code);
     },
     development ? () => {} : setMatches,
     () => setError("")
@@ -479,7 +465,10 @@ export function LobbyScreen({
     : null;
 
   const hasLobby = !!editableRoom;
-  const creationBlocked = hasLobby;
+  const ownsLobbyInOtherMode = development ? !!directory.owned
+    : !!directory.testLobbies?.some((lobby) => lobby.game === gameId && lobby.hostId === userId);
+  const creationBlocked = hasLobby || ownsLobbyInOtherMode;
+  const closingRoom = closeCode ? lobbiesByCode.get(closeCode) : undefined;
 
   const testMatches = development
     ? [...new Map(
@@ -504,23 +493,6 @@ export function LobbyScreen({
     if (!userId) return 0;
     return Number(b.controllerIds.includes(userId)) - Number(a.controllerIds.includes(userId));
   });
-
-  const startReady =
-    !!editableRoom &&
-    editableRoom.participants.length + editableRoom.bots >=
-      definition.minPlayers &&
-    editableRoom.pendingInvitations.length === 0 &&
-    editableRoom.participants.every((participant) =>
-      editableRoom.onlineUserIds.includes(participant.userId)
-    ) &&
-    (
-      editableRoom.entryAmount === 0 ||
-      editableRoom.participants.every((participant) =>
-        editableRoom.confirmedUserIds.includes(participant.userId)
-      )
-    );
-
-  const playDisabled = busy || !connected || !startReady;
 
   function rememberChoice(
     choice: Partial<Lobby["options"] & { count: number }>
@@ -658,7 +630,7 @@ export function LobbyScreen({
 
   async function act(
     lobby: Lobby,
-    action: "join" | "leave" | "start"
+    action: "join" | "leave" | "start" | "close"
   ) {
     if (busy) return;
 
@@ -675,15 +647,17 @@ export function LobbyScreen({
     setBusy(true);
     setError("");
 
-    leaving.current = action === "leave";
+    const exiting = action === "leave" || action === "close";
+    leaving.current = exiting;
 
     const key = lobby.code + ":" + action;
 
-    if (pending.current?.key !== key) {
+    const version = action === "start" || action === "close" ? lobby.version : undefined;
+    if (pending.current?.key !== key || pending.current.version !== version) {
       pending.current = {
         key,
         id: randomUUID(),
-        version: action === "start" ? lobby.version : undefined,
+        version,
       };
     }
 
@@ -702,30 +676,9 @@ export function LobbyScreen({
         return;
       }
 
-      if (action === "leave") {
-        const current = room?.code === lobby.code;
-
-        setRoom((room) =>
-          room?.code === lobby.code ? null : room
-        );
-
-        setDirectory((current) => ({
-          ...current,
-          owned:
-            current.owned?.code === lobby.code
-              ? null
-              : current.owned,
-          joined: current.joined.filter(
-            (room) => room.code !== lobby.code
-          ),
-          items: lobby.hostId === userId || response.status !== "lobby"
-            ? current.items.filter((item) => item.code !== lobby.code)
-            : current.items.map((item) => item.code === lobby.code ? response : item),
-          testLobbies: current.testLobbies?.filter((item) => item.code !== lobby.code),
-        }));
-
-        if (current) visit(null);
-
+      if (exiting) {
+        removeLobby(lobby.code, response.status === "lobby" ? response : undefined);
+        if (action === "close") setCloseCode(null);
         leaving.current = false;
       } else if (response.status === "lobby") {
         acceptLobby(response);
@@ -744,7 +697,6 @@ export function LobbyScreen({
         openMatch(lobby.code);
       }
     } catch (e) {
-      pending.current = null;
       leaving.current = false;
 
       setError(
@@ -847,19 +799,6 @@ export function LobbyScreen({
     setSetup("edit");
   }
 
-  function play() {
-    if (!userId) {
-      openLogin();
-      return;
-    }
-
-    if (busy || !connected || !editableRoom || !startReady) {
-      return;
-    }
-
-    void act(editableRoom, "start");
-  }
-
   async function create() {
     if (busy || !connected || creationBlocked) return;
 
@@ -917,6 +856,24 @@ export function LobbyScreen({
     }
   }
 
+  const cards = [
+    ...listedRooms.map((lobby) => {
+      const own = lobby.hostId === userId;
+      const joined = (development && own) || lobby.participants.some((person) => person.userId === userId);
+      const pending = lobby.status === "lobby" ? lobby.pendingInvitations : [];
+      const reserved = pending.some((person) => person.userId === userId);
+      const full = lobby.participants.length + pending.length + lobby.bots >= lobby.capacity;
+      const priority = lobby.status !== "lobby"
+        ? joined ? 2 : 5
+        : own ? 0 : joined || reserved ? 1 : full ? 4 : 3;
+      return { kind: "lobby" as const, lobby, joined, pending, reserved, full, priority };
+    }),
+    ...listedMatches.map((match) => {
+      const playing = !!userId && match.controllerIds.includes(userId);
+      return { kind: "match" as const, match, playing, priority: playing ? 2 : 5 };
+    }),
+  ].sort((a, b) => a.priority - b.priority);
+
   const rooms = (
     <section className="min-w-0 space-y-4" aria-label="Salas e partidas">
       {!connected && (
@@ -931,10 +888,10 @@ export function LobbyScreen({
       <ul className="grid min-w-0 auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(30rem,100%),1fr))] gap-4">
         {!hasLobby && (
           <li key="create-room" className="min-w-0">
-            <button
-              type="button"
+            <Button
+              variant="flat"
               className={cn(
-                "group flex h-full min-h-40 w-full flex-col items-center justify-center gap-4 rounded-panel border border border-contrast/6 p-4 text-center transition-colors",
+                "group flex h-full min-h-40 w-full flex-col items-center justify-center gap-4 rounded-panel border border-contrast/6 p-4 text-center text-foreground transition-colors",
                 "hover:bg-contrast/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
                 "disabled:cursor-not-allowed disabled:opacity-50"
               )}
@@ -945,19 +902,19 @@ export function LobbyScreen({
                 <Plus className="size-6" aria-hidden="true" />
               </span>
               <span className="text-base font-semibold">Criar sala</span>
-            </button>
+              {ownsLobbyInOtherMode && <span className="text-sm font-normal">Você já tem uma sala aberta neste jogo.</span>}
+            </Button>
           </li>
         )}
 
-        {[
-          ...listedRooms.map((lobby) => {
+        {cards.map((card) => {
+          if (card.kind === "lobby") {
+          const { lobby, joined, pending, reserved, full } = card;
           const active = lobby.status !== "lobby";
 
           const people = [
             ...lobby.participants,
-            ...(lobby.status === "lobby"
-              ? lobby.pendingInvitations
-              : []),
+            ...pending,
             ...Array.from(
               { length: lobby.bots },
               (_, i) => ({
@@ -982,13 +939,6 @@ export function LobbyScreen({
             (p) => p.userId === userId
           );
 
-          const joined = (development && cardHost) || member;
-
-          const pending =
-            lobby.status === "lobby"
-              ? lobby.pendingInvitations
-              : [];
-
           const confirmedIds =
             lobby.status === "lobby"
               ? lobby.confirmedUserIds
@@ -999,17 +949,11 @@ export function LobbyScreen({
               ? lobby.onlineUserIds
               : [];
 
-          const reserved =
-            lobby.status === "lobby" &&
-            pending.some((p) => p.userId === userId);
-
           const canCancel =
             development &&
             permissions.canManageSite &&
             cardHost &&
             active;
-
-          const full = filled >= lobby.capacity;
 
           const confirmed =
             !!userId && confirmedIds.includes(userId);
@@ -1031,6 +975,7 @@ export function LobbyScreen({
             definition.minPlayers;
 
           const nextSeat = filled;
+          const join = lobby.status === "lobby" ? () => void act(lobby, "join") : undefined;
 
           const status: RoomCardStatus = active
             ? "active"
@@ -1058,11 +1003,7 @@ export function LobbyScreen({
                 ? "Aguardando o host"
                 : undefined;
 
-          const priority = active
-            ? joined ? 2 : 5
-            : cardHost ? 0 : joined || reserved ? 1 : full ? 4 : 3;
-
-          return { priority, node: (
+          return (
             <li key={lobby.code} className="min-w-0">
               <RoomCard
                 title={<>Sala de <ProfileLink profile={hostProfile}>{hostName}</ProfileLink></>}
@@ -1098,9 +1039,7 @@ export function LobbyScreen({
                   </span>
                 )}
                 description={description}
-                seats={Array.from(
-                  { length: active ? filled : lobby.capacity },
-                  (_, i) => {
+                seats={Array.from({ length: active ? filled : lobby.capacity }).map((_, i) => {
                     const person = people[i];
 
                     const pending =
@@ -1206,7 +1145,7 @@ export function LobbyScreen({
                             aria-label={`Entrar na sala de ${hostName}, vaga ${i + 1}`}
                             title="Entrar na sala"
                             disabled={busy || !connected || (full && !reserved)}
-                            onClick={() => void act(lobby, "join")}
+                            onClick={join}
                           >
                             <SeatOutline />
                             <UserRound className="size-4 text-muted" aria-hidden="true" />
@@ -1219,8 +1158,7 @@ export function LobbyScreen({
                         )}
                       </li>
                     );
-                  }
-                )}
+                })}
                 actions={
                   <>
                     {active && (
@@ -1271,7 +1209,7 @@ export function LobbyScreen({
                           busy ||
                           !connected
                         }
-                        onClick={() => void act(lobby, "join")}
+                        onClick={join}
                       >
                         Aceitar convite
                       </Button>
@@ -1285,7 +1223,7 @@ export function LobbyScreen({
                           !connected ||
                           full
                         }
-                        onClick={() => void act(lobby, "join")}
+                        onClick={join}
                       >
                         {full ? "Lotada" : "Entrar"}
                       </Button>
@@ -1293,6 +1231,12 @@ export function LobbyScreen({
 
                     {!active && joined && cardHost && (
                       <>
+                        <Button variant="ghost" disabled={busy || !connected} onClick={() => {
+                          setError("");
+                          setCloseCode(lobby.code);
+                        }}>
+                          Encerrar sala
+                        </Button>
                         <Button
                           variant="secondary"
                           disabled={busy || !connected}
@@ -1343,13 +1287,12 @@ export function LobbyScreen({
                 }
               />
             </li>
-          ) };
-        }),
-        ...listedMatches.map((match) => {
-          const playing = !!userId && match.controllerIds.includes(userId);
+          );
+          }
+          const { match, playing } = card;
           const host = match.participants.find((person) => person.userId === match.hostId);
 
-          return { priority: playing ? 2 : 5, node: (
+          return (
             <li key={match.code} className="min-w-0">
               <RoomCard
                 title={<>Sala de <ProfileLink profile={playerProfile(match.participants, host?.seat ?? -1, playerName(host))}>{playerName(host)}</ProfileLink></>}
@@ -1392,9 +1335,8 @@ export function LobbyScreen({
                 }
               />
             </li>
-          ) };
-        }),
-        ].sort((a, b) => a.priority - b.priority).map(({ node }) => node)}
+          );
+        })}
       </ul>
     </section>
   );
@@ -1488,7 +1430,26 @@ export function LobbyScreen({
         />
       )}
 
-      {setup === null && error && (
+      <Dialog open={!!closingRoom && closingRoom.hostId === userId} onOpenChange={(open) => {
+        if (!open && !busy) {
+          setCloseCode(null);
+          setError("");
+        }
+      }}>
+        <DialogContent>
+          <DialogTitle>Encerrar sala?</DialogTitle>
+          <DialogDescription className="mt-3 text-sm text-muted">Os participantes serão avisados e a sala será fechada para todos.</DialogDescription>
+          {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+          <div className="mt-6 flex flex-wrap justify-end gap-3">
+            <DialogClose asChild><Button variant="secondary" disabled={busy}>Cancelar</Button></DialogClose>
+            <Button variant="destructive" loading={busy} disabled={!connected || !closingRoom} onClick={() => {
+              if (closingRoom) void act(closingRoom, "close");
+            }}>Confirmar encerramento</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {setup === null && !closingRoom && error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>

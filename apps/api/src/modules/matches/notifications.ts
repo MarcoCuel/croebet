@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { lobbyClosedNoticeSchema } from "@croebet/shared";
 
 // Internal wake-up signals carry identifiers only; persisted state authorizes emission.
 export const matchNotificationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("room"), code: z.string(), directory: z.boolean(), matches: z.boolean() }).strict(),
+  lobbyClosedNoticeSchema.extend({ kind: z.literal("lobby-closed"), userId: z.uuid() }),
   z.object({ kind: z.literal("account"), userId: z.string() }).strict(),
   z.object({ kind: z.literal("invitation"), userId: z.string(), code: z.string() }).strict(),
   z.object({ kind: z.literal("presence"), code: z.string() }).strict(),
@@ -14,6 +16,7 @@ export function notificationRefresh(event: z.infer<typeof matchNotificationSchem
   const directory = connection.directoryWatching;
   switch (event.kind) {
     case "room": return { room: connection.watching && connection.code === event.code, directory: directory && event.directory, matches: directory && event.matches, personal: !!connection.actor && !!connection.personalCodes?.has(event.code) };
+    case "lobby-closed": return connection.actor === event.userId ? { presence: true, personal: true } : {};
     case "presence": return { room: connection.watching && connection.code === event.code, directory };
     case "account": return connection.actor === event.userId ? { directory, presence: true, personal: true } : {};
     case "invitation": return { room: connection.watching && connection.code === event.code, directory, invitations: connection.actor === event.userId };

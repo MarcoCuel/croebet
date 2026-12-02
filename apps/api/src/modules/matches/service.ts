@@ -169,6 +169,7 @@ async function transaction<T>(pool: Pool, actor: string, sessionHash: string, ac
     await client.query("commit"); return result;
   } catch(error) {
     await client.query("rollback");
+    if(error instanceof Error && "constraint" in error && error.constraint==="match_open_lobby_owner_game")throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala aberta deste jogo.");
     if(error instanceof Error && error.message==="ILLEGAL_ACTION") throw new MatchError("ILLEGAL_ACTION",409,"Esta ação não está disponível agora.");
     if(error instanceof MatchEconomyError)throw new MatchError(error.code,409,error.message);
     if(error instanceof WalletError)throw new MatchError(error.code,409,"Não foi possível movimentar os Croins. Confira o saldo e tente novamente.");
@@ -188,8 +189,8 @@ export async function listLobbies(pool: Pool, actor: string | null) {
     const all=[...result.rows,...joined.rows,...active.rows];
     const people=await participants(client,all.map(row=>row.id));
     const rooms=await listRoomViews(client,all,people);
-    const owned=joined.rows.find(row=>row.created_by===actor && row.owner_id===actor);
-    const testRows=actor?(await client.query<Row>("select m.* from game_matches m where m.development and m.status='lobby' and (m.owner_id=$1 or exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)) order by m.created_at desc limit 100",[actor])).rows:[];
+    const ownedLobbies=joined.rows.filter(row=>row.owner_id===actor);
+    const testRows=actor?(await client.query<Row>("select m.* from game_matches m where m.development and m.status='lobby' and (m.owner_id=$1 or exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)) order by (m.owner_id=$1) desc,m.created_at desc limit 100",[actor])).rows:[];
     const testPeople=await participants(client,testRows.map(r=>r.id));
     const testRoomViews=await listRoomViews(client,testRows,testPeople);
     const testLobbies=testRows.map(row=>testRoomViews.get(row.id)).filter((room): room is GameRoom=>!!room);
@@ -197,7 +198,7 @@ export async function listLobbies(pool: Pool, actor: string | null) {
     const runningPeople=await participants(client,running.map(r=>r.id));
     const testMatches=running.map(row=>({development:true,bots:row.bots,onlyBots:row.only_bots,id:row.id,code:row.code,game:row.game_slug,hostId:row.owner_id,rulesVersion:row.rules_version,version:row.version,capacity:row.capacity,options:row.options,entryAmount:0,status:"playing",round:(row.state as {round:number}).round,controllerIds:[],participants:runningPeople.get(row.id) ?? []}));
     const tests=actor?(await client.query(`select m.owner_id as "hostId",m.code,m.game_slug as game,m.status from game_matches m where m.development and m.status in ('lobby','playing') and (m.owner_id=$1 or exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)) order by m.created_at desc limit 100`,[actor])).rows:[];
-    return lobbyListSchema.parse({ ownedLobbies:joined.rows.filter(row=>row.created_by===actor && row.owner_id===actor).map(row=>rooms.get(row.id)),testMatches,testLobbies,tests,items:result.rows.map(row=>rooms.get(row.id)), joined:joined.rows.map(row=>rooms.get(row.id)), owned:owned?rooms.get(owned.id):null, active:active.rows[0]?rooms.get(active.rows[0].id):null });
+    return lobbyListSchema.parse({ ownedLobbies:ownedLobbies.map(row=>rooms.get(row.id)),testMatches,testLobbies,tests,items:result.rows.map(row=>rooms.get(row.id)), joined:joined.rows.map(row=>rooms.get(row.id)), owned:ownedLobbies[0]?rooms.get(ownedLobbies[0].id):null, active:active.rows[0]?rooms.get(active.rows[0].id):null });
   });
 }
 export async function listMatches(pool: Pool, _actor: string | null) {
@@ -297,10 +298,8 @@ export async function createMatch(pool: Pool, actor: string, sessionHash: string
       if(previous.rows[0].creation_hash!==payloadHash) throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Este pedido já foi usado com outra configuração.");
       return lobbySchema.parse(previous.rows[0].creation_response);
     }
-    if(!input.development){
-      const owned=await client.query("select 1 from game_matches m where not m.development and m.status='lobby' and m.game_slug=$2 and m.created_by=$1 and m.owner_id=$1 limit 1",[actor,input.game]);
-      if(owned.rows.length)throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala deste jogo. Inicie ou encerre o lobby antes de criar outro.");
-    }
+    const owned=await client.query("select 1 from game_matches where owner_id=$1 and game_slug=$2 and status='lobby'",[actor,input.game]);
+    if(owned.rows.length)throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala aberta deste jogo.");
     const catalog=await client.query("select id from games where module_id=$1 and enabled=true and deleted_at is null for share",[input.game]);
     if(!catalog.rows[0]) throw new MatchError("NOT_FOUND",404,"Jogo indisponível.");
     const id=randomUUID(),code=randomBytes(6).toString("hex").toUpperCase();
@@ -363,7 +362,7 @@ export async function kickMatch(pool: Pool, actor: string, sessionHash: string, 
     return response;
   }, true);
 }
-export async function lobbyAction(pool: Pool, actor: string, sessionHash: string, code: string, kind: "join"|"leave"|"start"|"update"|"confirm-entry"|"keep-open", input: {commandId:string;expectedVersion?:number;entryAmount?:number} | UpdateLobby) {
+export async function lobbyAction(pool: Pool, actor: string, sessionHash: string, code: string, kind: "join"|"leave"|"close"|"start"|"update"|"confirm-entry"|"keep-open", input: {commandId:string;expectedVersion?:number;entryAmount?:number} | UpdateLobby) {
   return transaction(pool,actor,sessionHash,async(client)=>{
     const found=await client.query<Row>("select * from game_matches where code=$1 for update",[code]); const row=found.rows[0];
     if(!row) throw new MatchError("NOT_FOUND",404,"Sala não encontrada.");
@@ -373,11 +372,12 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
     const driver=resolveDriver(row),definition=gameDefinitionForVersion(row.game_slug,row.rules_version);
     if(row.status!=="lobby") throw new MatchError("LOBBY_CLOSED",409,"Esta sala não está mais aberta.");
 
-    await client.query("delete from game_match_players where match_id=$1 and user_id is null",[row.id]);
-    let people=(await participants(client,[row.id])).get(row.id) ?? [];
+    if(kind!=="close")await client.query("delete from game_match_players where match_id=$1 and user_id is null",[row.id]);
+    const people=(await participants(client,[row.id])).get(row.id) ?? [];
     const member=people.find(person=>person.userId===actor);
     if(row.development && ["start","update"].includes(kind))await requireAdmin(client,actor);
-    if(!row.development && row.lobby_expires_at.getTime()<=Date.now() && kind!=="leave")throw new MatchError("LOBBY_CLOSED",409,"Este lobby expirou. Crie uma nova sala.");
+    if(!row.development && row.lobby_expires_at.getTime()<=Date.now() && kind!=="leave" && kind!=="close")throw new MatchError("LOBBY_CLOSED",409,"Este lobby expirou. Crie uma nova sala.");
+    let closedReason: "host-closed"|"no-eligible-host"|null=null;
     if(kind==="keep-open") {
       if(row.owner_id!==actor)throw new MatchError("HOST_ONLY",403,"Somente o host pode manter a sala aberta.");
       const renewed=await client.query<{lobby_expires_at:Date}>("update game_matches set lobby_expires_at=clock_timestamp()+interval '32 minutes' where id=$1 returning lobby_expires_at",[row.id]);
@@ -390,7 +390,7 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
       if(!member) {
         if(people.length+(row.bots ?? 0)+(await reservations(client,row.id)).filter(p=>p.userId!==actor).length>=row.capacity) throw new MatchError("LOBBY_FULL",409,"Esta sala está lotada.");
         const seat=Array.from({length:row.capacity},(_,i)=>i).find(index=>!people.some(person=>person.seat===index))!;
-        await client.query("insert into game_match_players(match_id,seat,user_id,controller_id,name,kind,confirmed_entry_amount) select $1,$2,id,id,username,'user',nullif($4::bigint,0) from users where id=$3",[row.id,seat,actor,row.entry_amount]);
+        await client.query("insert into game_match_players(match_id,seat,user_id,controller_id,name,kind,confirmed_entry_amount,joined_at) select $1,$2,id,id,username,'user',nullif($4::bigint,0),clock_timestamp() from users where id=$3",[row.id,seat,actor,row.entry_amount]);
         row.version++;
       }
       await client.query("delete from game_match_invitations where match_id=$1 and recipient_id=$2",[row.id,actor]);
@@ -402,9 +402,23 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
     } else if(kind==="leave") {
       if(!member && !(row.development && row.owner_id===actor)) throw new MatchError("NOT_FOUND",404,"Você não está nesta sala.");
       await client.query("delete from game_match_players where match_id=$1 and user_id=$2",[row.id,actor]);
-      people=people.filter(person=>person.userId!==actor); row.version++;
-      if(!people.length || (row.development && row.owner_id===actor)) row.status="abandoned";
-      else if(row.owner_id===actor) row.owner_id=people[0].userId;
+      await client.query("delete from match_presence where match_id=$1 and user_id=$2",[row.id,actor]);
+      row.version++;
+      if(row.owner_id===actor){
+        const next=await client.query<{user_id:string}>(`select p.user_id from game_match_players p
+          join users u on u.id=p.user_id and u.status='active'
+          where p.match_id=$1 and p.kind='user' and p.controller_id=p.user_id
+          and (not $3::boolean or u.role='admin')
+          and not exists(select 1 from game_matches owned where owned.owner_id=p.user_id and owned.game_slug=$2 and owned.status='lobby')
+          order by p.joined_at,p.seat limit 1`,[row.id,row.game_slug,row.development]);
+        if(next.rows[0])row.owner_id=next.rows[0].user_id;
+        else closedReason="no-eligible-host";
+      }
+    } else if(kind==="close") {
+      if(row.owner_id!==actor)throw new MatchError("HOST_ONLY",403,"Somente o host pode encerrar a sala.");
+      if(row.version!==input.expectedVersion)throw new MatchError("VERSION_CONFLICT",409,"A sala mudou. Confira os participantes e tente novamente.");
+      closedReason="host-closed";
+      row.version++;
     } else if (kind==="update") {
       if(row.owner_id!==actor) throw new MatchError("HOST_ONLY",403,"Somente o host pode alterar a sala.");
       const settings=updateLobbySchema.parse(input);
@@ -456,13 +470,20 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
       row.state=result.state; row.version=result.version; row.status=result.status;
       await recordFrames(client,row.id,[{action:{type:"start"},state:result.before,version:result.frames[0]?.version ? result.frames[0].version-1 : row.version},...result.frames.map(frame=>({...frame,action:driver.eventAction(frame.action)}))]);
     }
-    await client.query("update game_matches set owner_id=$2,version=$3,status=$4,state=$5,capacity=$6,options=$7,entry_amount=$8,bots=$9,updated_at=clock_timestamp() where id=$1",[row.id,row.owner_id,row.version,row.status,row.state===null?null:JSON.stringify(row.state),row.capacity,JSON.stringify(row.options),row.entry_amount,row.bots]);
+    if(closedReason)row.status="abandoned";
+    await client.query("update game_matches set owner_id=$2,version=$3,status=$4,state=$5,capacity=$6,options=$7,entry_amount=$8,bots=$9,lobby_closed_reason=$10,updated_at=clock_timestamp() where id=$1",[row.id,row.owner_id,row.version,row.status,row.state===null?null:JSON.stringify(row.state),row.capacity,JSON.stringify(row.options),row.entry_amount,row.bots,closedReason]);
+    if(closedReason)await clearClosedLobby(client,row.id);
     if(!row.development && row.state!==null)await settleMatch(client,row.id,row.code,row.status,driver.outcome(row.state));
     const currentPeople=(await participants(client,[row.id])).get(row.id) ?? [];
     const response=row.status==="abandoned" ? {code:row.code,status:"closed"} : await roomView(client,row,currentPeople);
     await client.query("insert into game_match_commands(match_id,actor_id,command_id,payload_hash,response) values($1,$2,$3,$4,$5)",[row.id,actor,input.commandId,payloadHash,JSON.stringify(response)]);
     return response;
   }, true);
+}
+
+export async function clearClosedLobby(client: PoolClient, matchId: string) {
+  await client.query("delete from game_match_invitations where match_id=$1",[matchId]);
+  await client.query("delete from match_presence where match_id=$1",[matchId]);
 }
 export async function commandMatch(pool: Pool, actor: string, sessionHash: string, code: string, input: GameCommand | {commandId:string;expectedVersion:number}, abandon=false) {
   return transaction(pool,actor,sessionHash,async client=>{
@@ -631,7 +652,8 @@ export async function endTest(pool:Pool,actor:string,sessionHash:string,code:str
  if(row.status==="finished")throw new MatchError("MATCH_FINISHED",409,"A partida já terminou.");
  // Ending the whole test remains valid if a move advances it before we lock the row.
  if(input.expectedVersion>row.version)throw new MatchError("VERSION_CONFLICT",409,"A partida mudou.");
- await client.query("update game_matches set status='abandoned',version=version+1,updated_at=clock_timestamp() where id=$1",[row.id]);
+ await client.query("update game_matches set status='abandoned',lobby_closed_reason=case when status='lobby' then 'host-closed' else lobby_closed_reason end,version=version+1,updated_at=clock_timestamp() where id=$1",[row.id]);
+ if(row.status==="lobby")await clearClosedLobby(client,row.id);
  return {ok:true as const};
  },true);
 }

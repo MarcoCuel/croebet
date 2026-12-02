@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createDatabase } from "../../dist/db/client.js";
 import { createMatch, commandMatch, getMatch, getRoomSync, listMatches, listLobbies, lobbyAction, kickMatch, listPersonalMatches } from "../../dist/modules/matches/service.js";
 import { createApp } from "../../dist/app.js";
@@ -70,7 +71,7 @@ test("PostgreSQL: lobby, mínimo/capacidade, host, contas individuais e recupera
  await pool.query("delete from game_match_events where match_id=$1 and version=$2",[room.id,catchup.frames[0].version]);
  assert.equal((await getRoomSync(pool,actors[actor],room.code,started.version)).reset,true);
 });
-test("PostgreSQL: várias filas por conta, uma criação própria e concorrência entre abas",async t=>{
+test("PostgreSQL: várias filas por conta, um lobby por jogo e concorrência entre abas",async t=>{
  const {pool,actors,sessions,lobby,createFor}=await environment(t);
  const input=()=>({requestId:randomUUID(),game:"flip7",capacity:6,options:{mode:"classic",brutal:false}});
  const first=input(),second=input();
@@ -88,13 +89,104 @@ test("PostgreSQL: várias filas por conta, uma criação própria e concorrênci
  assert.equal((await listLobbies(pool,actors[1])).joined.length,2);
  const race=await Promise.allSettled([createFor(3),lobby(other.code,3,"join")]);
  assert.ok(race.every(result=>result.status==="fulfilled"));
+ await assert.rejects(pool.query("update game_matches set owner_id=$2 where id=$1",[room.id,actors[1]]),{code:"23505",constraint:"match_open_lobby_owner_game"});
+ await lobby(room.code,2,"join");await lobby(room.code,3,"join");
+ await lobby(room.code,2,"leave");
+ assert.equal((await getMatch(pool,actors[1],room.code)).hostId,actors[0]);
  await lobby(room.code,0,"leave");
  assert.equal((await listLobbies(pool,actors[0])).owned,null);
- assert.equal((await getMatch(pool,actors[1],room.code)).hostId,actors[1]);
+ await assert.rejects(getMatch(pool,actors[1],room.code),{code:"NOT_FOUND"});
+ assert.equal((await pool.query("select lobby_closed_reason from game_matches where id=$1",[room.id])).rows[0].lobby_closed_reason,"no-eligible-host");
+ assert.deepEqual((await pool.query("select user_id from game_match_players where match_id=$1 order by joined_at,seat",[room.id])).rows.map(p=>p.user_id),[actors[1],actors[3]]);
  assert.equal((await listLobbies(pool,actors[1])).owned.code,own.code);
  const newOwn=await createFor(0);
- await lobby(room.code,0,"join");
  assert.equal((await listLobbies(pool,actors[0])).owned.code,newOwn.code);
+});
+
+test("PostgreSQL: host pula quem já hospeda, transfere por entrada e pode encerrar sem transferir", async t => {
+ const {pool,actors,sessions,createFor,lobby}=await environment(t);
+ const room=await createFor(0);
+ const existing=await createFor(1);
+ for(const index of [1,3,2])await lobby(room.code,index,"join");
+ await pool.query("delete from match_presence where match_id=$1 and user_id=$2",[room.id,actors[3]]);
+ const transferred=await lobby(room.code,0,"leave");
+ assert.equal(transferred.hostId,actors[3]);
+ assert.equal((await listLobbies(pool,actors[3])).owned.code,room.code);
+ assert.equal((await listLobbies(pool,actors[1])).owned.code,existing.code);
+ await assert.rejects(createFor(3),{code:"LOBBY_EXISTS"});
+
+ const close={commandId:randomUUID(),expectedVersion:transferred.version};
+ await assert.rejects(lobby(room.code,1,"close",close),{code:"HOST_ONLY"});
+ await assert.rejects(lobby(room.code,3,"close",{expectedVersion:transferred.version-1}),{code:"VERSION_CONFLICT"});
+ const closed=await lobby(room.code,3,"close",close);
+ assert.deepEqual(closed,{code:room.code,status:"closed"});
+ assert.deepEqual(await lobbyAction(pool,actors[3],sessions[3],room.code,"close",close),closed);
+ assert.deepEqual((await pool.query("select owner_id,lobby_closed_reason from game_matches where id=$1",[room.id])).rows[0],{owner_id:actors[3],lobby_closed_reason:"host-closed"});
+ assert.equal((await createFor(2)).status,"lobby");
+});
+
+test("PostgreSQL: criação concorrente com transferência mantém um lobby para o candidato", async t => {
+ const {pool,actors,createFor,lobby}=await environment(t);
+ const room=await createFor(0);
+ await lobby(room.code,1,"join");
+ await lobby(room.code,2,"join");
+ const [created,left]=await Promise.allSettled([createFor(1),lobby(room.code,0,"leave")]);
+ assert.equal(left.status,"fulfilled");
+ if(created.status==="fulfilled")assert.equal(left.value.hostId,actors[2]);
+ else{
+  assert.equal(created.reason.code,"LOBBY_EXISTS");
+  assert.equal(left.value.hostId,actors[1]);
+ }
+ assert.equal((await pool.query("select count(*)::int n from game_matches where owner_id=$1 and game_slug='flip7' and status='lobby'",[actors[1]])).rows[0].n,1);
+});
+
+test("PostgreSQL: bots e convites pendentes não recebem propriedade do lobby", async t => {
+ const {pool,actors,sessions,lobby}=await environment(t);
+ const {inviteLobbyPlayer}=await import('../../dist/modules/matches/service.js');
+ await pool.query("update users set role='admin' where id=$1",[actors[0]]);
+ const room=await createMatch(pool,actors[0],sessions[0],{
+  requestId:randomUUID(),game:"flip7",capacity:4,options:{mode:"classic",brutal:false},development:true,bots:1,
+ });
+ await inviteLobbyPlayer(pool,actors[0],sessions[0],room.code,actors[1]);
+ assert.equal((await lobby(room.code,0,"leave")).status,"closed");
+ assert.equal((await pool.query("select count(*)::int n from game_match_invitations where match_id=$1",[room.id])).rows[0].n,0);
+ assert.equal((await pool.query("select lobby_closed_reason from game_matches where id=$1",[room.id])).rows[0].lobby_closed_reason,"no-eligible-host");
+});
+
+test("PostgreSQL: migration transfere ou encerra lobbies duplicados preservando registros", async t => {
+ const {pool,actors,createFor}=await environment(t);
+ const original=await createFor(0);
+ await createFor(1);
+ const migration=await readFile(new URL("../../drizzle/0056_lobby_ownership.sql",import.meta.url),"utf8");
+ const client=await pool.connect();
+ try{
+  await client.query("begin");
+  await client.query("select pg_advisory_xact_lock(47851234)");
+  await client.query("drop index match_open_lobby_owner_game; drop trigger notify_lobby_closed on game_matches; drop function notify_lobby_closed()");
+  async function duplicate(offset, roster){
+   const code=randomBytes(6).toString("hex").toUpperCase();
+   const {rows:[{id}]}=await client.query(`insert into game_matches
+     (code,game_id,game_slug,owner_id,created_by,capacity,options,rules_version,version,status,creation_request_id,creation_hash,creation_response,created_at)
+     select $2,game_id,game_slug,owner_id,created_by,capacity,options,rules_version,version,status,$3,creation_hash,creation_response,created_at+$4::int*interval '1 second'
+     from game_matches where id=$1 returning id`,[original.id,code,randomUUID(),offset]);
+   for(const [seat,actor] of roster.entries())await client.query(`insert into game_match_players (match_id,seat,user_id,controller_id,name,kind)
+     values ($1,$2,$3,$3,$4,'user')`,[id,seat,actor,`Pessoa ${seat}`]);
+   return id;
+  }
+  const transferred=await duplicate(1,[actors[0],actors[1],actors[2]]);
+  const closed=await duplicate(2,[actors[0],actors[1],actors[2]]);
+  await client.query(migration);
+  const {rows}=await client.query("select id,owner_id,status,lobby_closed_reason from game_matches where id=any($1::uuid[]) order by created_at",[[original.id,transferred,closed]]);
+  assert.deepEqual(rows,[
+   {id:original.id,owner_id:actors[0],status:"lobby",lobby_closed_reason:null},
+   {id:transferred,owner_id:actors[2],status:"lobby",lobby_closed_reason:null},
+   {id:closed,owner_id:actors[0],status:"abandoned",lobby_closed_reason:"duplicate-owner"},
+  ]);
+  assert.equal((await client.query("select count(*)::int n from game_match_players where match_id=$1",[closed])).rows[0].n,3);
+ }finally{
+  await client.query("rollback");
+  client.release();
+ }
 });
 
 test("PostgreSQL: iniciar preserva as outras salas, hosts e reservas e permite criar e entrar de novo",async t=>{
@@ -234,6 +326,7 @@ test("PostgreSQL: modo e capacidade reduzem bots e convites em ambos os jogos",a
   assert.deepEqual(smaller.participants.map(p=>p.userId),actors.slice(0,2));
   const persisted=await getMatch(pool,actors[0],room.code);
   assert.equal(persisted.bots,0);assert.equal(persisted.capacity,2);
+  await lobby(room.code,0,"close",{expectedVersion:persisted.version});
  }
  const bots=await createMatch(pool,actors[0],sessions[0],{requestId:randomUUID(),game:"love-letter",capacity:6,options:{mode:"modern",brutal:false},development:true,bots:6,onlyBots:true,entryAmount:0});
  const reduced=await lobby(bots.code,0,"update",{expectedVersion:bots.version,capacity:2,options:{mode:"classic",brutal:false},entryAmount:0});
@@ -298,8 +391,9 @@ test("Socket.IO: duas APIs propagam commits, recuperam reconexão, deduplicam co
   const socket=io(origins[server],{path:"/api/v1/realtime",addTrailingSlash:false,transports:["websocket"],reconnection:false,autoConnect:false,
    extraHeaders:{origin:server===1?config.DEV_WEB_ORIGINS:config.WEB_ORIGIN,cookie:`croebet-session=${tokens[index]}; croebet-csrf=${nonce}`},
    auth:{csrf:csrfToken(config.CSRF_SECRET,nonce,tokens[index])},...overrides});
-  sockets.push(socket);socket.rooms=[];socket.closed=[];socket.directories=[];socket.personal=[];
+  sockets.push(socket);socket.rooms=[];socket.closed=[];socket.directories=[];socket.personal=[];socket.lobbyClosed=[];
   socket.on("personal-matches",value=>socket.personal.push(value));
+  socket.on("lobby-closed",value=>socket.lobbyClosed.push(value));
   socket.on("lobbies",value=>socket.directories.push(value));socket.on("room",value=>socket.rooms.push(value));socket.on("closed",value=>socket.closed.push(value));
   socket.matches=[];socket.on("matches",value=>socket.matches.push(value));
   await new Promise((resolve,reject)=>{socket.once("connect",resolve);socket.once("connect_error",error=>reject(new Error(`connect actor=${index} server=${server} overrides=${Object.keys(overrides)}: ${error.message}`,{cause:error})));socket.connect();});
@@ -310,6 +404,13 @@ test("Socket.IO: duas APIs propagam commits, recuperam reconexão, deduplicam co
  await assert.rejects(connect(0,0,{auth:{csrf:"invalid"}}));
  await assert.rejects(connect(0,0,{extraHeaders:{origin:"https://another-origin.invalid"}}));
  const host=await connect(0),peer=await connect(1,1),outsider=await connect(2,1);
+ const toClose=await request(host,{type:"create",input:{requestId:randomUUID(),game:"flip7",capacity:2,options:{mode:"classic",brutal:false}}});
+ const beforeClose=await request(peer,{type:"join",code:toClose.code,input:{commandId:randomUUID()}});
+ await watch(outsider);
+ await request(host,{type:"close",code:toClose.code,input:{commandId:randomUUID(),expectedVersion:beforeClose.version}});
+ await wait(()=>peer.lobbyClosed.some(notice=>notice.code===toClose.code && notice.reason==="host-closed"));
+ await wait(()=>outsider.directories.at(-1) && !outsider.directories.at(-1).items.some(item=>item.code===toClose.code));
+ assert.deepEqual(outsider.lobbyClosed,[]);
  // Count reads across both API instances, including newly opened pool clients.
  const reads=[];const instrumented=new WeakSet();
  const instrument=client=>{
@@ -347,7 +448,7 @@ test("Socket.IO: duas APIs propagam commits, recuperam reconexão, deduplicam co
  const offPageSummary=await wait(()=>peer.personal.at(-1)?.items.find(item=>item.code===room.code && item.status==='playing'));
  assert.equal(typeof offPageSummary.yourTurn,'boolean');
  assert.equal('state' in offPageSummary,false);
- await assert.rejects(getMatch(pool,actors[1],waiting.code),{code:"NOT_FOUND"});
+ assert.equal((await getMatch(pool,actors[1],waiting.code)).status,"lobby");
  await watch(peer,room.code,joined.version);
  for(const socket of [host,peer]){
   const sync=await wait(()=>socket.rooms.find(value=>value.room.version===started.version));
@@ -783,20 +884,17 @@ test("PostgreSQL: testes restritos a admin/convite, sem economia nem histórico 
 });
 
 
-test("PostgreSQL: criação normal limitada, múltiplos testes do mesmo jogo e resumos privados",async t=>{
+test("PostgreSQL: criação normal e de teste compartilham o limite por jogo e preservam resumos privados",async t=>{
  const {pool,actors,sessions,createFor,lobby}=await environment(t);
  await pool.query("update users set role='admin' where id=$1",[actors[0]]);
  const testInput={requestId:randomUUID(),game:'flip7',capacity:2,options:{mode:'classic',brutal:false},development:true,bots:1};
- const firstTest=await createMatch(pool,actors[0],sessions[0],testInput);
- assert.deepEqual(await createMatch(pool,actors[0],sessions[0],testInput),firstTest);
  const normal=await createFor(0);
  await assert.rejects(createFor(0),{code:'LOBBY_EXISTS'});
- const secondTest=await createMatch(pool,actors[0],sessions[0],{...testInput,requestId:randomUUID()});
- assert.notEqual(secondTest.id,firstTest.id);
+ await assert.rejects(createMatch(pool,actors[0],sessions[0],testInput),{code:'LOBBY_EXISTS'});
  const loveInput=()=>({requestId:randomUUID(),game:'love-letter',capacity:2,options:{mode:'classic',brutal:false},development:true,bots:0,entryAmount:0});
- const attempts=await Promise.allSettled([1,2].map(()=>createMatch(pool,actors[0],sessions[0],loveInput())));
- assert.equal(attempts.filter(r=>r.status==='fulfilled').length,2);
- assert.notEqual(attempts[0].value.id,attempts[1].value.id);
+ const attempts=await Promise.allSettled([loveInput(),loveInput()].map(input=>createMatch(pool,actors[0],sessions[0],input)));
+ assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal(attempts.find(r=>r.status==='rejected').reason.code,'LOBBY_EXISTS');
  const love=attempts.find(r=>r.status==='fulfilled').value;
  const {inviteLobbyPlayer}=await import('../../dist/modules/matches/service.js');
  await inviteLobbyPlayer(pool,actors[0],sessions[0],love.code,actors[1]);
@@ -821,6 +919,9 @@ test("PostgreSQL: criação normal limitada, múltiplos testes do mesmo jogo e r
  const loveSummary=active.items.find(r=>r.game==='love-letter');
  assert.equal(loveSummary.yourTurn,loveState.turn===0);
  assert.equal(loveSummary.turnKey,loveState.turn===0?`${loveState.round}:0`:null);
+ const firstTest=await createMatch(pool,actors[0],sessions[0],testInput);
+ assert.deepEqual(await createMatch(pool,actors[0],sessions[0],testInput),firstTest);
+ await assert.rejects(createFor(0),{code:'LOBBY_EXISTS'});
 });
 
 test("PostgreSQL: abandono coletivo unânime devolve inclusive a quem já abandonou; rejeição e rollback não pagam",async t=>{
@@ -905,7 +1006,7 @@ test('PostgreSQL: Love Letter usa comandos comuns, recibos idempotentes e abando
  assert.equal((await pool.query('select count(*)::int total from game_match_stakes where match_id=$1',[room.id])).rows[0].total,0);
 });
 
-test("PostgreSQL: lobby reserva desconectados, transfere host e libera vagas sem cobrar entrada", async t => {
+test("PostgreSQL: ausência do host não transfere propriedade e libera vagas de outros participantes", async t => {
  const {pool,actors,sessions,create,lobby}=await environment(t);
  const {maintainLobbies}=await import("../../dist/modules/matches/lobby-maintenance.js");
  const room=await create(); await lobby(room.code,1,"join"); await lobby(room.code,2,"join");
@@ -915,11 +1016,10 @@ test("PostgreSQL: lobby reserva desconectados, transfere host e libera vagas sem
  await pool.query("update game_match_players set lobby_offline_since=clock_timestamp()-interval '121 seconds' where match_id=$1 and user_id<>$2",[room.id,actors[1]]);
  await Promise.all([maintainLobbies(pool),maintainLobbies(pool)]);
  const next=await getMatch(pool,actors[1],room.code);
- assert.equal(next.hostId,actors[1]); assert.deepEqual(next.participants.map(p=>p.userId),[actors[1]]);
- assert.equal((await listPersonalMatches(pool,actors[0])).items.some(m=>m.code===room.code),false);
+ assert.equal(next.hostId,actors[0]); assert.deepEqual(next.participants.map(p=>p.userId),actors.slice(0,2));
+ assert.equal((await listPersonalMatches(pool,actors[0])).items.some(m=>m.code===room.code),true);
  assert.equal((await pool.query("select count(*)::int total from game_match_stakes where match_id=$1",[room.id])).rows[0].total,0);
- const replacement=await createMatch(pool,actors[0],sessions[0],{requestId:randomUUID(),game:"flip7",capacity:2,options:{mode:"classic",brutal:false}});
- assert.equal(replacement.status,"lobby");
+ await assert.rejects(createMatch(pool,actors[0],sessions[0],{requestId:randomUUID(),game:"flip7",capacity:2,options:{mode:"classic",brutal:false}}),{code:"LOBBY_EXISTS"});
 });
 
 test("PostgreSQL: todos offline têm cinco minutos e encerramento preserva registro", async t => {

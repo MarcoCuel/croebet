@@ -444,20 +444,20 @@ test("vários lobbies aceitam a mesma conta e iniciar uma sala preserva a outra 
 
 test("duas mesas oficiais de Flip 7 permitem criar, entrar e alternar mantendo ambas as vagas", async ({ page, browser }) => {
   const peer = await second(browser);
-  const overview = (client: Page) => client.getByLabel("Apresentação do jogo");
+  const rooms = (client: Page) => client.getByRole("region", { name: "Salas e partidas" });
   const table = (client: Page) => client.getByRole("region", { name: "Mesa de Flip7" });
   try {
     const urls: string[] = [];
     for (let i = 0; i < 2; i++) {
       await page.goto("/jogos/flip7");
-      await overview(page).getByRole("button", { name: "Criar sala", exact: true }).click();
+      await rooms(page).getByRole("button", { name: "Criar sala", exact: true }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Criar sala", exact: true }).click();
       await expect(page).toHaveURL(/partida=[A-F0-9]{12}/);
       urls.push(page.url());
       await peer.page.goto("/jogos/flip7");
       await peer.page.getByRole("button", { name: "Entrar na sala de Marco, vaga 2", exact: true }).click();
       await expect(peer.page).toHaveURL(urls[i]);
-      await overview(page).getByRole("button", { name: "Jogar", exact: true }).click();
+      await rooms(page).getByRole("button", { name: "Iniciar", exact: true }).click();
       await expect(table(page)).toBeVisible();
       await expect(table(peer.page)).toBeVisible();
     }
@@ -471,11 +471,52 @@ test("duas mesas oficiais de Flip 7 permitem criar, entrar e alternar mantendo a
       expect(room.participants).toHaveLength(2);
     }
     await page.goto("/jogos/flip7");
-    await expect(page.getByLabel("Partidas em andamento").getByRole("button", { name: "Continuar partida" })).toHaveCount(2);
+    await expect(rooms(page).getByRole("button", { name: "Continuar", exact: true })).toHaveCount(2);
   } finally {
     await peer.context.close();
   }
 });
+
+for (const peerOwnsLobby of [false, true]) {
+  test(`lobby atualiza os cards quando o host sai e o participante ${peerOwnsLobby ? "já possui uma sala" : "assume a sala"}`, async ({ page, browser }) => {
+    const peer = await second(browser);
+    const rooms = (client: Page) => client.getByRole("region", { name: "Salas e partidas" });
+    const card = (client: Page, host: string) => rooms(client).locator(":scope > ul > li").filter({ hasText: `Sala de ${host}` });
+    const create = async (client: Page) => {
+      await client.goto("/jogos/flip7");
+      await rooms(client).getByRole("button", { name: "Criar sala", exact: true }).click();
+      await client.getByRole("dialog").getByRole("button", { name: "Criar sala", exact: true }).click();
+      await expect(client).toHaveURL(/partida=/);
+    };
+    try {
+      await create(page);
+      if (peerOwnsLobby) await create(peer.page);
+      else await peer.page.goto("/jogos/flip7");
+
+      await card(peer.page, "Marco").getByRole("button", { name: "Entrar", exact: true }).click();
+      await expect(card(peer.page, "Marco").getByText("Aguardando o host")).toBeVisible();
+      await card(page, "Marco").getByRole("button", { name: "Sair", exact: true }).click();
+      await expect(card(peer.page, "Marco")).toHaveCount(0);
+      await expect(card(peer.page, "Beto").getByText("Sua sala")).toBeVisible();
+      await expect(rooms(page).getByRole("button", { name: "Criar sala", exact: true })).toBeEnabled();
+
+      if (peerOwnsLobby) {
+        await expect(peer.page.getByText("A sala foi encerrada porque ninguém podia assumir como host.")).toBeVisible();
+        expect(fixture.states.size).toBe(1);
+      } else {
+        await expect(card(page, "Beto").getByRole("button", { name: "Entrar", exact: true })).toBeVisible();
+        await card(page, "Beto").getByRole("button", { name: "Entrar", exact: true }).click();
+        await card(peer.page, "Beto").getByRole("button", { name: "Encerrar sala", exact: true }).click();
+        await peer.page.getByRole("dialog", { name: "Encerrar sala?" }).getByRole("button", { name: "Confirmar encerramento" }).click();
+        await expect(card(page, "Beto")).toHaveCount(0);
+        await expect(page.getByText("O host encerrou a sala.")).toBeVisible();
+        await expect(rooms(peer.page).getByRole("button", { name: "Criar sala", exact: true })).toBeEnabled();
+      }
+    } finally {
+      await peer.context.close();
+    }
+  });
+}
 
 test("recarregar a mesa mostra o tempo restante da proposta pelo horário persistido", async ({page}) => {
   const code = "D0A000000001";

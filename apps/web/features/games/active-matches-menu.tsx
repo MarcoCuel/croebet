@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Bot, ChevronRight, PlayingCardsFan } from "lucide-react";
 import { toast } from "sonner";
-import { getGameDefinition, personalMatchesSchema, type PersonalMatches } from "@croebet/shared";
+import { getGameDefinition, lobbyClosedNoticeSchema, personalMatchesSchema, type PersonalMatches } from "@croebet/shared";
 import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/components/ui/button";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
@@ -75,10 +75,20 @@ export function ActiveMatchesMenu() {
         turns.set(item.code, key);
       }
     }
-    socket.on("personal-matches", receive);
+    function receiveLobbyClosed(value: unknown) {
+      const notice = lobbyClosedNoticeSchema.safeParse(value);
+      if (!notice.success) return;
+      const { code, reason } = notice.data;
+      const message = reason === "host-closed" ? "O host encerrou a sala."
+        : reason === "no-eligible-host" ? "A sala foi encerrada porque ninguém podia assumir como host."
+        : "A sala foi encerrada após a correção de lobbies duplicados.";
+      toast.info(message, { id: `lobby-closed:${code}`, closeButton: true });
+    }
+
+    socket.on("personal-matches", receive).on("lobby-closed", receiveLobbyClosed);
     const release = retainRealtimeSocket(userId);
     return () => {
-      socket.off("personal-matches", receive);
+      socket.off("personal-matches", receive).off("lobby-closed", receiveLobbyClosed);
       for (const code of turns.keys()) toast.dismiss(toastId(code));
       release();
     };

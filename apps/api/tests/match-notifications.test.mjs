@@ -2,6 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { notificationRefresh, matchNotificationSchema } from "../dist/modules/matches/notifications.js";
 
+test("encerramento de lobby atualiza somente o participante, mesmo fora da sala", () => {
+  const actor = "93089d02-0b34-4b78-9d3e-f2679c190b5b";
+  const connection = { actor, watching: false, directoryWatching: false };
+  const event = { kind: "lobby-closed", code: "ABCDEF123456", userId: actor, reason: "no-eligible-host" };
+  assert.deepEqual(notificationRefresh(matchNotificationSchema.parse(event), connection), { presence: true, personal: true });
+  assert.deepEqual(notificationRefresh(event, { ...connection, actor: null }), {});
+  assert.equal(matchNotificationSchema.safeParse({ ...event, reason: "unknown" }).success, false);
+});
+
 const table = { actor: "alice", code: "A", watching: true, directoryWatching: false };
 const directory = { ...table, code: undefined, directoryWatching: true };
 const enabled = value => Object.keys(value).filter(key => value[key]).sort();

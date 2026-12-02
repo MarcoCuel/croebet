@@ -7,7 +7,7 @@ export const realtimeRequestSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("create"), input: createMatchSchema }).strict(),
   ...(["join", "leave", "keep-open"] as const).map(type => z.object({ type: z.literal(type), ...code, input: lobbyCommandSchema }).strict()),
   z.object({ type: z.literal("confirm-entry"), ...code, input: confirmEntrySchema }).strict(),
-  z.object({ type: z.literal("start"), ...code, input: matchAbandonSchema }).strict(),
+  ...(["start", "close"] as const).map(type => z.object({ type: z.literal(type), ...code, input: matchAbandonSchema }).strict()),
   z.object({ type: z.literal("update"), ...code, input: updateLobbySchema }).strict(),
   z.object({ type: z.literal("kick"), ...code, input: kickMatchSchema }).strict(),
   z.object({ type: z.literal("command"), ...code, input: gameCommandSchema }).strict(),
@@ -22,6 +22,7 @@ export const realtimeReplySchema = z.discriminatedUnion("ok", [
 ]);
 export type RealtimeRequest = z.infer<typeof realtimeRequestSchema>;
 export type RealtimeReply = z.infer<typeof realtimeReplySchema>;
+export const lobbyClosedNoticeSchema = z.object({ ...code, reason: z.enum(["host-closed", "no-eligible-host", "duplicate-owner"]) }).strict();
 export const onlineCountSchema = z.number().int().nonnegative();
 export const onlineUsersSchema = z.array(z.object({
   username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(),

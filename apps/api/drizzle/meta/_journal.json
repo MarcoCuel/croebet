@@ -393,6 +393,13 @@
       "when": 1796020352981,
       "tag": "0055_social_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796239695553,
+      "tag": "0056_lobby_ownership",
+      "breakpoints": true
     }
   ]
 }

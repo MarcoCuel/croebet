@@ -20,7 +20,9 @@ export function useRoomLive(code: string | undefined, version: number, enabled: 
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const status = (connected: boolean) => { if (active) setConnection({ key, connected }); };
     const closed = (data: { message?: string }, roomClosed = false) => { if (!active) return; status(false); handlers.current.onClosed(data.message ?? "A conexão com a sala foi encerrada.", roomClosed); };
-    const roomClosed = (data: { message?: string }) => closed(data, true);
+    const roomClosed = (data: { matchCode?: string; message?: string }) => {
+      if (code && (!data.matchCode || data.matchCode === code)) closed(data, true);
+    };
     const watch = () => {
       if (!active) return;
       clearTimeout(retryTimer);

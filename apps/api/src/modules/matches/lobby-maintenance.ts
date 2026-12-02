@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { matchLifecycleLock } from "./service.ts";
+import { clearClosedLobby, matchLifecycleLock } from "./service.ts";
 
 /** Persist deadlines so restarts and multiple API instances share the same policy. */
 export async function maintainLobbies(pool: Pool) {
@@ -24,25 +24,23 @@ export async function maintainLobbies(pool: Pool) {
       const reason = !room.development && room.expired ? "expired" : !online && room.offline_expired ? "offline" : null;
       if (reason) {
         await client.query("update game_matches set status='abandoned',lobby_closed_reason=$2,version=version+1,updated_at=clock_timestamp() where id=$1", [room.id, reason]);
-        await client.query("delete from game_match_invitations where match_id=$1", [room.id]);
-        await client.query("delete from match_presence where match_id=$1", [room.id]);
+        await clearClosedLobby(client, room.id);
         continue;
       }
       await client.query(`update game_matches set lobby_offline_since=case when $2 then null else clock_timestamp() end
         where id=$1 and (lobby_offline_since is null)<>$2`, [room.id, online]);
+      let removed = false;
       for (const person of people.rows) {
         // Keep the whole group during the five-minute all-offline grace period.
-        if (!room.development && online && !person.online && person.expired) {
+        if (!room.development && online && person.user_id !== room.owner_id && !person.online && person.expired) {
           await client.query("delete from game_match_players where match_id=$1 and user_id=$2", [room.id, person.user_id]);
+          removed = true;
         } else {
           await client.query(`update game_match_players set lobby_offline_since=case when $3 then null else clock_timestamp() end
             where match_id=$1 and user_id=$2 and (lobby_offline_since is null)<>$3`, [room.id, person.user_id, person.online]);
         }
       }
-      if (!room.development && online && !people.rows.some(person => person.user_id === room.owner_id && (person.online || !person.expired))) {
-        const nextHost = people.rows.find(person => person.online)!;
-        await client.query("update game_matches set owner_id=$2,version=version+1,updated_at=clock_timestamp() where id=$1", [room.id, nextHost.user_id]);
-      } else if (!room.development && online && people.rows.some(person => !person.online && person.expired)) {
+      if (removed) {
         await client.query("update game_matches set version=version+1,updated_at=clock_timestamp() where id=$1", [room.id]);
       }
     }

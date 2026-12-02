@@ -110,7 +110,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
       } catch (error) {
         // Losing a table does not remove the user's global invitation connection.
         if (!(error instanceof MatchError)) throw error;
-        socket.emit("room-closed", { code: error.code, message: error.message });
+        socket.emit("room-closed", { code: error.code, matchCode: c.code, message: error.message });
         await socket.leave(`match:${c.code}`);
         c.code = undefined; c.signature = "";
 
@@ -146,9 +146,14 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
   function changed(payload: string | undefined) {
     const event = matchNotificationSchema.safeParse((() => { try { return JSON.parse(payload ?? ""); } catch { return null; } })());
     if (!event.success) { app.log.error("Invalid match notification"); return; }
+    const notice = event.data.kind === "lobby-closed" ? event.data : null;
     for (const socket of io.sockets.sockets.values()) {
       const live = socket as LiveSocket;
       schedule(live, notificationRefresh(event.data, live.data));
+      if (notice && live.data.actor === notice.userId) enqueue(live, async () => {
+        await authorize(live.data);
+        live.emit("lobby-closed", { code: notice.code, reason: notice.reason });
+      });
     }
     // Offline accounts receive a push; anyone with an open page already gets
     // the in-app cue and never a duplicate OS notification.
