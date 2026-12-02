@@ -133,11 +133,23 @@ async function grants(connection) {
   await connection.query('alter default privileges in schema public grant select,insert,update,delete on tables to croebet_runtime');
   await connection.query('alter default privileges in schema public grant usage,select on sequences to croebet_runtime');
 }
-async function migrate(release, url, environment = "production") {
-  const {runtime,migration}=urls();
-  await run(process.execPath,['--experimental-strip-types','src/db/cli.ts','migrate'],{cwd:join(release,'apps/api'),env:{...runtime,...migration,APP_ENV:environment,NODE_ENV:environment==='test'?'test':'production',TRUST_CLOUDFLARE_PROXY:environment==='production'?(runtime.TRUST_CLOUDFLARE_PROXY??'false'):'false',...(url?{DATABASE_URL:url,DATABASE_MIGRATION_URL:url}:{})}});
+export async function lockDeploymentDatabase(connection, {lockMigrations}) {
+  // Standalone migrations take the migration lock before SQL can take the lifecycle lock.
+  await lockMigrations(connection);
+  await connection.query('select pg_advisory_lock(47851234)');
 }
-async function rehearsal(release, backupDir) {
+export async function applyDeploymentMigrations(connection, {applyMigrations}, stage) {
+  try {
+    // Migrations may take the lifecycle lock again in their transaction.
+    await applyMigrations(connection);
+  } catch(error) {
+    const code=error?.cause?.code ?? error?.code;
+    const detail=typeof code==='string' && /^[0-9A-Z]{5}$/.test(code) ? ` (SQLSTATE ${code})` : '';
+    throw new Error(`Falha ao aplicar migrations no banco ${stage}${detail}.`);
+  }
+  console.log(`Banco ${stage}: migrate concluído.`);
+}
+async function rehearsal(release, backupDir, migrations) {
   const {migration}=urls(),url=new URL(migration.DATABASE_MIGRATION_URL);
   const database='croebet_test_rehearsal_'+randomBytes(8).toString('hex');
   const c=await client(url.href);let created=false;
@@ -146,12 +158,12 @@ async function rehearsal(release, backupDir) {
     const fd=openSync(join(backupDir,'database.dump'),'r');
     try{await docker(['exec','-T','postgres','pg_restore','-U','croebet_migrator','-d',database,'--no-owner','--no-acl','--exit-on-error'],{input:fd});}finally{closeSync(fd);}
     url.pathname='/'+database;
-    const testCopy=await client(url.href,release);
-    try{await testCopy.query("update application_environment set environment='test' where id=1 and environment='production'");}finally{await testCopy.end();}
-    await migrate(release,url.href,'test');
     const staged=await client(url.href,release);
     try{
+      await staged.query("update application_environment set environment='test' where id=1 and environment='production'");
       await identity(staged,'test');
+      await lockDeploymentDatabase(staged,migrations);
+      await applyDeploymentMigrations(staged,migrations,'de ensaio');
       const before=JSON.parse(readFileSync(join(backupDir,'manifest.json'),'utf8'));
       if(JSON.stringify(await facts(staged))!==JSON.stringify(before.facts) || await activeMatchDigest(staged)!==before.activeMatchDigest)throw new Error('Migrations alteraram dados protegidos no ensaio. Produção não foi migrada.');
       await validateRelease(staged,release);
@@ -179,17 +191,23 @@ function activate(release) {
 }
 async function publish() {
   const release=await snapshot();
-  const c=await client(urls().migration.DATABASE_MIGRATION_URL);
+  const migrations=await import(pathToFileURL(join(release,'apps/api/dist/db/migrations.js')));
+  const {readConfig}=await import(pathToFileURL(join(release,'apps/api/dist/config.js')));
+  const {runtime,migration}=urls();
+  readConfig({...runtime,...migration});
+  const c=await client(migration.DATABASE_MIGRATION_URL,release);
   let stopped=false, migrating=false, connectionClosed=false;
   try {
     await identity(c,'production');await validateRelease(c,release);
     // Drain the old API before taking the lifecycle lock: an accepted start or
     // abandonment may itself need that lock to finish its transaction.
     await stopRuntime();stopped=true;
-    await c.query('select pg_advisory_lock(47851234)');
+    await lockDeploymentDatabase(c,migrations);
     await validateRelease(c,release);
-    const saved=await backup();await rehearsal(release,saved);
-    migrating=true;await migrate(release);await grants(c);
+    const saved=await backup();await rehearsal(release,saved,migrations);
+    migrating=true;
+    await applyDeploymentMigrations(c,migrations,'de produção');
+    await grants(c);
     const before=JSON.parse(readFileSync(join(saved,'manifest.json'),'utf8'));
     if(JSON.stringify(await facts(c))!==JSON.stringify(before.facts) || await activeMatchDigest(c)!==before.activeMatchDigest)throw new Error('Conferência de preservação falhou. Backup preservado; produção permanece parada.');
     await validateRelease(c,release);
