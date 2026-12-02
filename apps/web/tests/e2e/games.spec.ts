@@ -230,7 +230,10 @@ test.beforeEach(async ({ page, context }) => {
 });
 test("jogo em breve usa a apresentação compartilhada e permite marcar interesse em playtest", async ({ page }) => {
   upcoming = { ...game, id: matchId, moduleId: matchId, slug: "em-breve", name: "Jogo em breve", description: "Apresentação do próximo jogo." };
-  await page.goto("/jogos/em-breve");
+  await page.goto("/jogos");
+  const upcomingGame = page.getByRole("link", { name: /Jogo em breve/ });
+  await expect(upcomingGame.getByText("Em breve", { exact: true })).toBeVisible();
+  await upcomingGame.click();
   const overview = page.getByLabel("Apresentação do jogo");
   await expect(overview.getByRole("heading", { name: "Jogo em breve" })).toBeVisible();
   await expect(overview.getByText("Apresentação do próximo jogo.")).toBeVisible();
@@ -2134,8 +2137,12 @@ test("Coup público: uma conta comum cria, inicia e retoma a mesa gratuita", asy
     });
     return loveRoom;
   };
-  await page.goto("/jogos/coup");
-  await page.getByRole("button", { name: "Jogar", exact: true }).click();
+  await page.goto("/jogos");
+  const coup = page.getByRole("link", { name: /Coup/ });
+  await expect(coup).toBeVisible();
+  await expect(coup.getByText("Em breve", { exact: true })).toHaveCount(0);
+  await coup.click();
+  await page.getByRole("button", { name: "Criar sala", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Configurar sala" });
   await expect(dialog.getByRole("switch", { name: "Jogar apostando" })).toHaveCount(0);
   await expect(dialog.getByRole("combobox", { name: "Bots" })).toHaveCount(0);
