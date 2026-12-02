@@ -1,0 +1,126 @@
+import type { ComponentProps, CSSProperties, KeyboardEvent, ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { ProfileAvatar } from "@/features/profile/profile-link";
+import { cn } from "@/lib/utils";
+import { PlayerTargetButton } from "../player-target-picker";
+
+const faceClass = "absolute inset-0 overflow-hidden rounded-[inherit] [backface-visibility:hidden]";
+
+export function CardFaces({ front, back, className, ...props }: ComponentProps<"span"> & { front?: ReactNode; back: ReactNode }) {
+  return <span {...props} data-table-card-face className="absolute inset-0 rounded-[inherit] [transform-style:preserve-3d]">
+    <span className={cn(faceClass, className)}>{front ?? back}</span>
+    {front != null && <span className={cn(faceClass, "[transform:rotateY(180deg)]", className)}>{back}</span>}
+  </span>;
+}
+
+type CardProps = Pick<ComponentProps<"span">, "children" | "className" | "title" | "style" | "aria-hidden" | "aria-keyshortcuts"> & {
+  label?: string;
+  onChoose?: () => void;
+  disabled?: boolean;
+  selected?: boolean;
+};
+
+export function GameCard({ label, className, onChoose, disabled, selected, ...props }: CardProps) {
+  const shape = cn("relative isolate block shrink-0 overflow-hidden rounded-lg [perspective:700px]", className);
+  if (onChoose) return <Button {...props} type="button" variant="flat" aria-label={label} aria-pressed={selected} disabled={disabled}
+    onClick={onChoose} className={cn(shape, "h-auto min-h-0 p-0 enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary", selected && "ring-2 ring-secondary")} />;
+  return <span {...props} className={shape} role={label ? "img" : undefined} aria-label={label} />;
+}
+
+export function CardHand({ crowded, stacked, count = 0, className, style, onKeyDown, ...props }: ComponentProps<"div"> & { crowded?: boolean; stacked?: boolean; count?: number }) {
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    onKeyDown?.(event);
+    if (!crowded || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    const cards = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+    const index = cards.findIndex(card => card === event.target);
+    if (index < 0) return;
+    const next = event.key === "Home" ? 0 : event.key === "End" ? cards.length - 1 : index + (event.key === "ArrowLeft" ? -1 : 1);
+    if (cards[next]) {
+      event.preventDefault();
+      cards[next].focus();
+    }
+  }
+
+  return <div {...props} onKeyDown={crowded ? navigate : onKeyDown}
+    style={crowded ? { ...style, "--table-hand-gaps": Math.max(1, count - 1) } as CSSProperties : style}
+    className={cn("flex items-end justify-center gap-2",
+      stacked && "[&>[data-table-stacked]+[data-table-stacked]]:ml-[calc(-1*var(--table-stack-overlap,1.25rem))]", crowded && [
+      "@container w-full min-w-0 justify-start overflow-x-auto p-2",
+      "[--table-hand-step:clamp(var(--table-hand-min-step,2rem),calc((100cqi-var(--table-card-width))/var(--table-hand-gaps)),calc(var(--table-card-width)+0.4rem))]",
+      "gap-0 [&>*+*]:ml-[calc(var(--table-hand-step)-var(--table-card-width))]",
+      "[&>*:hover]:z-20 [&>button:focus-visible]:z-20 [&>button[aria-pressed=true]]:z-10",
+    ], className)} />;
+}
+
+export function CardDeck({ count, children, label = "Baralho", className, ...props }: CardProps & { count: number }) {
+  return <GameCard {...props} data-table-deck data-table-anchor="deck" label={label} className={className}>
+    {children ?? <span className="absolute inset-x-1 bottom-1 rounded bg-background/90 px-1 py-0.5 text-center text-xs font-semibold tabular-nums text-foreground">{count}</span>}
+  </GameCard>;
+}
+
+export function CardDiscard(props: ComponentProps<"div"> & { anchor?: string }) {
+  const { anchor = "discard", className, ...rest } = props;
+  return <div {...rest} data-table-anchor={anchor} className={cn("relative min-w-0", className)} />;
+}
+
+export function GameToken(props: ComponentProps<"span">) {
+  return <span {...props} className={cn("inline-block shrink-0", props.className)} />;
+}
+
+export function TokenPile({ anchor, label, className, ...props }: ComponentProps<"span"> & { anchor: string; label?: string }) {
+  return <span {...props} data-table-anchor={anchor} role={label ? "img" : undefined} aria-label={label} className={cn("relative shrink-0", className)} />;
+}
+
+export function SeatSpeech({ compact, children }: { compact?: boolean; children: ReactNode }) {
+  return <div aria-live="polite" aria-atomic="true" className="pointer-events-none absolute inset-x-0 bottom-full z-10 flex justify-center">
+    {children && <div className={cn(
+      "relative grid min-w-0 w-max max-w-full rounded-xl bg-contrast/12 text-foreground backdrop-blur-xl motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:starting:translate-y-1 motion-safe:starting:opacity-0",
+      compact ? "mb-1 gap-0.5 px-2 py-1 text-[0.6875rem] leading-3.5" : "mb-2 gap-2 p-2 pr-3 text-sm",
+    )}>{children}</div>}
+  </div>;
+}
+
+export function PlayerSeat({ profile, seat, current, inactive, chosen, choose, targetLabel, number, summary, speech, className, identityClassName, avatarClassName, children }: {
+  profile: ComponentProps<typeof ProfileAvatar>["profile"];
+  seat: number;
+  current?: boolean;
+  inactive?: boolean;
+  chosen?: boolean;
+  choose?: () => void;
+  targetLabel?: string;
+  number?: boolean;
+  summary?: ReactNode;
+  speech?: ReactNode;
+  className?: string;
+  identityClassName?: string;
+  avatarClassName?: string;
+  children: ReactNode;
+}) {
+  return <div role="group" aria-label={`Jogador ${profile.name}`} aria-current={current || undefined} data-table-seat={seat} data-target-preview={chosen || undefined}
+    className={cn("relative grid min-w-0 justify-items-center gap-2 p-2 max-sm:gap-1 max-sm:p-0", className)}>
+    {speech}
+    <div className={cn("flex w-full min-w-0 items-center justify-between gap-1 sm:gap-2", identityClassName)}>
+      <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+        <ProfileAvatar profile={profile} className={cn(
+          "size-4 shrink-0 transition-[box-shadow,opacity] duration-300 motion-reduce:transition-none sm:size-7",
+          current && "ring-2 ring-brand", inactive && "opacity-50", avatarClassName,
+        )} />
+        {number && choose && <span className="shrink-0 text-xs text-muted tabular-nums">#{seat + 1}</span>}
+        <p className="truncate text-xs font-semibold sm:text-sm" title={profile.name}>{profile.name}</p>
+      </div>
+      {summary}
+    </div>
+    {children}
+    {choose && <PlayerTargetButton label={targetLabel ?? `Escolher ${profile.name}`} selected={!!chosen} onChoose={choose} />}
+  </div>;
+}
+
+export type TableHeader = { identity: ReactNode; controls?: ReactNode };
+export function TableHeading({ header, children }: { header?: TableHeader; children?: ReactNode }) {
+  if (!header && !children) return null;
+  return <div data-table-header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">{header?.identity}{children}</div>
+    {header?.controls}
+  </div>;
+}

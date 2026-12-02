@@ -7,11 +7,11 @@ import { Select } from "@/components/ui/select";
 
 type Props = {
   index: number; count: number; playing: boolean; delay: number;
-  loading: boolean; error: string; presenting?: boolean;
+  loading: boolean; error: string; presenting?: boolean; canStepWhilePresenting?: boolean;
   seek: (index: number) => void; step?: () => void; toggle: () => void; setDelay: (delay: number) => void;
 };
 
-export function ReplayControls({ index, count, playing, delay, loading, error, presenting = false, seek, step, toggle, setDelay }: Props) {
+export function ReplayControls({ index, count, playing, delay, loading, error, presenting = false, canStepWhilePresenting = false, seek, step, toggle, setDelay }: Props) {
   const atEnd = index >= count - 1;
   return <div className="@container/replay grid min-w-0 flex-1 gap-2" aria-label="Controles de reprodução">
     <div className="grid grid-cols-2 items-center gap-x-2 gap-y-2 @min-[32rem]/replay:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
@@ -20,7 +20,7 @@ export function ReplayControls({ index, count, playing, delay, loading, error, p
         <Button variant="ghost" size="icon-sm" aria-label="Início" disabled={index === 0} onClick={() => seek(0)}><SkipBack className="size-4" aria-hidden="true" /></Button>
         <Button variant="ghost" size="icon-sm" aria-label="Jogada anterior" disabled={index === 0} onClick={() => seek(index - 1)}><ChevronLeft className="size-4" aria-hidden="true" /></Button>
         <Button size="sm" className="min-w-9 @min-[32rem]/replay:min-w-28" aria-label={playing ? "Pausar" : "Reproduzir"} disabled={loading || (atEnd && !presenting) || !!error} onClick={toggle}>{playing ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}<span className="hidden @min-[32rem]/replay:inline">{playing ? "Pausar" : "Reproduzir"}</span></Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Próxima jogada" disabled={atEnd || presenting || loading} onClick={() => step ? step() : seek(index + 1)}><ChevronRight className="size-4" aria-hidden="true" /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Próxima jogada" disabled={atEnd || (presenting && !canStepWhilePresenting) || loading} onClick={() => step ? step() : seek(index + 1)}><ChevronRight className="size-4" aria-hidden="true" /></Button>
         <Button variant="ghost" size="icon-sm" aria-label="Final" disabled={atEnd} onClick={() => seek(count - 1)}><SkipForward className="size-4" aria-hidden="true" /></Button>
       </div>
       <span className="col-start-2 row-start-1 justify-self-end whitespace-nowrap text-xs text-muted tabular-nums @min-[32rem]/replay:col-start-3">Jogada {index + 1} de {count}</span>

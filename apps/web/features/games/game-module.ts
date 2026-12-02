@@ -5,6 +5,12 @@ import type {GameResultSummary} from "./game-result";
 import type {InitialMatches} from "./server-matches";
 import type {useGameAudio} from "./use-game-audio";
 
+import type {TableMotionOptions} from "./table-2d/motion";
+
+export function usesTable2D(game: GameRoom["game"] | undefined) {
+  return game === "coup" || game === "solo" || game === "love-letter";
+}
+
 export type GameTableProps = {
   game:GameRecord; room:Exclude<GameRoom,{status:"lobby"}>;
   viewerId:string|null; busy:boolean; controls:ReactNode; exit:ReactNode;
@@ -12,6 +18,7 @@ export type GameTableProps = {
   resultControl?:ReactNode;
   replayControls?:ReactNode;
   replayDelay?:number;
+  tableMotion?:TableMotionOptions;
   onAnimating?:(busy:boolean)=>void;
   audio?:ReturnType<typeof useGameAudio>;
 };

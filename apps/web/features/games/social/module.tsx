@@ -187,10 +187,11 @@ function TableChoices({ state, seat, busy, play }: { state: SocialView; seat: nu
 }
 
 export function SocialBoard({ state, name, participants, ownSeat, playing = false, replaying = false, busy = false, header,
-  replayControls, replayDelay, onAnimating, play, resultControl }: {
+  replayControls, replayDelay, tableMotion, onAnimating, play, resultControl }: {
   state: SocialView; name: string; participants: Parameters<typeof Players>[0]["participants"];
   ownSeat?: number; playing?: boolean; replaying?: boolean; busy?: boolean; header?: ReactNode; replayControls?: ReactNode;
   replayDelay?: GameTableProps["replayDelay"];
+  tableMotion?: GameTableProps["tableMotion"];
   onAnimating?: GameTableProps["onAnimating"];
   play?: GameTableProps["play"];
   resultControl?: ReactNode;
@@ -216,7 +217,7 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
   if (court) {
     return <CoupTable state={state} court={court} name={name} participants={participants} ownSeat={ownSeat} playing={playing}
       replaying={replaying} busy={busy} play={play} replayControls={replayControls} resultControl={resultControl}
-      timeScale={replayDelay ? 1000 / replayDelay : 1} onAnimating={onAnimating}
+      motion={{ timeScale: replayDelay ? 1000 / replayDelay : undefined, ...tableMotion }} onAnimating={onAnimating}
       reactionClock={playing && state.deadline !== null ? <PhaseClock deadline={state.deadline} /> : undefined}
       history={history} header={header} renderPlayers={renderPlayers} />;
   }
@@ -260,7 +261,7 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
   </GameTableLayout>;
 }
 
-function Table({ game, room, viewerId, busy, controls, exit, play, replayControls, replayDelay, onAnimating, audio, resultControl }: GameTableProps) {
+function Table({ game, room, viewerId, busy, controls, exit, play, replayControls, replayDelay, tableMotion, onAnimating, audio, resultControl }: GameTableProps) {
   const state = socialViewSchema.parse(room.state);
   const ownSeat = room.participants.find(person => person.userId === viewerId)?.seat;
   const labels = gameSettingLabels(getGameDefinition(room.game)!, room.options);
@@ -271,7 +272,7 @@ function Table({ game, room, viewerId, busy, controls, exit, play, replayControl
   const controlsInHeader = <GameControls audio={audio} exit={exit} developmentControls={controls}><TableRules game={state.game} name={game.name} /></GameControls>;
   return <SocialBoard key={room.code} state={state} name={game.name} participants={room.participants}
     ownSeat={ownSeat} playing={room.status === "playing" && !replayControls} replaying={Boolean(replayControls)} busy={busy}
-    play={play} replayControls={replayControls} replayDelay={replayDelay} onAnimating={onAnimating} resultControl={resultControl} header={<MatchHeader identity={identity} controls={controlsInHeader}>
+    play={play} replayControls={replayControls} replayDelay={replayDelay} tableMotion={tableMotion} onAnimating={onAnimating} resultControl={resultControl} header={<MatchHeader identity={identity} controls={controlsInHeader}>
       <div className="flex flex-wrap items-center gap-2">{identity}{controlsInHeader}</div>
     </MatchHeader>} />;
 }

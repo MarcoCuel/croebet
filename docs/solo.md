@@ -26,4 +26,8 @@ Quando o baralho acaba, embaralhar os descartes preservando o topo. Se todas as 
 
 Durante a rodada, cada destinatário recebe somente sua mão, descartes e contagens adversárias. Eventos/recibos não persistem o payload privado de compra nem ações disponíveis; o replay consome a projeção pública. As mãos são abertas ao encerrar a rodada para conferir a pontuação. Identidades visuais de cartas ocultas são locais à apresentação, sem consultar o snapshot privado do servidor.
 
-A mesa usa fundos nas quatro cores, com cor independente para números/símbolos e legendas contrastantes. Cartas pretas conservam fundo neutro. O laboratório permite conferir a arte e ajustar separadamente fundo e número no baralho neutro; presets antigos continuam acompanhando o tema.
+## Interface da mesa
+
+A [mesa 2D compartilhada](frontend-architecture.md#mesas-de-cartas-2d) apresenta baralho, descarte, sentido, cor ativa e penalidade. Usa o mesmo estado confirmado para assentos, alvos, intervenções, anúncios, trocas e rodízio. O espaçamento da mão local diminui até expor uma faixa mínima por carta. Mãos maiores rolam na horizontal, mantendo tamanho e acesso por toque e teclado.
+
+Os SVGs de número, Pular, Inverter, Trocar mãos, +2 e +4 vêm de `public/games/solo`. A apresentação 2D parametriza apenas o `fill="#666666"` e prefixa IDs e referências em cada instância. O +4 mantém as cores do arquivo. Escolher cor e Rodízio usam símbolos e rótulos próprios até terem SVG correspondente.

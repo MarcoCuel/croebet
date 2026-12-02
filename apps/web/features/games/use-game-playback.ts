@@ -2,16 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GameRoom, GameRoomSync } from "@croebet/shared";
-import { lovePlaybackView } from "./love-letter/playback-view";
 import { standardLogLength } from "./standard-decision";
 
 const coupFrameSpacing = 220;
 const coupQueueLimit = 3;
 
 /** Public frames are presentation only. Commands always use the confirmed room. */
-export function useGamePlayback(viewerId?: string, initialRoom: GameRoom | null = null, cue?: () => void) {
+export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () => void) {
   const [room, setRoom] = useState<GameRoom | null>(initialRoom);
   const [animating, setAnimating] = useState(false);
+  const [motionEpoch, setMotionEpoch] = useState(0);
   const confirmed = useRef<GameRoom | null>(initialRoom);
   const queue = useRef<GameRoom[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -81,6 +81,10 @@ export function useGamePlayback(viewerId?: string, initialRoom: GameRoom | null 
       if (!timer.current) { setAnimating(true); advance(); }
       return;
     }
+    if (latest.game === "love-letter" && sync.reset && previous &&
+        (previous.code !== latest.code || latest.version > previous.version + 1)) {
+      setMotionEpoch(epoch => epoch + 1);
+    }
     if (previous?.code === sync.room.code && previous.version === sync.room.version) {
       if (sync.reset) { stop(); setAnimating(false); logLength.current = standardLogLength(sync.room.state); }
       if (!timer.current) setRoom(sync.room);
@@ -90,12 +94,10 @@ export function useGamePlayback(viewerId?: string, initialRoom: GameRoom | null 
       stop(); setRoom(sync.room); setAnimating(false); logLength.current = standardLogLength(sync.room.state); return;
     }
     const finalRoom = sync.room;
-    const viewer = finalRoom.participants.find(participant => participant.userId === viewerId)?.seat;
     const frames = sync.frames.filter(frame => frame.version > previous.version).map(frame => ({
       ...finalRoom, version: frame.version, status: "playing" as const,
-      state: "privateInfo" in frame.state && "privateInfo" in finalRoom.state
-        ? lovePlaybackView(frame.state, frame.state.round === finalRoom.state.round || previous.status === "lobby" || !("privateInfo" in previous.state) ? finalRoom.state : previous.state, viewer)
-        : frame.state,
+      // Only the matching confirmed revision can supply the private projection.
+      state: finalRoom.game === "love-letter" && frame.version === finalRoom.version ? finalRoom.state : frame.state,
     }));
     if (document.hidden) {
       // A hidden tab advances the presentation logically and hears each new
@@ -105,7 +107,7 @@ export function useGamePlayback(viewerId?: string, initialRoom: GameRoom | null 
     }
     queue.current.push(...frames);
     if (!timer.current && queue.current.length) { setAnimating(true); advance(); }
-  }, [advance, stop, viewerId, cueFrame]);
+  }, [advance, stop, cueFrame]);
   const clear = useCallback(() => { stop(); confirmed.current = null; setRoom(null); setAnimating(false); logLength.current = 0; }, [stop]);
   useEffect(() => {
     const skip = () => {
@@ -117,5 +119,5 @@ export function useGamePlayback(viewerId?: string, initialRoom: GameRoom | null 
     document.addEventListener("visibilitychange", skip);
     return () => { stop(); document.removeEventListener("visibilitychange", skip); };
   }, [stop]);
-  return { room, receive, confirmed, animating, clear, setPresentationBusy };
+  return { room, receive, confirmed, animating, clear, setPresentationBusy, motionEpoch };
 }
