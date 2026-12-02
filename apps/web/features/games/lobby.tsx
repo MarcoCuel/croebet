@@ -1438,18 +1438,7 @@ export function LobbyScreen({
           definition={definition}
           development={development}
           settings={settings}
-          userId={userId}
-          connected={connected}
-          busy={busy}
-          creationBlocked={creationBlocked}
-          hasLobby={hasLobby}
-          playDisabled={playDisabled}
-          playLoading={busy}
           rules={rules}
-          onLogin={openLogin}
-          onPlay={play}
-          onCreate={openCreate}
-          onResume={undefined}
         />
 
         <div className="@container min-w-0">
