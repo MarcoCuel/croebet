@@ -88,7 +88,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   try {
     const cover = await coverSource(game.imageUrl);
     const response = new ImageResponse(
-    <div style={{ display: "flex", width: "100%", height: "100%", background: "#010101", padding: 60, alignItems: "center", justifyContent: "space-between", fontFamily: "sans-serif" }}>
+    <div style={{ display: "flex", width: "100%", height: "100%", background: "#010101", padding: 60, alignItems: "stretch", justifyContent: "space-between", fontFamily: "sans-serif" }}>
       <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: 510, paddingRight: 40, gap: 24 }}>
         <div style={{ color: "#ffffff", fontSize: 60, fontWeight: 700 }}>{settings.siteName}</div>
         <div style={{ display: "flex", color: "#ffffff", fontSize: game.name.length > 28 ? 60 : 80, lineHeight: 1.1, fontWeight: 500, overflowWrap: "anywhere" }}>Jogar {game.name}</div>
