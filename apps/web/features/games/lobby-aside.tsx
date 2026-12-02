@@ -50,7 +50,6 @@ export function GameOverview({
   definition,
   development = false,
   comingSoon = false,
-  action,
   children,
 }: {
   game: Pick<
@@ -65,7 +64,6 @@ export function GameOverview({
   definition?: GameDefinition;
   development?: boolean;
   comingSoon?: boolean;
-  action?: ReactNode;
   children?: ReactNode;
 }) {
   const durationMinutes =
@@ -78,57 +76,52 @@ export function GameOverview({
       aria-label="Apresentação do jogo"
       className={cn(
         "flex min-w-0 flex-col gap-4",
-        comingSoon
-          ? "xl:grid xl:grid-cols-[21rem_minmax(0,1fr)] xl:items-start"
-          : "xl:sticky xl:top-(--header-height) xl:min-h-[var(--column-height)]"
+        !comingSoon &&
+          "xl:sticky xl:top-(--header-height) xl:min-h-[var(--column-height)]"
       )}
     >
-      <div className="flex min-w-0 flex-col gap-4">
-        <Card className="relative isolate aspect-square shrink-0 overflow-hidden p-0">
-          <GameCover imageUrl={game.imageUrl} name={game.name} />
+      <Card className="relative isolate aspect-square shrink-0 overflow-hidden p-0">
+        <GameCover imageUrl={game.imageUrl} name={game.name} />
 
-          {game.imageUrl && (
-            <span
-              className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/40 via-transparent to-transparent"
-              aria-hidden="true"
-            />
+        {game.imageUrl && (
+          <span
+            className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/40 via-transparent to-transparent"
+            aria-hidden="true"
+          />
+        )}
+
+        <div
+          className={cn(
+            "absolute inset-0 flex flex-col justify-between gap-10 p-4",
+            game.imageUrl && "text-white"
           )}
-
-          <div
-            className={cn(
-              "absolute inset-0 flex flex-col justify-between gap-10 p-4",
-              game.imageUrl && "text-white"
-            )}
-          >
-            <div className="flex min-h-6 items-start justify-between gap-3">
-              <div>
-                {development && <Badge>Desenvolvimento</Badge>}
-                {comingSoon && (
-                  <Badge variant="secondary">Em breve</Badge>
-                )}
-              </div>
-
-              <GameModeSwitch
-                moduleId={game.moduleId}
-                slug={game.slug}
-                development={development}
-              />
+        >
+          <div className="flex min-h-6 items-start justify-between gap-3">
+            <div>
+              {development && <Badge>Desenvolvimento</Badge>}
+              {comingSoon && (
+                <Badge variant="secondary">Em breve</Badge>
+              )}
             </div>
 
-            <Heading
-              className={cn(
-                "relative max-w-full text-4xl leading-tight tracking-tight text-balance",
-                game.imageUrl && "text-white text-shadow-cover"
-              )}
-              asChild={comingSoon}
-            >
-              {comingSoon ? <h1>{game.name}</h1> : game.name}
-            </Heading>
+            <GameModeSwitch
+              moduleId={game.moduleId}
+              slug={game.slug}
+              development={development}
+            />
           </div>
-        </Card>
 
-        {action}
-      </div>
+          <Heading
+            className={cn(
+              "relative max-w-full text-4xl leading-tight tracking-tight text-balance",
+              game.imageUrl && "text-white text-shadow-cover"
+            )}
+            asChild={comingSoon}
+          >
+            {comingSoon ? <h1>{game.name}</h1> : game.name}
+          </Heading>
+        </div>
+      </Card>
 
       <Card
         className="flex flex-1 flex-col gap-4"

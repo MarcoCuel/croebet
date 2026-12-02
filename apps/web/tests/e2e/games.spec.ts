@@ -234,7 +234,7 @@ test.beforeEach(async ({ page, context }) => {
     await route.fulfill({ status: result.status, json: result.data });
   });
 });
-test("jogo em breve usa a apresentação compartilhada e permite marcar interesse em playtest", async ({ page }) => {
+test("jogo em breve mostra a descrição no aside e o pedido de aviso na área principal", async ({ page }, testInfo) => {
   upcoming = { ...game, id: matchId, moduleId: matchId, slug: "em-breve", name: "Jogo em breve", description: "Apresentação do próximo jogo." };
   await page.goto("/jogos");
   const upcomingGame = page.getByRole("link", { name: /Jogo em breve/ });
@@ -242,16 +242,27 @@ test("jogo em breve usa a apresentação compartilhada e permite marcar interess
   await upcomingGame.click();
   const overview = page.getByLabel("Apresentação do jogo");
   await expect(overview.getByRole("heading", { name: "Jogo em breve" })).toBeVisible();
-  await expect(overview.getByText("Apresentação do próximo jogo.")).toBeVisible();
+  await expect(overview.getByLabel("Sobre o jogo").getByText("Apresentação do próximo jogo.")).toBeVisible();
+  const requestNotice = page.getByRole("button", { name: "Me avise quando disponível", exact: true });
+  await expect(requestNotice).toBeVisible();
+  await expect(overview.getByRole("button", { name: "Me avise quando disponível" })).toHaveCount(0);
+  const overviewBox = (await overview.boundingBox())!;
+  const noticeBox = (await requestNotice.boundingBox())!;
+  if (testInfo.project.name === "mobile") {
+    expect(noticeBox.y).toBeGreaterThanOrEqual(overviewBox.y + overviewBox.height);
+  } else {
+    expect(noticeBox.x).toBeGreaterThanOrEqual(overviewBox.x + overviewBox.width);
+    expect(noticeBox.y).toBe(overviewBox.y);
+  }
   await expect(page.getByRole("button", { name: "Criar sala" })).toHaveCount(0);
   await expect(page.getByText("Salas abertas", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Quero testar" }).click();
+  await requestNotice.click();
   const registered = page.getByRole("button", { name: "Interesse registrado" });
   await expect(registered).toHaveAttribute("aria-pressed", "true");
   await page.reload();
   await expect(registered).toBeVisible();
   await registered.click();
-  await expect(page.getByRole("button", { name: "Quero testar" })).toHaveAttribute("aria-pressed", "false");
+  await expect(requestNotice).toHaveAttribute("aria-pressed", "false");
 });
 test("topbar exibe a capa do jogo ao lado do título na interna e na partida", async ({ page }) => {
   game = { ...game, imageUrl: "/cover-fixture.svg" };

@@ -38,7 +38,7 @@ O projeto está em operação, com usuários reais; contas, saldos, partidas e d
 
 ### 4.1. Jogos
 
-Nas páginas de jogos em breve, cada conta pode marcar ou retirar seu interesse em playtest. A contagem por jogo aparece em Admin → Jogos para orientar a escolha dos próximos jogos.
+Nas páginas de jogos em breve, “Me avise quando disponível” registra o interesse da conta. A seleção pode ser desfeita no mesmo botão. A contagem por jogo aparece em Admin → Jogos para orientar a escolha dos próximos jogos. O envio automático de avisos de lançamento continua pendente.
 
 O primeiro jogo é o **Flip 7**, gratuito ou com Croins, com motor e partidas persistidos no servidor e lobbies públicos entre usuários da Croebet. O **Coup** oferece salas públicas gratuitas para 2 a 10 jogadores. **Love Letter**, **Solo**, **Spyfall**, **Dixit** e **Secret Hitler** estão disponíveis no modo Desenvolvimento. O Spyfall é uma investigação de local secreto para 3 a 8 pessoas no Clássico e 3 a 12 no Expandido. As regras das mesas sociais estão em [Jogos sociais](docs/jogos-sociais.md). Os jogos usam a [base compartilhada dos jogos](docs/backend-architecture.md#base-compartilhada-dos-jogos). Regras e capacidades pertencem a cada módulo registrado no código. O catálogo é gerenciado pelo administrador.
 

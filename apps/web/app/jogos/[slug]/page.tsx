@@ -54,7 +54,12 @@ export default async function Game({ params, searchParams }: Props) {
   if (data && data.items.length === 0) notFound();
   if (data && (!loadInitial || definition?.developmentOnly)) {
     const game = data.items[0];
-    return <PageShell><GameOverview game={game} definition={definition ?? undefined} comingSoon action={<PlaytestButton gameId={game.id} />} /></PageShell>;
+    return (
+      <PageShell className="grid content-start items-start gap-4 xl:grid-cols-[21rem_minmax(0,1fr)]">
+        <GameOverview game={game} definition={definition ?? undefined} comingSoon />
+        <PlaytestButton gameId={game.id} />
+      </PageShell>
+    );
   }
   const initial = data ? archivedInitial ?? (loadInitial?await loadInitial(query.partida):null) : null;
   const rankings = data && definition?.ranked !== false && initial && !initial.match && !initial.replay && !initial.unavailable

@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { managementRequest } from "@/features/admin/management-api";
 import { useSession } from "@/features/auth/session-context";
 
+const interestLabel = "Me avise quando disponível";
+
 export function PlaytestButton({ gameId }: { gameId: string }) {
   const { userId, sessionReady, openLogin } = useSession();
-  if (!userId) return <Button className="w-full" disabled={!sessionReady} onClick={openLogin}>Quero testar</Button>;
+  if (!userId) return <Button className="w-full xl:w-fit" disabled={!sessionReady} onClick={openLogin}>{interestLabel}</Button>;
   return <InterestButton key={`${gameId}:${userId}`} path={`/games/${gameId}/playtest`} />;
 }
 
@@ -43,7 +45,7 @@ function InterestButton({ path }: { path: string }) {
     }
   }
 
-  return <Button className="w-full" variant={interested ? "secondary" : "default"} aria-pressed={interested ?? undefined} disabled={busy} loading={busy} onClick={() => void save()}>
-    {interested ? "Interesse registrado" : interested === null && !busy ? "Tentar novamente" : "Quero testar"}
+  return <Button className="w-full xl:w-fit" variant={interested ? "secondary" : "default"} aria-pressed={interested ?? undefined} disabled={busy} loading={busy} onClick={() => void save()}>
+    {interested ? "Interesse registrado" : interested === null && !busy ? "Tentar novamente" : interestLabel}
   </Button>;
 }
