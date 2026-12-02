@@ -925,7 +925,7 @@ export function LobbyScreen({
               type="button"
               className={cn(
                 "group flex h-full min-h-44 w-full flex-col items-center justify-center gap-4 rounded-panel border border border-contrast/6 p-4 text-center transition-colors",
-                "hover:border-brand/50 hover:bg-contrast/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+                "hover:bg-contrast/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
                 "disabled:cursor-not-allowed disabled:opacity-50"
               )}
               disabled={busy || !connected || creationBlocked}
