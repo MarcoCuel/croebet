@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import type { z } from "zod";
-import { dixitDeckEditorSchema, dixitDeckSnapshotSchema, dixitMinimumCards, type dixitDeckWriteSchema } from "@croebet/shared";
+import { dixitDeckEditorSchema, dixitDeckSnapshotSchema, dixitMinimumCards, socialSettings, type dixitDeckWriteSchema } from "@croebet/shared";
 import { adminTransaction, audit, ManagementError } from "../admin/service.ts";
 import { SetupUnavailable, type GameSetup } from "../matches/driver.ts";
 
@@ -51,12 +51,24 @@ export function saveDixitDeck(pool: Pool, actorId: string, hash: string, gameId:
       await client.query("insert into dixit_decks(version, revision) values ($1, $2)", [version, before.revision + 1]);
       await client.query(`insert into dixit_deck_cards(version, position, media_id, alt)
         select $1, position, media_id, alt from dixit_deck_cards where version=0`, [version]);
+      await client.query("select pg_notify('croebet_matches', $1)", [JSON.stringify({ kind: "catalog" })]);
     }
     const after = await editor(client);
     await audit(client, actorId, gameId, input.publish ? "dixit.deck.published" : "dixit.deck.saved",
       input.publish ? "Publicação do baralho" : "Edição do baralho", { before, after });
     return after;
   });
+}
+
+export async function publishedDixitPlayerLimit(client: PoolClient) {
+  const { rows: [{ count }] } = await client.query<{ count: number }>(`
+    select count(*)::int as count from dixit_deck_cards
+    where version=(select max(version) from dixit_decks where version>0)`);
+  const { min, max } = socialSettings.dixit;
+  for (let players = max; players >= min; players--) {
+    if (count >= dixitMinimumCards(players)) return players;
+  }
+  return 0;
 }
 
 export async function prepareDixitSetup(client: PoolClient, setup: GameSetup): Promise<GameSetup> {

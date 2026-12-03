@@ -1,12 +1,13 @@
 import { getInitialSession } from "@/features/auth/server-session";
 import { GameSession } from "@/features/games/game-session";
+import { gameUrl } from "@/features/games/game-url";
 import { GameOverview } from "@/features/games/lobby-aside";
 import { PlaytestButton } from "@/features/games/playtest-button";
 import { getGameDefinition, gameIdSchema, matchCodeSchema, type GameRecord } from "@croebet/shared";
 import { gameServerLoaders } from "@/features/games/server-registry";
 import { publicMetadata } from "@/features/seo/metadata";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { GameScreen } from "@/features/games/game-screen";
 import { PageShell } from "@/components/layout/page-shell";
 import { getInitialMatches, getInitialTestRoom } from "@/features/games/server-matches";
@@ -22,7 +23,6 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   return data ? data.items[0] ? await publicMetadata(`/jogos/${data.items[0].slug}`, data.items[0].name, data.items[0].seo, `/jogos/${encodeURIComponent(data.items[0].slug)}/og`) : { title: "Página não encontrada · Croebet", robots: { index: false } } : {};
 }
 async function renderTestGame(game: GameRecord, code?: string) {
-  if (code && !matchCodeSchema.safeParse(code).success) notFound();
   const [room, rankings] = await Promise.all([
     code ? getInitialTestRoom(code) : null,
     getGameDefinition(game.moduleId ?? game.slug)?.ranked === false ? undefined : getGameRankings(game),
@@ -35,6 +35,9 @@ async function renderTestGame(game: GameRecord, code?: string) {
 export default async function Game({ params, searchParams }: Props) {
   const { slug } = await params;
   const query = await searchParams;
+  if (query.partida !== undefined && !matchCodeSchema.safeParse(query.partida).success) {
+    redirect(gameUrl(encodeURIComponent(slug)));
+  }
   const data = await getPublicGames(slug);
   const moduleId = data?.items[0]?.moduleId ?? slug;
   const definition=getGameDefinition(moduleId);
@@ -44,7 +47,10 @@ export default async function Game({ params, searchParams }: Props) {
   if(query.teste==="1" || definition?.developmentOnly){
     const session=await getInitialSession();
     if(!session.ready)return <PageShell><ManagementUnavailable /></PageShell>;
-    if(query.teste==="1" && session.user?.role!=="admin")notFound();
+    if (query.teste === "1") {
+      if (!session.user) redirect(gameUrl(encodeURIComponent(slug)));
+      if (session.user.role !== "admin") notFound();
+    }
     developmentOnlyAdmin=!!definition?.developmentOnly && session.user?.role==="admin";
   }
   if(data?.items[0] && loadInitial && (developmentOnlyAdmin || query.teste==="1" || (definition?.developmentOnly && !!query.partida)))return renderTestGame(data.items[0], query.partida);

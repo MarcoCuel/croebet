@@ -34,24 +34,13 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
   if (definition.developmentOnly) await assert.rejects(createMatch(pool, ...host, { ...input, development: false }), { code: "DEVELOPMENT_ONLY" });
   await assert.rejects(createMatch(pool, ...host, { ...input, entryAmount: 5 }), { code: "TEST_ECONOMY" });
   await assert.rejects(createMatch(pool, ...invited[0], input), { code: "ADMIN_ONLY" });
-  const lobby = await createMatch(pool, ...host, input);
-  await assert.rejects(lobbyAction(pool, ...invited[0], lobby.code, "join", { commandId: randomUUID() }), { code: "NOT_FOUND" });
-  for (const account of invited) {
-    await inviteLobbyPlayer(pool, ...host, lobby.code, account[0]);
-    await lobbyAction(pool, ...account, lobby.code, "join", { commandId: randomUUID() });
-  }
-  for (const [id] of actors) {
-    await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values ($1,$2,$3,now()+interval '1 hour')", [randomUUID(), lobby.id, id]);
-  }
-
-  const { room: ready } = await getRoomSync(pool, host[0], lobby.code);
-  const { rows: [{ game_id: gameId }] } = await pool.query("select game_id from game_matches where id=$1", [lobby.id]);
+  const { rows: [{ id: gameId }] } = await pool.query("select id from games where module_id=$1", [game]);
   let dixitCards;
   let dixitVersion;
   if (game === "dixit") {
     const editor = await readDixitDeck(pool, gameId);
     if (editor.publishedCount < dixitMinimumCards(actors.length)) {
-      await assert.rejects(lobbyAction(pool, ...host, lobby.code, "start", { commandId: randomUUID(), expectedVersion: ready.version }), { code: "DIXIT_DECK_TOO_SMALL" });
+      await assert.rejects(createMatch(pool, ...host, input), { code: "DIXIT_DECK_TOO_SMALL" });
     }
     const mediaIds = Array.from({ length: dixitMinimumCards(actors.length) }, () => randomUUID());
     await pool.query(`insert into media_assets(id, name, width, height, bytes, state)
@@ -65,8 +54,26 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
     const published = await saveDixitDeck(pool, ...host, gameId, { revision: draft.revision, cards: dixitCards, publish: true });
     dixitVersion = published.publishedVersion;
     assert.equal(dixitVersion, editor.publishedVersion + 1);
+    assert.equal((await listLobbies(pool, host[0])).dixitPlayerLimit, 3);
+    await assert.rejects(createMatch(pool, ...host, { ...input, capacity: 4 }), { code: "DIXIT_DECK_TOO_SMALL" });
     const replacement = [{ mediaId: randomUUID(), alt: "Imagem não enviada" }, ...dixitCards.slice(1)];
     await assert.rejects(saveDixitDeck(pool, ...host, gameId, { revision: published.revision, cards: replacement, publish: true }), { code: "MEDIA_UNAVAILABLE" });
+  }
+  const lobby = await createMatch(pool, ...host, input);
+  await assert.rejects(lobbyAction(pool, ...invited[0], lobby.code, "join", { commandId: randomUUID() }), { code: "NOT_FOUND" });
+  for (const account of invited) {
+    await inviteLobbyPlayer(pool, ...host, lobby.code, account[0]);
+    await lobbyAction(pool, ...account, lobby.code, "join", { commandId: randomUUID() });
+  }
+  for (const [id] of actors) {
+    await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values ($1,$2,$3,now()+interval '1 hour')", [randomUUID(), lobby.id, id]);
+  }
+
+  const { room: ready } = await getRoomSync(pool, host[0], lobby.code);
+  if (game === "dixit") {
+    await assert.rejects(lobbyAction(pool, ...host, lobby.code, "update", {
+      commandId: randomUUID(), expectedVersion: ready.version, options: input.options, capacity: 4, entryAmount: 0,
+    }), { code: "DIXIT_DECK_TOO_SMALL" });
   }
   const started = await lobbyAction(pool, ...host, lobby.code, "start", { commandId: randomUUID(), expectedVersion: ready.version });
   assert.deepEqual(started.state.notes, []);

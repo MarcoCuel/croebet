@@ -36,7 +36,7 @@ export const gameMatchSchema=z.object({...matchRoomFields,status:z.enum(["playin
   if(!definition.view.safeParse(room.state).success)ctx.addIssue({code:"custom",path:["state"],message:"Estado inválido para este jogo."});
 });
 export const matchSummarySchema = z.object({ ...matchRoomFields, status: z.literal("playing"), round: integer.positive(), controllerIds: z.array(z.uuid()).max(12) }).strict();
-export const lobbyListSchema = z.object({ ownedLobbies:z.array(lobbySchema).optional(), testMatches:z.array(matchSummarySchema).optional(), testLobbies:z.array(lobbySchema).optional(), tests:z.array(z.object({hostId:z.uuid().optional(),code:matchCodeSchema,game:gameIdSchema,status:z.enum(["lobby","playing"])})).optional(), items: z.array(lobbySchema).max(100), joined: z.array(lobbySchema), owned: lobbySchema.nullable(), active: gameMatchSchema.nullable() }).strict();
+export const lobbyListSchema = z.object({ dixitPlayerLimit:z.number().int().nonnegative().optional(), ownedLobbies:z.array(lobbySchema).optional(), testMatches:z.array(matchSummarySchema).optional(), testLobbies:z.array(lobbySchema).optional(), tests:z.array(z.object({hostId:z.uuid().optional(),code:matchCodeSchema,game:gameIdSchema,status:z.enum(["lobby","playing"])})).optional(), items: z.array(lobbySchema).max(100), joined: z.array(lobbySchema), owned: lobbySchema.nullable(), active: gameMatchSchema.nullable() }).strict();
 export type MatchSummary = z.infer<typeof matchSummarySchema>;
 export const matchListSchema = z.object({ items: z.array(matchSummarySchema).max(100) }).strict();
 export type CreateMatch = z.infer<typeof createMatchSchema>;

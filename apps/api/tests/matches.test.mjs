@@ -76,12 +76,13 @@ test("executor compartilhado aceita um motor sem cartas, rodadas ou pontuação 
 });
 test("rotas exigem sessão e herdam Origin/CSRF antes de permitir escritas", async t => {
   const app = createApp(async () => {}); t.after(() => app.close());
-  const client={query:async()=>({rows:[]}),release:()=>{}};
+  const client={query:async sql=>({rows:sql.includes("from dixit_deck_cards") ? [{ count:35 }] : []}),release:()=>{}};
   await app.register(authRoutes,{ pool: { query: async () => ({ rows:[{ environment:"test" }] }),connect:async()=>client }, config:{ APP_ENV:"test" } });
   for(const url of ["/api/v1/matches","/api/v1/matches/lobbies"]){
     const response=await app.inject(url);
     assert.equal(response.statusCode,200);
     assert.deepEqual(response.json().items,[]);
+    if(url.endsWith("/lobbies"))assert.equal(response.json().dixitPlayerLimit,5);
   }
   assert.equal((await app.inject("/api/v1/matches/ABCDEF123456")).statusCode,404);
   assert.equal((await app.inject("/api/v1/matches/ABCDEF123456/players")).statusCode,401);

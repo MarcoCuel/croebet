@@ -21,6 +21,7 @@ import {
   gameOptionsSchema,
   gameSettingBadges,
   commandResultSchema,
+  dixitMinimumCards,
 } from "@croebet/shared";
 import type {
   GameRecord,
@@ -244,6 +245,7 @@ export function LobbyScreen({
   const [matches, setMatches] = useState(initial.items);
 
   const definition = getGameDefinition(gameId)!;
+  const dixitLimit = gameId === "dixit" ? directory.dixitPlayerLimit : undefined;
 
   const hydrated = useSyncExternalStore(
     subscribeToHydration,
@@ -263,10 +265,11 @@ export function LobbyScreen({
   );
 
   const [chosenCapacity, setCapacity] = useState<number>();
-  const capacity = chosenCapacity ?? preferences.count;
+  const capacity = Math.min(chosenCapacity ?? preferences.count, Math.max(definition.minPlayers, dixitLimit ?? Infinity));
 
   const [bots, setBots] = useState(0);
   const [onlyBots, setOnlyBots] = useState(false);
+  const configuredBots = Math.min(bots, capacity - (onlyBots ? 0 : 1));
 
   const [chosenOptions, setOptions] =
     useState<Lobby["options"]>();
@@ -779,7 +782,7 @@ export function LobbyScreen({
   }
 
   function openCreate() {
-    if (busy || !connected) return;
+    if (busy || !connected || dixitLimit === 0) return;
 
     if (!userId) {
       openLogin();
@@ -801,7 +804,7 @@ export function LobbyScreen({
   }
 
   async function create() {
-    if (busy || !connected || creationBlocked) return;
+    if (busy || !connected || creationBlocked || dixitLimit === 0) return;
 
     if (!userId) {
       openLogin();
@@ -815,7 +818,7 @@ export function LobbyScreen({
 
     const payload = {
       development,
-      bots,
+      bots: configuredBots,
       onlyBots,
       game: gameIdSchema.parse(gameId),
       capacity,
@@ -863,11 +866,13 @@ export function LobbyScreen({
       const joined = (development && own) || lobby.participants.some((person) => person.userId === userId);
       const pending = lobby.status === "lobby" ? lobby.pendingInvitations : [];
       const reserved = pending.some((person) => person.userId === userId);
-      const full = lobby.participants.length + pending.length + lobby.bots >= lobby.capacity;
+      const seatLimit = Math.min(lobby.capacity, dixitLimit ?? Infinity);
+      const filled = lobby.participants.length + pending.length + lobby.bots;
+      const full = filled - Number(reserved) >= seatLimit;
       const priority = lobby.status !== "lobby"
         ? joined ? 2 : 5
         : own ? 0 : joined || reserved ? 1 : full ? 4 : 3;
-      return { kind: "lobby" as const, lobby, joined, pending, reserved, full, priority };
+      return { kind: "lobby" as const, lobby, joined, pending, reserved, full, seatLimit, priority };
     }),
     ...listedMatches.map((match) => {
       const playing = !!userId && match.controllerIds.includes(userId);
@@ -896,7 +901,7 @@ export function LobbyScreen({
                 "hover:bg-contrast/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
                 "disabled:cursor-not-allowed disabled:opacity-50"
               )}
-              disabled={busy || !connected || creationBlocked}
+              disabled={busy || !connected || creationBlocked || dixitLimit === 0}
               onClick={openCreate}
             >
               <span className="flex size-10 items-center justify-center rounded-full bg-contrast/6 group-hover:bg-tertiary transition-all">
@@ -904,13 +909,14 @@ export function LobbyScreen({
               </span>
               <span className="text-base font-semibold">Criar sala</span>
               {ownsLobbyInOtherMode && <span className="text-sm font-normal">Você já tem uma sala aberta neste jogo.</span>}
+              {dixitLimit === 0 && <span className="text-sm font-normal">O Dixit precisa de um baralho publicado com pelo menos {dixitMinimumCards(definition.minPlayers)} cartas.</span>}
             </Button>
           </li>
         )}
 
         {cards.map((card) => {
           if (card.kind === "lobby") {
-          const { lobby, joined, pending, reserved, full } = card;
+          const { lobby, joined, pending, reserved, full, seatLimit } = card;
           const active = lobby.status !== "lobby";
 
           const people = [
@@ -974,6 +980,9 @@ export function LobbyScreen({
           const enoughPlayers =
             lobby.participants.length + lobby.bots >=
             definition.minPlayers;
+          const deckTooSmall = dixitLimit !== undefined &&
+            (dixitLimit === 0 || lobby.participants.length + lobby.bots > dixitLimit);
+          const displayedCapacity = Math.max(filled, seatLimit);
 
           const nextSeat = filled;
           const join = lobby.status === "lobby" ? () => void act(lobby, "join") : undefined;
@@ -984,14 +993,19 @@ export function LobbyScreen({
               ? "own"
               : joined
                 ? "joined"
-                : full && !reserved
+                : full
                   ? "full"
                   : "open";
 
+          const deckWarning = deckTooSmall
+            ? dixitLimit
+              ? `O baralho publicado permite até ${dixitLimit} jogadores.`
+              : "Publique um baralho para iniciar."
+            : undefined;
           const description = active
             ? undefined
             : joined && cardHost
-              ? !enoughPlayers
+              ? deckWarning ?? (!enoughPlayers
                 ? "Aguardando jogadores"
                 : pending.length > 0
                   ? "Aguardando convidados"
@@ -999,7 +1013,7 @@ export function LobbyScreen({
                     ? "Jogadores offline"
                     : !allConfirmed
                       ? "Aguardando confirmações"
-                      : undefined
+                      : undefined)
               : joined && (lobby.entryAmount === 0 || confirmed)
                 ? "Aguardando o host"
                 : undefined;
@@ -1035,12 +1049,12 @@ export function LobbyScreen({
                 count={active ? (
                   <><span className="sr-only">Jogadores: </span>{filled}</>
                 ) : (
-                  <span aria-label={`${filled} de ${lobby.capacity} lugares ocupados`}>
-                    {filled} / {lobby.capacity}
+                  <span aria-label={`${filled} de ${displayedCapacity} lugares ocupados`}>
+                    {filled} / {displayedCapacity}
                   </span>
                 )}
                 description={description}
-                seats={Array.from({ length: active ? filled : lobby.capacity }).map((_, i) => {
+                seats={Array.from({ length: active ? filled : displayedCapacity }).map((_, i) => {
                     const person = people[i];
 
                     const pending =
@@ -1145,7 +1159,7 @@ export function LobbyScreen({
                             className="relative size-10 rounded-full! border-0 p-0"
                             aria-label={`Entrar na sala de ${hostName}, vaga ${i + 1}`}
                             title="Entrar na sala"
-                            disabled={busy || !connected || (full && !reserved)}
+                            disabled={busy || !connected || full}
                             onClick={join}
                           >
                             <SeatOutline />
@@ -1208,7 +1222,8 @@ export function LobbyScreen({
                         variant="secondary"
                         disabled={
                           busy ||
-                          !connected
+                          !connected ||
+                          full
                         }
                         onClick={join}
                       >
@@ -1248,7 +1263,7 @@ export function LobbyScreen({
 
                         <Button
                           className="min-w-24 bg-tertiary text-white"
-                          disabled={busy || !connected || !enoughPlayers || !allOnline || !allConfirmed}
+                          disabled={busy || !connected || !enoughPlayers || !allOnline || !allConfirmed || deckTooSmall}
                           onClick={() => void act(lobby, "start")}
                         >
                           Iniciar
@@ -1398,10 +1413,11 @@ export function LobbyScreen({
           }
         }}
         definition={setupEditing ? editDefinition : definition}
+        playerLimit={dixitLimit}
         settings={setupEditing ? editSettings : newSettings}
         capacity={setupEditing ? editCapacity : capacity}
         entry={setupEditing ? editEntry : entryAmount}
-        bots={bots}
+        bots={configuredBots}
         onlyBots={onlyBots}
         development={development}
         economy={economy}

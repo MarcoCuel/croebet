@@ -74,6 +74,7 @@ let archivedReplay: ReturnType<typeof gameReplaySchema.parse> | null = null;
 let personalMatches: PersonalMatches = {items:[]};
 let gameCommands:unknown[]=[];
 let createRequest:((input:Record<string,unknown>)=>unknown)|undefined;
+let dixitPlayerLimit: number | undefined;
 let dixitDraft: ReturnType<typeof dixitDeckEditorSchema.parse> | null = null;
 let dixitMedia: { id: string; name: string; width: number; height: number; title: string; description: string; url: string; bytes: number; createdAt: string }[] = [];
 let roomWatches: { code: string; afterVersion: number }[] = [];
@@ -220,6 +221,9 @@ test.beforeAll(async () => {
       else ack?.({ok:false,error:{code:"UNSUPPORTED",message:"Operação não configurada na fixture."}});
     });
     socket.on("watch",(request,ack)=>{
+      if (request.active !== false && request.directory && dixitPlayerLimit !== undefined) {
+        socket.emit("lobbies", { items: [], joined: [], owned: null, active: null, dixitPlayerLimit });
+      }
       ack?.({ok:true,data:{}});
       if(loveRoom && request.active!==false && request.code===loveRoom.code){
         roomWatches.push({code:request.code,afterVersion:request.afterVersion});
@@ -255,6 +259,7 @@ test.beforeEach(async ({ page, context }) => {
   validForStats = true;
   expandedRankings = false;
   dixitDraft = null;
+  dixitPlayerLimit = undefined;
   dixitMedia = [];
   archivedReplay = null;
   loveRoom = null;createRequest=undefined;roomWatches=[];gameCommands=[];personalMatches={items:[]};
@@ -632,6 +637,26 @@ test("Love Letter em desenvolvimento não permite criação por jogador comum",a
  await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).toHaveCount(0);
 });
 
+
+test("link de uma partida de teste do Dixit redireciona visitantes para a página do jogo", async ({ page, context }) => {
+  upcoming = { ...game, id: matchId, moduleId: "dixit", slug: "dixit", name: "Dixit" };
+  await context.clearCookies();
+
+  await page.goto("/jogos/dixit?partida=8C4906E18FDB&teste=1");
+
+  await expect(page).toHaveURL("/jogos/dixit");
+  await expect(page.getByRole("main").getByRole("heading", { name: "Dixit", exact: true }).first()).toBeAttached();
+});
+
+test("código de partida inválido do Dixit redireciona para a página do jogo", async ({ page, context }) => {
+  upcoming = { ...game, id: matchId, moduleId: "dixit", slug: "dixit", name: "Dixit" };
+  await context.clearCookies();
+
+  await page.goto("/jogos/dixit?partida=qualquercoisa");
+
+  await expect(page).toHaveURL("/jogos/dixit");
+  await expect(page.getByRole("main").getByRole("heading", { name: "Dixit", exact: true }).first()).toBeAttached();
+});
 
 test("URL do modo dev retorna 404 para jogador comum antes de renderizar o lobby",async({page})=>{
  sessionRole="user";
@@ -3864,6 +3889,34 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   await expect(actions.getByRole("status")).toHaveText("Escolha duas cartas para a pista");
 });
 
+
+test("Dixit: configuração da sala acompanha a capacidade do baralho publicado", async ({ page }) => {
+  const gameId = "dixit";
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Dixit" };
+  dixitPlayerLimit = 4;
+  let creation: Record<string, unknown> | undefined;
+  createRequest = input => {
+    creation = input;
+    return lobbySchema.parse({
+      game: gameId, id: matchId, code: "ABCDEF654321", rulesVersion: gameDriver(gameId).rulesVersion,
+      version: 1, status: "lobby", state: null, hostId: id, participants: [],
+      options: input.options, capacity: input.capacity, development: input.development, bots: input.bots, onlyBots: input.onlyBots,
+    });
+  };
+  await page.goto("/jogos/dixit?teste=1");
+  await page.getByRole("button", { name: /^(Criar sala|Jogar)$/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Configurar sala" });
+  const capacity = dialog.getByRole("combobox", { name: "Número de jogadores" });
+  await expect(capacity.getByRole("option")).toHaveText(["3", "4"]);
+  await capacity.selectOption("4");
+  await dialog.getByRole("switch", { name: "Somente bots" }).click();
+  dixitPlayerLimit = 3;
+  sockets.emit("lobbies", { items: [], joined: [], owned: null, active: null, dixitPlayerLimit });
+  await expect(capacity.getByRole("option")).toHaveText(["3"]);
+  await expect(dialog.getByRole("combobox", { name: "Bots" })).toHaveValue("3");
+  await dialog.getByRole("button", { name: "Criar sala" }).click();
+  await expect.poll(() => creation).toMatchObject({ game: gameId, capacity: 3, bots: 3, onlyBots: true });
+});
 
 test("Dixit: admin seleciona mídia em lote, salva o rascunho e publica o baralho", async ({ page }) => {
   upcoming = { ...game, id: matchId, slug: "dixit", moduleId: "dixit", name: "Dixit" };
