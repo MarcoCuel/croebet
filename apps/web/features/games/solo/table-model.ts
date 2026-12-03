@@ -1,4 +1,4 @@
-import type { SoloView, SoloCard } from "@croebet/shared";
+import { soloCardPoints, soloColors, type SoloView, type SoloCard } from "@croebet/shared";
 import type { TableCardSnapshot } from "../table-2d/card-motion";
 import type { CardMovement } from "../table-2d/motion";
 
@@ -12,6 +12,13 @@ type SoloTableState = {
   discard: VisualCard[];
   motions: Record<string, CardMovement>;
 };
+
+export function compareSoloHandCards({ card: left }: VisualCard, { card: right }: VisualCard) {
+  if (!left || !right) return Number(!left) - Number(!right);
+  const leftColor = left.color === null ? soloColors.length : soloColors.indexOf(left.color);
+  const rightColor = right.color === null ? soloColors.length : soloColors.indexOf(right.color);
+  return leftColor - rightColor || soloCardPoints(left) - soloCardPoints(right);
+}
 
 export function soloTableState(view: SoloView, previous?: SoloTableState): SoloTableState {
   const newRound = !!previous && previous.round !== view.round;

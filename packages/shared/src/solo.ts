@@ -24,7 +24,7 @@ export type SoloAction=z.infer<typeof soloActionSchema>;
 export type SoloView=z.infer<typeof soloViewSchema>;
 export type SoloOptions=z.infer<typeof soloOptionsSchema>;
 export const soloNames:Record<SoloCard["kind"],string>={number:"Número",skip:"Pular",reverse:"Inverter",draw2:"Comprar duas",swap:"Trocar mãos",wild:"Escolher cor",draw4:"Comprar quatro",rotate:"Rodízio"};
-export const soloColorNames:Record<typeof soloColors[number],string>={red:"Vermelho",yellow:"Amarelo",green:"Verde",blue:"Azul"};
+export const soloColorNames:Record<typeof soloColors[number],string>={red:"Vermelho",yellow:"Roxo",green:"Verde",blue:"Azul"};
 export function soloCardLabel(card:SoloCard):string{return `${card.number ?? soloNames[card.kind]}${card.color?` ${soloColorNames[card.color].toLowerCase()}`:""}`;}
 export function soloCardFace(card:SoloCard):string{return `solo:${card.color ?? "black"}:${card.kind}:${card.number ?? ""}`;}
 export function soloCardPoints(card:SoloCard):number{return card.number ?? ({skip:20,reverse:10,draw2:30,swap:30,wild:40,draw4:50,rotate:40,number:0})[card.kind];}

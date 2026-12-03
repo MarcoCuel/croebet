@@ -8,7 +8,7 @@ Referência: [Solo do Board Game Arena](https://boardgamearena.com/gamepanel?gam
 
 ## Regras
 
-2–10 participantes, 8 cartas por pessoa. Baralho clássico de 112 cartas: duas cópias de 1–9 por cor, duas de Pular/Inverter/+2 por cor, uma de Trocar mãos por cor e quatro de cada coringa (Escolher cor, +4 e Rodízio). A distribuição começa na primeira vaga sorteada e segue em ciclos. Abre-se o descarte até uma carta numérica. Cores: vermelho, amarelo, verde e azul.
+2–10 participantes, 8 cartas por pessoa. Baralho clássico de 112 cartas: duas cópias de 1–9 por cor, duas de Pular/Inverter/+2 por cor, uma de Trocar mãos por cor e quatro de cada coringa (Escolher cor, +4 e Rodízio). A distribuição começa na primeira vaga sorteada e segue em ciclos. Abre-se o descarte até uma carta numérica. Cores na mesa 2D: vermelho, roxo, verde e azul. O identificador histórico `yellow` corresponde ao roxo para preservar a compatibilidade de partidas e replays.
 
 Na vez, jogar cor, número ou símbolo correspondente; coringas combinam com qualquer carta. Comprar uma carta é permitido mesmo tendo jogada. Após comprar, pode-se jogar a comprada ou passar; uma intervenção idêntica ao topo continua possível. Não há Trinca+. Cartas idênticas (mesma cor e número/símbolo) podem ser jogadas fora da vez; o turno segue a partir de quem interveio, respeitando o efeito jogado.
 
@@ -28,6 +28,6 @@ Durante a rodada, cada destinatário recebe somente sua mão, descartes e contag
 
 ## Interface da mesa
 
-A [mesa 2D compartilhada](frontend-architecture.md#mesas-de-cartas-2d) apresenta baralho, descarte, sentido, cor ativa e penalidade. Usa o mesmo estado confirmado para assentos, alvos, intervenções, anúncios, trocas e rodízio. O espaçamento da mão local diminui até expor uma faixa mínima por carta. Mãos maiores rolam na horizontal, mantendo tamanho e acesso por toque e teclado.
+A [mesa 2D compartilhada](frontend-architecture.md#mesas-de-cartas-2d) apresenta baralho, descarte, sentido, cor ativa e penalidade. Usa o mesmo estado confirmado para assentos, alvos, intervenções, anúncios, trocas e rodízio. A mão local se agrupa por cor e, dentro do grupo, por valor crescente. Coringas sem cor ficam no fim. A mão permanece centralizada enquanto couber. O espaçamento diminui até expor uma faixa mínima por carta. Mãos maiores rolam na horizontal, mantendo tamanho e acesso por toque e teclado.
 
-Os SVGs de número, Pular, Inverter, Trocar mãos, Escolher cor, +2 e +4 vêm de `public/games/solo`. A apresentação 2D parametriza apenas o `fill="#666666"` e prefixa IDs e referências em cada instância. O +4 e Escolher cor mantêm as cores originais. O baralho e as cartas ocultas usam o verso `card.png`. Rodízio usa um símbolo e rótulo próprios.
+A mesa 2D exibe as frentes em PNG com transparência e aplica os tokens `brand`, `secondary`, `tertiary` e `quaternary` sob a arte. A cor ativa e os botões de escolha seguem a mesma paleta. +4 e Escolher cor mantêm fundo neutro e mostram as quatro cores na ilustração. O baralho e as cartas ocultas usam o verso `card.png`. Rodízio usa um símbolo e rótulo próprios.

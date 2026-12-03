@@ -1263,7 +1263,7 @@ test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=
  const table=page.getByTestId("solo-table-scene");await expect(table).toHaveAttribute("data-discard-count","1");
  await expect(table.getByRole("button",{name:"Comprar 4",exact:true})).toBeVisible();
  const wild=table.getByRole("button",{name:"Jogar Escolher cor",exact:true});
- await expect(wild.locator('[data-solo-art="COLOR.svg"] svg')).toBeVisible();
+ await expect(wild.locator('[data-solo-art="color-choice.png"]')).toBeVisible();
  await expect(table.locator('[data-table-deck] img[src="/games/solo/card.png"]')).toBeVisible();
  await expect(table.getByRole("img", { name: "Carta oculta", exact: true }).first().locator('img[src="/games/solo/card.png"]')).toBeVisible();
  await wild.focus();await wild.press("Enter");
@@ -1293,7 +1293,51 @@ test("Solo mantém a mesa em pílula, as ações abaixo da mão e os jogadores a
  expect((await players.boundingBox())!.y).toBeLessThan((await history.boundingBox())!.y);
 });
 
-test("Solo preserva o tamanho e o acesso por teclado numa mão extensa com SVGs independentes", async ({ page }) => {
+test("Solo ordena e mantém a mão centralizada após descartar", async ({ page }) => {
+ prepareSolo();
+ if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw new Error("Solo ausente");
+ const room = loveRoom;
+ const state = loveRoom.state;
+ const dealt = ([
+  { id: "blue1", number: 1, color: "blue" },
+  { id: "red7", number: 7, color: "red" },
+  { id: "red2", number: 2, color: "red" },
+  { id: "purple1", number: 1, color: "yellow" },
+  { id: "green3", number: 3, color: "green" },
+  { id: "blue9", number: 9, color: "blue" },
+ ] as const).map(card => ({ ...card, kind: "number" as const }));
+ state.players[0].hand = dealt;
+ state.players[0].handCount = dealt.length;
+ state.legalActions = [];
+ await page.goto(`/jogos/solo?partida=${room.code}`);
+ const scene = page.getByTestId("solo-table-scene");
+ const hand = scene.getByLabel("Sua mão", { exact: true });
+ const cards = hand.locator("[data-table-card]");
+ const centered = () => hand.evaluate(el => {
+  const { left, right } = el.getBoundingClientRect();
+  const boxes = [...el.querySelectorAll("[data-table-card]")].map(card => card.getBoundingClientRect());
+  return Math.abs(Math.min(...boxes.map(box => box.left)) + Math.max(...boxes.map(box => box.right)) - left - right) / 2;
+ });
+ await expect.poll(() => cards.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-table-card"))))
+  .toEqual(["red2", "red7", "purple1", "green3", "blue1", "blue9"]);
+ await expect.poll(centered).toBeLessThan(2);
+ await expect.poll(() => roomWatches.some(watch => watch.code === room.code)).toBe(true);
+
+ const discarded = dealt[1];
+ state.players[0].hand = dealt.filter(card => card.id !== discarded.id);
+ state.players[0].handCount--;
+ state.discard.push(discarded);
+ state.move = { kind: "play", seat: 0 };
+ state.log.push("Ana jogou 7 vermelho.");
+ room.version++;
+ sockets.emit("room", { room, frames: [], reset: true });
+
+ await expect(cards).toHaveCount(5);
+ await expect(scene).not.toHaveAttribute("data-table-animating", "");
+ await expect.poll(centered).toBeLessThan(2);
+});
+
+test("Solo preserva o tamanho e o acesso por teclado numa mão extensa com PNGs transparentes", async ({ page }) => {
  prepareSolo();
  if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw new Error("Solo ausente");
  const state = loveRoom.state;
@@ -1305,11 +1349,10 @@ test("Solo preserva o tamanho e o acesso por teclado numa mão extensa com SVGs 
  state.legalActions = state.players[0].hand.map(card => ({ type: "solo-play", seat: 0, cardId: card.id, solo: false }));
  await page.goto("/jogos/solo?partida=ABCDEF654321");
  const hand = page.getByTestId("solo-table-scene").getByLabel("Sua mão", { exact: true });
- await expect(hand.locator('[data-solo-art="5.svg"]')).toHaveCount(28);
+ await expect(hand.locator('[data-solo-art="5.png"]')).toHaveCount(28);
  await expect(hand.getByRole("button")).toHaveCount(28);
- const ids = await hand.locator("svg [id]").evaluateAll(nodes => nodes.map(node => node.id));
- expect(ids.length).toBeGreaterThan(28);
- expect(new Set(ids).size).toEqual(ids.length);
+ await expect(hand.locator(".bg-brand img[data-solo-art]")).toHaveCount(14);
+ await expect(hand.locator(".bg-secondary img[data-solo-art]")).toHaveCount(14);
  const last = hand.getByRole("button").last();
  expect((await last.boundingBox())!.width).toBeGreaterThanOrEqual(60);
  const first = hand.getByRole("button").first();

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { soloViewSchema,tableVisualSettingsSchema } from '@croebet/shared';
-import { soloTableState } from '../features/games/solo/table-model.ts';
+import { compareSoloHandCards, soloTableState } from '../features/games/solo/table-model.ts';
 import { soloCardArtwork } from '../features/games/solo/artwork.ts';
 import { parseSettings,defaultSettings } from '../three/table/model.ts';
 const card=(id,number=5,color='red')=>({id,kind:'number',number,color});
@@ -43,4 +43,19 @@ test('rodízio desloca as mãos no sentido confirmado e reserva a identidade da 
   assert.deepEqual(table.hands[2].map(c => c.id), initial.hands[0].map(c => c.id));
   assert.ok(table.hands.slice(1).flat().every(c => c.hidden && !c.card));
   assert.equal(new Set([...table.hands.flat(), ...table.discard].map(c => c.id)).size, 10);
+});
+
+test('mão local ordena por cor, valor e coringas sem mudar a ordem do estado', () => {
+ const hand = [
+  card('azul', 1, 'blue'),
+  { id: 'coringa', kind: 'wild', number: null, color: null },
+  card('vermelho-alto', 9),
+  card('roxo', 1, 'yellow'),
+  { id: 'pular', kind: 'skip', number: null, color: 'red' },
+  card('vermelho-baixo', 2),
+  card('verde', 1, 'green'),
+ ].map(card => ({ id: card.id, card }));
+ const sorted = hand.toSorted(compareSoloHandCards);
+ assert.deepEqual(sorted.map(card => card.id), ['vermelho-baixo', 'vermelho-alto', 'pular', 'roxo', 'verde', 'azul', 'coringa']);
+ assert.equal(hand[0].id, 'azul');
 });

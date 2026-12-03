@@ -17,8 +17,8 @@ import { Button } from "@/components/ui/button";
 import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-action-bar";
 import { useGameActionBar } from "../use-game-action-bar";
 import { SoloCardFaces, soloTableCardLabel } from "./solo-card";
-import { soloPalette } from "./artwork";
-import { soloTableState } from "./table-model";
+import { soloCardColors } from "./solo-card-art";
+import { compareSoloHandCards, soloTableState } from "./table-model";
 type Props = {
   state: SoloView;
   busy: boolean;
@@ -104,8 +104,8 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
       {colorActions.length > 0 && <div className="flex gap-2">
         {soloColors.map(color => {
           const action = colorActions.find(option => option.color === color);
-          return action && <Button key={color} size="icon-sm" disabled={busy} aria-label={`Escolher ${soloColorNames[color].toLowerCase()}`}
-            style={{ background: soloPalette[color].background, color: soloPalette[color].number }} onClick={() => submit(action)}>{soloColorNames[color][0]}</Button>;
+          return action && <Button key={color} size="icon-sm" variant="flat" disabled={busy} aria-label={`Escolher ${soloColorNames[color].toLowerCase()}`}
+            className={soloCardColors[color]} onClick={() => submit(action)}>{soloColorNames[color][0]}</Button>;
         })}
       </div>}
       {selected && <Button size="icon-sm" variant="secondary" aria-label="Cancelar escolha" onClick={() => setSelected(null)}><X className="size-4" /></Button>}
@@ -127,7 +127,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     status={<div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
       {view.direction === 1 ? <ArrowRight className="size-4" aria-label="Sentido horário" /> : <ArrowLeft className="size-4" aria-label="Sentido anti-horário" />}
       <span>Rodada {view.round}</span>
-      {view.activeColor && <span className="rounded-md px-2 py-1" style={{ background: soloPalette[view.activeColor].background, color: soloPalette[view.activeColor].number }}>{soloColorNames[view.activeColor]}</span>}
+      {view.activeColor && <span className={cn("rounded-md px-2 py-1", soloCardColors[view.activeColor])}>{soloColorNames[view.activeColor]}</span>}
       {view.penalty > 0 && <span>+{view.penalty} acumulado</span>}
     </div>}
     center={<div className="flex items-end justify-center gap-2 [--table-card-width:clamp(2.2rem,10cqi,4.75rem)] sm:gap-3">
@@ -142,7 +142,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     seat={(seat, local) => {
       const player = view.players[seat];
       const cards = state.hands[seat];
-      const visible = local || player.hand ? cards : cards.slice(-8);
+      const visible = local ? cards.toSorted(compareSoloHandCards) : player.hand ? cards : cards.slice(-8);
       const crowded = local ? visible.length > 4 : !!player.hand && visible.length > 4;
       return <PlayerSeat profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
         className={local ? "w-full" : "w-full max-w-48"}
@@ -151,7 +151,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
         summary={<span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted" aria-label={`${player.handCount} cartas`}>{player.handCount}<span className="hidden @[42rem]/table-2d:inline"> cartas</span></span>}>
         <CardHand data-table-anchor={`hand:${seat}`} data-lenis-prevent={crowded || undefined} tabIndex={crowded && !local ? 0 : undefined}
           aria-label={local ? "Sua mão" : `Cartas de ${player.name}`} crowded={crowded} stacked={!local && !crowded} count={visible.length}
-          className={local ? "max-w-full pb-3 [--table-card-width:clamp(3.75rem,14cqi,6rem)]"
+          className={local ? cn("max-w-full pb-3 [--table-card-width:clamp(3.75rem,14cqi,6rem)]", crowded && "justify-center-safe")
             : cn("min-h-9 max-w-full gap-0 [--table-card-width:clamp(1.2rem,5.5cqi,2.5rem)] [--table-hand-min-step:0.85rem]",
               !crowded && "[--table-stack-overlap:calc(var(--table-card-width)*0.76)]")}>
           {visible.map(item => {
