@@ -7,7 +7,6 @@ import {
   type SpyfallAction, type SpyfallView,
 } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
-import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { playerProfile } from "../player-name";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +19,7 @@ import { useGameActionBar } from "../use-game-action-bar";
 import { GameOptionButton } from "../game-option-button";
 import { GameControls } from "../game-controls";
 import { GameTableLayout } from "../game-table-layout";
+import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { CancellationNotice } from "../match-cancellation";
 import type { GamePresentation, GameTableProps } from "../game-module";
 
@@ -116,7 +116,7 @@ export function SpyfallBoard({ state, participants, busy = false, play }: {
   busy?: boolean;
   play?: GameTableProps["play"];
 }) {
-  const { verdict, reports, briefing } = state;
+  const { verdict, briefing } = state;
   const playing = !!play;
   const infiltrators = spyfallInfiltrators(state.mode, state.players.length);
   const title = state.stage === "result" ? "Placar final" : state.stage === "ballot" ? "Votação secreta" : `Transmissão ${state.round} de 3`;
@@ -147,27 +147,24 @@ export function SpyfallBoard({ state, participants, busy = false, play }: {
       </section>
     </Card>
     {play && <SpyfallActions state={state} participants={participants} busy={busy} play={play} />}
-    <Card asChild className="grid gap-3">
-      <section aria-label="Participantes e sinais">
-        <h2 className="text-sm font-semibold">Participantes</h2>
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {state.players.map((player, seat) => {
-            const profile = playerProfile(participants, seat, player.name);
-            return <li key={seat} className="flex gap-3 rounded-lg bg-contrast/6 p-2">
-            <ProfileLink profile={profile} className="shrink-0" aria-label={player.name}><ProfileAvatar profile={profile} className="size-9" /></ProfileLink>
-            <div className="min-w-0">
-              <span className="block break-words text-sm font-medium"><ProfileLink profile={profile}>{player.name}</ProfileLink>{player.kind === "normal" && " · Bot"}</span>
-              {reports.length > 0 && <span className="text-xs text-muted">{reports.map(report => {
-                const signal = report.signals[seat];
-                return signal ? signalNames[signal] : "Ausente";
-              }).join(" · ")}</span>}
-              {verdict && <span className="block text-xs text-muted">{verdict.votes[seat]} {verdict.votes[seat] === 1 ? "voto" : "votos"}{verdict.detained.includes(seat) && " · Detido"}</span>}
-            </div>
-          </li>; })}
-        </ul>
-      </section>
-    </Card>
   </div>;
+}
+
+export function SpyfallPlayers({ state, participants }: {
+  state: SpyfallView;
+  participants: Parameters<typeof playerProfile>[0];
+}) {
+  return <GamePlayersPanel>
+    {state.players.map((player, seat) => <GamePlayerRow key={seat} seat={seat}
+      profile={playerProfile(participants, seat, player.name)} bot={player.kind === "normal"} inactive={state.verdict?.detained.includes(seat)}
+      detail={<>
+        {state.reports.length > 0 && <div>{state.reports.map(report => {
+          const signal = report.signals[seat];
+          return signal ? signalNames[signal] : "Ausente";
+        }).join(" · ")}</div>}
+        {state.verdict && <div>{state.verdict.votes[seat]} {state.verdict.votes[seat] === 1 ? "voto" : "votos"}{state.verdict.detained.includes(seat) && " · Detido"}</div>}
+      </>} />)}
+  </GamePlayersPanel>;
 }
 
 function Table({ game, room, busy, controls, exit, play, replayControls, resultControl, audio }: GameTableProps) {
@@ -176,7 +173,8 @@ function Table({ game, room, busy, controls, exit, play, replayControls, resultC
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span><Badge variant="secondary">{mode}</Badge><Badge>Desenvolvimento</Badge></>;
   const infiltrators = spyfallInfiltrators(state.mode, state.players.length);
   const tableControls = <GameControls audio={audio} developmentControls={controls} exit={exit}><Rules infiltrators={infiltrators} /></GameControls>;
-  return <GameTableLayout history={state.log.map(message => ({ message }))}>
+  return <GameTableLayout history={state.log.map(message => ({ message }))}
+    aside={<SpyfallPlayers state={state} participants={room.participants} />}>
     <div className="grid min-w-0 gap-4">
       <CancellationNotice match={room} />
       <MatchHeader identity={identity} controls={tableControls}>

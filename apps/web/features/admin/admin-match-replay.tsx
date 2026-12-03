@@ -6,7 +6,7 @@ import { gameReplaySchema, matchValiditySchema, socialSettings } from "@croebet/
 import { SoloTable } from "@/features/games/solo/solo-table";
 import { LoveTable } from "@/features/games/love-letter/love-table";
 import { SocialBoard } from "@/features/games/social/module";
-import { SpyfallBoard } from "@/features/games/spyfall/module";
+import { SpyfallBoard, SpyfallPlayers } from "@/features/games/spyfall/module";
 import { resultDuration } from "@/features/games/game-result";
 import { usesTable2D } from "@/features/games/game-module";
 import { useReplayMotion } from "@/features/games/table-2d/use-replay-motion";
@@ -63,6 +63,12 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
   function step() {setPlaying(false);motion.step();setIndex(value => value + 1);}
   const match = { ...initial.match, validForStats: savedValidity ?? initial.match.validForStats };
   const participants = match.players.flatMap(player => player.userId ? [{ userId: player.userId, seat: player.seat, username: player.username ?? "", displayName: player.name, avatarUrl: player.avatarUrl }] : []);
+  const loveState = frame && !("choices" in frame.state) && !("game" in frame.state) && !("brutal" in frame.state) ? frame.state : undefined;
+  const replayControls = <ReplayControls index={index} count={match.frameCount}
+    playing={playing && (index < match.frameCount - 1 || (table2D && presenting))}
+    delay={delay} loading={loading} error={error} presenting={presenting} canStepWhilePresenting={table2D && motion.canStepWhilePresenting}
+    seek={seek} step={table2D ? step : undefined} toggle={() => { if (table2D) motion.toggle(); setPlaying(value => !value); }}
+    setDelay={setDelay} />;
   const rankedPlayers = [...match.players].sort((a, b) => b.score - a.score);
   async function changeValidity(validForStats: boolean) {
     setSavingValidity(true);
@@ -84,12 +90,14 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
     </div>
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="grid min-w-0 gap-4">
-        <Card className="grid gap-4">
+        {(!loveState || loading || error) && <Card className="grid gap-4">
           <h2 className="font-semibold">Reprodução</h2>
-          <ReplayControls index={index} count={match.frameCount} playing={playing && (index < match.frameCount - 1 || (table2D && presenting))} delay={delay} loading={loading} error={error} presenting={presenting} canStepWhilePresenting={table2D && motion.canStepWhilePresenting} seek={seek} step={table2D ? step : undefined} toggle={() => {if (table2D) motion.toggle();setPlaying(value => !value);}} setDelay={setDelay} />
-        </Card>
-        {error ? <Card role="alert" className="grid justify-items-start gap-4 text-sm">{error}<Button variant="secondary" size="sm" onClick={() => { setError(""); setRetry(value => value + 1); }}>Tentar novamente</Button></Card> : loading || !frame ? <Card role="status" className="text-sm text-muted">Carregando jogadas…</Card> : "choices" in frame.state ? <SocialBoard state={frame.state} name={socialSettings[frame.state.game].title} participants={match.players} replaying replayDelay={delay} tableMotion={table2D ? motion.options : undefined} onAnimating={setPresenting}/> : <>
-          {"game" in frame.state && frame.state.game==="spyfall" ? <SpyfallBoard state={frame.state} participants={match.players}/> : "game" in frame.state && frame.state.game==="solo" ? <SoloTable isReplay version={frame.version} motion={motion.options} onAnimating={setPresenting} state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={participants}/> : !("brutal" in frame.state) && !("game" in frame.state) ? <LoveTable isReplay version={frame.version} motion={motion.options} onAnimating={setPresenting} state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={participants} /> : "brutal" in frame.state ? <Card className="min-w-0">
+          {replayControls}
+        </Card>}
+        {error ? <Card role="alert" className="grid justify-items-start gap-4 text-sm">{error}<Button variant="secondary" size="sm" onClick={() => { setError(""); setRetry(value => value + 1); }}>Tentar novamente</Button></Card> : loading || !frame ? <Card role="status" className="text-sm text-muted">Carregando jogadas…</Card> : loveState ? <LoveTable isReplay version={frame.version} motion={motion.options} onAnimating={setPresenting}
+          state={loveState} busy play={async () => {}} participants={participants} replayControls={replayControls} />
+          : "choices" in frame.state ? <SocialBoard state={frame.state} name={socialSettings[frame.state.game].title} participants={match.players} replaying replayDelay={delay} tableMotion={table2D ? motion.options : undefined} onAnimating={setPresenting}/> : <>
+          {"game" in frame.state && frame.state.game==="spyfall" ? <><SpyfallBoard state={frame.state} participants={match.players} /><SpyfallPlayers state={frame.state} participants={match.players} /></> : "game" in frame.state && frame.state.game==="solo" ? <SoloTable isReplay version={frame.version} motion={motion.options} onAnimating={setPresenting} state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={participants}/> : "brutal" in frame.state ? <Card className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Rodada {frame.state.round}</h2><Badge variant="secondary">{frame.state.phase === "over" ? "Fim da partida" : frame.state.phase === "summary" ? "Fim da rodada" : `Vez de ${match.players.find(player => player.seat === frame.state.turn)?.name ?? frame.state.players[frame.state.turn].name}`}</Badge></div>
             <div className="divide-y divide-contrast/6">{frame.state.players.map((player, seat) => {
               const identity = match.players.find(person => person.seat === seat) ?? { name: player.name, avatarUrl: null };
@@ -117,7 +125,7 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
           </Button>
         </Card>}
         <Card className="text-sm">Duração: {resultDuration(match.durationSeconds)}{match.activeDurationSeconds != null && <p className="mt-2 text-muted">Em reprodução: {resultDuration(match.activeDurationSeconds)}</p>}</Card>
-        <Card><h2 className="font-semibold">{match.status === "finished" ? "Resultado" : "Pontuação registrada"}</h2><div className="mt-4 divide-y divide-contrast/6">{rankedPlayers.map(player => <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0" key={player.seat}><MatchPlayerIdentity player={player} /><span className="shrink-0 text-sm font-semibold tabular-nums">{player.score}<span className="ml-1 text-xs font-normal text-muted">pts</span></span></div>)}</div></Card>
+        <Card><h2 className="font-semibold">{match.status === "finished" ? "Resultado" : "Pontuação registrada"}</h2><div className="mt-4 divide-y divide-contrast/6">{rankedPlayers.map(player => <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0" key={player.seat}><MatchPlayerIdentity player={player} /><span className="shrink-0 text-sm font-semibold tabular-nums">{player.score}<span className="ml-1 text-xs font-normal text-muted">{match.game === "love-letter" ? player.score === 1 ? "ficha" : "fichas" : "pts"}</span></span></div>)}</div></Card>
         {match.entryAmount > 0 && <Card className="grid gap-4"><h2 className="font-semibold">Croins da partida</h2><dl className="grid gap-4 text-sm"><div className="flex items-center justify-between gap-3"><dt className="text-muted">Entrada</dt><dd className="flex items-center gap-2 font-semibold tabular-nums"><CroinIcon className="size-4 text-[0.625rem]" />{match.entryAmount.toLocaleString("pt-BR")}</dd></div><div className="flex items-center justify-between gap-3"><dt className="text-muted">Pote</dt><dd className="flex items-center gap-2 font-semibold tabular-nums"><CroinIcon className="size-4 text-[0.625rem]" />{match.potTotal.toLocaleString("pt-BR")}</dd></div></dl><Badge variant="secondary">{{ pending: "Prêmio pendente", paid: "Pote distribuído", refunded: "Entradas devolvidas" }[match.settlement ?? "pending"]}</Badge>{match.payouts.length > 0 && <div className="grid gap-2 border-t border-contrast/6 pt-3">{match.payouts.map(payout => <div key={payout.seat} className="flex items-start justify-between gap-4 text-xs"><span className="min-w-0 text-muted">{match.players.find(player => player.seat === payout.seat)?.name}{payout.house ? " · Casa (vaga com bot)" : ""}</span><span className="flex shrink-0 items-center gap-2 font-semibold tabular-nums"><CroinIcon className="size-4 text-[0.625rem]" />{payout.amount.toLocaleString("pt-BR")}</span></div>)}</div>}</Card>}
         <p className="px-1 text-xs leading-relaxed text-muted">As jogadas confirmadas são exibidas em modo de reprodução. Os controles alteram apenas esta visualização.</p>
       </aside>

@@ -9,13 +9,14 @@ import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-act
 import type { GameHistoryEntry } from "../game-history";
 import type { GameTableProps } from "../game-module";
 import { GameTableLayout } from "../game-table-layout";
+import { PlayerCounter } from "../player-counter";
 import { TargetPicker, type PlayerTargetSelection } from "../player-target-picker";
 import { shortcutLabel, useGameActionBar } from "../use-game-action-bar";
 import { useStoredFlag } from "../use-stored-flag";
 import { playerProfile } from "../player-name";
 import { CardDeck, CardFaces, CardHand, GameCard, LocalPlayerSeat, PlayerSeat, SeatSpeech, TokenPile } from "../table-2d/components";
 import { GameTable, TableMotionLayer } from "../table-2d/layout";
-import { OvalTable } from "../table-2d/oval-table";
+import { OvalTable, tableCardWidths } from "../table-2d/oval-table";
 import type { TableMotionOptions } from "../table-2d/motion";
 import { useCoupTableMotion } from "./coup-table-motion";
 
@@ -228,7 +229,7 @@ export function formatCoupHistory(message: string, player?: string): Pick<GameHi
   };
 }
 
-const cardShape = "relative aspect-[586/888] w-(--coup-card-width) shrink-0 flex flex-col justify-between items-center pt-4 overflow-hidden rounded-lg [perspective:700px]";
+const cardShape = "relative aspect-[586/888] w-(--table-card-width) shrink-0 flex flex-col justify-between items-center pt-4 overflow-hidden rounded-lg [perspective:700px]";
 const ownCardButtonShape = cn(cardShape, "p-0 disabled:opacity-100");
 const influenceBorder = "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-contrast/15";
 const cardBack = "/games/coup/card.png";
@@ -255,10 +256,7 @@ function RevealedInfluences({ roles }: { roles: string[] }) {
 }
 
 export function CoupCoinCount({ coins }: { coins: number }) {
-  return <span className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold tabular-nums text-quaternary">
-    <Coins className="size-4" aria-hidden="true" />{coins}
-    <span className="sr-only"> {coins === 1 ? "moeda" : "moedas"}</span>
-  </span>;
+  return <PlayerCounter icon={Coins} label={coins === 1 ? "moeda" : "moedas"}>{coins}</PlayerCounter>;
 }
 
 const treasuryCoins = [[5, 45], [19, 27], [32, 43], [45, 15], [50, 44], [64, 28], [69, 48], [15, 62], [36, 70], [58, 62], [69, 73]];
@@ -285,7 +283,7 @@ function CoupSeat({ state, participants, seat, coins, playing, play, targeting, 
   const target = targeting?.seats.includes(seat) ? targeting : undefined;
   const Seat = local ? LocalPlayerSeat : PlayerSeat;
   return (
-    <Seat label="Sua mão" regionClassName="max-sm:[--coup-card-width:clamp(3.5rem,17cqi,4.5rem)]"
+    <Seat label="Sua mão" regionClassName="max-sm:[--table-card-width:clamp(3.5rem,17cqi,4.5rem)]"
       profile={profile} seat={seat} current={current} inactive={!player.active} number
       chosen={targeting?.selected === seat} choose={target ? () => target.choose(seat) : undefined}
       className={compact ? "w-full max-w-48 gap-1 p-1" : undefined}
@@ -297,7 +295,7 @@ function CoupSeat({ state, participants, seat, coins, playing, play, targeting, 
           {Array.from({ length: Math.min(coins, 6) }, (_, index) =>
             <CoinPiece key={index} style={{ bottom: 2 + index * 5 }} />)}
         </TokenPile>
-        <CardHand stacked data-coup-seat={seat} data-table-anchor={`hand:${seat}`} className="min-w-[calc(var(--coup-card-width)*2+0.5rem)] max-sm:min-w-[calc(var(--coup-card-width)*2+0.25rem)] max-sm:gap-1 [--table-stack-overlap:calc(1rem*var(--coup-card-overlap))]">
+        <CardHand stacked data-coup-seat={seat} data-table-anchor={`hand:${seat}`} className="min-w-[calc(var(--table-card-width)*2+0.5rem)] max-sm:min-w-[calc(var(--table-card-width)*2+0.25rem)] max-sm:gap-1 [--table-stack-overlap:calc(1rem*var(--coup-card-overlap))]">
           {children}
         </CardHand>
       </div>
@@ -488,7 +486,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
 
   const table = (
     <GameTable ref={boardRef} aria-label="Mesa de influências" className="@container [container-name:coup_table-oval] relative min-w-0 [--coup-card-overlap:1.5]">
-      <div className={cn("grid min-w-0 gap-4 [--coup-card-width:clamp(1.75rem,min(8.5vw,11dvh),3.25rem)] max-sm:[--coup-card-width:clamp(2.375rem,13.5cqi,3.25rem)] @[66rem]/coup:[--coup-card-width:clamp(3.25rem,min(5vw,11dvh),5.75rem)]",
+      <div className={cn("grid min-w-0 gap-4", tableCardWidths,
         liveLayout && "pb-56 sm:pb-60 @[47rem]/coup:pb-0")}>
         <div className={cn(
           "grid min-w-0 items-start gap-4 [--coup-guide-width:clamp(15rem,25cqi,20rem)]",
@@ -500,11 +498,9 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
             className="@container/coup-board @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1"
             count={court.seats.length} localSeat={ownSeat} live={liveLayout}
             surfaceData={{ "data-coup-surface": true }}
-            expandedSeatClassName="sm:[--coup-card-width:clamp(2.25rem,min(8cqi,calc((100dvh-28rem)/6)),4.75rem)]"
-            centerSpaceClassName="max-sm:[--coup-card-width:clamp(2rem,10cqi,2.75rem)]"
             centerSpace={<><span className={cardShape} /><span className="h-10 w-10 shrink-0 max-sm:h-8 max-sm:w-7 sm:h-20 sm:w-16" /></>}
             center={
-              <div className="flex items-center justify-center gap-2 max-sm:[--coup-card-width:clamp(2rem,10cqi,2.75rem)] sm:gap-4">
+              <div className="flex items-center justify-center gap-2 sm:gap-4">
                 <div className="grid shrink-0 justify-items-center gap-1 font-medium">
                   <CardDeck count={court.deckCount} data-coup-deck className={cn(cardShape, "max-sm:justify-center max-sm:p-0")}>
                     <InfluenceArt />

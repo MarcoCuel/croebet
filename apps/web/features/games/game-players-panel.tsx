@@ -1,0 +1,52 @@
+import type { ComponentProps, ReactNode } from "react";
+import { Bot } from "lucide-react";
+import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
+import { cn } from "@/lib/utils";
+import { PlayerTargetButton, type PlayerTargetSelection } from "./player-target-picker";
+
+export function GamePlayersPanel({ children, label = "Jogadores da mesa", role }: { children: ReactNode; label?: string; role?: "group" }) {
+  return <section aria-label={label} role={role}
+    className="max-h-[min(45dvh,23rem)] min-w-0 shrink-0 overflow-y-auto overscroll-contain rounded-panel bg-surface p-2" data-lenis-prevent>
+    <ul className="min-w-0 space-y-1">{children}</ul>
+  </section>;
+}
+
+export function GamePlayerRow({ profile, seat, current, inactive, compact, bot, detail, summary, targeting }: {
+  profile: ComponentProps<typeof ProfileAvatar>["profile"];
+  seat: number;
+  current?: boolean;
+  inactive?: boolean;
+  compact?: boolean;
+  bot?: boolean;
+  detail?: ReactNode;
+  summary?: ReactNode;
+  targeting?: PlayerTargetSelection;
+}) {
+  const target = targeting?.seats.includes(seat) ? targeting : undefined;
+  const selected = target?.selected === seat;
+  const avatar = <ProfileAvatar profile={profile} className={cn(
+    "shrink-0 transition-[box-shadow,opacity] duration-300 motion-reduce:transition-none",
+    compact ? "size-7" : "size-9", current && "ring-2 ring-brand", inactive && "opacity-50",
+  )} />;
+  return <li data-player-seat={seat} data-target-preview={selected || undefined} aria-current={current || undefined}
+    className={cn("relative flex min-w-0 items-center gap-2 rounded-panel", compact ? "p-1.5" : "p-2")}>
+    <div className="relative shrink-0">
+      {target ? avatar : <ProfileLink profile={profile} aria-label={profile.name} className="block">{avatar}</ProfileLink>}
+      {bot && <span role="img" aria-label="Bot" title="Bot" className="absolute -top-1 -left-1 rounded-full bg-surface">
+        <Bot className="size-4" aria-hidden="true" />
+      </span>}
+    </div>
+    <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 items-center gap-1.5">
+        {target ? <>
+          <span className="shrink-0 text-xs text-muted tabular-nums">#{seat + 1}</span>
+          <span className="truncate text-sm font-medium">{profile.name}</span>
+        </> : <ProfileLink profile={profile} className={cn("truncate text-sm font-medium", current && "text-brand")}>{profile.name}</ProfileLink>}
+      </div>
+      {detail && <div className="wrap-anywhere text-xs text-muted">{detail}</div>}
+    </div>
+    {summary}
+    {target && <PlayerTargetButton label={`Escolher ${profile.name} na lista de jogadores`} selected={selected}
+      onChoose={() => target.choose(seat)} />}
+  </li>;
+}

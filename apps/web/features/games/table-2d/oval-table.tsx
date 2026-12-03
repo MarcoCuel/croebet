@@ -3,20 +3,19 @@ import { cn } from "@/lib/utils";
 import { TableCenter, TableSeats } from "./layout";
 import { tableSeats } from "./seat-layout";
 
+export const tableCardWidths = "[--table-card-width:clamp(1.75rem,min(8.5vw,11dvh),3.25rem)] max-sm:[--table-card-width:clamp(2.375rem,13.5cqi,3.25rem)] @[66rem]/table-oval:[--table-card-width:clamp(3.25rem,min(5vw,11dvh),5.75rem)]";
+
 type Props = ComponentProps<"div"> & {
   count: number;
   localSeat?: number;
   live: boolean;
   center: ReactNode;
   centerSpace: ReactNode;
-  centerClassName?: string;
-  centerSpaceClassName?: string;
   seat: (seat: number, compact: boolean) => ReactNode;
-  expandedSeatClassName?: string;
   surfaceData?: Record<`data-${string}`, boolean | string>;
 };
 
-export function OvalTable({ count, localSeat, live, center, centerSpace, centerClassName, centerSpaceClassName, seat, expandedSeatClassName, surfaceData, className, ...props }: Props) {
+export function OvalTable({ count, localSeat, live, center, centerSpace, seat, surfaceData, className, ...props }: Props) {
   const { seats, expanded, lastRow } = tableSeats(count, localSeat);
   return <div {...props} data-table-playfield className={cn(
     "min-w-0",
@@ -39,7 +38,7 @@ export function OvalTable({ count, localSeat, live, center, centerSpace, centerC
         "pointer-events-none bottom-0",
         expanded ? "inset-x-[10%]" : "inset-x-[15%]",
         "top-[8%] my-auto max-h-[min(74cqi,18rem)] @[47rem]/table-oval:top-[22%] @[47rem]/table-oval:max-h-none",
-        "max-sm:top-14 max-sm:my-0 max-sm:max-h-none", centerClassName,
+        "max-sm:top-14 max-sm:my-0 max-sm:max-h-none max-sm:[--table-card-width:clamp(2rem,10cqi,2.75rem)]",
       )}>{center}</TableCenter>
       <TableSeats>
         {seats.map(({ seat: id, row, column, style }) => {
@@ -47,7 +46,7 @@ export function OvalTable({ count, localSeat, live, center, centerSpace, centerC
           return <li key={id} style={style} className={cn(
             "relative z-10 grid w-full min-w-0 justify-items-center",
             expanded && "[grid-column:var(--table-seat-column)/span_4] sm:[grid-column:var(--table-desktop-column)/span_6]",
-            expanded && expandedSeatClassName,
+            expanded && "sm:[--table-card-width:clamp(2.25rem,min(8cqi,calc((100dvh-28rem)/6)),4.75rem)]",
             !expanded && row === 1 && "sm:translate-y-5 @[47rem]/table-oval:translate-y-0",
             count === 4 && row === 2 && "sm:-translate-y-3 @[47rem]/table-oval:-translate-y-8",
             insetTopSeat && column === 1 && "translate-x-0.5 @[30rem]/table-oval:translate-x-3 @[47rem]/table-oval:translate-x-[15%]",
@@ -56,8 +55,8 @@ export function OvalTable({ count, localSeat, live, center, centerSpace, centerC
         })}
       </TableSeats>
       <div aria-hidden="true" className={cn(
-        "invisible relative col-start-5 col-end-9 row-start-2 flex items-center justify-center gap-2 sm:gap-4",
-        expanded && "sm:col-start-10 sm:col-end-16", lastRow === 4 && "row-end-4", centerSpaceClassName,
+        "invisible relative col-start-5 col-end-9 row-start-2 flex items-center justify-center gap-2 sm:gap-4 max-sm:[--table-card-width:clamp(2rem,10cqi,2.75rem)]",
+        expanded && "sm:col-start-10 sm:col-end-16", lastRow === 4 && "row-end-4",
       )}>{centerSpace}</div>
     </div>
   </div>;

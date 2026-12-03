@@ -5,20 +5,17 @@ import { soloCardLabel, soloColorNames, soloColors, type SoloAction, type SoloVi
 import { PlayingCardsFan, RefreshCcw, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { CardDeck, CardDiscard, CardHand, GameCard, LocalPlayerSeat, PlayerSeat, SeatSpeech, TableHeading, type TableHeader } from "../table-2d/components";
-import { MatchHeader } from "@/components/layout/match-navbar";
-import { GameTable, TableMotionLayer } from "../table-2d/layout";
-import { OvalTable } from "../table-2d/oval-table";
+import { CardDeck, CardDiscard, CardHand, GameCard, localCardSeatWidth, LocalCardHand, LocalPlayerSeat, PlayerSeat, SeatSpeech, type TableHeader } from "../table-2d/components";
+import { CardTable } from "../table-2d/card-table";
 import { useSoloTableMotion } from "./solo-table-motion";
 import { GameTableLayout } from "../game-table-layout";
 import type { GameHistoryEntry } from "../game-history";
-import { PlayerTargetButton } from "../player-target-picker";
-import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
+import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { useTableState } from "../table-2d/use-table-state";
 import type { TableMotionOptions } from "../table-2d/motion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-action-bar";
+import { GameActionPlayer, GameShortcutButton } from "../game-action-bar";
 import { useGameActionBar } from "../use-game-action-bar";
 import { SoloCardFaces, soloTableCardLabel } from "./solo-card";
 import { soloCardColors } from "./solo-card-art";
@@ -45,8 +42,6 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   const scope = `${motion.scope ?? ""}:${viewerSeat ?? "public"}`;
   const state = useTableState(view, version, scope, soloTableState);
   const board = useRef<HTMLElement>(null);
-  const playArea = useRef<HTMLDivElement>(null);
-  const liveLayout = !isReplay;
   const playedFromRef = useRef<{ id: string; version: number; lift: number } | null>(null);
   useSoloTableMotion(board, version, scope, state, motion, onAnimating, !isReplay, playedFromRef);
 
@@ -138,7 +133,8 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     const visible = local ? cards.toSorted(compareSoloHandCards) : player.hand ? cards : cards.slice(-8);
     const revealedOpponent = !local && player.hand !== null && visible.length > 0;
     const Seat = local ? LocalPlayerSeat : PlayerSeat;
-    return <Seat label="Cartas da sua vaga" regionClassName="w-full min-w-0 [--table-card-width:clamp(3.75rem,14vw,6rem)]"
+    const Hand = local ? LocalCardHand : CardHand;
+    return <Seat label="Cartas da sua vaga" regionClassName={cn(localCardSeatWidth, "w-full min-w-0 [--table-card-height:calc(var(--table-card-width)*888/586)]")}
       profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
       className="w-full"
       identityClassName="justify-center [contain:inline-size]"
@@ -148,16 +144,10 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
         <PlayingCardsFan className="size-4" aria-hidden="true" />
         <span>{player.handCount}<span className="sr-only"> {player.handCount === 1 ? "carta" : "cartas"}</span></span>
       </span>}>
-      <CardHand data-table-anchor={`hand:${seat}`} data-table-live-hand={local && !isReplay ? "" : undefined}
+      <Hand data-table-anchor={`hand:${seat}`} data-table-live-hand={local && !isReplay ? "" : undefined}
         data-lenis-prevent={local || revealedOpponent || undefined} tabIndex={revealedOpponent ? 0 : undefined}
         aria-label={local ? "Sua mão" : `Cartas de ${player.name}`} crowded={local} stacked={!local} count={visible.length}
-        className={local ? cn(
-          // Keep room for raised cards and focus outlines inside the scroller without moving the seat.
-          "[--table-hand-top:calc(var(--table-card-width)*888/586/6+0.25rem)]",
-          "-mt-(--table-hand-top) -mb-2 pt-(--table-hand-top) min-h-[calc(var(--table-card-width)*888/586+var(--table-hand-top)+0.5rem)]",
-          "max-w-full justify-center-safe overscroll-x-contain scroll-px-2",
-        )
-          : cn("min-h-9 max-w-full gap-0",
+        className={local ? undefined : cn("min-h-9 max-w-full gap-0",
             revealedOpponent
               ? "justify-center-safe overflow-x-auto overscroll-x-contain [--table-stack-overlap:calc(var(--table-card-width)*0.56)]"
               : "[--table-stack-overlap:calc(var(--table-card-width)*0.82)] max-sm:[--table-stack-overlap:calc(var(--table-card-width)*0.88)]")}>
@@ -171,15 +161,15 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
             <SoloCardFaces card={card} />
           </GameCard>;
         })}
-      </CardHand>
+      </Hand>
     </Seat>;
   }
 
   const localHand = viewerSeat === undefined ? undefined : renderSeat(viewerSeat, true);
-  const actionBar = isReplay && !replayControls ? null : <GameActionBar contained={!liveLayout} anchor={playArea} above={localHand}
-    aboveClassName="w-[min(56rem,var(--game-action-anchor-width,100%),100%)]" wide={!!replayControls}
-    inlineStatus={!!resultControl} settings={replayControls || resultControl ? undefined : actionBarSettings} status={status}>
-    {replayControls ?? resultControl ?? <>
+  const actionBar = isReplay && !replayControls ? undefined : {
+    wide: !!replayControls, inlineStatus: !!resultControl, status,
+    settings: replayControls || resultControl ? undefined : actionBarSettings,
+    children: replayControls ?? resultControl ?? <>
       {colorActions.length > 0 && <div className="flex gap-2">
         {soloColors.map(color => {
           const action = colorActions.find(option => option.color === color);
@@ -193,23 +183,16 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
       {next && <Button size="sm" onClick={() => submit(next)}>Próxima rodada</Button>}
       {call ? <Button size="sm" onClick={() => submit(call)}>Solo!</Button> : hand.length === 2 && plays.length > 0 &&
         <Button size="sm" disabled={busy} variant={announce ? "default" : "secondary"} aria-pressed={announce} onClick={() => setAnnounce(!announce)}>Anunciar Solo!</Button>}
-    </>}
-  </GameActionBar>;
+    </>,
+  };
 
   const DirectionIcon = view.direction === 1 ? RefreshCw : RefreshCcw;
-  const table = <GameTable ref={board} onClickCapture={event => rememberCardOrigin(event.target)} aria-label="Mesa do Solo" data-testid="solo-table-scene" data-discard-count={view.discard.length}
-    className="@container [container-name:table-2d_table-oval]">
-    {header && <MatchHeader identity={header.identity} controls={header.controls}><TableHeading header={header} /></MatchHeader>}
-    <div className={cn(
-      "[--table-card-width:clamp(1.75rem,min(8.5vw,11dvh),3.25rem)] max-sm:[--table-card-width:clamp(2.375rem,13.5cqi,3.25rem)] @[66rem]/table-oval:[--table-card-width:clamp(3.25rem,min(5vw,11dvh),5.75rem)]",
-      liveLayout && "pb-56 sm:pb-60 @[47rem]/table-oval:pb-0",
-    )}>
-      <OvalTable ref={playArea} className="@container" count={view.players.length} localSeat={viewerSeat} live={liveLayout}
-        expandedSeatClassName="sm:[--table-card-width:clamp(2.25rem,min(8cqi,calc((100dvh-28rem)/6)),4.75rem)]"
-        centerSpaceClassName="max-sm:[--table-card-width:clamp(2rem,10cqi,2.75rem)]"
-        centerSpace={<><span className={cardShape} /><span className={cardShape} /></>}
-        centerClassName="max-sm:[--table-card-width:clamp(2rem,10cqi,2.75rem)]"
-        center={<div className="pointer-events-auto relative flex items-end justify-center gap-4">
+  const table = <CardTable board={board} header={header} isReplay={isReplay} hand={localHand} actionBar={actionBar}
+    onClickCapture={event => rememberCardOrigin(event.target)} aria-label="Mesa do Solo" data-testid="solo-table-scene" data-discard-count={view.discard.length}
+    table={{
+      count: view.players.length, localSeat: viewerSeat,
+      centerSpace: <><span className={cardShape} /><span className={cardShape} /></>,
+      center: <div className="pointer-events-auto relative flex items-end justify-center gap-4">
           <div role="group" aria-label="Indicadores do Solo"
             className="pointer-events-none absolute inset-y-0 right-full mr-4 flex flex-col items-center justify-center gap-4">
             {view.activeColor && <span role="img" aria-label={`Cor ativa: ${soloColorNames[view.activeColor]}`}
@@ -227,33 +210,16 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
             {underneath && view.move?.kind !== "deal" && <GameCard key={underneath.id} aria-hidden="true" className="absolute inset-0"><SoloCardFaces card={underneath.card} /></GameCard>}
             {top && <GameCard key={top.id} label={soloTableCardLabel(top.card)} data-table-card={top.id} className="absolute inset-0"><SoloCardFaces card={top.card} /></GameCard>}
           </CardDiscard>
-        </div>}
-        seat={seat => renderSeat(seat, false)}
-      />
-      {actionBar}
-    </div>
-    <TableMotionLayer />
-  </GameTable>;
+        </div>,
+      seat: seat => renderSeat(seat, false),
+    }} />;
 
   if (!history) return table;
-  const players = <section aria-label="Jogadores da mesa"
-    className="max-h-[min(45dvh,23rem)] shrink-0 overflow-y-auto overscroll-contain rounded-panel bg-surface p-2" data-lenis-prevent>
-    <ul className="space-y-1">
-      {view.players.map((player, seat) => {
-        const profile = playerProfile(participants, seat, player.name);
-        const current = view.phase === "playing" && seat === view.turn;
-        const target = !busy && targets.includes(seat);
-        const identity = <><ProfileAvatar profile={profile} className={cn(
-          view.players.length > 6 ? "size-7" : "size-9", "shrink-0", current && "ring-2 ring-brand",
-        )} /><span className={cn("truncate text-sm font-medium", current && "text-brand")}>{player.name}</span></>;
-        return <li key={seat} data-player-seat={seat} aria-current={current || undefined} className="relative flex min-w-0 items-center gap-2 rounded-panel p-2">
-          {target ? <div className="flex min-w-0 flex-1 items-center gap-2">{identity}</div>
-            : <ProfileLink profile={profile} className="flex min-w-0 flex-1 items-center gap-2">{identity}</ProfileLink>}
-          <span className="shrink-0 text-xs tabular-nums text-muted">{player.handCount} {player.handCount === 1 ? "carta" : "cartas"}</span>
-          {target && <PlayerTargetButton label={`Escolher ${player.name} na lista de jogadores`} selected={false} onChoose={() => chooseSeat(seat)} />}
-        </li>;
-      })}
-    </ul>
-  </section>;
+  const targeting = !busy && targets.length ? { seats: targets, selected: null, choose: chooseSeat } : undefined;
+  const players = <GamePlayersPanel>
+    {view.players.map((player, seat) => <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
+      current={view.phase === "playing" && seat === view.turn} compact={view.players.length > 6} targeting={targeting}
+      summary={<span className="shrink-0 text-xs tabular-nums text-muted">{player.handCount} {player.handCount === 1 ? "carta" : "cartas"}</span>} />)}
+  </GamePlayersPanel>;
   return <GameTableLayout aside={players} history={history}>{notice}{table}</GameTableLayout>;
 }

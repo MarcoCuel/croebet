@@ -35,7 +35,7 @@ export function GameCard({ label, className, onChoose, disabled, selected, inHan
   const shape = cn("relative isolate block shrink-0 overflow-hidden rounded-lg select-none [perspective:700px]",
     liftCard && handCardMotion, liftCard && selected && raisedHandCard, className,
     liftCard && !disabled && cn("overflow-visible", hoveredHandCard, handCardHoverHitbox),
-    liftFace && "group/hand-card overflow-visible");
+    liftFace && "group/hand-card overflow-visible disabled:opacity-100");
   const content = liftFace ? <span data-table-hand-face className={cn(
     "absolute inset-0 rounded-[inherit] group-focus-visible/hand-card:outline-solid group-focus-visible/hand-card:outline-2 group-focus-visible/hand-card:outline-offset-2 group-focus-visible/hand-card:outline-foreground",
     handCardMotion, !disabled && "group-hover/hand-card:-translate-y-1/6", selected && raisedHandCard,
@@ -69,6 +69,16 @@ export function CardHand({ crowded, stacked, count = 0, className, style, onKeyD
       "[--table-hand-step:clamp(var(--table-hand-min-step,2rem),calc((100cqi-var(--table-card-width))/var(--table-hand-gaps)),calc(var(--table-card-width)+0.4rem))]",
       "gap-0 [&>*+*]:ml-[calc(var(--table-hand-step)-var(--table-card-width))]",
     ], className)} />;
+}
+
+/** Reserves space for the raised face and focus outline inside the local hand's scroller. */
+export function LocalCardHand({ className, ...props }: ComponentProps<typeof CardHand>) {
+  return <CardHand {...props} crowded className={cn(
+    "[--table-hand-top:calc(var(--table-card-height)/6+0.25rem)]",
+    "-mt-(--table-hand-top) -mb-2 pt-(--table-hand-top) min-h-[calc(var(--table-card-height)+var(--table-hand-top)+0.5rem)]",
+    "max-w-full justify-center-safe overscroll-x-contain scroll-px-2",
+    className,
+  )} />;
 }
 
 export function CardDeck({ count, children, label = "Baralho", className, ...props }: CardProps & { count: number }) {
@@ -133,6 +143,8 @@ export function PlayerSeat({ profile, seat, current, inactive, chosen, choose, t
     {choose && <PlayerTargetButton label={targetLabel ?? `Escolher ${profile.name}`} selected={!!chosen} onChoose={choose} />}
   </div>;
 }
+
+export const localCardSeatWidth = "[--table-card-width:clamp(3.75rem,14vw,6rem)]";
 
 export function LocalPlayerSeat({ label, regionClassName, ...props }: ComponentProps<typeof PlayerSeat> & {
   label: string;

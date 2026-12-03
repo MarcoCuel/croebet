@@ -13,6 +13,7 @@ import { GameResultActions } from "../game-result";
 import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-action-bar";
 import { shortcutLabel, useGameActionBar } from "../use-game-action-bar";
 import { GameTableLayout } from "../game-table-layout";
+import { GamePlayersPanel } from "../game-players-panel";
 import { handCardFocus, handCardHoverHitbox, handCardMotion, hoveredHandCard, raisedHandCard } from "../table-2d/components";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { GameControls } from "../game-controls";
@@ -756,8 +757,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   // Participantes acompanham o histórico no aside da mesa: o placar ainda
   // pertence à partida, mas deixa de disputar a largura das mãos.
   const playersPanel = (
-    <div role="group" aria-label="Usuários da partida" className="min-w-0 shrink-0 rounded-panel bg-surface p-2">
-      <ul className="min-w-0 space-y-1" data-lenis-prevent>
+    <GamePlayersPanel label="Usuários da partida" role="group">
         {playerSeats.map(i => {
           const player = visibleGame.players[i];
           const profile = playerProfile(tableParticipants, i, player.name);
@@ -818,8 +818,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
             </div>
           </li>;
         })}
-      </ul>
-    </div>
+    </GamePlayersPanel>
   );
 
   return (
@@ -827,7 +826,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
       {tableView.view === "classic" && actionBar}
       {!replay && !connected && <p role="status" className="text-sm text-muted">Reconectando à partida…</p>}
           {commandError && <div role="alert" className="mb-4 flex flex-wrap items-center gap-4 text-sm"><p>{commandError}</p><Button variant="secondary" onClick={() => { const action = pendingCommand.current?.action; if (action) void send(action); }}>Tentar novamente</Button><Button variant="secondary" onClick={() => router.refresh()}>Recarregar partida</Button></div>}
-      <GameTableLayout aside={tableView.view === "classic" ? playersPanel : undefined} history={visibleGame.log.map(entry => ({
+      <GameTableLayout aside={playersPanel} history={visibleGame.log.map(entry => ({
         message: entry.message,
         player: entry.player === undefined ? undefined : playerProfile(tableParticipants, entry.player, visibleGame.players[entry.player].name),
         card: entry.card ? <PlayingCard card={entry.card} compact /> : undefined,

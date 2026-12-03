@@ -1,46 +1,49 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps } from "react";
 import { loveTokenGoal, type LoveView, type MatchParticipant } from "@croebet/shared";
+import { CircleDot } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { playerProfile } from "../player-name";
+import { PlayerCounter } from "../player-counter";
+import type { PlayerTargetSelection } from "../player-target-picker";
 import { CardTable } from "../table-2d/card-table";
-import { CardDeck, CardDiscard, CardFaces, CardHand, GameCard, GameToken, PlayerSeat, TokenPile, type TableHeader } from "../table-2d/components";
+import {
+  CardDeck, CardDiscard, CardFaces, CardHand, GameCard, GameToken, localCardSeatWidth, LocalCardHand,
+  LocalPlayerSeat, PlayerSeat, TokenPile,
+} from "../table-2d/components";
 import { useCardMotion, type TableCardSnapshot } from "../table-2d/card-motion";
 import type { TableMotionOptions } from "../table-2d/motion";
 import { useTableState } from "../table-2d/use-table-state";
 import { classic, modern, LoveCard } from "./love-card";
 import { loveTableState } from "./table-model";
 
-type Props = {
+type Props = Pick<ComponentProps<typeof CardTable>, "header" | "actionBar" | "isReplay"> & {
   view: LoveView;
   viewer?: number;
   participants: MatchParticipant[];
   selected: number | null;
-  target: number | null;
   labels: Record<number, string>;
   chosen: number[];
   onCard: (index: number) => void;
-  onDraw: () => void;
-  onSeat: (seat: number) => void;
-  canDraw: boolean;
-  deckLabel: string;
-  eligible: number[];
+  nextRound?: () => void;
+  targeting?: PlayerTargetSelection;
   guesses: { value: number; label: string }[];
   onGuess: (value: number) => void;
-  actions: ReactNode;
-  header?: TableHeader;
   onAnimating?: (busy: boolean) => void;
   version: number;
   motion: TableMotionOptions;
-  isReplay: boolean;
   disabled: boolean;
 };
 
 const shape = "aspect-[232/346] w-(--table-card-width)";
 const artClass = "absolute inset-0 size-full rounded-none";
 
-export function LoveScene({ view, viewer, participants, selected, target, labels, chosen, onCard, onDraw, onSeat, canDraw,
-  deckLabel, eligible, guesses, onGuess, actions, header, onAnimating, version, motion, isReplay, disabled }: Props) {
+export function LoveTokenCount({ tokens, goal }: { tokens: number; goal: number }) {
+  return <PlayerCounter icon={CircleDot} label="fichas de vitória">{tokens}/{goal}</PlayerCounter>;
+}
+
+export function LoveScene({ view, viewer, participants, selected, labels, chosen, onCard, nextRound,
+  targeting, guesses, onGuess, actionBar, header, onAnimating, version, motion, isReplay, disabled }: Props) {
   const scope = `${motion.scope ?? ""}:${viewer ?? "public"}`;
   const model = useTableState(view, version, scope, loveTableState);
   const board = useRef<HTMLElement>(null);
@@ -54,7 +57,8 @@ export function LoveScene({ view, viewer, participants, selected, target, labels
     setTokenSnapshot({ scope, version, counts: tokenCounts, gained });
   }
   const tokenMoves = gained.flatMap((count, seat) => count ? [{ from: "token-supply", to: `tokens:${seat}`, count }] : []);
-  useCardMotion(board, version, scope, model.motions, motion, onAnimating, tokenMoves, !isReplay && view.log.length === 1);
+  const captureCardOrigin = useCardMotion(board, version, scope, model.motions, motion, onAnimating, tokenMoves,
+    !isReplay && view.log.length === 1);
 
   const names = view.mode === "classic" ? classic : modern;
   const back = <LoveCard mode={view.mode} className={artClass} decorative />;
@@ -62,67 +66,91 @@ export function LoveScene({ view, viewer, participants, selected, target, labels
     front={value !== undefined && value >= 0 ? <LoveCard mode={view.mode} value={value} className={artClass} decorative /> : undefined} />;
   const staged = new Set(model.staging.map(card => card.id));
 
-  function showCard(item: TableCardSnapshot, onChoose?: () => void, label?: string, active?: boolean, rank?: number) {
+  function showCard(item: TableCardSnapshot, options?: {
+    choose?: () => void; label?: string; local?: boolean; selected?: boolean; order?: number;
+  }) {
     const hidden = item.hidden || item.value < 0;
-    return <GameCard key={item.id} data-table-card={item.id} data-table-hidden={hidden || undefined} className={shape}
-      label={label ?? item.label ?? (hidden ? "Carta oculta" : `${item.value} · ${names[item.value]}`)} inHand={active !== undefined} onChoose={onChoose} disabled={disabled} selected={active}>
+    return <GameCard key={item.id} data-table-card={item.id} data-table-hidden={hidden || undefined}
+      data-table-stacked={!options?.local || undefined} data-table-local-card={options?.local || undefined}
+      data-table-selected={options?.selected || undefined} className={shape}
+      label={options?.label ?? item.label ?? (hidden ? "Carta oculta" : `${item.value} · ${names[item.value]}`)}
+      inHand={options?.local} stableHitbox={options?.local} onChoose={options?.choose} disabled={disabled} selected={options?.selected}>
       {faces(hidden ? undefined : item.value)}
-      {rank !== undefined && <span className="absolute right-1 top-1 rounded bg-background px-1.5 text-xs font-semibold">{rank}</span>}
+      {options?.order !== undefined && <span className="absolute right-1 top-1 rounded bg-background px-1.5 text-xs font-semibold">{options.order}</span>}
     </GameCard>;
   }
 
-  return <CardTable board={board} label="Mesa do Love Letter" count={view.players.length} localSeat={viewer}
-    data-testid="love-table-scene" data-hand-layout="spread" data-choice={String(guesses.length > 0)}
-    data-staging-count={model.staging.length} header={header} actions={actions}
-    center={<div className="grid max-w-full justify-items-center gap-2 [--table-card-width:clamp(2.375rem,8cqi,5.25rem)]">
-      <div className="flex items-center justify-center gap-2 sm:gap-3">
-        <CardDeck count={view.deckCount} label={deckLabel} className={shape} onChoose={canDraw ? onDraw : undefined}>
-          {faces()}
-          <span className="absolute inset-x-1 bottom-1 rounded bg-background/90 text-center text-xs font-semibold tabular-nums">{view.deckCount}</span>
-        </CardDeck>
-        <TokenPile anchor="token-supply" label="Fichas de vitória" className="grid size-6 place-items-center">
-          <GameToken aria-hidden className="size-3.5 rounded-full bg-brand ring-2 ring-brand/30" />
-        </TokenPile>
-      </div>
-      {view.removed.length > 0 && <CardDiscard anchor="removed" aria-label="Cartas fora da rodada"
-        className="grid place-items-center gap-1 [--table-card-width:clamp(1.25rem,5cqi,2rem)]">
-        <span className="whitespace-nowrap text-[0.625rem] text-muted">Fora da rodada</span>
-        <CardHand className="gap-1">{view.removed.map((value, index) =>
-          <GameCard key={index} label={`${value} · ${names[value]}`} className={shape}>{faces(value)}</GameCard>)}</CardHand>
+  function renderSeat(seat: number, local: boolean) {
+    const player = view.players[seat];
+    const cards = model.hands[seat];
+    const Seat = local ? LocalPlayerSeat : PlayerSeat;
+    const Hand = local ? LocalCardHand : CardHand;
+    return <Seat label="Cartas da sua vaga" regionClassName={cn(localCardSeatWidth, "w-full min-w-0 [--table-card-height:calc(var(--table-card-width)*346/232)]")}
+      profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
+      inactive={player.out} chosen={targeting?.selected === seat} targetLabel={`Escolher jogador ${player.name}`}
+      choose={targeting?.seats.includes(seat) ? () => targeting.choose(seat) : undefined} number
+      className="w-full" identityClassName="justify-center [contain:inline-size]"
+      summary={<TokenPile anchor={`tokens:${seat}`} label={`${player.tokens} de ${tokenGoal} fichas para vencer`}
+        className="flex items-center gap-1">
+        <LoveTokenCount tokens={player.tokens} goal={tokenGoal} />
+        <span className="sr-only @[47rem]/table-oval:not-sr-only @[47rem]/table-oval:flex @[47rem]/table-oval:gap-0.5">
+          {Array.from({ length: tokenGoal }, (_, index) => <GameToken key={index}
+            data-table-token={index < player.tokens ? "" : undefined}
+            className={cn("size-2 rounded-full", index < player.tokens ? "bg-brand" : "bg-contrast/10")} />)}
+        </span>
+      </TokenPile>}>
+      {(player.out || player.protected) && <Badge variant="secondary" size="sm">{player.out ? "Eliminado" : "Protegido"}</Badge>}
+      {model.exposed[seat].length > 0 && <CardDiscard aria-label={`Descartes de ${player.name}`} anchor={`discard:${seat}`}
+        className="max-w-full overflow-x-auto overscroll-x-contain rounded-lg" data-lenis-prevent tabIndex={0}>
+        <CardHand stacked className="w-max gap-0.5 p-0.5 [--table-card-width:clamp(1rem,5cqi,2.25rem)] [--table-stack-overlap:calc(var(--table-card-width)*0.54)]">
+          {model.exposed[seat].map(item => showCard(item))}
+        </CardHand>
       </CardDiscard>}
-      {model.staging.length > 0 && <div role="group" aria-label="Revelação" data-table-anchor="reveal" className="flex items-center justify-center gap-1">
-        {model.staging.map(item => showCard(item))}
-      </div>}
-    </div>}
-    seat={(seat, local) => {
-      const player = view.players[seat];
-      const cards = model.hands[seat];
-      return <PlayerSeat profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
-        inactive={player.out} chosen={target === seat} targetLabel={`Escolher jogador ${player.name}`} choose={eligible.includes(seat) ? () => onSeat(seat) : undefined} number
-        className={cn("w-full rounded-panel bg-surface/65", local ? "max-w-full [--table-card-width:clamp(3.75rem,14cqi,6rem)]" : "max-w-48 [--table-card-width:clamp(1.45rem,5.75cqi,3.125rem)]")}
-        summary={<span className="flex items-center gap-1 text-xs">
-          {player.out ? <Badge variant="secondary" size="sm">Eliminado</Badge> : player.protected && <Badge variant="secondary" size="sm">Protegido</Badge>}
-          <TokenPile anchor={`tokens:${seat}`} label={`${player.tokens} de ${tokenGoal} fichas para vencer`} className="flex flex-wrap items-center justify-end gap-0.5 tabular-nums">
-            {Array.from({ length: tokenGoal }, (_, index) => <GameToken key={index} data-table-token={index < player.tokens ? "" : undefined}
-              className={cn("size-2 rounded-full max-sm:[&~span[data-table-token]]:hidden", index < player.tokens ? "bg-brand" : "bg-contrast/10")} />)}
-            <span>{player.tokens}/{tokenGoal}</span>
+      <Hand data-table-anchor={`hand:${seat}`} data-lenis-prevent={local || undefined} aria-label={local ? "Sua mão" : `Cartas de ${player.name}`}
+        stacked={!local} count={cards.length} className={local ? undefined : "min-h-4 max-w-full gap-0 [--table-stack-overlap:calc(var(--table-card-width)*0.56)]"}>
+        {cards.map((item, index) => staged.has(item.id) ? null : showCard(item, local ? {
+          choose: labels[index] && !guesses.length ? () => onCard(index) : undefined,
+          label: !guesses.length ? labels[index] : undefined,
+          local,
+          selected: selected === index || chosen.includes(index),
+          order: chosen.includes(index) ? chosen.indexOf(index) + 1 : undefined,
+        } : undefined))}
+      </Hand>
+      {local && guesses.length > 0 && <CardHand crowded count={guesses.length} data-lenis-prevent aria-label="Palpites"
+        className="justify-center-safe [--table-card-width:clamp(2.375rem,9vw,4rem)]">
+        {guesses.map(guess => <GameCard key={guess.value} label={guess.label} disabled={disabled} onChoose={() => onGuess(guess.value)}
+          className={cn(shape, "hover:z-20 focus-visible:z-20")}>{faces(guess.value)}</GameCard>)}
+      </CardHand>}
+    </Seat>;
+  }
+
+  return <CardTable board={board} header={header} isReplay={isReplay} actionBar={actionBar}
+    hand={viewer === undefined ? undefined : renderSeat(viewer, true)}
+    onClickCapture={event => captureCardOrigin(event.target)} aria-label="Mesa do Love Letter" data-testid="love-table-scene"
+    data-choice={String(guesses.length > 0)} data-staging-count={model.staging.length}
+    table={{
+      count: view.players.length, localSeat: viewer,
+      centerSpace: <><span className={shape} /><span className={shape} /></>,
+      seat: seat => renderSeat(seat, false),
+      center: <div className="pointer-events-auto grid max-w-full justify-items-center gap-2">
+        <div className="flex items-center justify-center gap-2 sm:gap-4">
+          <TokenPile anchor="token-supply" label="Fichas de vitória" className="grid size-6 place-items-center">
+            <GameToken aria-hidden className="size-3.5 rounded-full bg-brand ring-2 ring-brand/30" />
           </TokenPile>
-        </span>}>
-        <div className="grid w-full min-w-0 justify-items-center gap-1">
-          {model.exposed[seat].length > 0 && <CardDiscard aria-label={`Descartes de ${player.name}`} anchor={`discard:${seat}`}
-            className="flex max-w-full justify-start overflow-auto rounded-lg p-1 [--table-card-width:clamp(1rem,5cqi,2.25rem)] [&>*+*]:-ml-[calc(var(--table-card-width)*0.54)]" data-lenis-prevent>
-            {model.exposed[seat].map(item => showCard(item))}
-          </CardDiscard>}
-          <CardHand data-table-anchor={`hand:${seat}`} aria-label={local ? "Sua mão" : `Cartas de ${player.name}`} className="min-h-4 max-w-full gap-1">
-            {cards.map((item, index) => staged.has(item.id) ? null : showCard(item,
-              local && labels[index] && !guesses.length ? () => onCard(index) : undefined,
-              local && !guesses.length ? labels[index] : undefined, local ? selected === index || chosen.includes(index) : undefined,
-              local && chosen.includes(index) ? chosen.indexOf(index) + 1 : undefined))}
-          </CardHand>
-          {local && guesses.length > 0 && <CardHand crowded count={guesses.length} data-lenis-prevent aria-label="Palpites">
-            {guesses.map(guess => <GameCard key={guess.value} label={guess.label} disabled={disabled} onChoose={() => onGuess(guess.value)} className={cn(shape, "hover:z-20 focus-visible:z-20")}>{faces(guess.value)}</GameCard>)}
-          </CardHand>}
+          <CardDeck count={view.deckCount} label={nextRound ? "Distribuir próxima rodada" : "Baralho"} className={shape} onChoose={nextRound}>
+            {faces()}
+            <span className="absolute inset-x-1 bottom-1 rounded bg-background/90 text-center text-xs font-semibold tabular-nums">{view.deckCount}</span>
+          </CardDeck>
         </div>
-      </PlayerSeat>;
+        {view.removed.length > 0 && <CardDiscard anchor="removed" aria-label="Cartas fora da rodada"
+          className="grid place-items-center gap-1 [--table-card-width:clamp(1.25rem,5cqi,2rem)]">
+          <span className="whitespace-nowrap text-[0.625rem] text-muted">Fora da rodada</span>
+          <CardHand className="gap-1">{view.removed.map((value, index) =>
+            <GameCard key={index} label={`${value} · ${names[value]}`} className={shape}>{faces(value)}</GameCard>)}</CardHand>
+        </CardDiscard>}
+        {model.staging.length > 0 && <div role="group" aria-label="Revelação" data-table-anchor="reveal" className="flex items-center justify-center gap-1">
+          {model.staging.map(item => showCard(item))}
+        </div>}
+      </div>,
     }} />;
 }

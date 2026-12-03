@@ -1990,11 +1990,9 @@ for (const view of ["classic", "3d"] as const) {
         expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
         expect(right.y + right.height).toBeLessThanOrEqual(page.viewportSize()!.height);
       }
-      if (view === "classic") {
-        // Participantes no topo do aside, imediatamente antes do histórico.
-        const players = (await users.boundingBox())!, panel = (await history.boundingBox())!;
-        expect(players.y + players.height).toBeLessThanOrEqual(panel.y);
-      }
+      await expect(users.getByRole("listitem")).toHaveCount(state.players.length);
+      const players = (await users.boundingBox())!, panel = (await history.boundingBox())!;
+      expect(players.y + players.height).toBeLessThanOrEqual(panel.y);
       // O histórico mantém rolagem própria na coluna; a página conserva a
       // rolagem que a interface do jogo já tinha.
       expect(await history.evaluate(element => element.scrollHeight)).toBeGreaterThan(await history.evaluate(element => element.clientHeight));

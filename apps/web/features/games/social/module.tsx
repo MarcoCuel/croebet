@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Bot, CircleHelp, CircleX, Trophy } from "lucide-react";
+import { CircleHelp, CircleX, Trophy } from "lucide-react";
 import { gameSettingLabels, getGameDefinition, socialSettings, socialViewSchema, type Choice, type SocialView } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { Badge } from "@/components/ui/badge";
@@ -10,15 +10,14 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
-import { cn } from "@/lib/utils";
 import { GameActionBar, GameActionPlayer } from "../game-action-bar";
 import { GameOptionButton } from "../game-option-button";
 import { GameControls } from "../game-controls";
 import { GameTableLayout } from "../game-table-layout";
 import type { GamePresentation, GameTableProps } from "../game-module";
 import { playerProfile } from "../player-name";
-import { PlayerTargetButton, type PlayerTargetSelection } from "../player-target-picker";
+import type { PlayerTargetSelection } from "../player-target-picker";
+import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { CoupCoinCount, CoupTable, formatCoupHistory } from "./coup-table";
 import { DixitCard } from "./face";
 
@@ -80,45 +79,19 @@ function Players({ state, participants, ownSeat, playing, targeting }: {
   targeting?: PlayerTargetSelection;
   state: SocialView; participants: readonly { seat: number; username?: string; avatarUrl: string | null }[]; ownSeat?: number; playing: boolean;
 }) {
-  const compact = state.game === "coup" && state.players.length > 6;
-  const avatarSize = compact ? "size-7" : "size-9";
-  return <section aria-label="Jogadores da mesa" className="max-h-[min(45dvh,23rem)] shrink-0 overflow-y-auto overscroll-contain rounded-panel bg-surface p-2" data-lenis-prevent>
-    <ul className="space-y-1">
-      {state.players.map((player, seat) => {
-        const current = playing && state.turn === seat;
-        const profile = playerProfile(participants, seat, player.name);
-        const coupSeat = state.coup?.seats[seat];
-        const target = targeting?.seats.includes(seat) ? targeting : undefined;
-        return <li key={seat} data-player-seat={seat} data-target-preview={targeting?.selected === seat || undefined}
-          className={cn("relative flex min-w-0 items-center gap-2 rounded-panel", compact ? "p-1.5" : "p-2")} aria-current={current || undefined}>
-          <div className="relative shrink-0">
-            {target ? <ProfileAvatar profile={profile} className={avatarSize} /> :
-              <ProfileLink profile={profile} aria-label={player.name} className="block">
-                <ProfileAvatar profile={profile} className={cn(avatarSize, current && "ring-2 ring-brand", !player.active && "opacity-50")} />
-              </ProfileLink>}
-            {!coupSeat && player.kind !== "human" && <span role="img" aria-label="Bot" title="Bot" className="absolute -top-1 -left-1 rounded-full bg-surface">
-              <Bot className="size-4" aria-hidden="true" />
-            </span>}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              {target ? <>
-                <span className="shrink-0 text-xs text-muted tabular-nums">#{seat + 1}</span>
-                <span className="truncate text-sm font-medium">{player.name}</span>
-              </> : <ProfileLink profile={profile} className={cn("truncate text-sm font-medium", current && "text-brand")}>{player.name}</ProfileLink>}
-              {!coupSeat && seat === ownSeat && <span className="shrink-0 text-xs text-muted">você</span>}
-            </div>
-            {!coupSeat && <p className="break-words text-xs text-muted">{player.detail}</p>}
-          </div>
-          {coupSeat ? <CoupCoinCount coins={coupSeat.coins} />
-            : state.winners.includes(seat) ? <Trophy aria-label="Venceu" className="size-4 shrink-0 text-tertiary" />
-            : !player.active && <CircleX aria-label="Fora da rodada" className="size-4 shrink-0 text-muted" />}
-          {target && <PlayerTargetButton label={`Escolher ${player.name} na lista de jogadores`} selected={target.selected === seat}
-            onChoose={() => target.choose(seat)} />}
-        </li>;
-      })}
-    </ul>
-  </section>;
+  return <GamePlayersPanel>
+    {state.players.map((player, seat) => {
+      const coupSeat = state.coup?.seats[seat];
+      return <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
+        current={playing && state.turn === seat} inactive={!player.active}
+        compact={state.game === "coup" && state.players.length > 6} targeting={targeting}
+        bot={!coupSeat && player.kind !== "human"}
+        detail={!coupSeat && <>{seat === ownSeat && "Você · "}{player.detail}</>}
+        summary={coupSeat ? <CoupCoinCount coins={coupSeat.coins} />
+          : state.winners.includes(seat) ? <Trophy aria-label="Venceu" className="size-4 shrink-0 text-tertiary" />
+          : !player.active && <CircleX aria-label="Fora da rodada" className="size-4 shrink-0 text-muted" />} />;
+    })}
+  </GamePlayersPanel>;
 }
 
 function TableChoices({ state, seat, busy, play }: { state: SocialView; seat: number; busy: boolean; play: GameTableProps["play"] }) {

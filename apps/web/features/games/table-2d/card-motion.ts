@@ -1,5 +1,5 @@
-import type { RefObject } from "react";
-import { cardFace, flipCard, floatingPiece, flyCard, landCard, moveTokens, relativeRect, tableAnchor, tableTiming, travelCard, useTableTimeline, type CardMovement, type TableMotionOptions } from "./motion";
+import { useRef, type RefObject } from "react";
+import { cardFace, flipCard, floatingPiece, flyCard, landCard, moveTokens, relativeRect, tableAnchor, tableTiming, travelCard, useTableTimeline, type CardMovement, type Rect, type TableMotionOptions } from "./motion";
 
 export type TableCardSnapshot = {
   id: string;
@@ -13,7 +13,7 @@ function cardPositions(board: HTMLElement) {
   return new Map(Array.from(board.querySelectorAll<HTMLElement>("[data-table-card]"), element => [
     element.dataset.tableCard!, {
       rect: relativeRect(element, bounds), hidden: element.hasAttribute("data-table-hidden"),
-      staysInteractive: !!element.closest("[data-table-live-hand]"), element,
+      element,
     },
   ]));
 }
@@ -22,6 +22,7 @@ export function useCardMotion(board: RefObject<HTMLElement | null>, revision: nu
   movements: Record<string, CardMovement>, options: TableMotionOptions, onAnimating?: (busy: boolean) => void,
   tokenMoves: { from: string; to: string; count: number }[] = [], animateInitial = false,
 ) {
+  const playedFrom = useRef<{ id: string; revision: number; scope: string; rect: Rect } | null>(null);
   useTableTimeline(board, revision, scope, options, cardPositions, (table, timeline, previous, current) => {
     const bounds = table.getBoundingClientRect();
     const deck = tableAnchor(table, "deck");
@@ -37,7 +38,9 @@ export function useCardMotion(board: RefObject<HTMLElement | null>, revision: nu
       const target = current.get(id);
       const offset = move.order * stagger;
       const anchor = move.from ? tableAnchor(table, move.from) : null;
-      const start = origin?.rect ?? (anchor ? relativeRect(anchor, bounds) : deckRect);
+      const captured = playedFrom.current;
+      const start = captured && captured.id === id && captured.revision + 1 === revision && captured.scope === scope
+        ? captured.rect : origin?.rect ?? (anchor ? relativeRect(anchor, bounds) : deckRect);
       if (move.kind === "shuffle") {
         const art = cardFace(deck);
         if (anchor && art) {
@@ -58,7 +61,7 @@ export function useCardMotion(board: RefObject<HTMLElement | null>, revision: nu
             timeline.set(piece, { visibility: "hidden" }, offset + tableTiming.travel);
           }
         }
-      } else if (target && !target.staysInteractive) {
+      } else if (target) {
         const drawing = move.kind === "draw" || move.kind === "deal";
         const discardDelay = move.afterDiscard ? tableTiming.travel : drawing ? 0.16 : 0;
         const at = offset + (hasDiscard ? discardDelay : 0) + (drawing ? afterShuffle : 0);
@@ -67,7 +70,7 @@ export function useCardMotion(board: RefObject<HTMLElement | null>, revision: nu
       }
     }
     for (const [id, target] of current) {
-      if (movements[id] || target.staysInteractive) continue;
+      if (movements[id]) continue;
       const origin = previous?.get(id);
       if (!origin) continue;
       if (Math.abs(origin.rect.left - target.rect.left) > 1 || Math.abs(origin.rect.top - target.rect.top) > 1) {
@@ -83,4 +86,15 @@ export function useCardMotion(board: RefObject<HTMLElement | null>, revision: nu
       if (art) moveTokens(table, timeline, { from, to, art, count: move.count, at: timeline.duration() });
     }
   }, onAnimating, true, animateInitial);
+
+  return (target: EventTarget) => {
+    const table = board.current;
+    if (!table || !(target instanceof Element)) return;
+    const card = target.closest<HTMLElement>("[data-table-card][data-table-local-card]")
+      ?? table.querySelector<HTMLElement>("[data-table-local-card][data-table-selected]");
+    const face = card?.querySelector("[data-table-hand-face]");
+    if (card?.dataset.tableCard && face) {
+      playedFrom.current = { id: card.dataset.tableCard, revision, scope, rect: relativeRect(face, table.getBoundingClientRect()) };
+    }
+  };
 }

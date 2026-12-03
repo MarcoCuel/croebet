@@ -67,7 +67,7 @@ export function GameTableLayout({
 }: {
   children: ReactNode;
   history: GameHistoryEntry[];
-  aside?: ReactNode;
+  aside: ReactNode;
 }) {
   const id = useId();
   // A visibilidade escolhida continua valendo entre partidas e recarregamentos.
@@ -111,16 +111,14 @@ export function GameTableLayout({
                 : "pointer-events-none absolute top-0 right-0 z-10 max-h-[calc(100dvh-var(--header-height)-1rem)] w-full max-w-[calc(14rem+var(--page-gap))] @3xl:w-[calc(var(--history-width)+var(--page-gap))] [&>*]:pointer-events-auto",
             )}
           >
-            {aside && (
-              <SidebarPanel pinned={pinned} label="Espiar jogadores" className="shrink-0">
-                <div
-                  className={cn(!pinned && "max-h-[calc((100dvh-var(--header-height)-1rem)*0.6)] overflow-y-auto overscroll-contain rounded-panel", !pinned && panelInteraction)}
-                  data-lenis-prevent
-                >
-                  {aside}
-                </div>
-              </SidebarPanel>
-            )}
+            <SidebarPanel pinned={pinned} label="Espiar jogadores" className="shrink-0">
+              <div
+                className={cn(!pinned && "max-h-[calc((100dvh-var(--header-height)-1rem)*0.6)] overflow-y-auto overscroll-contain rounded-panel", !pinned && panelInteraction)}
+                data-lenis-prevent
+              >
+                {aside}
+              </div>
+            </SidebarPanel>
 
             <SidebarPanel pinned={pinned} label="Espiar histórico" className="flex min-h-0">
               <div

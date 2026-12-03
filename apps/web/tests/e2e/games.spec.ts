@@ -1,3 +1,4 @@
+import { applyLove, createLove, projectLove } from "../../../api/src/modules/games/love-letter/engine";
 import { gameDriver } from "../../../api/src/modules/games/registry";
 import { flip7Driver } from "../../../api/src/modules/games/flip7/driver";
 import { applySolo, createSolo, projectSolo, soloDeck } from "../../../api/src/modules/games/solo/engine";
@@ -661,7 +662,7 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  const table=page.getByLabel("Mesa do Love Letter");
  await expect(table.locator("[data-table-playfield]")).toBeVisible();
  await expect(table.locator("canvas")).toHaveCount(0);
- await expect(table.getByTestId("love-table-scene")).toHaveAttribute("data-hand-layout", "spread");
+ await expect(table.locator("[data-table-surface]")).toBeVisible();
  await expect(table.getByTestId("love-table-scene").locator("[data-game-actions]")).toBeVisible();
  const localSeat = table.getByRole("group", { name: "Jogador Ana", exact: true });
  await expect(localSeat.getByText("Ana", { exact: true })).toBeVisible();
@@ -685,24 +686,21 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await expect(actions.getByRole("button", { name: "Comprar", exact: true })).toHaveCount(0);
  await expect(actions.getByRole("button", { name: "Parar", exact: false })).toHaveCount(0);
  const scene = table.getByTestId("love-table-scene");
- const assertActionsBelowScene = async () => {
-  const playfieldBox = (await scene.locator("[data-table-playfield]").boundingBox())!;
-  const actionsBox = (await actions.boundingBox())!;
-  expect(actionsBox.y).toBeGreaterThanOrEqual(playfieldBox.y + playfieldBox.height);
-  expect(playfieldBox.height).toBeGreaterThan(100);
+ const assertActionsBelowHand = async () => {
+  const hand = (await localSeat.getByLabel("Sua mão", { exact: true }).boundingBox())!;
+  const panel = (await actions.locator("[data-game-action-panel]").boundingBox())!;
+  expect(panel.y).toBeGreaterThanOrEqual(hand.y + hand.height);
+  expect(Math.abs(hand.x + hand.width / 2 - panel.x - panel.width / 2)).toBeLessThan(2);
  };
- await assertActionsBelowScene();
+ await assertActionsBelowHand();
  if (testInfo.project.name === "desktop") {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await expect.poll(async () => {
-   const header = (await scene.locator("[data-table-playfield]").boundingBox())!;
-   const action = (await actions.boundingBox())!;
-   return Math.abs(action.x + action.width / 2 - header.x - header.width / 2);
+   const surface = (await scene.locator("[data-table-surface]").boundingBox())!;
+   const panel = (await actions.locator("[data-game-action-panel]").boundingBox())!;
+   return Math.abs(panel.x + panel.width / 2 - surface.x - surface.width / 2);
   }).toBeLessThan(2);
-  const controlsBox = (await page.getByLabel("Controles da partida", { exact: true }).boundingBox())!;
-  const action = (await actions.boundingBox())!;
-  expect(controlsBox.y + controlsBox.height).toBeLessThanOrEqual(action.y);
-  await assertActionsBelowScene();
+  await assertActionsBelowHand();
  }
  const panel = actions.locator("[data-game-action-panel]");
  await panel.getByRole("button", { name: "Configurar barra de ações" }).click();
@@ -710,10 +708,27 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await expect(settings.getByLabel("Continuar", { exact: true })).toHaveValue("");
  await settings.getByRole("button", { name: "Fechar", exact: true }).click();
  await selectLoveCard(page, "Descartar 1 · Guarda");
- await expect(actions.getByRole("status")).toHaveText("Toque no jogador que receberá a carta.");
+ await expect(actions.getByRole("status")).toContainText("Toque no jogador que receberá a carta.");
  await expect(actions.getByRole("button", { name: "Cancelar escolha" })).toBeVisible();
- await expect(table.getByText("Toque no jogador que receberá a carta.", { exact: true })).toHaveCount(1);
- await assertActionsBelowScene();
+ const players = page.getByRole("region", { name: "Jogadores da mesa" });
+ await expect(players.getByRole("listitem")).toHaveCount(6);
+ await expect(players.locator('[data-player-seat="0"]')).toHaveAttribute("aria-current", "true");
+ await expect(players.locator('[data-player-seat="5"]')).toContainText("Eliminado");
+ if (testInfo.project.name === "desktop") {
+  await players.getByRole("button", { name: "Escolher Bot 2 na lista de jogadores" }).click();
+  await expect(scene).toHaveAttribute("data-choice", "true");
+  await page.keyboard.press("Escape");
+  await expect(scene).toHaveAttribute("data-choice", "false");
+  await selectLoveCard(page, "Descartar 1 · Guarda");
+  await page.keyboard.press("3");
+  await expect(players.locator('[data-player-seat="2"]')).toHaveAttribute("data-target-preview", "true");
+  await expect(scene).toHaveAttribute("data-choice", "false");
+  await page.keyboard.press("Enter");
+  await expect(scene).toHaveAttribute("data-choice", "true");
+  await actions.getByRole("button", { name: "Cancelar escolha" }).click();
+  await selectLoveCard(page, "Descartar 1 · Guarda");
+ }
+ await assertActionsBelowHand();
  await expect(table.getByRole("button",{name:"Escolher jogador Bot 1",exact:true})).toHaveCount(0);
  await table.getByRole("button",{name:"Escolher jogador Bot 2",exact:true}).click();
  await expect(scene).toHaveAttribute("data-choice", "true");
@@ -725,7 +740,7 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await expect(table.getByRole("button",{name:"Adivinhar 8 · Condessa",exact:true})).toHaveCount(0);
  await expect(table.getByTestId("love-table-scene")).toHaveAttribute("data-choice", "true");
  await expect(actions.getByRole("status")).toHaveText("Qual carta você acha que ele tem?");
- await assertActionsBelowScene();
+ await assertActionsBelowHand();
  await selectLoveCard(page, "Adivinhar 9 · Princesa");
  await expect(table.getByTestId("love-table-scene")).toHaveAttribute("data-choice", "false");
  await expect(table.getByLabel("Descartes de Bot 1", { exact: true }).getByRole("img", { name: "4 · Aia" })).toBeVisible();
@@ -841,7 +856,9 @@ test("Love Letter preserva escolha do Chanceler, Condessa obrigatória e próxim
  const hand = page.getByLabel("Sua mão", { exact: true });
  const cards = hand.locator("[data-table-card]");
  await selectLoveCard(page, "Manter carta 3: 9 · Princesa");
- await expect.poll(() => cards.evaluateAll(([first, , selected]) => first.getBoundingClientRect().top - selected.getBoundingClientRect().top)).toBeGreaterThan(8);
+ await expect.poll(() => cards.evaluateAll(([first, , selected]) =>
+  first.querySelector("[data-table-hand-face]")!.getBoundingClientRect().top -
+    selected.querySelector("[data-table-hand-face]")!.getBoundingClientRect().top)).toBeGreaterThan(8);
  await selectLoveCard(page, "Devolver carta 2: 4 · Aia");
  await expect.poll(()=>commands[0]).toEqual({type:"keep",cards:[9,4,1]});
  state.pending=false;state.players[0].hand=[7,8];state.players[0].handCount=2;
@@ -909,6 +926,84 @@ test("Love Letter abre resultado após as jogadas, permite reabrir e voltar ao l
  await expect(page).toHaveURL("/jogos/love-letter?teste=1");
  await expect(result).toHaveCount(0);
 });
+
+for (const mode of ["classic", "modern"] as const) for (const count of (mode === "classic" ? [2, 3, 4] : [2, 3, 4, 5, 6])) {
+ test(`Love Letter: mesa e replays no modo ${mode} com ${count} jogadores`, async ({ page }) => {
+  prepareLoveTable();
+  if (!loveRoom || loveRoom.status === "lobby") throw new Error("Fixture Love Letter ausente");
+  const room = loveRoom;
+  const engine = createLove(Array.from({ length: count }, (_, seat) => ({
+   name: seat === 0 ? "Ana" : `Bot ${seat}`, kind: seat === 0 ? "human" : "normal",
+  })), mode);
+  engine.turn = 0;
+  // Aia produz um descarte público e a compra automática do próximo assento.
+  engine.players.forEach((player, seat) => { player.hand = seat === 0 ? [4, 2] : [1]; });
+  const played = applyLove(engine, { type: "play", card: 4 });
+  const initial = projectLove(engine, null);
+  const next = projectLove(played, null);
+  const last: LoveView = { ...next, phase: "over", winners: [0] };
+  const options = { ...room.options, mode };
+  const code = room.code;
+  const gameId = upcoming!.id;
+  loveRoom = gameRoomSchema.parse({ ...room, options, capacity: count, bots: count - 1, state: projectLove(engine, 0) });
+  await page.goto(`/jogos/love-letter?partida=${code}`);
+  const table = page.getByTestId("love-table-scene");
+  const players = page.getByRole("region", { name: "Jogadores da mesa" });
+  await expect(players.getByRole("listitem")).toHaveCount(count);
+  await expect(table.locator("[data-table-surface]")).toBeVisible();
+  await expect(table.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem")).toHaveCount(count - 1);
+  await expect(table.getByLabel("Cartas fora da rodada", { exact: true })).toHaveCount(count === 2 ? 1 : 0);
+  const card = table.getByRole("button", { name: "Descartar 4 · Aia" });
+  await expect(card).toBeEnabled();
+  const handFace = card.locator("[data-table-hand-face]");
+  const restY = (await handFace.boundingBox())!.y;
+  if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
+   await card.hover();
+   await expect.poll(async () => (await handFace.boundingBox())!.y).toBeLessThan(restY - 8);
+  }
+  await card.click();
+  await expect.poll(() => gameCommands).toEqual([{ type: "play", card: 4 }]);
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 3, state: projectLove(played, 0) });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: false });
+  await expect(table).toHaveAttribute("data-table-animating", "");
+  await expect(table.locator("[data-table-motion-layer] > *")).toHaveCount(2);
+  await expect(table.getByLabel("Descartes de Ana").getByRole("img", { name: "4 · Aia" })).toBeVisible();
+  await expect(table).not.toHaveAttribute("data-table-animating", "");
+
+  archivedReplay = gameReplaySchema.parse({
+   match: { ...historyMatch, game: "love-letter", gameId, code, options, development: true, frameCount: 3,
+    players: engine.players.map((player, seat) => ({
+     seat, name: player.name, userId: seat === 0 ? id : null, score: seat === 0 ? 1 : 0, winner: seat === 0, bot: seat !== 0,
+    })) },
+   finalState: last,
+   frames: [initial, next, last].map((state, index) => ({ version: index + 1, action: { type: "step" }, state })),
+   offset: 0, hasMore: false,
+  });
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, status: "finished", version: 4, state: last });
+  await page.reload();
+  await page.getByRole("dialog", { name: "Resultado da partida" }).getByRole("button", { name: "Replay", exact: true }).click();
+  async function verifyReplay() {
+   const controls = table.getByLabel("Controles de reprodução");
+   await expect(controls).toBeVisible();
+   await expect(players.getByRole("listitem")).toHaveCount(count);
+   await expect(table.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem")).toHaveCount(count);
+   await expect(table.getByLabel("Carta oculta", { exact: true })).toHaveCount(count + 1);
+   await expect(table.getByRole("button", { name: /^Descartar/ })).toHaveCount(0);
+   await controls.getByRole("button", { name: "Próxima jogada", exact: true }).click();
+   await expect(table).toHaveAttribute("data-table-animating", "");
+   await controls.getByRole("button", { name: "Final", exact: true }).click();
+   await expect(table).not.toHaveAttribute("data-table-animating", "");
+   await expect(table.getByLabel("Descartes de Ana").getByRole("img", { name: "4 · Aia" })).toBeVisible();
+   await expect(table.locator("[data-table-motion-layer] > *")).toHaveCount(0);
+  }
+  await verifyReplay();
+  if (count === (mode === "classic" ? 4 : 6)) {
+   await page.goto(`/admin/jogos/${gameId}/partidas/${matchId}`);
+   await verifyReplay();
+  }
+  expect(gameCommands).toEqual([{ type: "play", card: 4 }]);
+ });
+}
 
 test("Love Letter não abre resultado em resumo de rodada ou partida abandonada",async({page})=>{
  prepareLoveTable();
@@ -1778,6 +1873,8 @@ test("Spyfall abre as configurações novas e mantém a apresentação das salas
   setRoom(null, 2);
   await page.goto(url);
   const board = page.getByTestId("spyfall-table");
+  const sidebar = page.locator("[data-game-table-aside]").getByRole("region", { name: "Jogadores da mesa" });
+  await expect(sidebar.getByRole("listitem")).toHaveCount(setup.length);
   await expect(board.getByText("Você está assistindo à partida.")).toBeVisible();
   await expect(board.getByRole("heading", { name: "Equipe da estação" })).toHaveCount(0);
   setRoom(0, 2);
@@ -1819,6 +1916,7 @@ test("Spyfall abre as configurações novas e mantém a apresentação das salas
   await expect(page.getByRole("dialog").getByText("Resultado da partida")).toBeVisible();
   await page.getByRole("button", { name: "Fechar", exact: true }).last().click();
   await expect(board.getByRole("heading", { name: "Placar final" })).toBeVisible();
+  await expect(sidebar.locator('[data-player-seat="2"]')).toContainText("2 votos · Detido");
   await expect(board.getByLabel("Escolha do voto")).toHaveCount(0);
   await page.locator("[data-game-actions]").getByRole("button", { name: "Ver resultado", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Resultado da partida" })).toBeVisible();
