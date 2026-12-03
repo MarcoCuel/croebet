@@ -1327,6 +1327,35 @@ test("Solo mantém a mão disponível ao abrir a partida e enquanto outro jogado
  await expect.poll(() => gameCommands).toEqual([{ type: "solo-play", seat: 0, cardId: "red5", solo: false }]);
 });
 
+test("Solo mostra os indicadores à esquerda do baralho", async ({ page }) => {
+ prepareSolo();
+ const room = loveRoom;
+ if (!room || room.status === "lobby" || !("game" in room.state) || room.state.game !== "solo") throw new Error("Solo ausente");
+ const state = room.state;
+ await page.goto(`/jogos/solo?partida=${room.code}`);
+ const surface = page.getByTestId("solo-table-scene").locator("[data-table-surface]");
+ const indicators = surface.getByRole("group", { name: "Indicadores do Solo" });
+ const badge = indicators.locator('[data-slot="badge"]');
+ await expect(indicators.getByRole("img", { name: "Cor ativa: Vermelho", exact: true })).toBeVisible();
+ await expect(indicators.getByRole("img", { name: "Sentido horário", exact: true })).toBeVisible();
+ await expect(badge).toHaveCount(0);
+ await expect.poll(() => roomWatches.some(watch => watch.code === room.code)).toBe(true);
+
+ loveRoom = gameRoomSchema.parse({ ...room, version: room.version + 1,
+  state: { ...state, direction: -1, activeColor: "blue", penalty: 8, penaltyKind: "draw4" },
+ });
+ sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+ await expect(indicators.getByRole("img", { name: "Cor ativa: Azul", exact: true })).toBeVisible();
+ await expect(indicators.getByRole("img", { name: "Sentido anti-horário", exact: true })).toBeVisible();
+ await expect(badge).toHaveText("+8");
+ await expect(indicators).toHaveText("+8");
+ const indicatorBox = (await indicators.boundingBox())!;
+ const surfaceBox = (await surface.boundingBox())!;
+ const deckBox = (await surface.locator("[data-table-deck]").boundingBox())!;
+ expect(indicatorBox.x).toBeGreaterThan(surfaceBox.x);
+ expect(indicatorBox.x + indicatorBox.width).toBeLessThan(deckBox.x);
+});
+
 test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=>{
  prepareSolo();if(!loveRoom || loveRoom.status==="lobby" || !("game" in loveRoom.state) || loveRoom.state.game!=="solo")throw Error("Solo ausente");
  const state=loveRoom.state;state.turn=0;state.penalty=4;state.penaltyKind="draw4";

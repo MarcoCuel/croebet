@@ -2,7 +2,7 @@
 import { playerProfile } from "../player-name";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import { soloCardLabel, soloColorNames, soloColors, type SoloAction, type SoloView, type MatchParticipant } from "@croebet/shared";
-import { ArrowLeft, ArrowRight, PlayingCardsFan, X } from "lucide-react";
+import { PlayingCardsFan, RefreshCcw, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { CardDeck, CardDiscard, CardHand, GameCard, LocalPlayerSeat, PlayerSeat, SeatSpeech, TableHeading, type TableHeader } from "../table-2d/components";
@@ -16,6 +16,7 @@ import { PlayerTargetButton } from "../player-target-picker";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { useTableState } from "../table-2d/use-table-state";
 import type { TableMotionOptions } from "../table-2d/motion";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-action-bar";
 import { useGameActionBar } from "../use-game-action-bar";
@@ -181,17 +182,10 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     </>}
   </GameActionBar>;
 
+  const DirectionIcon = view.direction === 1 ? RefreshCw : RefreshCcw;
   const table = <GameTable ref={board} aria-label="Mesa do Solo" data-testid="solo-table-scene" data-discard-count={view.discard.length}
     className="@container [container-name:table-2d_table-oval]">
     {header && <MatchHeader identity={header.identity} controls={header.controls}><TableHeading header={header} /></MatchHeader>}
-    <div className="pointer-events-none absolute inset-x-0 top-1 z-20 flex justify-center">
-      <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
-        {view.direction === 1 ? <ArrowRight className="size-4" aria-label="Sentido horário" /> : <ArrowLeft className="size-4" aria-label="Sentido anti-horário" />}
-        <span>Rodada {view.round}</span>
-        {view.activeColor && <span className={cn("rounded-md px-2 py-1", soloCardColors[view.activeColor])}>{soloColorNames[view.activeColor]}</span>}
-        {view.penalty > 0 && <span>+{view.penalty} acumulado</span>}
-      </div>
-    </div>
     <div className={cn(
       "[--table-card-width:clamp(1.75rem,min(8.5vw,11dvh),3.25rem)] max-sm:[--table-card-width:clamp(2.375rem,13.5cqi,3.25rem)] @[66rem]/table-oval:[--table-card-width:clamp(3.25rem,min(5vw,11dvh),5.75rem)]",
       liveLayout && "pb-56 sm:pb-60 @[47rem]/table-oval:pb-0",
@@ -201,7 +195,15 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
         centerSpaceClassName="max-sm:[--table-card-width:clamp(2rem,10cqi,2.75rem)]"
         centerSpace={<><span className={cardShape} /><span className={cardShape} /></>}
         centerClassName="max-sm:[--table-card-width:clamp(2rem,10cqi,2.75rem)]"
-        center={<div className="pointer-events-auto flex items-end justify-center gap-2 sm:gap-4">
+        center={<div className="pointer-events-auto relative flex items-end justify-center gap-4">
+          <div role="group" aria-label="Indicadores do Solo"
+            className="pointer-events-none absolute inset-y-0 right-full mr-4 flex flex-col items-center justify-center gap-4">
+            {view.activeColor && <span role="img" aria-label={`Cor ativa: ${soloColorNames[view.activeColor]}`}
+              className={cn("size-8 rounded-sm", soloCardColors[view.activeColor])} />}
+            <DirectionIcon role="img" aria-label={view.direction === 1 ? "Sentido horário" : "Sentido anti-horário"}
+              className="size-8 text-foreground" />
+            {view.penalty > 0 && <Badge variant="secondary" size="sm" className="tabular-nums">+{view.penalty}</Badge>}
+          </div>
           <CardDeck count={view.deckCount} label={deckLabel} className={cardShape} onChoose={draw && (() => submit(draw))}>
             <SoloCardFaces />
             <span className="absolute inset-x-0 bottom-1 text-center text-xs font-semibold tabular-nums">{view.deckCount}</span>
