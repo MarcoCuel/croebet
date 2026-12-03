@@ -66,7 +66,7 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
         ref={panelRef}
         data-game-action-panel
         className={cn(
-          "pointer-events-auto w-fit max-w-full rounded-panel border border-contrast/6 bg-surface/95 shadow-lg backdrop-blur-md",
+          "pointer-events-auto w-fit max-w-full",
           settings
             ? cn(
                 "grid min-h-[5.25rem] grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] items-center gap-x-2 gap-y-2 p-2 pl-4",
@@ -344,20 +344,22 @@ export function GameShortcutButton({ shortcut, label, children, ...props }: Omit
   label: string;
 }) {
   return (
-    <Button
-      size="sm"
-      aria-keyshortcuts={shortcut}
-      title={shortcut ? `${label} (${shortcutLabel(shortcut)})` : label}
-      {...props}
-    >
-      {label}
-      {children}
+    <div className="relative">
+      <Button
+        size="lg"
+        aria-keyshortcuts={shortcut}
+        title={shortcut ? `${label} (${shortcutLabel(shortcut)})` : label}
+        {...props}
+      >
+        {label}
+        {children}
 
-      {shortcut && (
-        <kbd aria-hidden="true" className="hidden whitespace-nowrap font-sans text-xs opacity-70 sm:inline">
-          {shortcutLabel(shortcut)}
-        </kbd>
-      )}
-    </Button>
+        {shortcut && (
+          <kbd aria-hidden="true" className="hidden sm:inline whitespace-nowrap bg-contrast/20 py-1 px-2 rounded-xl font-sans text-xs z-1 backdrop-blur-xl">
+            {shortcutLabel(shortcut)}
+          </kbd>
+        )}
+      </Button>
+    </div>
   );
 }

@@ -598,7 +598,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
               const yielding = kind === "card";
               const role = blockRole ?? challengeRole ?? (proving || yielding ? choice.label : undefined);
               return (
-                <GameShortcutButton key={choice.key} variant={yielding ? "destructive" : kind === "pass" ? "default" : "secondary"}
+                <GameShortcutButton key={choice.key} variant={yielding ? "secondary" : kind === "pass" ? "default" : "secondary"}
                   label={responseLabels[kind] ?? choice.label}
                   aria-label={challengeRole ? `${challengePhrase(challengeRole)} ${challengeRole}!` : undefined}
                   shortcut={shortcut(responseShortcutId(choice))} disabled={busy} onClick={() => choose(choice)}>

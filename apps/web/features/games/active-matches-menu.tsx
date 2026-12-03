@@ -5,12 +5,12 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Bot, ChevronRight, PlayingCardsFan } from "lucide-react";
 import { toast } from "sonner";
-import { getGameDefinition, lobbyClosedNoticeSchema, personalMatchesSchema, type PersonalMatches } from "@croebet/shared";
+import { getGameDefinition, lobbyClosedNoticeSchema, type PersonalMatches } from "@croebet/shared";
 import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/components/ui/button";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { realtimeSocket, retainRealtimeSocket } from "@/lib/realtime";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { realtimeSocket, retainRealtimeSocket, subscribePersonalMatches } from "@/lib/realtime";
 import { GameCover } from "./game-cover";
 import { useGameLinks } from "./game-links";
 import { gameUrl } from "./game-url";
@@ -41,11 +41,8 @@ export function ActiveMatchesMenu() {
     if (!userId) return;
     const socket = realtimeSocket();
     const turns = new Map<string, string | null>();
-    function receive(value: unknown) {
-      const result = personalMatchesSchema.safeParse(value);
-      if (!result.success) return;
-      const items = result.data.items;
-      setConfirmed({ userId: userId!, items });
+    const receive = ({ items }: PersonalMatches) => {
+      setConfirmed({ userId, items });
       for (const code of turns.keys()) if (!items.some(item => item.code === code && item.yourTurn)) {
         toast.dismiss(toastId(code)); turns.delete(code);
       }
@@ -74,7 +71,7 @@ export function ActiveMatchesMenu() {
         }
         turns.set(item.code, key);
       }
-    }
+    };
     function receiveLobbyClosed(value: unknown) {
       const notice = lobbyClosedNoticeSchema.safeParse(value);
       if (!notice.success) return;
@@ -85,10 +82,12 @@ export function ActiveMatchesMenu() {
       toast.info(message, { id: `lobby-closed:${code}`, closeButton: true });
     }
 
-    socket.on("personal-matches", receive).on("lobby-closed", receiveLobbyClosed);
+    socket.on("lobby-closed", receiveLobbyClosed);
     const release = retainRealtimeSocket(userId);
+    const unsubscribe = subscribePersonalMatches(userId, receive);
     return () => {
-      socket.off("personal-matches", receive).off("lobby-closed", receiveLobbyClosed);
+      unsubscribe();
+      socket.off("lobby-closed", receiveLobbyClosed);
       for (const code of turns.keys()) toast.dismiss(toastId(code));
       release();
     };

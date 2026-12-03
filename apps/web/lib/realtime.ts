@@ -1,10 +1,12 @@
 "use client";
+import { personalMatchesSchema, type PersonalMatches } from "@croebet/shared";
 import { io, type Socket } from "socket.io-client";
-import { permanentRealtimeFailure, type RealtimeFailure } from "./realtime-errors";
+import { permanentRealtimeFailure, type RealtimeFailure } from "./realtime-errors.ts";
 
 let socket: Socket | undefined;
 let users = 0;
 let identity: string | null | undefined;
+let personalMatches: PersonalMatches | undefined;
 let connecting: Socket | undefined;
 let connectController: AbortController | undefined;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -71,6 +73,11 @@ export function realtimeSocket(): Socket {
       path: "/api/v1/realtime", addTrailingSlash: false, transports: ["websocket"],
       autoConnect: false, reconnection: false,
     });
+    connection.on("personal-matches", (value: unknown) => {
+      if (!identity) return;
+      const result = personalMatchesSchema.safeParse(value);
+      if (result.success) personalMatches = result.data;
+    });
     connection.on("connect", () => { retryDelay = 300; retryAttempts = 0; });
     connection.on("connect_error", error => {
       const permanent = permanentRealtimeFailure(error);
@@ -84,12 +91,26 @@ export function realtimeSocket(): Socket {
   }
   return socket;
 }
+export function subscribePersonalMatches(userId: string, receive: (value: PersonalMatches) => void) {
+  const connection = realtimeSocket();
+  let delivered: PersonalMatches | undefined;
+  function update() {
+    if (socket !== connection || identity !== userId || !personalMatches || personalMatches === delivered) return;
+    delivered = personalMatches;
+    receive(delivered);
+  }
+  connection.on("personal-matches", update);
+  update();
+  return () => { connection.off("personal-matches", update); };
+}
+
 export function retainRealtimeSocket(userId: string | null) {
   const connection = realtimeSocket();
   const changed = identity !== undefined && identity !== userId;
   identity = userId;
   users++;
   if (changed) {
+    personalMatches = undefined;
     stop(connection);
     retryAttempts = 0; retryDelay = 300;
     connection.disconnect();
@@ -101,6 +122,7 @@ export function retainRealtimeSocket(userId: string | null) {
       stop(connection);
       retryAttempts = 0; retryDelay = 300;
       socket = undefined; identity = undefined;
+      personalMatches = undefined;
       connection.disconnect();
     }
   };

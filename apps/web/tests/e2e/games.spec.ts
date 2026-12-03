@@ -1179,6 +1179,8 @@ test("navbar acompanha partidas e avisa turno fora da mesa sem repetir alertas",
  await expect(menuCover).toHaveJSProperty("naturalWidth",32);
  await expect(menu.getByText(/^#[0-9A-F]{6}$/i)).toHaveCount(0);
  await page.keyboard.press("Escape");
+ await page.reload();
+ await expect(page.getByRole("button",{name:"Minhas partidas (2)"})).toBeVisible();
  personalMatches={items:[{...flip,yourTurn:true,turnKey:"1:0"},love]};
  sockets.emit("personal-matches",personalMatches);
  const alert=page.getByRole("link",{name:"Sua vez em Flip 7"});

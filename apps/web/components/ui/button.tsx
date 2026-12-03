@@ -11,19 +11,19 @@ export const buttonVariants = cva(
       variant: {
         default:
           "border-0 bg-brand bg-(image:--background-image-primary-button) text-white inset-shadow-primary-button focus-visible:border-(length:--border-width-hairline) ",
-        secondary: "bg-contrast/6 text-foreground hover:bg-contrast/10 backdrop-blur-2xl",
+        secondary: "bg-contrast/6 text-foreground hover:bg-contrast/12 backdrop-blur-2xl",
         outline:
-          "border-field-border bg-transparent text-foreground hover:bg-contrast/10",
+          "border-field-border bg-transparent text-foreground hover:bg-contrast/12",
         ghost:
-          "bg-transparent text-muted hover:bg-contrast/10 hover:text-foreground backdrop-blur-2xl",
-        flat: "bg-transparent text-muted hover:bg-contrast/10 hover:text-foreground",
+          "bg-transparent text-muted hover:bg-contrast/12 hover:text-foreground backdrop-blur-2xl",
+        flat: "bg-transparent text-muted hover:bg-contrast/12 hover:text-foreground",
         destructive: "bg-destructive text-white hover:bg-destructive-hover",
         link: "h-auto rounded-sm bg-transparent p-0 text-brand",
       },
       size: {
         default: "min-h-11 rounded-panel px-4 py-2 text-sm",
         sm: "min-h-8 rounded-xl px-3 py-1 text-xs",
-        lg: "min-h-12 rounded-panel px-6 py-2 text-base",
+        lg: "rounded-2xl px-8 py-4 text-sm",
         icon: "size-11 rounded-panel p-0",
         "icon-sm": "size-6 rounded-lg p-0",
       },
