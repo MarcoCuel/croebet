@@ -1,15 +1,16 @@
 "use client";
 
 import Image from "next/image";
-import { Check, Expand, Trophy } from "lucide-react";
-import { useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { Check, ChevronDown, ChevronUp, Expand, Trophy, X } from "lucide-react";
+import { useId, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { DixitTable as TableView, SocialView } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
+import { Card as SurfaceCard } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ProfileAvatar } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
-import { GameActionPlayer } from "../game-action-bar";
+import { GameActionBar } from "../game-action-bar";
 import type { GameTableProps } from "../game-module";
 import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { useGameSidebar } from "../game-table-layout";
@@ -69,7 +70,9 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   const [selected, setSelected] = useState<number[]>([]);
   const [vote, setVote] = useState<number | null>(null);
   const [clue, setClue] = useState("");
+  const [handOpen, setHandOpen] = useState(false);
   const [preview, setPreview] = useState<{ card: Card; label: string } | null>(null);
+  const handId = useId();
   const profile = (seat: number) => playerProfile(participants, seat, state.players[seat].name);
   const hasChoices = !!play && ownSeat !== undefined && state.choices.length > 0;
   const voting = state.phase === "vote";
@@ -77,23 +80,31 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   const revealed = state.phase === "reveal" || state.phase === "over";
   const gallery = voting || revealed;
   const hasHand = table.hand.length > 0;
+  const choosingHand = hasChoices && !gallery && hasHand;
+  const showHandDock = hasHand && !choosingHand && !voting;
+  const waitingForClue = preparing && !choosingHand;
+  const largeHand = choosingHand || waitingForClue;
   const required = state.phase === "submit" && state.players.length === 3 ? 2 : 1;
   const handSelection = table.hand.filter(card => selected.includes(card.slot));
   const choiceKey = voting && vote !== null ? `vote:${state.round}:${vote}`
     : !gallery && handSelection.length === required ? `${state.phase}:${state.round}:${handSelection.map(card => card.slot)}` : null;
   const choice = hasChoices ? state.choices.find(item => item.key === choiceKey) : undefined;
   const selectedVote = table.ownVote ?? vote;
-  const deckBacks = preparing ? 1 : table.ready.length === 0 ? 0 : 1 + (table.ready.length - 1) * required;
+  const deckBacks = table.ready.length === 0 ? 0 : 1 + (table.ready.length - 1) * required;
   const status = (() => {
-    if (revealed) return "";
-    if (preparing) return hasChoices ? "Escolha uma carta para dar a pista" : "O narrador está preparando a pista";
-    if (!voting) return hasChoices
-      ? required === 2 ? "Escolha duas cartas para a pista" : "Escolha uma carta para a pista"
-      : "Aguardando as cartas da mesa";
-    if (hasChoices) return "Qual é a carta do narrador?";
-    return table.ownVote !== null ? "Voto confirmado" : "A mesa está votando";
+    if (revealed || waitingForClue) return "";
+    if (preparing) return choice ? "Escreva uma pista para a carta" : "Escolha uma carta para dar a pista";
+    if (voting) {
+      if (hasChoices) return choice ? "Confirme seu voto" : "Qual é a carta do narrador?";
+      return table.ownVote !== null ? "Voto confirmado" : "A mesa está votando";
+    }
+    if (!choosingHand) return "Aguardando as cartas da mesa";
+    if (choice) return "Confirme sua escolha";
+    if (required === 1) return "Escolha uma carta para a pista";
+    return handSelection.length === 0 ? "Escolha duas cartas para a pista" : "Escolha mais uma carta para a pista";
   })();
-  const actionLabel = preparing ? "Enviar pista" : voting ? "Confirmar voto" : required === 2 ? "Enviar cartas" : "Enviar carta";
+  const confirmLabel = preparing ? "Confirmar pista" : voting ? "Confirmar voto" : required === 2 ? "Confirmar cartas" : "Confirmar carta";
+  const storyteller = profile(table.storyteller);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -111,14 +122,16 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
     const label = `Carta ${index + 1}`;
     const canSelect = hasChoices && (inGallery
       ? voting && state.choices.some(item => item.key === `vote:${state.round}:${index}`)
-      : !gallery);
+      : choosingHand);
     const chosen = inGallery ? voting && selectedVote === index : !gallery && selected.includes(card.slot);
+    const pending = canSelect && chosen;
+    const confirmation = pending && (inGallery || card.slot === selected.at(-1)) ? choice : undefined;
     const correct = inGallery && revealed && card.author === table.storyteller;
     const art = <Artwork card={card} alt={card.alt || label} />;
     const zoom = () => setPreview({ card, label });
 
-    return <div className={cn("group relative rounded-lg motion-safe:transition-transform", chosen && !inGallery && "-translate-y-2")}>
-      <Button type="button" variant="flat" disabled={canSelect && busy} onClick={canSelect ? () => inGallery ? setVote(index) : selectCard(card.slot) : zoom}
+    return <div className={cn("group relative rounded-lg motion-safe:transition-transform", pending && "-translate-y-5")}>
+      <Button type="button" variant="flat" disabled={canSelect && busy} onClick={canSelect ? () => inGallery ? setVote(vote === index ? null : index) : selectCard(card.slot) : zoom}
         aria-label={canSelect ? `${inGallery ? "Selecionar voto" : "Selecionar"}: ${label}${card.alt ? `, ${card.alt}` : ""}` : `Ampliar ${label.toLowerCase()}`}
         aria-pressed={canSelect ? chosen : undefined}
         className={cn("block h-auto w-full rounded-[inherit] border-0 p-0 outline-offset-2 enabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-primary",
@@ -129,6 +142,16 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
         className="absolute right-1.5 bottom-1.5 size-7 bg-background/90 text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
         onClick={zoom}><Expand className="size-3.5" aria-hidden="true" /></Button>}
       {inGallery && !revealed && card.own && <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-md bg-background/90 px-1.5 py-0.5 text-xs">Sua carta</span>}
+      {pending && <div className="absolute inset-x-0 top-full mt-1 flex justify-center gap-2">
+        {confirmation && <Button type="submit" variant="secondary" size="icon" aria-label={confirmLabel} title={confirmLabel}
+          disabled={busy || (!!confirmation.input && !clue.trim())} className="rounded-full bg-tertiary text-tertiary-foreground hover:bg-tertiary/80">
+          <Check className="size-5" aria-hidden="true" />
+        </Button>}
+        <Button variant="destructive" size="icon" aria-label={`Cancelar seleção da carta ${index + 1}`} title="Cancelar seleção"
+          disabled={busy} className="rounded-full" onClick={() => inGallery ? setVote(null) : selectCard(card.slot)}>
+          <X className="size-5" aria-hidden="true" />
+        </Button>
+      </div>}
     </div>;
   }
 
@@ -138,25 +161,42 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   for (const [index, card] of table.gallery.entries()) {
     if (card.author !== undefined && !firstCardByAuthor.has(card.author)) firstCardByAuthor.set(card.author, index);
   }
-  const clueCard = preparing && hasChoices ? handSelection[0] : undefined;
+  const hand = hasHand && <div className="pointer-events-auto w-full min-w-0 overflow-x-auto overscroll-x-contain" data-lenis-prevent>
+    <ul aria-label="Sua mão" className={cn("mx-auto flex w-max gap-2", largeHand ? "px-3 sm:gap-3" : "px-2", choosingHand ? "pt-6 pb-8" : "pt-3 pb-1")}
+      style={largeHand ? {
+        "--dixit-hand-count": table.hand.length,
+        "--dixit-hand-gaps": `${table.hand.length * 0.75 + 0.75}rem`,
+        "--dixit-hand-max": choosingHand ? "min(14rem,33dvh)" : "min(12rem,24dvh)",
+      } as CSSProperties : undefined}>
+      {table.hand.map((card, index) => <li key={card.slot} className={cn("shrink-0", largeHand
+        ? "w-[clamp(8rem,calc((100cqi_-_var(--dixit-hand-gaps))_/_var(--dixit-hand-count)),var(--dixit-hand-max))]"
+        : "w-(--dixit-hand-card)")}>
+        {face(card, index, false)}
+      </li>)}
+    </ul>
+  </div>;
 
   return <>
     <form aria-label="Ações da partida" onSubmit={submit} className={cn(
       "relative flex min-h-[calc(100dvh-var(--header-height)-1.5rem)] min-w-0 flex-col [--dixit-hand-card:clamp(3.75rem,8dvh,5.5rem)]",
-      hasHand && "pb-[calc(1.5*var(--dixit-hand-card)+5rem+env(safe-area-inset-bottom))]",
+      showHandDock && "pb-[calc(1.5*var(--dixit-hand-card)+1.5rem+env(safe-area-inset-bottom))]",
     )}>
-      <div className="grid min-w-0 justify-items-center gap-2 px-4 pt-2 text-center">
-        <p className="flex flex-wrap items-center justify-center gap-x-2 text-xs font-medium text-muted">
-          <span>Rodada {state.round}</span>
-          <span aria-hidden="true">·</span>
-          <GameActionPlayer profile={profile(table.storyteller)} />
-        </p>
-        {table.clue && <p className="max-w-[40rem] text-2xl font-semibold wrap-anywhere sm:text-4xl">{table.clue}</p>}
-        {status && <p className="text-sm text-muted" role="status">{status}</p>}
-      </div>
-      <div className="@container grid min-w-0 flex-1 content-center py-4">
-        {gallery ? <div className="min-w-0 overflow-x-auto overscroll-x-contain" data-lenis-prevent>
-          <ul aria-label="Galeria da rodada" className="mx-auto flex w-max items-start gap-3 px-3 py-2 sm:gap-4" style={rowStyle}>
+      {table.clue && <SurfaceCard asChild className="mx-auto mt-2 grid w-full max-w-2xl justify-items-center gap-2 px-4 py-4 text-center sm:px-6 sm:py-5">
+        <header aria-label="Dica do narrador">
+          <ProfileAvatar profile={storyteller} className="size-11 sm:size-14" />
+          <p className="text-sm font-semibold wrap-anywhere sm:text-base">{storyteller.name}</p>
+          <p className="text-xl font-semibold wrap-anywhere sm:text-3xl">{table.clue}</p>
+        </header>
+      </SurfaceCard>}
+      <div className={cn("@container grid min-w-0 flex-1 py-4", choosingHand || voting ? "content-end" : "content-center")}>
+        {waitingForClue ? <div role="status" className="grid justify-items-center gap-3 px-5 text-center">
+          <span className="flex max-w-full items-center gap-2.5 text-lg font-semibold sm:text-2xl">
+            <ProfileAvatar profile={storyteller} className="size-9 shrink-0 sm:size-11" />
+            <span className="wrap-anywhere">{storyteller.name}</span>
+          </span>
+          <p className="text-2xl font-semibold sm:text-4xl">está preparando a pista</p>
+        </div> : choosingHand ? hand : gallery ? <div className="min-w-0 overflow-x-auto overscroll-x-contain" data-lenis-prevent>
+          <ul aria-label="Galeria da rodada" className={cn("mx-auto flex w-max items-start gap-3 px-3 sm:gap-4", voting ? "pt-6 pb-8" : "py-2")} style={rowStyle}>
             {table.gallery.map((card, index) => {
               const author = card.author;
               const gain = author !== undefined && firstCardByAuthor.get(author) === index ? table.gains[author] : undefined;
@@ -181,34 +221,41 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
               </li>;
             })}
           </ul>
-        </div> : clueCard ? <div className="mx-auto w-[clamp(6rem,21dvh,11rem)] rounded-xl">
-          <Artwork card={clueCard} alt="" />
         </div> : deckBacks > 0 && <div className="flex items-center justify-center -space-x-[clamp(2.5rem,10vw,5rem)] px-4 py-3"
-          role="img" aria-label={preparing ? "Verso do baralho" : deckBacks === 1 ? "Uma carta enviada" : `${deckBacks} cartas enviadas`}>
+          role="img" aria-label={deckBacks === 1 ? "Uma carta enviada" : `${deckBacks} cartas enviadas`}>
           {Array.from({ length: deckBacks }, (_, index) =>
             <Image key={index} src="/games/dixit/card.png" alt="" width={586} height={888} unoptimized draggable={false}
               className="aspect-2/3 w-[clamp(4rem,15dvh,8rem)] -rotate-4 rounded-xl object-cover select-none even:rotate-4" />)}
         </div>}
       </div>
+      {status && <GameActionBar contained inlineStatus={!preparing || !choice} status={status}>
+        {preparing && choice?.input && <Input aria-label="Sua pista" placeholder="Sua pista" maxLength={180}
+          value={clue} onChange={event => setClue(event.target.value)} className="w-64 max-w-full" />}
+      </GameActionBar>}
       {resultControl && <div className="flex justify-center pb-4">{resultControl}</div>}
-      {hasHand && <div data-dixit-hand-dock className={cn(
-        "pointer-events-none fixed inset-x-0 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-20",
+      {showHandDock && <div data-dixit-hand-dock className={cn(
+        "pointer-events-none fixed inset-x-0 z-20",
+        waitingForClue && !handOpen ? "bottom-0" : "bottom-[max(0.5rem,env(safe-area-inset-bottom))]",
         pinned && "@3xl:pr-[calc(var(--history-width)+1rem)]",
       )}>
-        <div className="pointer-events-auto mx-auto grid w-fit max-w-full min-w-0 justify-items-center px-2">
-          {hasChoices && <div className="flex min-w-0 max-w-full items-center justify-center gap-2">
-            {preparing && handSelection.length > 0 && <Input autoFocus aria-label="Sua pista" placeholder="Sua pista" maxLength={180}
-              value={clue} onChange={event => setClue(event.target.value)} className="w-36 min-w-0 sm:w-64" />}
-            <Button type="submit" disabled={busy || !choice || (!!choice.input && !clue.trim())}>{actionLabel}</Button>
-          </div>}
-          <div className="w-full min-w-0 overflow-x-auto overscroll-x-contain" data-lenis-prevent>
-            <ul aria-label="Sua mão" className="mx-auto flex w-max gap-2 px-2 pt-3 pb-1">
-              {table.hand.map((card, index) => <li key={card.slot} className="w-(--dixit-hand-card) shrink-0">
-                {face(card, index, false)}
-              </li>)}
-            </ul>
-          </div>
-        </div>
+        {waitingForClue ? <div className="@container mx-auto grid min-w-0 justify-items-center">
+          <Button variant={handOpen ? "secondary" : "flat"} size="icon" aria-expanded={handOpen} aria-controls={handId}
+            aria-label={handOpen ? "Recolher sua mão" : "Expandir sua mão"} onClick={() => setHandOpen(!handOpen)}
+            className={cn("pointer-events-auto", !handOpen && "relative isolate block h-auto w-auto overflow-hidden rounded-none px-3 hover:bg-transparent")}>
+            {handOpen ? <ChevronDown className="size-5" aria-hidden="true" /> : <>
+              <span aria-hidden="true" className="flex h-[clamp(4.5rem,12dvh,7rem)] items-start justify-center -space-x-24 pt-3">
+                {table.hand.slice(0, 3).map((card, index) => <span key={card.slot}
+                  className={cn("block w-32 rounded-xl shadow-lg", index === 1 ? "relative z-10" : "translate-y-3", index === 0 && "-rotate-8", index === 2 && "rotate-8")}>
+                  <Artwork card={card} alt="" />
+                </span>)}
+              </span>
+              <span className="absolute top-5 left-1/2 z-20 grid size-8 -translate-x-1/2 place-items-center rounded-full bg-background/90 text-foreground">
+                <ChevronUp className="size-5" aria-hidden="true" />
+              </span>
+            </>}
+          </Button>
+          <div id={handId} hidden={!handOpen} className="w-full min-w-0">{handOpen && hand}</div>
+        </div> : <div className="mx-auto w-fit max-w-full min-w-0 px-2">{hand}</div>}
       </div>}
     </form>
     <Dialog open={preview !== null} onOpenChange={open => { if (!open) setPreview(null); }}>

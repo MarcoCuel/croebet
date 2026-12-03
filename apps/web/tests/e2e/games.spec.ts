@@ -3653,12 +3653,12 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   const setup = players.map(name => ({ name, kind: "human" as const }));
   let state = driver.create({ setup, options, content: deck }, "Lia");
   upcoming = { ...game, id: matchId, slug: "dixit", moduleId: "dixit", name: "Dixit" };
-  const update = (version: number) => {
+  const update = (version: number, seat = 1) => {
     loveRoom = gameRoomSchema.parse({
       id: matchId, code, game: "dixit", rulesVersion: driver.rulesVersion, version,
       capacity: 3, options, hostId: id, development: true, status: "playing",
-      participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 1 }],
-      state: driver.projectFor(state, 1),
+      participants: [{ userId: id, username: "Admin", displayName: players[seat], avatarUrl: null, seat }],
+      state: driver.projectFor(state, seat),
     });
   };
   const select = (seat: number, key: string, text?: string) => {
@@ -3666,48 +3666,96 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   };
   const scene = `/jogos/dixit?partida=${code}`;
   await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/dixit/card.png", contentType: "image/png" }));
-  select(0, socialViewSchema.parse(driver.projectFor(state, 0)).choices[0].key, "Maré de papel");
-  update(2);
+  update(1);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(scene);
   const board = page.getByTestId("dixit-table");
+  const header = board.getByLabel("Dica do narrador", { exact: true });
+  const actions = board.locator("[data-game-actions]");
   const hand = board.getByRole("list", { name: "Sua mão", exact: true });
-  await expect(board.locator("[data-dixit-hand-dock]")).toHaveCSS("position", "fixed");
+  const waiting = board.getByRole("status");
+  await expect(waiting.getByText("Lia", { exact: true })).toBeVisible();
+  await expect(waiting.getByText("está preparando a pista", { exact: true })).toBeVisible();
+  await expect(header).toHaveCount(0);
+  await expect(board.getByRole("img", { name: "Verso do baralho" })).toHaveCount(0);
+  await expect(hand).toHaveCount(0);
+  const expandHand = board.getByRole("button", { name: "Expandir sua mão", exact: true });
+  await expect(expandHand).toHaveAttribute("aria-expanded", "false");
+  await expandHand.click();
   await expect(hand.getByRole("listitem")).toHaveCount(7);
-  await expect(board.getByRole("img", { name: "Uma carta enviada" }).locator("img")).toHaveAttribute("src", "/games/dixit/card.png");
+  await expect(hand).toBeInViewport();
+  const collapseHand = board.getByRole("button", { name: "Recolher sua mão", exact: true });
+  await expect(collapseHand).toHaveAttribute("aria-expanded", "true");
+  await collapseHand.click();
+  await expect(hand).toHaveCount(0);
+
+  update(1, 0);
+  await page.reload();
+  await expect(actions.getByRole("status")).toHaveText("Escolha uma carta para dar a pista");
+  const first = hand.getByRole("listitem").nth(0);
+  const second = hand.getByRole("listitem").nth(1);
+  const chooseFirst = first.getByRole("button", { name: /^Selecionar: Carta 1/ });
+  await chooseFirst.click();
+  const confirmClue = first.getByRole("button", { name: "Confirmar pista", exact: true });
+  await expect(confirmClue).toBeDisabled();
+  await actions.getByRole("textbox", { name: "Sua pista" }).fill("Maré de papel");
+  await confirmClue.click();
+  const clue = socialViewSchema.parse(driver.projectFor(state, 0)).choices[0].key;
+  await expect.poll(() => gameCommands[0]).toEqual({ type: "social-choice", game: "dixit", seat: 0, key: clue, text: "Maré de papel" });
+  select(0, clue, "Maré de papel");
+  update(2);
+  await page.reload();
+  await expect(header.locator("p")).toHaveText(["Lia", "Maré de papel"]);
+  await expect(actions.getByRole("status")).toHaveText("Escolha duas cartas para a pista");
+  await expect(board.locator("[data-dixit-hand-dock]")).toHaveCount(0);
+  await expect(hand.getByRole("listitem")).toHaveCount(7);
+  const handWidth = (await first.boundingBox())!.width;
   await expect(hand.getByRole("img").first()).toHaveJSProperty("complete", true);
   await expect.poll(() => hand.getByRole("img").first().evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await hand.getByRole("button", { name: "Ampliar carta 1", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Carta 1" })).toBeVisible();
   await page.keyboard.press("Escape");
-  const send = board.getByRole("button", { name: "Enviar cartas", exact: true });
-  await hand.getByRole("button", { name: /^Selecionar: Carta 1/ }).click();
-  await expect(send).toBeDisabled();
-  await hand.getByRole("button", { name: /^Selecionar: Carta 2/ }).click();
-  await send.click();
+  const confirmPair = second.getByRole("button", { name: "Confirmar cartas", exact: true });
+  const chooseSecond = second.getByRole("button", { name: /^Selecionar: Carta 2/ });
+  await chooseFirst.click();
+  await expect(actions.getByRole("status")).toHaveText("Escolha mais uma carta para a pista");
+  await expect(hand.getByRole("button", { name: "Confirmar cartas", exact: true })).toHaveCount(0);
+  await chooseSecond.click();
+  await expect(confirmPair).toBeEnabled();
+  await second.getByRole("button", { name: "Cancelar seleção da carta 2" }).click();
+  await expect(chooseSecond).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => gameCommands.length).toBe(1);
+  await chooseSecond.click();
+  await confirmPair.click();
   const pair = socialViewSchema.parse(driver.projectFor(state, 1)).choices[0].key;
-  await expect.poll(() => gameCommands[0]).toEqual({ type: "social-choice", game: "dixit", seat: 1, key: pair });
+  await expect.poll(() => gameCommands[1]).toEqual({ type: "social-choice", game: "dixit", seat: 1, key: pair });
   select(1, pair);
+  update(3);
+  await page.reload();
+  await expect(board.locator("[data-dixit-hand-dock]")).toHaveCSS("position", "fixed");
+  await expect.poll(async () => (await first.boundingBox())?.width).toBeLessThan(handWidth);
+  await expect(board.getByRole("img", { name: "3 cartas enviadas" }).locator("img").first()).toHaveAttribute("src", "/games/dixit/card.png");
   select(2, socialViewSchema.parse(driver.projectFor(state, 2)).choices[0].key);
   update(4);
   await page.reload();
-  await expect(hand).toBeInViewport();
-  await expect(hand.getByRole("listitem")).toHaveCount(5);
+  await expect(hand).toHaveCount(0);
   const cards = board.getByRole("list", { name: "Galeria da rodada" });
   await expect(cards.getByRole("listitem")).toHaveCount(5);
   await expect(cards.getByText("Sua carta")).toHaveCount(2);
   await expect(cards.getByText("Carta da pista")).toHaveCount(0);
   const answer = socialViewSchema.parse(driver.projectFor(state, 0)).dixit!.gallery.findIndex(card => card.own);
   const vote = `vote:1:${answer}`;
-  await cards.getByRole("button", { name: new RegExp(`^Selecionar voto: Carta ${answer + 1}`) }).click();
-  await board.getByRole("button", { name: "Confirmar voto", exact: true }).click();
-  await expect.poll(() => gameCommands[1]).toEqual({ type: "social-choice", game: "dixit", seat: 1, key: vote });
+  const answerCard = cards.getByRole("listitem").nth(answer);
+  await answerCard.getByRole("button", { name: new RegExp(`^Selecionar voto: Carta ${answer + 1}`) }).click();
+  await answerCard.getByRole("button", { name: "Confirmar voto", exact: true }).click();
+  await expect.poll(() => gameCommands[2]).toEqual({ type: "social-choice", game: "dixit", seat: 1, key: vote });
   select(1, vote);
   select(2, socialViewSchema.parse(driver.projectFor(state, 2)).choices.find(choice => choice.key !== vote)!.key);
   update(6);
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.reload();
+  await expect(hand.getByRole("listitem")).toHaveCount(5);
   await expect(cards.getByText("Carta da pista")).toBeVisible();
   const anaGain = { name: "Pontos de Ana nesta rodada", exact: true };
   await expect(cards.getByRole("group", anaGain)).toHaveCount(1);

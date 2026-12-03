@@ -73,7 +73,6 @@ function Invitation({invite,onRespond}:{invite:Invite;onRespond?:()=>void}) {
   return <div className="flex items-start gap-3">
     <ProfileLink profile={profile} aria-label={invite.username} onNavigate={onRespond}><ProfileAvatar profile={profile} className="size-10" /></ProfileLink>
     <div><p className="text-sm font-medium"><ProfileLink profile={profile} onNavigate={onRespond}>{invite.username}</ProfileLink> convidou você para {invite.development?"uma partida de teste de":"jogar"} {invite.gameName}</p>
-      {invite.development && <p className="mt-1 text-xs text-muted">Esta partida não movimenta Croins nem conta para suas estatísticas.</p>}
       <div className="mt-3 flex gap-2"><Button size="sm" disabled={busy} onClick={()=>void respond(true)}>Aceitar</Button><Button size="sm" variant="secondary" disabled={busy} onClick={()=>void respond(false)}>Recusar</Button></div>
     </div>
   </div>;
