@@ -21,7 +21,7 @@ test('mesa de 2 a 10 vagas mantém ordem circular e reserva a mão local', () =>
 test('cartas do Solo apontam para PNGs e usam os quatro tokens da Croebet', async () => {
   const cards = [
     ...Array.from({ length: 9 }, (_, i) => [{ kind: 'number', number: i + 1 }, `${i + 1}.png`]),
-    [{ kind: 'skip' }, 'block-art.png'], [{ kind: 'reverse' }, 'rotate.png'],
+    [{ kind: 'skip' }, 'block.png'], [{ kind: 'reverse' }, 'rotate.png'],
     [{ kind: 'draw2' }, 'more2.png'], [{ kind: 'draw4' }, 'more4-art.png'],
     [{ kind: 'swap' }, 'change.png'], [{ kind: 'wild' }, 'color-choice.png'],
   ];

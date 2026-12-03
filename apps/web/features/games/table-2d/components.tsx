@@ -6,6 +6,13 @@ import { PlayerTargetButton } from "../player-target-picker";
 
 const faceClass = "absolute inset-0 overflow-hidden rounded-[inherit] [backface-visibility:hidden]";
 
+export const handCardMotion = "transition-[translate] duration-150 ease-out motion-reduce:transition-none";
+export const raisedHandCard = "-translate-y-1/6";
+export const hoveredHandCard = "hover:-translate-y-1/6";
+// Counter the lift so the original area stays hoverable and clickable.
+export const handCardHoverHitbox = "after:absolute after:inset-0 after:transition-[translate] after:duration-150 after:ease-out motion-reduce:after:transition-none hover:after:translate-y-1/6";
+export const handCardFocus = "focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+
 export function CardFaces({ front, back, className, ...props }: ComponentProps<"span"> & { front?: ReactNode; back: ReactNode }) {
   return <span {...props} data-table-card-face className="absolute inset-0 rounded-[inherit] [transform-style:preserve-3d]">
     <span className={cn(faceClass, className)}>{front ?? back}</span>
@@ -18,12 +25,16 @@ type CardProps = Pick<ComponentProps<"span">, "children" | "className" | "title"
   onChoose?: () => void;
   disabled?: boolean;
   selected?: boolean;
+  inHand?: boolean;
 };
 
-export function GameCard({ label, className, onChoose, disabled, selected, ...props }: CardProps) {
-  const shape = cn("relative isolate block shrink-0 overflow-hidden rounded-lg select-none [perspective:700px]", className);
+export function GameCard({ label, className, onChoose, disabled, selected, inHand, ...props }: CardProps) {
+  const shape = cn("relative isolate block shrink-0 overflow-hidden rounded-lg select-none [perspective:700px]",
+    inHand && handCardMotion, inHand && selected && raisedHandCard, className,
+    inHand && !disabled && cn("overflow-visible", hoveredHandCard, handCardHoverHitbox));
   if (onChoose) return <Button {...props} type="button" variant="flat" aria-label={label} aria-pressed={selected} disabled={disabled}
-    onClick={onChoose} className={cn(shape, "h-auto min-h-0 p-0 enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary", selected && "ring-2 ring-secondary")} />;
+    onClick={onChoose} className={cn(shape, "h-auto min-h-0 p-0 enabled:cursor-pointer",
+      inHand ? cn("border-0 hover:bg-transparent", handCardFocus) : "enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")} />;
   return <span {...props} className={shape} role={label ? "img" : undefined} aria-label={label} />;
 }
 
@@ -49,7 +60,6 @@ export function CardHand({ crowded, stacked, count = 0, className, style, onKeyD
       "@container w-full min-w-0 justify-start overflow-x-auto p-2",
       "[--table-hand-step:clamp(var(--table-hand-min-step,2rem),calc((100cqi-var(--table-card-width))/var(--table-hand-gaps)),calc(var(--table-card-width)+0.4rem))]",
       "gap-0 [&>*+*]:ml-[calc(var(--table-hand-step)-var(--table-card-width))]",
-      "[&>*:hover]:z-20 [&>button:focus-visible]:z-20 [&>button[aria-pressed=true]]:z-10",
     ], className)} />;
 }
 
@@ -114,6 +124,15 @@ export function PlayerSeat({ profile, seat, current, inactive, chosen, choose, t
     {children}
     {choose && <PlayerTargetButton label={targetLabel ?? `Escolher ${profile.name}`} selected={!!chosen} onChoose={choose} />}
   </div>;
+}
+
+export function LocalPlayerSeat({ label, regionClassName, ...props }: ComponentProps<typeof PlayerSeat> & {
+  label: string;
+  regionClassName?: string;
+}) {
+  return <section aria-label={label} className={cn("pointer-events-auto max-w-full", regionClassName)}>
+    <PlayerSeat {...props} />
+  </section>;
 }
 
 export type TableHeader = { identity: ReactNode; controls?: ReactNode };

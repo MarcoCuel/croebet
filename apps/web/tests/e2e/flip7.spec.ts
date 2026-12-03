@@ -1852,6 +1852,17 @@ for (const type of ["steal", "swap"] as const) {
     fixture.states.set(code, { room, privateState: state, frames: [] });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`/jogos/flip7?partida=${code}`);
+    if (type === "swap") {
+      const first = page.getByRole("button", { name: `Selecionar 2 de ${matchUsers[0].displayName}`, exact: true });
+      await expect(first).toBeVisible();
+      const rest = (await first.boundingBox())!;
+      await first.click();
+      await expect(first).toHaveAttribute("aria-pressed", "true");
+      expect(rest.y - (await first.boundingBox())!.y).toBeCloseTo(rest.height / 6, 0);
+      await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+      await expect(first).toHaveAttribute("aria-pressed", "false");
+      expect((await first.boundingBox())!.y).toBeCloseTo(rest.y, 0);
+    }
     await openMatchOptions(page);
     await page.getByRole("button", { name: "3D", exact: true }).click();
     await closeMatchOptions(page);

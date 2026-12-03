@@ -256,6 +256,7 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
         </details>}
         {hasChoices && <TableChoices key={state.step} state={state} seat={ownSeat} busy={busy} play={play} />}
       </Card>
+      {resultControl && <GameActionBar contained>{resultControl}</GameActionBar>}
       {playing && !hasChoices && <GameActionBar contained status={<>Aguardando <GameActionPlayer profile={playerProfile(participants, state.turn, state.players[state.turn].name)} />.</>} />}
     </section>
   </GameTableLayout>;

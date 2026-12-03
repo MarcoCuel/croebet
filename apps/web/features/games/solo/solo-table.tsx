@@ -4,7 +4,7 @@ import { Fragment, useRef, useState, type ReactNode } from "react";
 import { soloCardLabel, soloColorNames, soloColors, type SoloAction, type SoloView, type MatchParticipant } from "@croebet/shared";
 import { ArrowLeft, ArrowRight, PlayingCardsFan, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { CardDeck, CardDiscard, CardHand, GameCard, PlayerSeat, SeatSpeech, TableHeading, type TableHeader } from "../table-2d/components";
+import { CardDeck, CardDiscard, CardHand, GameCard, LocalPlayerSeat, PlayerSeat, SeatSpeech, TableHeading, type TableHeader } from "../table-2d/components";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { GameTable, TableMotionLayer } from "../table-2d/layout";
 import { OvalTable } from "../table-2d/oval-table";
@@ -31,6 +31,7 @@ type Props = {
   history?: GameHistoryEntry[];
   notice?: ReactNode;
   replayControls?: ReactNode;
+  resultControl?: ReactNode;
   onAnimating?: (busy: boolean) => void;
   version: number;
   motion?: TableMotionOptions;
@@ -38,7 +39,7 @@ type Props = {
 };
 
 export function SoloTable({ state: view, busy, play, viewerSeat, participants, header, history, notice,
-  replayControls, onAnimating, version, motion = {}, isReplay = false }: Props) {
+  replayControls, resultControl, onAnimating, version, motion = {}, isReplay = false }: Props) {
   const scope = `${motion.scope ?? ""}:${viewerSeat ?? "public"}`;
   const state = useTableState(view, version, scope, soloTableState);
   const board = useRef<HTMLElement>(null);
@@ -115,7 +116,9 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     const cards = state.hands[seat];
     const visible = local ? cards.toSorted(compareSoloHandCards) : player.hand ? cards : cards.slice(-8);
     const revealedOpponent = !local && player.hand !== null && visible.length > 0;
-    return <PlayerSeat profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
+    const Seat = local ? LocalPlayerSeat : PlayerSeat;
+    return <Seat label="Cartas da sua vaga" regionClassName="w-full min-w-0 [--table-card-width:clamp(3.75rem,14vw,6rem)]"
+      profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
       className="w-full"
       identityClassName="justify-center [contain:inline-size]"
       targetLabel={`Escolher jogador ${player.name}`} choose={!busy && targets.includes(seat) ? () => chooseSeat(seat) : undefined} number
@@ -126,7 +129,12 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
       </span>}>
       <CardHand data-table-anchor={`hand:${seat}`} data-lenis-prevent={local || revealedOpponent || undefined} tabIndex={revealedOpponent ? 0 : undefined}
         aria-label={local ? "Sua mão" : `Cartas de ${player.name}`} crowded={local} stacked={!local} count={visible.length}
-        className={local ? "pointer-events-auto min-h-[calc(var(--table-card-width)*888/586+1rem)] max-w-full justify-center-safe overscroll-x-contain scroll-px-2"
+        className={local ? cn(
+          // Keep room for raised cards and focus outlines inside the scroller without moving the seat.
+          "[--table-hand-top:calc(var(--table-card-width)*888/586/6+0.25rem)]",
+          "-mt-(--table-hand-top) -mb-2 pt-(--table-hand-top) min-h-[calc(var(--table-card-width)*888/586+var(--table-hand-top)+0.5rem)]",
+          "max-w-full justify-center-safe overscroll-x-contain scroll-px-2",
+        )
           : cn("min-h-9 max-w-full gap-0",
             revealedOpponent
               ? "justify-center-safe overflow-x-auto overscroll-x-contain [--table-stack-overlap:calc(var(--table-card-width)*0.56)]"
@@ -134,22 +142,20 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
         {visible.map(item => {
           const card = item.card;
           return <GameCard key={item.id} label={card && labels[card.id] || soloTableCardLabel(card)}
-            onChoose={local && card && labels[card.id] ? () => choose(card.id) : undefined} disabled={busy} selected={local && card?.id === selected}
+            inHand={local} onChoose={local && card && labels[card.id] ? () => choose(card.id) : undefined} disabled={busy} selected={local && card?.id === selected}
             data-table-card={item.id} data-table-stacked={!local || undefined} data-table-hidden={item.hidden || undefined} className={cardShape}>
             <SoloCardFaces card={card} />
           </GameCard>;
         })}
       </CardHand>
-    </PlayerSeat>;
+    </Seat>;
   }
 
-  const localHand = viewerSeat === undefined ? undefined : <section
-    aria-label="Cartas da sua vaga"
-    className="w-full min-w-0 [--table-card-width:clamp(3.75rem,14vw,6rem)]"
-  >{renderSeat(viewerSeat, true)}</section>;
+  const localHand = viewerSeat === undefined ? undefined : renderSeat(viewerSeat, true);
   const actionBar = isReplay && !replayControls ? null : <GameActionBar contained={!liveLayout} anchor={playArea} above={localHand}
-    aboveClassName="w-[min(56rem,var(--game-action-anchor-width,100%),100%)]" wide={!!replayControls} settings={replayControls ? undefined : actionBarSettings} status={status}>
-    {replayControls ?? <>
+    aboveClassName="w-[min(56rem,var(--game-action-anchor-width,100%),100%)]" wide={!!replayControls}
+    inlineStatus={!!resultControl} settings={replayControls || resultControl ? undefined : actionBarSettings} status={status}>
+    {replayControls ?? resultControl ?? <>
       {colorActions.length > 0 && <div className="flex gap-2">
         {soloColors.map(color => {
           const action = colorActions.find(option => option.color === color);

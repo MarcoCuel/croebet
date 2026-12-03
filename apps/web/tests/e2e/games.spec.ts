@@ -837,7 +837,10 @@ test("Love Letter preserva escolha do Chanceler, Condessa obrigatória e próxim
  state.legalActions=[{type:"keep",cards:[9,1,4]},{type:"keep",cards:[9,4,1]}];
  const commands=gameCommands;
  await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ const hand = page.getByLabel("Sua mão", { exact: true });
+ const cards = hand.locator("[data-table-card]");
  await selectLoveCard(page, "Manter carta 3: 9 · Princesa");
+ await expect.poll(() => cards.evaluateAll(([first, , selected]) => first.getBoundingClientRect().top - selected.getBoundingClientRect().top)).toBeGreaterThan(8);
  await selectLoveCard(page, "Devolver carta 2: 4 · Aia");
  await expect.poll(()=>commands[0]).toEqual({type:"keep",cards:[9,4,1]});
  state.pending=false;state.players[0].hand=[7,8];state.players[0].handCount=2;
@@ -897,7 +900,7 @@ test("Love Letter abre resultado após as jogadas, permite reabrir e voltar ao l
  await result.getByRole("button",{name:"Fechar",exact:true}).first().click();
  sockets.emit("room",{room:loveRoom,frames:[],reset:true});
  await expect(result).toHaveCount(0);
- await page.getByRole("button",{name:"Ver resultado",exact:true}).click();
+ await page.getByLabel("Mesa do Love Letter").locator("[data-game-actions]").getByRole("button",{name:"Ver resultado",exact:true}).click();
  await expect(result).toBeVisible();
  await page.reload();
  await expect(result).toBeVisible();
@@ -1243,6 +1246,33 @@ function prepareSolo(){
  const wild={id:"wild",kind:"wild",number:null,color:null};
  loveRoom=gameRoomSchema.parse({id:matchId,code:"ABCDEF654321",game:"solo",rulesVersion:1,version:2,capacity:3,options:{mode:"single",brutal:false},hostId:id,participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0}],development:true,bots:2,onlyBots:false,status:"playing",state:{game:"solo",mode:"single",round:1,turn:1,direction:1,phase:"playing",activeColor:"red",deckCount:80,discard:[{...red,id:"top"}],penalty:0,penaltyKind:null,pendingCall:null,drawn:false,winners:[],log:["Rodada 1."],players:[{name:"Ana",kind:"human",hand:[red,wild],handCount:2,points:0},...[1,2].map(n=>({name:`Bot ${n}`,kind:"normal",hand:null,handCount:8,points:0}))],legalActions:[{type:"solo-play",seat:0,cardId:"red5",solo:false},{type:"solo-play",seat:0,cardId:"red5",solo:true}]}});
 }
+
+test("Solo reabre o resultado pela barra inferior da mesa", async ({ page }) => {
+  prepareSolo();
+  if (!loveRoom || loveRoom.status === "lobby") throw new Error("Solo ausente");
+  const initial = loveRoom;
+  await page.goto("/jogos/solo?partida=ABCDEF654321&teste=1");
+  const table = page.getByTestId("solo-table-scene");
+  const result = page.getByRole("dialog", { name: "Resultado da partida" });
+  const button = table.locator("[data-game-actions]").getByRole("button", { name: "Ver resultado", exact: true });
+  await expect(table).toBeVisible();
+  await expect(button).toHaveCount(0);
+  await expect.poll(() => roomWatches.some(watch => watch.code === initial.code)).toBe(true);
+
+  loveRoom = gameRoomSchema.parse({
+    ...initial, status: "finished", version: 3,
+    state: { ...initial.state, phase: "over", winners: [0], legalActions: [] },
+  });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  await expect(result).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(result).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(page.getByRole("button", { name: "Ver resultado", exact: true })).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(result).toBeVisible();
+});
+
 test("Solo em desenvolvimento permite intervenção e anúncio fora da vez sem expor mãos",async({page})=>{
  prepareSolo();
  await page.goto("/jogos/solo?partida=ABCDEF654321");
@@ -1276,6 +1306,26 @@ test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=
  const opponentArt = table.getByRole("img", { name: "Carta oculta", exact: true }).first().locator('img[src="/games/solo/card.png"]');
  await expect(opponentArt).toBeVisible();
  await expect(opponentArt).toHaveCSS("object-fit", "cover");
+ const rest = (await wild.boundingBox())!;
+ if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
+  const pointer = { x: rest.x + rest.width / 2, y: rest.y + rest.height - 3 };
+  await page.mouse.move(pointer.x, pointer.y);
+  await expect.poll(async () => rest.y - (await wild.boundingBox())!.y).toBeGreaterThan(rest.height / 7);
+  await expect(wild).toHaveAttribute("aria-pressed", "false");
+  expect(await wild.evaluate((card, { x, y }) => card.contains(document.elementFromPoint(x, y)), pointer)).toBe(true);
+  await page.mouse.move(0, 0);
+  await expect.poll(async () => Math.abs((await wild.boundingBox())!.y - rest.y)).toBeLessThan(1);
+ }
+ await wild.focus();await wild.press("Enter");
+ await expect(wild).toHaveAttribute("aria-pressed", "true");
+ await expect(wild).toHaveCSS("border-top-width", "0px");
+ await expect(wild).toHaveCSS("z-index", "auto");
+ await expect.poll(async () => rest.y - (await wild.boundingBox())!.y).toBeGreaterThan(rest.height / 7);
+ const liftFitsHand = await wild.evaluate(card => card.getBoundingClientRect().top >= card.parentElement!.getBoundingClientRect().top);
+ expect(liftFitsHand).toBe(true);
+ await table.getByRole("button",{name:"Cancelar escolha",exact:true}).click();
+ await expect(wild).toHaveAttribute("aria-pressed", "false");
+ await expect.poll(async () => Math.abs((await wild.boundingBox())!.y - rest.y)).toBeLessThan(1);
  await wild.focus();await wild.press("Enter");
  await table.getByRole("button",{name:"Escolher azul",exact:true}).click();
  await expect.poll(()=>gameCommands[0]).toEqual({type:"solo-play",seat:0,cardId:"wild",color:"blue",solo:false});
@@ -1292,8 +1342,12 @@ test("Solo mantém a mesa em pílula, as ações abaixo da mão e os jogadores a
  const surfaceBox = (await surface.boundingBox())!;
  const handBox = (await hand.boundingBox())!;
  const actionsBox = (await actions.boundingBox())!;
+ const localCardBox = (await hand.locator("[data-table-card]").first().boundingBox())!;
+ const localIdentityBox = (await table.getByRole("group", { name: "Jogador Ana", exact: true }).getByText("Ana", { exact: true }).locator("../..").boundingBox())!;
+ const narrow = await page.evaluate(() => matchMedia("(width < 40rem)").matches);
  expect(surfaceBox.width / boardBox.width).toBeCloseTo(0.7, 1);
- expect(actionsBox.y).toBeGreaterThan(handBox.y + handBox.height);
+ expect(localCardBox.y - localIdentityBox.y - localIdentityBox.height).toBeCloseTo(narrow ? 4 : 8, 0);
+ expect(actionsBox.y - localCardBox.y - localCardBox.height).toBeCloseTo(narrow ? 8 : 16, 0);
  expect(surfaceBox.y + surfaceBox.height).toBeGreaterThan(handBox.y);
  expect(surfaceBox.y + surfaceBox.height).toBeLessThan(actionsBox.y);
  expect(Math.abs(handBox.x + handBox.width / 2 - surfaceBox.x - surfaceBox.width / 2)).toBeLessThan(2);
@@ -1590,7 +1644,38 @@ test("Spyfall abre as configurações novas e mantém a apresentação das salas
   await page.getByRole("button", { name: "Fechar", exact: true }).last().click();
   await expect(board.getByRole("heading", { name: "Placar final" })).toBeVisible();
   await expect(board.getByLabel("Escolha do voto")).toHaveCount(0);
+  await page.locator("[data-game-actions]").getByRole("button", { name: "Ver resultado", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Resultado da partida" })).toBeVisible();
 });
+
+for (const moduleId of ["dixit", "secret-hitler", "spyfall"] as const) {
+  test(`${socialSettings[moduleId].title}: reabre o resultado pela barra da mesa`, async ({ page }) => {
+    const name = socialSettings[moduleId].title;
+    const { minPlayers, defaults: options } = gameDefinitions[moduleId];
+    const driver = gameDriver(moduleId);
+    const code = "ABCDEF654321";
+    const setup = Array.from({ length: minPlayers }, (_, seat) => ({
+      name: seat === 0 ? "Ana" : `Bot ${seat}`,
+      kind: "human" as const,
+    }));
+    const initial = driver.create({ setup, options }, "Ana");
+    upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", moduleId, slug: moduleId, name };
+    loveRoom = gameRoomSchema.parse({
+      id: matchId, code, game: moduleId, rulesVersion: driver.rulesVersion, version: 2,
+      capacity: setup.length, options, hostId: id, development: true, status: "finished",
+      participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
+      state: { ...socialViewSchema.parse(driver.projectFor(initial, 0)), phase: "over", winners: [0], choices: [] },
+    });
+    await page.goto(`/jogos/${moduleId}?partida=${code}`);
+    const result = page.getByRole("dialog", { name: "Resultado da partida" });
+    await expect(result).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(result).toBeHidden();
+    const board = page.getByTestId(`${moduleId}-table`);
+    await board.locator("[data-game-actions]").getByRole("button", { name: "Ver resultado", exact: true }).click();
+    await expect(result).toBeVisible();
+  });
+}
 
 for (const moduleId of socialIds) {
   test(`${socialSettings[moduleId].title}: mesa social usa a lateral do Flip 7 e confirma ações`, async ({ page, isMobile }) => {
@@ -2300,7 +2385,10 @@ test("Coup: declara a ação ao clicar na própria influência", async ({ page }
   await duque.click();
   await expect.poll(() => gameCommands[0]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "tax" });
 
+  const rest = (await capitao.boundingBox())!;
   await capitao.click();
+  await expect(capitao).toHaveAttribute("aria-pressed", "true");
+  expect(rest.y - (await capitao.boundingBox())!.y).toBeCloseTo(rest.height / 6, 0);
   await expect(bar.getByRole("status")).toHaveText(/^Quem vai ser o alvo\? · Roubar/);
   expect(gameCommands).toHaveLength(1);
   await seats.getByRole("button", { name: "Escolher Caio" }).click();

@@ -12,22 +12,22 @@ import { Button } from "@/components/ui/button";
 import { classic, modern, loveRoles } from "./love-card";
 import { LoveScene } from "./love-scene";
 
-type Props = { header?: TableHeader; version: number; motion?: TableMotionOptions; isReplay?: boolean; replayControls?: ReactNode; state: LoveView; busy: boolean; play: (action: LoveAction) => Promise<void>; viewerSeat?: number; participants: MatchParticipant[]; onAnimating?: (busy: boolean) => void };
+type Props = { header?: TableHeader; version: number; motion?: TableMotionOptions; isReplay?: boolean; replayControls?: ReactNode; resultControl?: ReactNode; state: LoveView; busy: boolean; play: (action: LoveAction) => Promise<void>; viewerSeat?: number; participants: MatchParticipant[]; onAnimating?: (busy: boolean) => void };
 type Play = Extract<LoveAction, { type: "play" }>;
 
 export function LoveTable(props: Props) {
   return <LoveDecision {...props} />;
 }
 
-function LoveDecision({ state, busy, play, viewerSeat, participants, onAnimating, header, replayControls, version, motion = {}, isReplay = false }: Props) {
+function LoveDecision({ state, busy, play, viewerSeat, participants, onAnimating, header, replayControls, resultControl, version, motion = {}, isReplay = false }: Props) {
   const [moving, setMoving] = useState(false);
-  const [card, setCard] = useState<number | null>(null);
+  const [cardIndex, setCardIndex] = useState<number | null>(null);
   const [target, setTarget] = useState<number | null>(null);
   const [chosen, setChosen] = useState<number[]>([]);
   const decisionKey = `${motion.scope ?? ""}:${viewerSeat ?? "public"}:${version}`;
   const [decision, setDecision] = useState(decisionKey);
   if (decision !== decisionKey) {
-    setDecision(decisionKey); setCard(null); setTarget(null); setChosen([]);
+    setDecision(decisionKey); setCardIndex(null); setTarget(null); setChosen([]);
   }
   const names = state.mode === "classic" ? classic : modern;
   const me = viewerSeat === undefined ? undefined : state.players[viewerSeat];
@@ -36,6 +36,7 @@ function LoveDecision({ state, busy, play, viewerSeat, participants, onAnimating
   const keeps = legal.filter(action => action.type === "keep");
   const myTurn = state.phase === "playing" && viewerSeat === state.turn && legal.length > 0;
   const hand = me?.hand ?? [];
+  const card = cardIndex === null ? null : hand[cardIndex] ?? null;
   const selected = plays.filter(action => action.card === card);
   const targets = [...new Set(selected.flatMap(action => action.target === undefined ? [] : [action.target]))];
   const guesses = [...new Set(selected.filter(action => action.target === target).flatMap(action => action.guess === undefined ? [] : [action.guess]))];
@@ -61,13 +62,14 @@ function LoveDecision({ state, busy, play, viewerSeat, participants, onAnimating
     : state.pending && myTurn ? chosen.length ? "Toque nas cartas restantes na ordem de devolução ao fundo." : "Escolha a carta que deseja manter."
     : card === null ? "" : target === null && targets.length ? "Toque no jogador que receberá a carta." : guesses.length ? "Qual carta você acha que ele tem?" : "";
 
-  function chooseCard(value: number) {
+  function chooseCard(index: number) {
     if (busy || moving) return;
+    const value = hand[index];
     const actions = plays.filter(action => action.card === value);
     if (actions.length === 1 && actions[0].target === undefined) { void play(actions[0]); return; }
     const guardTargets = value === 1 ? [...new Set(actions.flatMap(action => action.target === undefined ? [] : [action.target]))] : [];
-    setCard(card === value ? null : value);
-    setTarget(card !== value && guardTargets.length === 1 ? guardTargets[0] : null);
+    setCardIndex(cardIndex === index ? null : index);
+    setTarget(cardIndex !== index && guardTargets.length === 1 ? guardTargets[0] : null);
   }
   function chooseTarget(seat: number) {
     if (busy || moving) return;
@@ -92,7 +94,7 @@ function LoveDecision({ state, busy, play, viewerSeat, participants, onAnimating
   });
   const submitGuess = (guess: number) => {
     const action = selected.find(action => action.target === target && action.guess === guess);
-    if (action && !busy && !moving) { setCard(null); setTarget(null); void play(action); }
+    if (action && !busy && !moving) { setCardIndex(null); setTarget(null); void play(action); }
   };
   const canAdvance = !busy && !moving && legal.some(action => action.type === "next");
   const draw = () => { if (canAdvance) void play({ type: "next" }); };
@@ -102,16 +104,17 @@ function LoveDecision({ state, busy, play, viewerSeat, participants, onAnimating
     { id: "next", label: "Próxima rodada", run: !replayControls && canAdvance ? draw : undefined },
   ]);
   const [continueShortcut, nextShortcut] = actionBarSettings.shortcuts.map(shortcut => shortcut.key);
-  const actionBar = isReplay && !replayControls ? null : replayControls ? <GameActionBar contained wide>{replayControls}</GameActionBar> : <GameActionBar contained
+  const actionBar = isReplay && !replayControls ? null : replayControls ? <GameActionBar contained wide>{replayControls}</GameActionBar> :
+    resultControl ? <GameActionBar contained inlineStatus status={status}>{resultControl}</GameActionBar> : <GameActionBar contained
     settings={actionBarSettings} status={moving ? "Movendo cartas" : instruction || status}>
       {canContinue && <GameShortcutButton label="Continuar" shortcut={continueShortcut} disabled={busy || moving} onClick={continueInspection} />}
       {canAdvance && <GameShortcutButton label="Próxima rodada" shortcut={nextShortcut} onClick={draw} />}
-      {(card !== null || chosen.length > 0) && <Button size="icon-sm" variant="secondary" aria-label="Cancelar escolha" onClick={() => { setCard(null); setTarget(null); setChosen([]); }}><X className="size-4" /></Button>}
+      {(card !== null || chosen.length > 0) && <Button size="icon-sm" variant="secondary" aria-label="Cancelar escolha" onClick={() => { setCardIndex(null); setTarget(null); setChosen([]); }}><X className="size-4" /></Button>}
       {chosen.length > 0 && <p className="text-xs text-muted">Manter: {names[hand[chosen[0]]]}{chosen.length > 1 && ` · Devolver: ${chosen.slice(1).map(index => names[hand[index]]).join(", ")}`}</p>}
       {card !== null && <p className="max-w-sm text-xs text-muted">{loveRoles[names[card]].effect}</p>}
     </GameActionBar>;
-  return <LoveScene header={header} actions={actionBar} version={version} motion={motion} isReplay={isReplay} chosen={chosen} disabled={busy || moving} view={state} viewer={viewerSeat} participants={participants} selected={card} target={target} labels={labels} onAnimating={value => { setMoving(value); onAnimating?.(value); }}
-      onCard={index => state.pending ? chooseKeep(index) : chooseCard(hand[index])} onSeat={chooseTarget} eligible={busy || moving ? [] : targets}
+  return <LoveScene header={header} actions={actionBar} version={version} motion={motion} isReplay={isReplay} chosen={chosen} disabled={busy || moving} view={state} viewer={viewerSeat} participants={participants} selected={cardIndex} target={target} labels={labels} onAnimating={value => { setMoving(value); onAnimating?.(value); }}
+      onCard={index => state.pending ? chooseKeep(index) : chooseCard(index)} onSeat={chooseTarget} eligible={busy || moving ? [] : targets}
       guesses={target !== null ? guesses.map(value => ({ value, label: `Adivinhar ${value} · ${names[value]}` })) : []} onGuess={submitGuess}
       canDraw={canAdvance}
       deckLabel={state.phase === "summary" && legal.some(a => a.type === "next") ? "Distribuir próxima rodada" : "Baralho"}

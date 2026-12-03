@@ -13,7 +13,7 @@ import { TargetPicker, type PlayerTargetSelection } from "../player-target-picke
 import { shortcutLabel, useGameActionBar } from "../use-game-action-bar";
 import { useStoredFlag } from "../use-stored-flag";
 import { playerProfile } from "../player-name";
-import { CardDeck, CardFaces, CardHand, GameCard, PlayerSeat, SeatSpeech, TokenPile } from "../table-2d/components";
+import { CardDeck, CardFaces, CardHand, GameCard, LocalPlayerSeat, PlayerSeat, SeatSpeech, TokenPile } from "../table-2d/components";
 import { GameTable, TableMotionLayer } from "../table-2d/layout";
 import { OvalTable } from "../table-2d/oval-table";
 import type { TableMotionOptions } from "../table-2d/motion";
@@ -266,7 +266,7 @@ function CoinPiece({ style }: { style: CSSProperties }) {
     className="pointer-events-none absolute h-auto w-7 select-none" style={style} />;
 }
 
-function CoupSeat({ state, participants, seat, coins, playing, play, targeting, compact, children }: {
+function CoupSeat({ state, participants, seat, coins, playing, play, targeting, compact, local, children }: {
   state: SocialView;
   participants: Parameters<typeof playerProfile>[0];
   seat: number;
@@ -275,14 +275,17 @@ function CoupSeat({ state, participants, seat, coins, playing, play, targeting, 
   play?: LastPlay;
   targeting?: PlayerTargetSelection;
   compact?: boolean;
+  local?: boolean;
   children: ReactNode;
 }) {
   const player = state.players[seat];
   const current = playing && state.turn === seat;
   const profile = playerProfile(participants, seat, player.name);
   const target = targeting?.seats.includes(seat) ? targeting : undefined;
+  const Seat = local ? LocalPlayerSeat : PlayerSeat;
   return (
-    <PlayerSeat profile={profile} seat={seat} current={current} inactive={!player.active} number
+    <Seat label="Sua mão" regionClassName="max-sm:[--coup-card-width:clamp(3.5rem,17cqi,4.5rem)]"
+      profile={profile} seat={seat} current={current} inactive={!player.active} number
       chosen={targeting?.selected === seat} choose={target ? () => target.choose(seat) : undefined}
       className={compact ? "w-full max-w-48 gap-1 p-1" : undefined}
       identityClassName="[contain:inline-size] max-sm:[&>span]:leading-4"
@@ -297,7 +300,7 @@ function CoupSeat({ state, participants, seat, coins, playing, play, targeting, 
           {children}
         </CardHand>
       </div>
-    </PlayerSeat>
+    </Seat>
   );
 }
 
@@ -328,7 +331,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   const proof = court.cardEvents?.find(event => event.kind === "proof");
   const liveLayout = !replaying && (playing || state.phase === "over");
   useCoupTableMotion(boardRef, court, state, ownSeat, liveLayout || replaying, onAnimating, motion, playing && !replaying);
-  const [targetPrompt, setTargetPrompt] = useState<{ step: number; action: string; selected: number | null }>();
+  const [targetPrompt, setTargetPrompt] = useState<{ step: number; action: string; selected: number | null; cardIndex?: number }>();
   if (targetPrompt && targetPrompt.step !== state.step) setTargetPrompt(undefined);
   const [bubbleStep, setBubbleStep] = useState({ step: state.step, showCompleted: false });
   if (bubbleStep.step !== state.step) {
@@ -384,11 +387,12 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
     const targeted = options.length > 1;
     const selected = action?.id === entry.id;
     const available = Boolean(direct || targeted);
-    const run = busy || !available ? undefined : () => {
+    const run = busy || !available ? undefined : (cardIndex?: number) => {
       if (direct) {
         setTargetPrompt(undefined);
         choose(direct);
-      } else setTargetPrompt(selected ? undefined : { step: state.step, action: entry.id, selected: null });
+      } else setTargetPrompt(selected && (cardIndex === undefined || cardIndex === targetPrompt?.cardIndex)
+        ? undefined : { step: state.step, action: entry.id, selected: null, cardIndex });
     };
     return { ...entry, available, targeted, selected, run };
   });
@@ -452,34 +456,33 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   };
   const ownPlayer = ownSeat === undefined ? undefined : court.seats[ownSeat];
   const hand = ownSeat !== undefined && ownPlayer ? (
-    <section aria-label="Sua mão" className="pointer-events-auto max-w-full max-sm:[--coup-card-width:clamp(3.5rem,17cqi,4.5rem)]">
-      <CoupSeat state={state} participants={participants} seat={ownSeat} coins={ownPlayer.coins} playing={playing} play={visiblePlay}>
-        {court.ownHand.map((role, index) => {
-          const choice = answeringChallenge ? undefined : choices.find(option => option.key === `card:${index}`);
-          if (choice) {
-            const key = shortcut(choice.key);
-            return (
-              <GameCard key={index} label={role} aria-keyshortcuts={key} title={key ? `${role} (${shortcutLabel(key)})` : role} data-coup-hidden data-table-stacked disabled={busy} onChoose={() => choose(choice)}
-                className={cn(cardShape, "p-0")}>
-                <InfluenceArt role={role} />
-              </GameCard>
-            );
-          }
-          const playable = onTurn ? actions.find(entry => entry.role === role && entry.available) : undefined;
-          if (!playable) return <GameCard key={index} label={role} data-coup-hidden data-table-stacked className={cardShape}><InfluenceArt role={role} /></GameCard>;
-          const key = canConfigure ? shortcut(playable.id) : undefined;
-          const label = `${role} · ${coupActionLabels[playable.id]}`;
+    <CoupSeat local state={state} participants={participants} seat={ownSeat} coins={ownPlayer.coins} playing={playing} play={visiblePlay}>
+      {court.ownHand.map((role, index) => {
+        const choice = answeringChallenge ? undefined : choices.find(option => option.key === `card:${index}`);
+        if (choice) {
+          const key = shortcut(choice.key);
           return (
-            <GameCard key={index} label={label} aria-keyshortcuts={key} title={key ? `${label} (${shortcutLabel(key)})` : label}
-              data-coup-hidden data-table-stacked disabled={busy} onChoose={() => playable.run?.()}
+            <GameCard key={index} label={role} aria-keyshortcuts={key} title={key ? `${role} (${shortcutLabel(key)})` : role} data-coup-hidden data-table-stacked inHand disabled={busy} onChoose={() => choose(choice)}
               className={cn(cardShape, "p-0")}>
               <InfluenceArt role={role} />
             </GameCard>
           );
-        })}
-        <RevealedInfluences roles={ownPlayer.revealed} />
-      </CoupSeat>
-    </section>
+        }
+        const playable = onTurn ? actions.find(entry => entry.role === role && entry.available) : undefined;
+        if (!playable) return <GameCard key={index} label={role} data-coup-hidden data-table-stacked inHand className={cardShape}><InfluenceArt role={role} /></GameCard>;
+        const key = canConfigure ? shortcut(playable.id) : undefined;
+        const label = `${role} · ${coupActionLabels[playable.id]}`;
+        return (
+          <GameCard key={index} label={label} aria-keyshortcuts={key} title={key ? `${label} (${shortcutLabel(key)})` : label}
+            data-coup-hidden data-table-stacked inHand selected={playable.targeted ? playable.selected && targetPrompt?.cardIndex === index : undefined}
+            disabled={busy} onChoose={() => playable.run?.(index)}
+            className={cn(cardShape, "p-0")}>
+            <InfluenceArt role={role} />
+          </GameCard>
+        );
+      })}
+      <RevealedInfluences roles={ownPlayer.revealed} />
+    </CoupSeat>
   ) : undefined;
 
   const table = (
@@ -547,7 +550,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                     <li key={id} className="min-w-0">
                       <Button variant="ghost" disabled={!run} aria-keyshortcuts={run && !targeting ? key : undefined}
                         aria-labelledby={labelId} aria-describedby={`${labelId}-description`}
-                        aria-pressed={targeted ? selected : undefined} onClick={run}
+                        aria-pressed={targeted ? selected : undefined} onClick={run && (() => run())}
                         className={cn(
                           "grid w-full grid-cols-[3rem_minmax(0,1fr)] items-start justify-start gap-2 overflow-hidden rounded-xl p-2 text-left text-foreground disabled:opacity-100",
                           "@[47rem]/coup:grid-cols-[3rem_calc(var(--coup-guide-width)-4.5rem-2*var(--border-width-hairline))]",

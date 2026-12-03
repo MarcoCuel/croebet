@@ -65,7 +65,7 @@ export function LoveScene({ view, viewer, participants, selected, target, labels
   function showCard(item: TableCardSnapshot, onChoose?: () => void, label?: string, active?: boolean, rank?: number) {
     const hidden = item.hidden || item.value < 0;
     return <GameCard key={item.id} data-table-card={item.id} data-table-hidden={hidden || undefined} className={shape}
-      label={label ?? item.label ?? (hidden ? "Carta oculta" : `${item.value} · ${names[item.value]}`)} onChoose={onChoose} disabled={disabled} selected={active}>
+      label={label ?? item.label ?? (hidden ? "Carta oculta" : `${item.value} · ${names[item.value]}`)} inHand={active !== undefined} onChoose={onChoose} disabled={disabled} selected={active}>
       {faces(hidden ? undefined : item.value)}
       {rank !== undefined && <span className="absolute right-1 top-1 rounded bg-background px-1.5 text-xs font-semibold">{rank}</span>}
     </GameCard>;
@@ -116,11 +116,11 @@ export function LoveScene({ view, viewer, participants, selected, target, labels
           <CardHand data-table-anchor={`hand:${seat}`} aria-label={local ? "Sua mão" : `Cartas de ${player.name}`} className="min-h-4 max-w-full gap-1">
             {cards.map((item, index) => staged.has(item.id) ? null : showCard(item,
               local && labels[index] && !guesses.length ? () => onCard(index) : undefined,
-              local && !guesses.length ? labels[index] : undefined, local && (item.value === selected || chosen.includes(index)),
+              local && !guesses.length ? labels[index] : undefined, local ? selected === index || chosen.includes(index) : undefined,
               local && chosen.includes(index) ? chosen.indexOf(index) + 1 : undefined))}
           </CardHand>
           {local && guesses.length > 0 && <CardHand crowded count={guesses.length} data-lenis-prevent aria-label="Palpites">
-            {guesses.map(guess => <GameCard key={guess.value} label={guess.label} disabled={disabled} onChoose={() => onGuess(guess.value)} className={shape}>{faces(guess.value)}</GameCard>)}
+            {guesses.map(guess => <GameCard key={guess.value} label={guess.label} disabled={disabled} onChoose={() => onGuess(guess.value)} className={cn(shape, "hover:z-20 focus-visible:z-20")}>{faces(guess.value)}</GameCard>)}
           </CardHand>}
         </div>
       </PlayerSeat>;

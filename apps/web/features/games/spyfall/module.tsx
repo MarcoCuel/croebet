@@ -170,7 +170,7 @@ export function SpyfallBoard({ state, participants, busy = false, play }: {
   </div>;
 }
 
-function Table({ game, room, busy, controls, exit, play, replayControls, audio }: GameTableProps) {
+function Table({ game, room, busy, controls, exit, play, replayControls, resultControl, audio }: GameTableProps) {
   const state = spyfallViewSchema.parse(room.state);
   const mode = state.mode === "extended" ? "Expandido" : "Clássico";
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span><Badge variant="secondary">{mode}</Badge><Badge>Desenvolvimento</Badge></>;
@@ -184,6 +184,7 @@ function Table({ game, room, busy, controls, exit, play, replayControls, audio }
       </MatchHeader>
       {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
       <SpyfallBoard state={state} participants={room.participants} busy={busy} play={room.status === "playing" && !replayControls ? play : undefined} />
+      {resultControl && <GameActionBar contained>{resultControl}</GameActionBar>}
     </div>
   </GameTableLayout>;
 }

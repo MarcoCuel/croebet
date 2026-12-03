@@ -83,16 +83,14 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  if(code && !room)return error?<div role="alert" className="space-y-4"><p>{error}</p><Button variant="secondary" onClick={()=>{setError("");void refresh().catch(e=>setError(e instanceof Error?e.message:"Não foi possível abrir a partida."));}}>Tentar novamente</Button></div>:<Skeleton className="min-h-96 w-full" aria-label="Carregando partida"/>;
  if(replaying && room && room.status!=="lobby")return <GameReplay game={game} code={room.code} room={room} onClose={()=>setReplaying(false)}/>;
  const disconnected=room?.status==="playing" && connectionEpoch>=0 && !connected;
- const resultInActionBar=room?.game==="coup";
- const result=room?.status==="finished" && !presentation.managesLive && !(resultInActionBar && playback.animating)
-  ? <MatchResult key={room.code} room={room} result={presentation.result(room)} onReplay={room.participants.some(person=>person.userId===userId) || (room.development && room.hostId===userId) ? ()=>setReplaying(true) : undefined} triggerVariant={resultInActionBar?"default":"secondary"}/>
+ const result=room?.status==="finished" && !presentation.managesLive && !playback.animating
+  ? <MatchResult key={room.code} room={room} result={presentation.result(room)} onReplay={room.participants.some(person=>person.userId===userId) || (room.development && room.hostId===userId) ? ()=>setReplaying(true) : undefined}/>
   : null;
  return <div className="space-y-4">
  {development && (!room || room.status==="lobby") && <LobbyScreen key={room?.id ?? "new"} development game={game} rankings={rankings} initial={{revision:code,match:null,lobby:room?.status==="lobby"?room:null,directory:{items:[],joined:[],owned:null,active:null},items:[],error:"",unavailable:false}} onTestOpen={setRoom} onTestStarted={openTest}/>}
  {room?.status==="abandoned" && <p role="status">{development?"Teste encerrado.":"Partida encerrada."}</p>}
  {room?.status==="playing" && !development && <CancellationNotice match={room}/>}
- {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || playback.animating || (!presentation.managesLive && !connected)} controls={controls} exit={exit ?? (!development ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : null)} play={play} onAnimating={playback.setPresentationBusy} tableMotion={table2D?{scope:`${room.code}:${Math.max(0,connectionEpoch)}:${playback.motionEpoch}:${disconnected?"offline":"online"}`}:undefined} audio={audio} resultControl={resultInActionBar?result:undefined}/>}
- {!resultInActionBar && result}
+ {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || playback.animating || (!presentation.managesLive && !connected)} controls={controls} exit={exit ?? (!development ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : null)} play={play} onAnimating={playback.setPresentationBusy} tableMotion={table2D?{scope:`${room.code}:${Math.max(0,connectionEpoch)}:${playback.motionEpoch}:${disconnected?"offline":"online"}`}:undefined} audio={audio} resultControl={result}/>}
  {error && <p role="alert" className="text-sm text-danger">{error}</p>}
  </div>;
 }
