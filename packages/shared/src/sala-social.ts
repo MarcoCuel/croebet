@@ -52,9 +52,14 @@ export const coupReactionSecondsSchema = z.enum(["10", "15", "20", "30"]).defaul
 export const coupOptionsSchema = socialOptionsSchema.extend({
   reactionSeconds: coupReactionSecondsSchema,
 });
-export const investigationOptionsSchema = z.object({
+export const investigationV2OptionsSchema = z.object({
   mode: z.enum(["investigation", "investigation-expanded"]),
   brutal: z.literal(false).default(false),
+}).strict();
+export const investigationOptionsSchema = investigationV2OptionsSchema.extend({
+  minutes: z.enum(["3", "5", "8", "10", "15"]).default("8"),
+  rounds: z.enum(["1", "3", "5", "10"]).default("5"),
+  roles: z.boolean().default(true),
 }).strict();
 export function investigationMaxPlayers(mode: z.infer<typeof investigationOptionsSchema>["mode"]) {
   return mode === "investigation-expanded" ? 12 : 8;
@@ -112,6 +117,16 @@ export const socialViewSchema = z
     locations: z.array(z.string()),
     notes: z.array(z.string()),
     hand: z.array(z.number().int()),
+    investigation: z.object({
+      totalRounds: z.number().int().positive(),
+      remaining: z.number().nonnegative(),
+      serverNow: z.number(),
+      paused: z.boolean(),
+      accused: seat.nullable(),
+      submitted: z.array(seat),
+      eligible: z.number().int().nonnegative(),
+      expanded: z.boolean(),
+    }).strict().optional(),
     coup: z.object({
       deckCount: z.number().int().nonnegative(),
       ownHand: z.array(z.string()),

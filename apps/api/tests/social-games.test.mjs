@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gameDriver } from "../dist/modules/games/registry.js";
-import { socialIds, socialSettings, gameDefinitions, socialViewSchema } from "@croebet/shared";
-function setup(id, n = socialSettings[id].min, options = gameDefinitions[id].defaults) {
+import { gameDriver as currentGameDriver, gameDriverForVersion } from "../dist/modules/games/registry.js";
+import { socialIds, socialSettings, gameDefinitions, gameDefinitionForVersion, socialViewSchema } from "@croebet/shared";
+const gameDriver = id => id === "spyfall" ? gameDriverForVersion(id, 2) : currentGameDriver(id);
+function setup(id, n = socialSettings[id].min, options = (id === "spyfall" ? gameDefinitionForVersion(id, 2) : gameDefinitions[id]).defaults) {
   return gameDriver(id).create(
     {
       setup: Array.from({ length: n }, (_, i) => ({

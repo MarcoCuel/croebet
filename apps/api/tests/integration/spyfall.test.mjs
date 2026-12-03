@@ -31,7 +31,7 @@ test("PostgreSQL Spyfall v1 preserva escolhas lacradas em concorrência, retomad
   await assert.rejects(createMatch(pool, ...host, { ...input, development: false }), { code: "DEVELOPMENT_ONLY" });
   await assert.rejects(createMatch(pool, ...first, input), { code: "ADMIN_ONLY" });
   const lobby = await createMatch(pool, ...host, input);
-  assert.equal(lobby.rulesVersion, 2);
+  assert.equal(lobby.rulesVersion, 3);
   // Simulate a lobby that was already open before the release.
   await pool.query("update game_matches set rules_version=1, options=$2 where id=$1", [lobby.id, { mode: "standard", phaseSeconds: "60" }]);
   const start = version => lobbyAction(pool, ...host, lobby.code, "start", { commandId: randomUUID(), expectedVersion: version });
@@ -89,5 +89,56 @@ test("PostgreSQL Spyfall v1 preserva escolhas lacradas em concorrência, retomad
     assert.deepEqual(state.legalActions, []);
     assert.equal("protocol" in state, false);
     if (state.stage !== "result") assert.equal(state.verdict, null);
+  }
+});
+
+test("PostgreSQL Spyfall v3: votos concorrentes, reconexão privada e replay público", async t => {
+  assert.ok(process.env.TEST_DATABASE_URL);
+  const { pool } = createDatabase(process.env.TEST_DATABASE_URL);
+  t.after(() => pool.end());
+  assert.equal((await pool.query("select environment from application_environment where id=1")).rows[0]?.environment, "test");
+  const actors = [];
+  for (let i = 0; i < 4; i++) {
+    const name = `SpyDesk_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
+    const { rows: [{ id }] } = await pool.query("insert into users(username,display_name,password_hash,role) values($1,$1,'test',$2) returning id", [name, i === 0 ? "admin" : "user"]);
+    const session = tokenHash(randomUUID());
+    await pool.query("insert into sessions(token_hash,user_id,expires_at,idle_expires_at) values($1,$2,now()+interval '1 day',now()+interval '1 day')", [session, id]);
+    actors.push([id, session]);
+  }
+  const [host] = actors;
+  const lobby = await createMatch(pool, ...host, { requestId: randomUUID(), game: "spyfall", capacity: 4, development: true, options: { mode: "investigation", rounds: "1" } });
+  assert.equal(lobby.rulesVersion, 3);
+  for (const [id, session] of actors.slice(1)) {
+    await inviteLobbyPlayer(pool, ...host, lobby.code, id);
+    await lobbyAction(pool, id, session, lobby.code, "join", { commandId: randomUUID() });
+  }
+  for (const [id] of actors) await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')", [randomUUID(), lobby.id, id]);
+  let room = (await getRoomSync(pool, host[0], lobby.code)).room;
+  await lobbyAction(pool, ...host, lobby.code, "start", { commandId: randomUUID(), expectedVersion: room.version });
+  room = (await getRoomSync(pool, host[0], lobby.code)).room;
+  const submit = (seat, key, version = room.version, commandId = randomUUID()) => commandMatch(pool, ...actors[seat], lobby.code, { commandId, expectedVersion: version, action: { type: "social-choice", game: "spyfall", seat, key } });
+  await submit(2, "pause");
+  room = (await getRoomSync(pool, host[0], lobby.code)).room;
+  assert.equal(room.state.deadline, null); assert.equal(room.state.investigation.paused, true);
+  await submit(1, "resume");
+  room = (await getRoomSync(pool, host[0], lobby.code)).room;
+  const accused = 3;
+  await submit(0, `accuse:${accused}`);
+  const views = await Promise.all(actors.map(([id]) => getRoomSync(pool, id, lobby.code)));
+  room = views[0].room;
+  const keys = [1, 2].map(seat => views[seat].room.state.choices.find(c => c.key.endsWith(":yes")).key);
+  const commandId = randomUUID();
+  await Promise.all([submit(2, keys[1]), submit(1, keys[0], room.version, commandId), submit(1, keys[0], room.version, commandId)]);
+  const sync = await getRoomSync(pool, host[0], lobby.code, room.version);
+  assert.equal(sync.reset, true); assert.deepEqual(sync.frames, []);
+  assert.equal(sync.room.status, "finished");
+  await assert.rejects(submit(1, keys[0]), error => ["VERSION_CONFLICT", "MATCH_FINISHED"].includes(error.code));
+  const { rows: [{ game_id: gameId }] } = await pool.query("select game_id from game_matches where id=$1", [lobby.id]);
+  const replay = await readMatchReplay(pool, gameId, lobby.id, 0, 100);
+  for (const frame of replay.frames) {
+    assert.deepEqual(frame.state.notes, []); assert.deepEqual(frame.state.choices, []);
+    assert.equal("votes" in frame.state, false);
+    assert.ok(["start", "step"].includes(frame.action.type));
+    if (["discuss", "vote"].includes(frame.state.phase)) assert.ok(!frame.state.board.some(line => line.startsWith("Local:")));
   }
 });

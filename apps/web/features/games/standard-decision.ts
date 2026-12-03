@@ -17,6 +17,13 @@ export function standardDecision(state: unknown, viewerSeat?: number): { seat: n
     const social = socialViewSchema.safeParse(state);
     if (!social.success || !social.data.choices.length) return null;
     const { game, turn, choices, round, step } = social.data;
+    if (social.data.investigation) {
+      if (social.data.phase === "discuss") return null;
+      const vote = choices.find(choice => choice.key.startsWith("vote:"));
+      return vote && viewerSeat !== undefined
+        ? { seat: viewerSeat, key: vote.key.split(":").slice(0, 3).join(":") }
+        : { seat: turn, key: `${round}:${social.data.phase}:${step}` };
+    }
     // A timed Coup reaction belongs to every eligible viewer, not just state.turn.
     const reaction = game === "coup" ? choices[0].key.split("@")[1] : undefined;
     if (reaction && viewerSeat !== undefined) return { seat: viewerSeat, key: reaction };

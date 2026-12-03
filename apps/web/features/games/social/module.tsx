@@ -19,6 +19,7 @@ import { playerProfile } from "../player-name";
 import type { PlayerTargetSelection } from "../player-target-picker";
 import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { CoupCoinCount, CoupTable, formatCoupHistory } from "./coup-table";
+import { SpyfallDesk } from "./spyfall-desk";
 import { DixitCard } from "./face";
 
 const rules = {
@@ -40,7 +41,7 @@ const rules = {
     "Liberais vencem com cinco políticas liberais ou se eliminarem Hitler. Fascistas vencem com seis políticas fascistas ou se Hitler for eleito chanceler com três ou mais políticas fascistas promulgadas.",
   ],
   spyfall: [
-    "Quem conhece o local faz perguntas sem entregá-lo. Quem responde escolhe a próxima pessoa, sem devolver a pergunta a quem acabou de perguntar.",
+    "Conversem livremente pelo Discord. A interface não controla perguntas, respostas ou turnos. Marcações de locais e suspeitas são privadas e reiniciam a cada rodada.",
     "Cada pessoa pode iniciar uma acusação durante o relógio. O acusado se abstém e a decisão exige unanimidade. Quando o tempo acaba, há uma última oportunidade de acusar.",
     "Espiões também podem arriscar um palpite sobre o local. No Expandido com seis pessoas ou mais, os dois espiões se conhecem e a investigação segue enquanto um deles permanecer na rodada.",
   ],
@@ -83,7 +84,7 @@ function Players({ state, participants, ownSeat, playing, targeting }: {
     {state.players.map((player, seat) => {
       const coupSeat = state.coup?.seats[seat];
       return <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
-        current={playing && state.turn === seat} inactive={!player.active}
+        current={playing && !state.investigation && state.turn === seat} inactive={!player.active}
         compact={state.game === "coup" && state.players.length > 6} targeting={targeting}
         bot={!coupSeat && player.kind !== "human"}
         detail={!coupSeat && <>{seat === ownSeat && "Você · "}{player.detail}</>}
@@ -195,6 +196,15 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
       history={history} header={header} renderPlayers={renderPlayers} />;
   }
 
+  if (state.investigation) return <GameTableLayout aside={renderPlayers()} history={history}>
+    <section aria-label="Mesa de Spyfall" className="grid min-w-0 gap-4" data-testid="spyfall-table">
+      {header}
+      {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
+      <SpyfallDesk key={`${state.round}:${ownSeat}`} state={state} seat={ownSeat} busy={busy} play={playing ? play : undefined} />
+      {resultControl && <GameActionBar contained>{resultControl}</GameActionBar>}
+    </section>
+  </GameTableLayout>;
+
   return <GameTableLayout aside={renderPlayers()} history={history}>
     <section aria-label={`Mesa de ${name}`} className="grid min-w-0 gap-4" data-testid={`${state.game}-table`}>
       {header}
@@ -238,7 +248,7 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
 function Table({ game, room, viewerId, busy, controls, exit, play, replayControls, replayDelay, tableMotion, onAnimating, audio, resultControl }: GameTableProps) {
   const state = socialViewSchema.parse(room.state);
   const ownSeat = room.participants.find(person => person.userId === viewerId)?.seat;
-  const labels = gameSettingLabels(getGameDefinition(room.game)!, room.options);
+  const labels = gameSettingLabels(getGameDefinition(room.game, room.options)!, room.options);
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>
     {labels.map(label => <Badge key={label} variant="secondary">{label}</Badge>)}
     {room.development && <Badge>Desenvolvimento</Badge>}

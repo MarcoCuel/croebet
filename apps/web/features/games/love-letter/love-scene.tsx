@@ -36,7 +36,6 @@ type Props = Pick<ComponentProps<typeof CardTable>, "header" | "actionBar" | "is
 };
 
 const shape = "aspect-[586/888] w-(--table-card-width)";
-const artClass = "absolute inset-0 size-full rounded-none";
 const coinArtwork = "/games/love-letter/coin.png";
 const reserveSize = "h-12 w-10 shrink-0 sm:h-16 sm:w-16";
 
@@ -63,9 +62,9 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
     !isReplay && view.log.length === 1);
 
   const names = view.mode === "classic" ? classic : modern;
-  const back = <LoveCard mode={view.mode} className={artClass} decorative />;
+  const back = <LoveCard mode={view.mode} fill decorative />;
   const faces = (value?: number) => <CardFaces back={back}
-    front={value !== undefined && value >= 0 ? <LoveCard mode={view.mode} value={value} className={artClass} decorative /> : undefined} />;
+    front={value !== undefined && value >= 0 ? <LoveCard mode={view.mode} value={value} fill decorative /> : undefined} />;
   const staged = new Set(model.staging.map(card => card.id));
 
   function showCard(item: TableCardSnapshot, options?: {
@@ -92,7 +91,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
       inactive={player.out} chosen={targeting?.selected === seat} targetLabel={`Escolher jogador ${player.name}`}
       choose={targeting?.seats.includes(seat) ? () => targeting.choose(seat) : undefined} number
       className={cn("w-full [--table-card-height:calc(var(--table-card-width)*888/586)]", local
-        ? "[--table-card-width:clamp(3.5rem,min(16vw,15dvh),8rem)] sm:[--table-card-width:clamp(5.5rem,min(13vw,15dvh),8rem)]"
+        ? "[--table-card-width:clamp(3.5rem,min(16vw,14dvh),8rem)] sm:[--table-card-width:clamp(5.5rem,min(13vw,14dvh),8rem)]"
         : "[--table-card-width:clamp(2rem,9cqi,2.75rem)] sm:[--table-card-width:clamp(2.5rem,5.6cqi,4.75rem)]")}
       identityClassName="justify-center [contain:inline-size]"
       summary={<span role="img" aria-label={`${player.tokens} de ${tokenGoal} fichas para vencer`}>
@@ -140,7 +139,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
       count: view.players.length, localSeat: viewer,
       centerSpace: <><span className={shape} /><span className={reserveSize} /></>,
       seat: seat => renderSeat(seat, false),
-      center: <div className="pointer-events-auto grid max-w-full justify-items-center gap-2">
+      center: <div className="pointer-events-auto grid max-w-full justify-items-center gap-2 @[47rem]/table-oval:-translate-y-4">
         <div className="flex items-center justify-center gap-2 sm:gap-4">
           <CardDeck count={view.deckCount} label={nextRound ? "Distribuir próxima rodada" : "Baralho"} className={shape} onChoose={nextRound}>
             {faces()}

@@ -729,12 +729,27 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await expect(actions.getByRole("button", { name: "Comprar", exact: true })).toHaveCount(0);
  await expect(actions.getByRole("button", { name: "Parar", exact: false })).toHaveCount(0);
  const scene = table.getByTestId("love-table-scene");
- const assertActionsBelowHand = async () => {
-  const hand = (await localSeat.locator("[data-love-card-row]").boundingBox())!;
-  const panel = (await actions.locator("[data-game-action-panel]").boundingBox())!;
-  expect(panel.y).toBeGreaterThanOrEqual(hand.y + hand.height);
-  expect(Math.abs(hand.x + hand.width / 2 - panel.x - panel.width / 2)).toBeLessThan(2);
+ const assertArtworkFits = async () => {
+  await expect.poll(() => scene.locator("[data-table-card], [data-table-deck]").evaluateAll(cards =>
+   cards.flatMap(card => {
+    const art = card.querySelector("[data-table-card-face] img");
+    const face = art?.closest("[data-table-card-face]")?.getBoundingClientRect();
+    const image = art?.getBoundingClientRect();
+    if (face && image && Math.abs(face.width - image.width) < 1 && Math.abs(face.height - image.height) < 1) return [];
+    return [card.getAttribute("aria-label")];
+   }))).toEqual([]);
  };
+ const assertActionsBelowHand = async () => {
+  const rowBounds = (await localCardRow.boundingBox())!;
+  const panel = (await actions.locator("[data-game-action-panel]").boundingBox())!;
+  expect(panel.y).toBeGreaterThanOrEqual(rowBounds.y + rowBounds.height);
+  expect(Math.abs(rowBounds.x + rowBounds.width / 2 - panel.x - panel.width / 2)).toBeLessThan(2);
+  expect(await hand.evaluate(element => {
+   const { top, bottom } = element.getBoundingClientRect();
+   return top >= 0 && bottom <= window.innerHeight;
+  })).toBe(true);
+ };
+ await assertArtworkFits();
  await assertActionsBelowHand();
  if (testInfo.project.name === "desktop") {
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -743,6 +758,7 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
    const panel = (await actions.locator("[data-game-action-panel]").boundingBox())!;
    return Math.abs(panel.x + panel.width / 2 - surface.x - surface.width / 2);
   }).toBeLessThan(2);
+  await assertArtworkFits();
   await assertActionsBelowHand();
  }
  const panel = actions.locator("[data-game-action-panel]");
@@ -1900,7 +1916,7 @@ test("Spyfall abre as configurações novas e mantém a apresentação das salas
   await expect(page.getByText("Em breve", { exact: true })).toBeVisible();
   sessionRole = "admin";
   await page.goto("/jogos/spyfall");
-  await page.getByRole("button", { name: "Jogar", exact: true }).click();
+  await page.getByRole("button", { name: "Criar sala", exact: true }).click();
   const settings = page.getByRole("dialog");
   const count = settings.getByLabel("Número de jogadores");
   await expect(count.locator("option").first()).toHaveText("3");
@@ -2047,7 +2063,7 @@ for (const moduleId of socialIds) {
     const players = page.getByRole("region", { name: "Jogadores da mesa" });
     const history = page.getByRole("complementary", { name: "Histórico da partida" });
     await expect(players.getByRole("listitem")).toHaveCount(setup.length);
-    if (moduleId !== "coup") await expect(players.getByText("você", { exact: true })).toBeVisible();
+    if (moduleId !== "coup") await expect(players.getByText(moduleId === "spyfall" ? /^Você ·/ : "você", { exact: true })).toBeVisible();
     await expect(history).toContainText("Ana entrou na mesa.");
     if (moduleId === "coup") {
       const cards = history.getByRole("img");
@@ -2137,11 +2153,21 @@ for (const moduleId of socialIds) {
     let text: string | undefined;
     if (moduleId === "spyfall") {
       await expect(board.getByRole("timer")).toBeVisible();
-      text = "O que você vê ao chegar?";
-      await choices.getByLabel("Pergunta", { exact: true }).fill(text);
-      expectedKey = "ask:1";
-      await choices.getByLabel("Perguntar a", { exact: true }).selectOption(expectedKey);
-      await choices.getByRole("button", { name: "Perguntar", exact: true }).click();
+      await expect(board.getByLabel("Pergunta", { exact: true })).toHaveCount(0);
+      const identity = board.getByLabel("Sua identidade", { exact: true });
+      await identity.getByRole("button", { name: "Esconder identidade" }).click();
+      await expect(identity).not.toContainText(projection.notes[0]);
+      await identity.getByRole("button", { name: "Revelar identidade" }).click();
+      await expect(identity).toContainText(projection.notes[0]);
+      const location = projection.locations[0];
+      await board.getByRole("button", { name: `${location}: normal`, exact: true }).click();
+      await board.getByRole("button", { name: `${location}: possível`, exact: true }).click();
+      await board.getByRole("button", { name: `${location}: descartado`, exact: true }).click();
+      await expect(board.getByRole("button", { name: `${location}: normal`, exact: true })).toBeVisible();
+      expect(gameCommands).toEqual([]);
+      expectedKey = "accuse:1";
+      await board.getByLabel("Acusar jogador", { exact: true }).selectOption(expectedKey);
+      await board.getByRole("button", { name: "Acusar", exact: true }).click();
     } else if (moduleId === "dixit") {
       const card = choices.getByRole("button", { name: /Contar com esta imagem/ }).first();
       await expect(card).toBeDisabled();
@@ -3382,4 +3408,67 @@ test("Coup: termina a animação de prova e a perda antes de abrir o resultado",
   emit(finalRoom);
   await expect(result).toBeVisible();
   await expect(board).not.toHaveAttribute("data-coup-animating", "");
+});
+
+test("Spyfall: pausa, voto simultâneo, confirmação de palpite e reset privado", async ({ page }) => {
+  const driver = gameDriver("spyfall");
+  const options = gameDefinitions.spyfall.defaults;
+  const setup = Array.from({ length: 4 }, (_, seat) => ({ name: seat === 0 ? "Ana" : `Pessoa ${seat}`, kind: "human" as const }));
+  let state = driver.parse(driver.create({ setup, options }, "Ana"));
+  // The private snapshot belongs to this fixture only; select a deterministic spy.
+  const raw = state as typeof state & { spies: number[]; place: number };
+  raw.spies = [0];
+  upcoming = { ...game, moduleId: "spyfall", slug: "spyfall", name: "Spyfall" };
+  loveRoom = gameRoomSchema.parse({ id: matchId, code: "ABCDEF654321", game: "spyfall", rulesVersion: 3, version: 1, capacity: 4, options, hostId: id, development: true, status: "playing", participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }], state: driver.projectFor(state, 0) });
+  const publish = () => {
+    loveRoom = gameRoomSchema.parse({ ...loveRoom, version: loveRoom!.version + 1, state: driver.projectFor(state, 0) });
+    sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  };
+  const apply = (seat: number, key: string) => { state = driver.apply(state, { type: "social-choice", game: "spyfall", seat, key }); publish(); };
+  await page.goto("/jogos/spyfall?partida=ABCDEF654321");
+  const board = page.getByTestId("spyfall-table");
+  await expect(board.getByLabel("Sua identidade", { exact: true })).toContainText("Você é o espião");
+  await board.getByRole("button", { name: "Pausar", exact: true }).click();
+  await expect.poll(() => gameCommands.at(-1)).toMatchObject({ key: "pause" });
+  apply(0, "pause");
+  await expect(board.getByText("Pausado", { exact: true })).toBeVisible();
+  await expect(board.getByLabel("Adivinhar local", { exact: true })).toHaveCount(0);
+  await board.getByRole("button", { name: "Retomar", exact: true }).click();
+  await expect.poll(() => gameCommands.at(-1)).toMatchObject({ key: "resume" });
+  apply(0, "resume");
+  const guess = socialViewSchema.parse(driver.projectFor(state, 0)).choices.find(c => c.key.startsWith("guess:"))!;
+  await board.getByLabel("Adivinhar local", { exact: true }).selectOption(guess.key);
+  const count = gameCommands.length;
+  await board.getByRole("button", { name: "Confirmar palpite", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Confirmar palpite?" });
+  await expect(dialog).toBeVisible(); expect(gameCommands).toHaveLength(count);
+  await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await board.getByLabel("Adivinhar local", { exact: true }).selectOption(guess.key);
+  await board.getByRole("button", { name: "Confirmar palpite", exact: true }).click();
+  await dialog.getByRole("button", { name: "Confirmar palpite", exact: true }).click();
+  await expect.poll(() => gameCommands.at(-1)).toMatchObject({ key: guess.key });
+  // Leave the submitted guess uncommitted to inspect an independent vote window.
+  apply(1, "accuse:2");
+  await expect(board.getByText("1 de 3 votos confirmados.", { exact: false })).toBeVisible();
+  const key = socialViewSchema.parse(driver.projectFor(state, 0)).choices.find(c => c.key.endsWith(":no"))!.key;
+  await board.getByRole("button", { name: "Discordo", exact: true }).click();
+  await expect.poll(() => gameCommands.at(-1)).toMatchObject({ key });
+  apply(0, key);
+  await expect(board.getByRole("button", { name: "Discordo", exact: true })).toHaveCount(0);
+  await expect(board.getByText("2 de 3 votos confirmados.", { exact: false })).toBeVisible();
+  const other = socialViewSchema.parse(driver.projectFor(state, 3)).choices.find(c => c.key.endsWith(":yes"))!.key;
+  apply(3, other);
+  const location = socialViewSchema.parse(driver.projectFor(state, 0)).locations[0];
+  await board.getByRole("button", { name: `${location}: normal`, exact: true }).click();
+  apply(2, "accuse:0");
+  for (const seat of [1, 3]) {
+    const yes = socialViewSchema.parse(driver.projectFor(state, seat)).choices.find(c => c.key.endsWith(":yes"))!.key;
+    apply(seat, yes);
+  }
+  const nextSeat = socialViewSchema.parse(driver.project(state)).turn;
+  apply(nextSeat, "next");
+  await expect(board.getByText("Rodada 2 de 5", { exact: true })).toBeVisible();
+  await expect(board.getByRole("button", { name: `${location}: normal`, exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

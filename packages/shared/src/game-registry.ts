@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { coupOptionsSchema, coupReactionSecondsSchema, investigationMaxPlayers, investigationOptionsSchema, socialActionSchema, socialOptionsSchema, socialSettings, socialViewSchema, type SocialId } from "./sala-social.js";
+import { coupOptionsSchema, coupReactionSecondsSchema, investigationMaxPlayers, investigationOptionsSchema, investigationV2OptionsSchema, socialActionSchema, socialOptionsSchema, socialSettings, socialViewSchema, type SocialId } from "./sala-social.js";
 import { flip7OptionsSchema, flip7ActionSchema, flip7EventActionSchema, flip7ViewSchema } from "./flip7.js";
 import { soloOptionsSchema, soloActionSchema, soloViewSchema } from "./solo.js";
 import { loveOptionsSchema, loveActionSchema, loveViewSchema } from "./love-letter.js";
@@ -53,6 +53,17 @@ const legacySpyfallDefinition: GameDefinition = {
   ],
 };
 
+const investigationV2Definition: GameDefinition = {
+  ...socialDefinition("spyfall"),
+  options: investigationV2OptionsSchema,
+  defaults: { mode: "investigation", brutal: false },
+  maxPlayers: (options: unknown) => investigationMaxPlayers(investigationV2OptionsSchema.parse(options).mode),
+  media: { card: false, turn: true, reason: "A investigação registra perguntas e respostas, sem movimentos de carta." },
+  settings: [{ key: "mode", label: "Modo", type: "select", choices: [
+    { value: "investigation", label: "Clássico" }, { value: "investigation-expanded", label: "Expandido" },
+  ] }],
+};
+
 // Explicit registration keeps unreviewed catalog entries from executing code.
 export const gameDefinitions = {
   flip7: {
@@ -79,12 +90,16 @@ export const gameDefinitions = {
   spyfall: {
     ...socialDefinition("spyfall"),
     options: investigationOptionsSchema,
-    defaults: { mode: "investigation", brutal: false },
-    media: { card: false, turn: true, reason: "A investigação usa perguntas e respostas, sem movimentos de carta." },
+    defaults: { mode: "investigation", brutal: false, minutes: "8", rounds: "5", roles: true },
+    media: { card: false, turn: true, reason: "A conversa acontece por voz, sem movimentos de carta." },
     maxPlayers: (options: unknown) => investigationMaxPlayers(investigationOptionsSchema.parse(options).mode),
     settings: [{ key: "mode", label: "Modo", type: "select", choices: [
-      { value: "investigation", label: "Clássico" }, { value: "investigation-expanded", label: "Expandido" },
-    ] }],
+      { value: "investigation", label: "Clássico" }, { value: "investigation-expanded", label: "Expandido · aliados" },
+    ] },
+      { key: "minutes", label: "Tempo por rodada", type: "select", choices: ["3", "5", "8", "10", "15"].map(value => ({ value, label: `${value} min` })) },
+      { key: "rounds", label: "Rodadas", type: "select", choices: ["1", "3", "5", "10"].map(value => ({ value, label: `${value} rodadas` })) },
+      { key: "roles", label: "Papéis", type: "switch" },
+    ],
   },
   coup: {
     ...socialDefinition("coup"),
@@ -111,10 +126,11 @@ export const gameViewSchema=z.union([flip7ViewSchema,loveViewSchema,soloViewSche
 export const gameEventActionSchema=z.union([flip7EventActionSchema,loveActionSchema,soloActionSchema]);
 export type GameView=z.infer<typeof gameViewSchema>;
 export function gameDefinitionForVersion(game: GameId, rulesVersion: number): GameDefinition {
-  return game === "spyfall" && rulesVersion === 1 ? legacySpyfallDefinition : gameDefinitions[game];
+  return game === "spyfall" ? rulesVersion === 1 ? legacySpyfallDefinition : rulesVersion === 2 ? investigationV2Definition : gameDefinitions.spyfall : gameDefinitions[game];
 }
 export function getGameDefinition(slug:string, options?: unknown):GameDefinition|null {
   if (slug === "spyfall" && spyfallOptionsSchema.safeParse(options).success) return legacySpyfallDefinition;
+  if (slug === "spyfall" && investigationV2OptionsSchema.safeParse(options).success) return investigationV2Definition;
   return Object.hasOwn(gameDefinitions,slug)?gameDefinitions[slug as GameId]:null;
 }
 /** Standard media applied when a game does not override a slot. */

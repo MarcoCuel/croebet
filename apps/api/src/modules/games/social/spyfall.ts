@@ -50,9 +50,6 @@ const schema = base.extend({
   spyCount: z.union([z.literal(1), z.literal(2)]),
   accusers: z.array(z.number().int()),
   roles: z.array(z.string()),
-  asker: z.number(),
-  previous: z.number(),
-  asked: z.number(),
   dealer: z.number(),
   until: z.number(),
   remaining: z.number(),
@@ -62,7 +59,11 @@ const schema = base.extend({
   finalCalls: z.array(z.number()),
   votes: z.array(z.number()),
   returnPhase: z.string(),
-  question: z.string(),
+  minutes: z.number(),
+  totalRounds: z.number(),
+  useRoles: z.boolean(),
+  paused: z.boolean(),
+  ballot: z.number().int(),
 });
 type S = z.infer<typeof schema>;
 function round(s: S) {
@@ -71,13 +72,14 @@ function round(s: S) {
   s.accusers = [];
   s.place = shuffled(places.map((_, i) => i))[0];
   s.roles = shuffled(s.players.map((_, i) => places[s.place][1 + (i % 3)]));
-  s.phase = "ask";
-  s.turn = s.asker = s.dealer;
-  s.previous = s.asked = -1;
+  s.phase = "discuss";
+  s.turn = s.dealer;
   s.called = [];
   s.finalCalls = [];
-  s.question = "";
-  s.until = Date.now() + 480000;
+  s.paused = false;
+  s.remaining = s.minutes * 60000;
+  s.until = Date.now() + s.remaining;
+  log(s, "Rodada " + s.round + ": identidades distribuídas. Conversem pelo Discord.");
 }
 function result(
   s: S,
@@ -85,6 +87,7 @@ function result(
   points: number,
   spyWins: boolean,
 ) {
+  s.remaining = 0;
   s.players.forEach(
     (p, i) =>
       (p.score +=
@@ -105,8 +108,8 @@ function result(
       places[s.place][0] +
       ".",
   );
-  if (s.round >= 5) {
-    finish(s, high(s), "Fim das cinco investigações.");
+  if (s.round >= s.totalRounds) {
+    finish(s, high(s), "Fim das investigações.");
     return;
   }
   s.phase = "reveal";
@@ -121,6 +124,7 @@ function final(s: S) {
   s.turn = pending;
 }
 function accuse(s: S, i: number, t: number) {
+  s.ballot++;
   s.returnPhase = s.phase;
   s.remaining = Math.max(0, s.until - Date.now());
   s.accuser = i;
@@ -133,14 +137,8 @@ function accuse(s: S, i: number, t: number) {
 }
 function resume(s: S, phase: string, remaining: number) {
   if (phase === "final") return final(s);
-  s.phase = phase;
-  if (!s.players[s.asker].active || (phase === "answer" && !s.players[s.asked].active)) {
-    s.phase = "ask";
-    s.asker = s.players[s.asker].active ? s.asker : next(s, s.asker);
-    s.previous = -1;
-    s.question = "";
-  }
-  s.turn = s.phase === "ask" ? s.asker : s.asked;
+  s.phase = "discuss";
+  s.turn = s.players[s.dealer].active ? s.dealer : next(s, s.dealer);
   s.until = Date.now() + remaining;
 }
 function removeSpy(s: S, seat: number, phase: string, remaining: number, message: string) {
@@ -154,17 +152,19 @@ export const spyfall: Rules<S> = {
   id: "spyfall",
   schema,
   setup: (p, options) => {
-    const { mode } = investigationOptionsSchema.parse(options);
+    const { mode, minutes, rounds, roles } = investigationOptionsSchema.parse(options);
     const s: S = {
       ...initial(p),
+      minutes: Number(minutes),
+      totalRounds: Number(rounds),
+      useRoles: roles,
+      paused: false,
+      ballot: 0,
       place: 0,
       spies: [0],
       spyCount: spyfallInfiltrators(mode === "investigation-expanded" ? "extended" : "standard", p.length),
       accusers: [],
       roles: [],
-      asker: 0,
-      previous: -1,
-      asked: -1,
       dealer: 0,
       until: 0,
       remaining: 0,
@@ -173,18 +173,16 @@ export const spyfall: Rules<S> = {
       called: [],
       finalCalls: [],
       votes: [],
-      returnPhase: "ask",
-      question: "",
+      returnPhase: "discuss",
     };
     round(s);
     return s;
   },
-  expired: (s) => ["ask", "answer"].includes(s.phase) && Date.now() >= s.until,
+  expired: (s) => s.phase === "discuss" && !s.paused && Date.now() >= s.until,
   screen: (s, i) => ({
     heading: (
       {
-        ask: "Quem vai responder?",
-        answer: "Responda à pergunta",
+        discuss: "Conversa livre no Discord",
         vote: "A mesa concorda com a acusação?",
         final: "Última oportunidade de acusar",
         reveal: "Caso encerrado",
@@ -192,8 +190,7 @@ export const spyfall: Rules<S> = {
       } as Record<string, string>
     )[s.phase],
     board: [
-      "Rodada " + s.round + " de 5",
-      ...(s.phase === "answer" ? [s.question] : []),
+      "Rodada " + s.round + " de " + s.totalRounds,
       ...(s.phase === "vote" ? ["Acusado: " + s.players[s.accused].name] : []),
       ...(["reveal", "over"].includes(s.phase)
         ? ["Local: " + places[s.place][0], "Espiões: " + s.spies.map(seat => s.players[seat].name).join(", ")]
@@ -206,13 +203,20 @@ export const spyfall: Rules<S> = {
         : [
             s.spies.includes(i)
               ? "Você é o espião. Descubra o local."
-              : places[s.place][0] + " · " + s.roles[i],
+              : places[s.place][0] + (s.useRoles ? " · " + s.roles[i] : ""),
             ...(s.spies.includes(i) && s.spies.length > 1
               ? ["Seu parceiro: " + s.players[s.spies.find(seat => seat !== i)!].name]
               : []),
           ],
     details: s.players.map(p => p.active ? p.score + " pontos" : p.score + " pontos · Espião fora da rodada"),
-    deadline: ["ask", "answer"].includes(s.phase) ? s.until : null,
+    deadline: s.phase === "discuss" && !s.paused ? s.until : null,
+    investigation: {
+      totalRounds: s.totalRounds, remaining: s.remaining, serverNow: Date.now(), paused: s.paused,
+      accused: s.phase === "vote" ? s.accused : null,
+      submitted: s.phase === "vote" ? s.votes.flatMap((v, seat) => v >= 0 ? [seat] : []) : [],
+      eligible: s.phase === "vote" ? s.votes.filter(v => v !== -2).length : 0,
+      expanded: s.spyCount === 2,
+    },
   }),
   choices: (s, i) => {
     if (s.phase === "over") return [];
@@ -223,39 +227,26 @@ export const spyfall: Rules<S> = {
         j === i || !p.active ? [] : [opt(prefix + ":" + j, label + p.name)],
       );
     if (s.phase === "vote")
-      return i === s.turn
-        ? [opt("yes", "Concordo"), opt("no", "Discordo")]
+      return s.votes[i] === -1
+        ? [opt(`vote:${s.round}:${s.ballot}:yes`, "Concordo"), opt(`vote:${s.round}:${s.ballot}:no`, "Discordo")]
         : [];
     if (s.phase === "final")
       return i === s.turn
         ? [...target("accuse", "Acusar "), opt("pass", "Passar")]
         : [];
+    if (s.paused) return [opt("resume", "Retomar")];
     if (Date.now() >= s.until) return [];
-    const actions =
-      i === s.turn
-        ? s.phase === "ask"
-          ? s.players.flatMap((p, j) =>
-              !p.active || j === i || j === s.previous
-                ? []
-                : [
-                    opt("ask:" + j, "Perguntar a " + p.name, {
-                      input: "Pergunta",
-                    }),
-                  ],
-            )
-          : [opt("answer", "Responder", { input: "Resposta" })]
-        : [];
+    const actions = [opt("pause", "Pausar")];
     if (!s.called.includes(i)) actions.push(...target("accuse", "Acusar "));
-    if (s.spies.includes(i))
-      actions.push(
-        ...places.map((p, j) => opt("guess:" + j, "Palpite · " + p[0])),
-      );
+    if (s.spies.includes(i)) actions.push(...places.map((p, j) => opt("guess:" + j, "Palpite · " + p[0])));
+
     return actions;
   },
-  move: (s, i, key, text) => {
+  move: (s, i, key) => {
     const [k, arg] = key.split(":"),
       t = Number(arg);
     if (k === "timeout") {
+      s.remaining = 0;
       log(s, "Tempo encerrado. Começa a acusação final.");
       return final(s);
     }
@@ -268,20 +259,16 @@ export const spyfall: Rules<S> = {
       if (t === s.place) return result(s, "O espião acertou o local.", 4, true);
       return removeSpy(s, i, s.phase, Math.max(0, s.until - Date.now()), "O palpite de " + s.players[i].name + " estava errado.");
     }
-    if (k === "ask") {
-      s.asked = t;
-      s.asker = i;
-      s.question = text;
-      s.phase = "answer";
-      s.turn = t;
-      log(s, s.players[i].name + " → " + s.players[t].name + ": " + text);
+    if (k === "pause") {
+      s.remaining = Math.max(0, s.until - Date.now());
+      s.paused = true;
+      log(s, s.players[i].name + " pausou o relógio.");
       return;
     }
-    if (k === "answer") {
-      log(s, s.players[i].name + ": " + text);
-      s.previous = s.asker;
-      s.turn = s.asker = i;
-      s.phase = "ask";
+    if (k === "resume") {
+      s.until = Date.now() + s.remaining;
+      s.paused = false;
+      log(s, s.players[i].name + " retomou o relógio.");
       return;
     }
     if (k === "accuse") return accuse(s, i, t);
@@ -289,7 +276,7 @@ export const spyfall: Rules<S> = {
       s.finalCalls.push(i);
       return final(s);
     }
-    s.votes[i] = k === "yes" ? 1 : 0;
+    s.votes[i] = key.endsWith(":yes") ? 1 : 0;
     const pending = s.votes.indexOf(-1);
     if (pending >= 0) {
       s.turn = pending;
@@ -303,19 +290,13 @@ export const spyfall: Rules<S> = {
     log(s, "A acusação não foi unânime.");
     resume(s, s.returnPhase, s.remaining);
   },
+  concurrentAction: action => action.key.startsWith("vote:"),
+  decisionKey: s => s.phase === "discuss" ? null : `${s.round}:${s.phase}:${s.ballot}`,
   bot: (opts) => {
-    const guesses = opts.filter((o) => o.key.startsWith("guess:"));
-    const o = choose(guesses.length ? guesses : opts);
-    return {
-      key: o.key,
-      ...(o.input
-        ? {
-            text:
-              o.key === "answer"
-                ? "Depende do dia e de quem está por perto."
-                : "O que chama sua atenção quando você chega?",
-          }
-        : {}),
-    };
+    const guesses = opts.filter(o => o.key.startsWith("guess:"));
+    const accusations = opts.filter(o => o.key.startsWith("accuse:"));
+    const yes = opts.find(o => o.key.endsWith(":yes"));
+    const o = yes ?? choose(guesses.length ? guesses : accusations.length ? accusations : opts);
+    return { key: o.key };
   },
 };

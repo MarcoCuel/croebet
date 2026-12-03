@@ -97,6 +97,8 @@ A apresentação exibe título, mensagens e campo de envio. As duas visualizaç�
 - Radix controla foco inicial, retorno do foco, Escape e teclado. Preserve labels e nomes acessíveis. Portais com rolagem própria usam `data-lenis-prevent`; não duplicar scroll lock/focus trap.
 - Lucide com imports nomeados dos ícones usados, contorno padrão, tamanho/cor via Tailwind. Ícone decorativo com `aria-hidden`; botão só de ícone com nome acessível. Catálogo completo do seletor carrega sob demanda; menus sem ícone cadastrado ficam sem ícone.
 
+O [Spyfall](spyfall.md) versão 3 usa uma mesa auxiliar compacta, sem disposição circular nem controle de conversa. A apresentação social mantém `MatchHeader`, `GameTableLayout`, jogadores/presença, histórico, `GameActionBar` e resultado compartilhados. `social/spyfall-desk.tsx` apresenta identidade ocultável, relógio referenciado pelo servidor, grid de locais e confirmação de palpite. Marcações e suspeitas são locais à aba e reiniciam por sala, rodada ou observador. Notificações de decisão só indicam voto pendente ou avanço de fase; a conversa não solicita uma vez. Versões anteriores conservam seus apresentadores.
+
 ## Mesas de cartas 2D
 
 A carta da mão local sobe um sexto da própria altura em 150 ms ao passar o cursor ou selecionar. Ao tirar o cursor, a carta permanece elevada enquanto estiver selecionada. A mão mantém a ordem de sobreposição. No Solo e no Love Letter, só a arte sobe e a área do botão fica fixa. A área rolável reserva espaço para a elevação sem alterar a distância da mão até o avatar e a barra de ações. O foco por teclado tem contorno próprio. A preferência por movimento reduzido aplica a posição imediatamente.

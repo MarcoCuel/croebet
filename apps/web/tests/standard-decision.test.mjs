@@ -31,3 +31,16 @@ test("log público mede a chegada de novas jogadas", () => {
   assert.equal(standardLogLength({}), 0);
   assert.equal(standardLogLength(null), 0);
 });
+
+test("Spyfall não pede vez durante conversa e notifica cada votante uma vez por acusação", () => {
+  const state = {
+    game: "spyfall", phase: "discuss", round: 1, step: 0, turn: 0, winners: [], log: [], heading: "Conversa",
+    board: [], images: [], locations: [], notes: [], hand: [], choices: [{ key: "pause", label: "Pausar" }], deadline: 1000,
+    players: [], investigation: { totalRounds: 5, remaining: 1000, serverNow: 1, paused: false, accused: null, submitted: [], eligible: 0, expanded: false },
+  };
+  assert.equal(standardDecision(state, 2), null);
+  const voting = { ...state, phase: "vote", choices: [{ key: "vote:1:2:yes", label: "Concordo" }] };
+  assert.deepEqual(standardDecision(voting, 2), { seat: 2, key: "vote:1:2" });
+  assert.deepEqual(standardDecision({ ...voting, step: 9, turn: 1 }, 2), { seat: 2, key: "vote:1:2" });
+  assert.equal(standardDecision({ ...voting, choices: [] }, 2), null);
+});

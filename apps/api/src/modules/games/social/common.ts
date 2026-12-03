@@ -72,6 +72,7 @@ export type Screen = {
   privateInfo?: string[];
   hand?: number[];
   coup?: SocialView["coup"];
+  investigation?: SocialView["investigation"];
   deadline?: number | null;
   details?: string[];
 };
@@ -90,7 +91,7 @@ export interface Rules<S extends Base> {
   expired?: (s: S) => boolean;
   systemAction?: (s: S) => string | undefined;
   concurrentAction?: (action: SocialAction) => boolean;
-  decisionKey?: (s: S, seat: number) => string;
+  decisionKey?: (s: S, seat: number) => string | null;
 }
 export function choose(choices: Choice[]) {
   return choices[randomInt(choices.length)];
