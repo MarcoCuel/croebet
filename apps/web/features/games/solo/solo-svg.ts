@@ -8,6 +8,7 @@ export function soloSvgFile(card: SoloCard) {
     case "draw2": return "more2.svg";
     case "draw4": return "more4.svg";
     case "swap": return "change.svg";
+    case "wild": return "COLOR.svg";
     default: return undefined;
   }
 }

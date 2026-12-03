@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
 import { soloCardLabel, soloNames, type SoloCard as Card } from "@croebet/shared";
 import { CardFaces } from "../table-2d/components";
@@ -46,7 +47,7 @@ function SoloFront({ card }: { card: Card }) {
 
 export function SoloCardFaces({ card }: { card?: Card }) {
   return <CardFaces front={card && <SoloFront card={card} />}
-    back={<span className="absolute inset-0 grid place-items-center bg-surface text-[clamp(0.55rem,2cqi,1rem)] font-bold text-muted">Solo</span>}
+    back={<Image src="/games/solo/card.png" alt="" fill unoptimized loading="eager" className="object-contain" />}
     className="border border-contrast/10" />;
 }
 

@@ -7,7 +7,6 @@ import { CardTable } from "../table-2d/card-table";
 import { CardDeck, CardDiscard, CardFaces, CardHand, GameCard, GameToken, PlayerSeat, TokenPile, type TableHeader } from "../table-2d/components";
 import { useCardMotion, type TableCardSnapshot } from "../table-2d/card-motion";
 import type { TableMotionOptions } from "../table-2d/motion";
-import { PileAdjustments, usePileAdjustments } from "../table-2d/pile-adjustments";
 import { useTableState } from "../table-2d/use-table-state";
 import { classic, modern, LoveCard } from "./love-card";
 import { loveTableState } from "./table-model";
@@ -45,7 +44,6 @@ export function LoveScene({ view, viewer, participants, selected, target, labels
   const scope = `${motion.scope ?? ""}:${viewer ?? "public"}`;
   const model = useTableState(view, version, scope, loveTableState);
   const board = useRef<HTMLElement>(null);
-  const piles = usePileAdjustments();
   const tokenCounts = view.players.map(player => player.tokens);
   const tokenGoal = loveTokenGoal(view.mode, view.players.length);
   const [tokenSnapshot, setTokenSnapshot] = useState(() => ({ scope, version, counts: tokenCounts, gained: tokenCounts.map(() => 0) }));
@@ -76,10 +74,9 @@ export function LoveScene({ view, viewer, participants, selected, target, labels
   return <CardTable board={board} label="Mesa do Love Letter" count={view.players.length} localSeat={viewer}
     data-testid="love-table-scene" data-hand-layout="spread" data-choice={String(guesses.length > 0)}
     data-staging-count={model.staging.length} header={header} actions={actions}
-    status={!isReplay && <PileAdjustments settings={piles} disabled={disabled} />}
     center={<div className="grid max-w-full justify-items-center gap-2 [--table-card-width:clamp(2.375rem,8cqi,5.25rem)]">
       <div className="flex items-center justify-center gap-2 sm:gap-3">
-        <CardDeck style={piles.style("deck")} count={view.deckCount} label={deckLabel} className={shape} onChoose={canDraw ? onDraw : undefined}>
+        <CardDeck count={view.deckCount} label={deckLabel} className={shape} onChoose={canDraw ? onDraw : undefined}>
           {faces()}
           <span className="absolute inset-x-1 bottom-1 rounded bg-background/90 text-center text-xs font-semibold tabular-nums">{view.deckCount}</span>
         </CardDeck>
@@ -93,7 +90,7 @@ export function LoveScene({ view, viewer, participants, selected, target, labels
         <CardHand className="gap-1">{view.removed.map((value, index) =>
           <GameCard key={index} label={`${value} · ${names[value]}`} className={shape}>{faces(value)}</GameCard>)}</CardHand>
       </CardDiscard>}
-      {model.staging.length > 0 && <div style={piles.style("discard")} role="group" aria-label="Revelação" data-table-anchor="reveal" className="flex items-center justify-center gap-1">
+      {model.staging.length > 0 && <div role="group" aria-label="Revelação" data-table-anchor="reveal" className="flex items-center justify-center gap-1">
         {model.staging.map(item => showCard(item))}
       </div>}
     </div>}
@@ -112,7 +109,7 @@ export function LoveScene({ view, viewer, participants, selected, target, labels
           </TokenPile>
         </span>}>
         <div className="grid w-full min-w-0 justify-items-center gap-1">
-          {model.exposed[seat].length > 0 && <CardDiscard aria-label={`Descartes de ${player.name}`} anchor={`discard:${seat}`} style={piles.style("discard")}
+          {model.exposed[seat].length > 0 && <CardDiscard aria-label={`Descartes de ${player.name}`} anchor={`discard:${seat}`}
             className="flex max-w-full justify-start overflow-auto rounded-lg p-1 [--table-card-width:clamp(1rem,5cqi,2.25rem)] [&>*+*]:-ml-[calc(var(--table-card-width)*0.54)]" data-lenis-prevent>
             {model.exposed[seat].map(item => showCard(item))}
           </CardDiscard>}

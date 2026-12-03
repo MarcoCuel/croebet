@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { Ranking } from "@croebet/shared";
 import { ProfileLink } from "@/features/profile/profile-link";
 import { AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -9,30 +9,40 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 const format = new Intl.NumberFormat("pt-BR");
 
 const labels = {
-  wins: { title: "Mais vitoriosos", unit: "vitórias", singular: "vitória", empty: "Ninguém venceu ainda", description: "A primeira vitória pode ser sua." },
-  flip7s: { title: "Mais Flip 7", unit: "Flip 7", empty: "Ninguém fez Flip 7 ainda", description: "Complete sete cartas numéricas na mesma rodada." },
-} satisfies Record<string, { title: string; unit: string; singular?: string; empty: string; description: string }>;
+  wins: { tab: "Vitórias", empty: "Ninguém venceu ainda", description: "A primeira vitória pode ser sua." },
+  flip7s: { tab: "Flip 7", empty: "Ninguém fez Flip 7 ainda", description: "Complete sete cartas numéricas na mesma rodada." },
+};
 type GameRankingCategory = keyof typeof labels;
 export type GameRankings = { wins: Ranking | null; flip7s?: Ranking | null };
 
-export function GameRanking({ gameName, category, data, className }: { gameName: string; category: GameRankingCategory; data: Ranking | null; className?: string }) {
+export function GameRanking({ gameName, rankings, className }: { gameName: string; rankings?: GameRankings; className?: string }) {
   const titleId = useId();
+  const [selectedCategory, setSelectedCategory] = useState<GameRankingCategory>("wins");
+  const hasFlip7s = rankings?.flip7s !== undefined;
+  const category = hasFlip7s ? selectedCategory : "wins";
   const label = labels[category];
+  const data = rankings?.[category];
   const shown = data?.items ?? [];
   const own = data?.own ?? null;
   const ownOutside = own && !shown.some(item => item.userId === own.userId) ? own : null;
   const amount = (value: number) => <>{format.format(value)}x</>;
   return <Card asChild className={cn("flex min-w-0 flex-col gap-3 p-0", className)}>
     <section aria-labelledby={titleId}>
-      <div className="flex shrink-0 items-start justify-between gap-3 p-4 pb-0">
-        <h2 id={titleId} className="text-lg font-semibold leading-tight">{label.title}</h2>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 p-4 pb-0">
+        <h2 id={titleId} className="text-lg font-semibold leading-tight">{hasFlip7s ? "Ranking" : "Mais vitoriosos"}</h2>
+        {hasFlip7s && <div role="group" aria-label="Categoria do ranking" className="flex shrink-0 gap-2">
+          {(["wins", "flip7s"] as const).map(key => <Button key={key} type="button" variant={key === category ? "secondary" : "ghost"} size="sm" className="min-h-9 px-2 text-sm font-medium" aria-pressed={key === category} onClick={() => setSelectedCategory(key)}>
+            {labels[key].tab}
+          </Button>)}
+        </div>}
       </div>
       {!data ? <p className="px-4 pb-4 text-sm text-muted">Ranking indisponível agora.</p> : !shown.length ? <EmptyState title={label.empty} description={label.description} /> : <>
-        <ol aria-label={category === "wins" ? `Ranking de vitórias em ${gameName}` : "Ranking de Flip 7 completados"} className="min-h-0 space-y-1 overflow-y-auto" tabIndex={0} data-lenis-prevent>
+        <ol key={category} aria-label={category === "wins" ? `Ranking de vitórias em ${gameName}` : "Ranking de Flip 7 completados"} className="min-h-0 space-y-1 overflow-y-auto" tabIndex={0} data-lenis-prevent>
           {shown.map(item => <li key={item.userId} className="flex items-center gap-3 p-2 border-t border-contrast/6 first:border-0">
             <span className="w-6 shrink-0 text-center text-xs font-semibold text-muted tabular-nums" aria-hidden="true">{item.position}</span>
             <ProfileLink profile={{ ...item, name: item.displayName }} className="flex min-w-0 flex-1 items-center gap-3">

@@ -30,4 +30,4 @@ Durante a rodada, cada destinatário recebe somente sua mão, descartes e contag
 
 A [mesa 2D compartilhada](frontend-architecture.md#mesas-de-cartas-2d) apresenta baralho, descarte, sentido, cor ativa e penalidade. Usa o mesmo estado confirmado para assentos, alvos, intervenções, anúncios, trocas e rodízio. O espaçamento da mão local diminui até expor uma faixa mínima por carta. Mãos maiores rolam na horizontal, mantendo tamanho e acesso por toque e teclado.
 
-Os SVGs de número, Pular, Inverter, Trocar mãos, +2 e +4 vêm de `public/games/solo`. A apresentação 2D parametriza apenas o `fill="#666666"` e prefixa IDs e referências em cada instância. O +4 mantém as cores do arquivo. Escolher cor e Rodízio usam símbolos e rótulos próprios até terem SVG correspondente.
+Os SVGs de número, Pular, Inverter, Trocar mãos, Escolher cor, +2 e +4 vêm de `public/games/solo`. A apresentação 2D parametriza apenas o `fill="#666666"` e prefixa IDs e referências em cada instância. O +4 e Escolher cor mantêm as cores originais. O baralho e as cartas ocultas usam o verso `card.png`. Rodízio usa um símbolo e rótulo próprios.

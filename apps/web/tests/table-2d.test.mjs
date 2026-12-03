@@ -19,7 +19,7 @@ test('mesa de 2 a 10 vagas mantém ordem circular e reserva a mão local', () =>
 });
 
 test('SVG do Solo troca exclusivamente o preenchimento cinza e isola IDs e referências', async () => {
-  const files = [...Array.from({ length: 9 }, (_, i) => `${i + 1}.svg`), 'block.svg', 'rotate.svg', 'more2.svg', 'more4.svg', 'change.svg'];
+  const files = [...Array.from({ length: 9 }, (_, i) => `${i + 1}.svg`), 'block.svg', 'rotate.svg', 'more2.svg', 'more4.svg', 'change.svg', 'COLOR.svg'];
   for (const file of files) {
     const source = await readFile(new URL(`../public/games/solo/${file}`, import.meta.url), 'utf8');
     const first = prepareSoloSvg(source, 'solo-a');
@@ -36,5 +36,6 @@ test('SVG do Solo troca exclusivamente o preenchimento cinza e isola IDs e refer
   assert.equal(soloSvgFile({ kind: 'reverse' }), 'rotate.svg');
   assert.equal(soloSvgFile({ kind: 'draw4' }), 'more4.svg');
   assert.equal(soloSvgFile({ kind: 'swap' }), 'change.svg');
-  for (const kind of ['rotate', 'wild']) assert.equal(soloSvgFile({ kind }), undefined);
+  assert.equal(soloSvgFile({ kind: 'wild' }), 'COLOR.svg');
+  assert.equal(soloSvgFile({ kind: 'rotate' }), undefined);
 });

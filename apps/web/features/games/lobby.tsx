@@ -1381,10 +1381,11 @@ export function LobbyScreen({
           {rooms}
         </div>
 
-        {definition.ranked !== false && <div className="flex min-w-0 flex-col gap-4 [--ranking-half-height:calc((var(--column-height)_-_1rem)/2)] xl:sticky xl:top-(--header-height)">
-          <GameRanking gameName={game.name} category="wins" data={rankings?.wins ?? null} className={rankings?.flip7s === undefined ? "max-h-(--ranking-half-height) xl:h-(--column-height) xl:max-h-none" : "max-h-(--ranking-half-height)"} />
-          {rankings?.flip7s !== undefined && <GameRanking gameName={game.name} category="flip7s" data={rankings.flip7s} className="max-h-(--ranking-half-height)" />}
-        </div>}
+        {definition.ranked !== false && <GameRanking
+          gameName={game.name}
+          rankings={rankings}
+          className="max-h-[calc((var(--column-height)_-_1rem)/2)] xl:sticky xl:top-(--header-height) xl:h-(--column-height) xl:max-h-none"
+        />}
       </div>
 
       <LobbyCreateDialog

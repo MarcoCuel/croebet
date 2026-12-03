@@ -7,7 +7,10 @@ import { cn } from "@/lib/utils";
 import { CardDeck, CardDiscard, CardHand, GameCard, PlayerSeat, SeatSpeech, type TableHeader } from "../table-2d/components";
 import { CardTable } from "../table-2d/card-table";
 import { useCardMotion } from "../table-2d/card-motion";
-import { PileAdjustments, usePileAdjustments } from "../table-2d/pile-adjustments";
+import { GameTableLayout } from "../game-table-layout";
+import type { GameHistoryEntry } from "../game-history";
+import { PlayerTargetButton } from "../player-target-picker";
+import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { useTableState } from "../table-2d/use-table-state";
 import type { TableMotionOptions } from "../table-2d/motion";
 import { Button } from "@/components/ui/button";
@@ -23,6 +26,8 @@ type Props = {
   viewerSeat?: number;
   participants: MatchParticipant[];
   header?: TableHeader;
+  history?: GameHistoryEntry[];
+  notice?: ReactNode;
   replayControls?: ReactNode;
   onAnimating?: (busy: boolean) => void;
   version: number;
@@ -30,17 +35,12 @@ type Props = {
   isReplay?: boolean;
 };
 
-export function SoloTable({ state: view, busy, play, viewerSeat, participants, header,
+export function SoloTable({ state: view, busy, play, viewerSeat, participants, header, history, notice,
   replayControls, onAnimating, version, motion = {}, isReplay = false }: Props) {
   const scope = `${motion.scope ?? ""}:${viewerSeat ?? "public"}`;
   const state = useTableState(view, version, scope, soloTableState);
   const board = useRef<HTMLElement>(null);
-  const piles = usePileAdjustments();
-  const [moving, setMoving] = useState(false);
-  useCardMotion(board, version, scope, state.motions, motion, active => {
-    setMoving(active);
-    onAnimating?.(active);
-  }, [], !isReplay && view.move?.kind === "deal");
+  useCardMotion(board, version, scope, state.motions, motion, onAnimating, [], !isReplay && view.move?.kind === "deal");
 
   const [selected, setSelected] = useState<string | null>(null);
   const [announce, setAnnounce] = useState(false);
@@ -122,21 +122,20 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   const announcement = view.move?.kind === "call" ? view.move.seat
    : view.move && view.log.at(-1) === `${view.players[view.move.seat].name} anunciou Solo!` ? view.move.seat : undefined;
 
-  return <CardTable board={board} label="Mesa do Solo" count={view.players.length} localSeat={viewerSeat} header={header}
+  const table = <CardTable fillViewport={!isReplay} board={board} label="Mesa do Solo" count={view.players.length} localSeat={viewerSeat} header={header}
     data-testid="solo-table-scene" data-discard-count={view.discard.length} actions={actionBar}
     status={<div className="flex flex-wrap items-center justify-center gap-2 text-xs text-muted">
       {view.direction === 1 ? <ArrowRight className="size-4" aria-label="Sentido horário" /> : <ArrowLeft className="size-4" aria-label="Sentido anti-horário" />}
       <span>Rodada {view.round}</span>
       {view.activeColor && <span className="rounded-md px-2 py-1" style={{ background: soloPalette[view.activeColor].background, color: soloPalette[view.activeColor].number }}>{soloColorNames[view.activeColor]}</span>}
       {view.penalty > 0 && <span>+{view.penalty} acumulado</span>}
-      {!isReplay && <PileAdjustments settings={piles} disabled={moving} />}
     </div>}
     center={<div className="flex items-end justify-center gap-2 [--table-card-width:clamp(2.2rem,10cqi,4.75rem)] sm:gap-3">
-      <CardDeck style={piles.style("deck")} count={view.deckCount} label={deckLabel} className={cardShape} onChoose={draw && (() => submit(draw))}>
+      <CardDeck count={view.deckCount} label={deckLabel} className={cardShape} onChoose={draw && (() => submit(draw))}>
         <SoloCardFaces />
         <span className="absolute inset-x-0 bottom-1 text-center text-xs font-semibold tabular-nums">{view.deckCount}</span>
       </CardDeck>
-      <CardDiscard aria-label="Descarte" style={piles.style("discard")} className={cn("grid place-items-center rounded-lg border border-dashed border-contrast/20", cardShape)}>
+      <CardDiscard aria-label="Descarte" className={cn("grid place-items-center rounded-lg border border-dashed border-contrast/20", cardShape)}>
         {top && <GameCard label={soloTableCardLabel(top.card)} data-table-card={top.id} className={cardShape}><SoloCardFaces card={top.card} /></GameCard>}
       </CardDiscard>
     </div>}
@@ -146,7 +145,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
       const visible = local || player.hand ? cards : cards.slice(-8);
       const crowded = local ? visible.length > 4 : !!player.hand && visible.length > 4;
       return <PlayerSeat profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
-        className={local ? "w-full" : "w-full max-w-48 rounded-panel bg-surface/65"}
+        className={local ? "w-full" : "w-full max-w-48"}
         targetLabel={`Escolher jogador ${player.name}`} choose={!busy && targets.includes(seat) ? () => chooseSeat(seat) : undefined} number
         speech={announcement === seat && <SeatSpeech compact>Solo!</SeatSpeech>}
         summary={<span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted" aria-label={`${player.handCount} cartas`}>{player.handCount}<span className="hidden @[42rem]/table-2d:inline"> cartas</span></span>}>
@@ -166,4 +165,26 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
         </CardHand>
       </PlayerSeat>;
     }} />;
+
+  if (!history) return table;
+  const players = <section aria-label="Jogadores da mesa"
+    className="max-h-[min(45dvh,23rem)] shrink-0 overflow-y-auto overscroll-contain rounded-panel bg-surface p-2" data-lenis-prevent>
+    <ul className="space-y-1">
+      {view.players.map((player, seat) => {
+        const profile = playerProfile(participants, seat, player.name);
+        const current = view.phase === "playing" && seat === view.turn;
+        const target = !busy && targets.includes(seat);
+        const identity = <><ProfileAvatar profile={profile} className={cn(
+          view.players.length > 6 ? "size-7" : "size-9", "shrink-0", current && "ring-2 ring-brand",
+        )} /><span className={cn("truncate text-sm font-medium", current && "text-brand")}>{player.name}</span></>;
+        return <li key={seat} data-player-seat={seat} aria-current={current || undefined} className="relative flex min-w-0 items-center gap-2 rounded-panel p-2">
+          {target ? <div className="flex min-w-0 flex-1 items-center gap-2">{identity}</div>
+            : <ProfileLink profile={profile} className="flex min-w-0 flex-1 items-center gap-2">{identity}</ProfileLink>}
+          <span className="shrink-0 text-xs tabular-nums text-muted">{player.handCount} {player.handCount === 1 ? "carta" : "cartas"}</span>
+          {target && <PlayerTargetButton label={`Escolher ${player.name} na lista de jogadores`} selected={false} onChoose={() => chooseSeat(seat)} />}
+        </li>;
+      })}
+    </ul>
+  </section>;
+  return <GameTableLayout aside={players} history={history}>{notice}{table}</GameTableLayout>;
 }
