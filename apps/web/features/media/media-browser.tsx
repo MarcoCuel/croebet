@@ -17,7 +17,11 @@ export function MediaPreview({ url, name, className = "aspect-square w-full" }: 
   return <div className={`relative overflow-hidden rounded-panel bg-contrast/3 ${className}`}><Image src={url} alt={name} fill sizes="(max-width: 640px) 50vw, 25vw" unoptimized className="object-contain" /></div>;
 }
 
-export function MediaBrowser({ onSelect }: { onSelect?: (item: MediaItem) => void }) {
+export function MediaBrowser({ onSelect, onSelectMany }: {
+  onSelect?: (item: MediaItem) => void;
+  onSelectMany?: (items: MediaItem[]) => void;
+}) {
+  const selecting = !!(onSelect || onSelectMany);
   const fileInput = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
   const [q, setQ] = useState("");
@@ -25,7 +29,7 @@ export function MediaBrowser({ onSelect }: { onSelect?: (item: MediaItem) => voi
   const [refresh, setRefresh] = useState(0);
   const [data, setData] = useState<{ items: MediaItem[]; hasMore: boolean } | null>(null);
   const [selected, setSelected] = useState<MediaItem[]>([]);
-  const [multiple, setMultiple] = useState(false);
+  const [multiple, setMultiple] = useState(!!onSelectMany);
   const [confirm, setConfirm] = useState(false);
   const [pending, setPending] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -52,14 +56,14 @@ export function MediaBrowser({ onSelect }: { onSelect?: (item: MediaItem) => voi
   async function upload(files: File[]) {
     if (!files.length || uploading) return;
     setUploading(true);
-    let last: MediaItem | undefined;
+    const uploaded: MediaItem[] = [];
     let failed = 0;
     for (const file of files) {
       if (!(mediaContentTypes as readonly string[]).includes(file.type) || file.size > mediaMaxBytes || !file.size) { failed++; toast.error(`${file.name}: escolha um JPG, PNG ou WebP de até 10 MB.`); continue; }
-      try { last = await managementRequest(`/admin/media?${new URLSearchParams({ name: file.name })}`, mediaItemSchema, "POST", file); }
+      try { uploaded.push(await managementRequest(`/admin/media?${new URLSearchParams({ name: file.name })}`, mediaItemSchema, "POST", file)); }
       catch (error) { failed++; toast.error(`${file.name}: ${error instanceof Error ? error.message : "não foi possível enviar."}`); }
     }
-    if (last) { selectItems([last]); setMultiple(false); setQ(""); setOffset(0); setRefresh(value => value + 1); toast.success(failed ? "Imagens válidas enviadas." : "Envio concluído."); }
+    if (uploaded.length) { selectItems(onSelectMany ? [...selected, ...uploaded] : uploaded.slice(-1)); setMultiple(!!onSelectMany); setQ(""); setOffset(0); setRefresh(value => value + 1); toast.success(failed ? "Imagens válidas enviadas." : "Envio concluído."); }
     setUploading(false);
   }
   async function removeSelected() {
@@ -75,19 +79,19 @@ export function MediaBrowser({ onSelect }: { onSelect?: (item: MediaItem) => voi
   }
   return <div className={cn(
     "@container relative grid min-w-0 gap-5",
-    onSelect && "h-full grid-rows-[auto_minmax(0,1fr)]",
+    selecting && "h-full grid-rows-[auto_minmax(0,1fr)]",
   )} onDragEnter={event => { if (event.dataTransfer.types.includes("Files")) { event.preventDefault(); dragDepth.current++; setDragging(true); } }} onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }} onDragLeave={event => { event.preventDefault(); if (--dragDepth.current <= 0) { dragDepth.current = 0; setDragging(false); } }} onDrop={event => { event.preventDefault(); dragDepth.current = 0; setDragging(false); void upload(Array.from(event.dataTransfer.files)); }}>
     {dragging && <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-panel border-2 border-dashed border-primary bg-background/90 text-sm font-medium">Solte as imagens para enviar</div>}
-    <AdminListHeader filters={<div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => { setMultiple(!multiple); selectItems([]); }}>{multiple ? "Cancelar seleção" : "Selecionar vários"}</Button><Button type="button" variant="outline" disabled={uploading} onClick={() => fileInput.current?.click()}><Upload className="size-4" aria-hidden="true" />{uploading ? "Enviando…" : "Enviar imagens"}</Button></div>} filterLabel="Ações da biblioteca" search={<SearchInput placeholder="Buscar imagens" value={q} maxLength={160} onChange={event => { setQ(event.target.value); setOffset(0); }} />} />
+    <AdminListHeader filters={<div className="flex flex-wrap gap-2">{!onSelectMany && <Button type="button" variant="outline" onClick={() => { setMultiple(!multiple); selectItems([]); }}>{multiple ? "Cancelar seleção" : "Selecionar vários"}</Button>}<Button type="button" variant="outline" disabled={uploading} onClick={() => fileInput.current?.click()}><Upload className="size-4" aria-hidden="true" />{uploading ? "Enviando…" : "Enviar imagens"}</Button></div>} filterLabel="Ações da biblioteca" search={<SearchInput placeholder="Buscar imagens" value={q} maxLength={160} onChange={event => { setQ(event.target.value); setOffset(0); }} />} />
     <Input ref={fileInput} type="file" multiple accept={mediaContentTypes.join(",")} aria-label="Enviar imagens" className="hidden" disabled={uploading} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void upload(files); }} />
     <div className={cn(
       "grid min-w-0 items-start gap-4 @min-[36rem]:grid-cols-[minmax(0,1fr)_16rem]",
-      onSelect && "min-h-0 grid-rows-[minmax(0,1fr)_auto] items-stretch @min-[36rem]:grid-rows-[minmax(0,1fr)]",
+      selecting && "min-h-0 grid-rows-[minmax(0,1fr)_auto] items-stretch @min-[36rem]:grid-rows-[minmax(0,1fr)]",
     )}>
       <section aria-label="Grade de imagens" className={cn(
         "grid min-w-0 content-start gap-4",
-        onSelect && "min-h-0 overflow-y-auto overscroll-contain p-1",
-      )} data-lenis-prevent={onSelect ? "" : undefined}>
+        selecting && "min-h-0 overflow-y-auto overscroll-contain p-1",
+      )} data-lenis-prevent={selecting ? "" : undefined}>
         {error ? <div role="alert" className="grid justify-items-start gap-4 text-sm"><p>{error}</p><Button type="button" variant="outline" onClick={() => setRefresh(value => value + 1)}>Tentar novamente</Button></div>
           : loading ? <p role="status" className="py-8 text-center text-sm text-muted">Carregando imagens…</p>
           : data?.items.length ? <div className="grid grid-cols-2 gap-4 @min-[44rem]:grid-cols-3 @min-[58rem]:grid-cols-4">{data.items.map(item => <Button type="button" key={item.id} variant="ghost" className={`h-auto min-w-0 flex-col items-stretch gap-2 border p-2 text-left ${selected.some(value => value.id === item.id) ? "border-primary" : "border-contrast/6"}`} aria-label={`Selecionar ${item.name}`} aria-pressed={selected.some(value => value.id === item.id)} onClick={() => selectItems(multiple ? selected.some(value => value.id === item.id) ? selected.filter(value => value.id !== item.id) : [...selected, item] : [item])}>
@@ -101,7 +105,7 @@ export function MediaBrowser({ onSelect }: { onSelect?: (item: MediaItem) => voi
       <aside aria-label="Detalhes da mídia" className={cn(
         "flex min-w-0 flex-col self-start rounded-panel border border-contrast/6 bg-surface",
         selected.length === 0 && "hidden @min-[36rem]:flex",
-        onSelect
+        selecting
           ? "max-h-[min(12rem,36dvh)] @min-[36rem]:max-h-full"
           : "sticky bottom-2 max-h-[min(12rem,36dvh)] @min-[36rem]:top-[calc(var(--header-height)+1rem)] @min-[36rem]:bottom-auto @min-[36rem]:max-h-[calc(100dvh-var(--header-height)-2rem)]",
       )}>
@@ -115,7 +119,8 @@ export function MediaBrowser({ onSelect }: { onSelect?: (item: MediaItem) => voi
           </div>
           <div className="flex shrink-0 flex-wrap gap-2 border-t border-contrast/6 p-3">
             {confirm && <p className="w-full text-sm">Excluir {selected.length === 1 ? "esta imagem" : "as imagens selecionadas"} permanentemente?</p>}
-            {onSelect && activeItem && <Button type="button" disabled={pending} onClick={() => onSelect(activeItem)}>Usar imagem</Button>}
+            {onSelect && activeItem && <Button type="button" disabled={pending || uploading} onClick={() => onSelect(activeItem)}>Usar imagem</Button>}
+            {onSelectMany && <Button type="button" disabled={pending || uploading} onClick={() => onSelectMany(selected)}>Adicionar ao baralho</Button>}
             <Button type="button" variant="outline" loading={pending} onClick={() => void removeSelected()}>{confirm ? "Confirmar exclusão" : selected.length === 1 ? "Excluir imagem" : "Excluir imagens"}</Button>
             {confirm && <Button type="button" variant="ghost" disabled={pending} onClick={() => setConfirm(false)}>Cancelar</Button>}
           </div>

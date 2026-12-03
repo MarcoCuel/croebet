@@ -9,6 +9,8 @@ import { spyfall as spyfallV2 } from "./social/spyfall-v2.ts";
 import { spyfall } from "./social/spyfall.ts";
 import { coup } from "./social/coup.ts";
 import { dixit } from "./social/dixit.ts";
+import { dixitV2 } from "./social/dixit-v2.ts";
+import { prepareDixitSetup } from "./dixit-deck.ts";
 import { government } from "./social/government.ts";
 
 const drivers: Record<GameId,MatchDriver<GameView,GameEngineAction>> = {
@@ -17,13 +19,15 @@ const drivers: Record<GameId,MatchDriver<GameView,GameEngineAction>> = {
   "love-letter":loveDriver,
   spyfall:socialDriver(spyfall, 4),
   coup:socialDriver(coup),
-  dixit:socialDriver(dixit),
+  dixit: { ...socialDriver(dixitV2, 2), prepareSetup: prepareDixitSetup },
   "secret-hitler":socialDriver(government),
 };
 export function gameDriver(game:GameId) { return drivers[game]; }
 
 export function gameDriverVersions(game: GameId) {
-  return game === "spyfall" ? [drivers.spyfall, socialDriver(spyfall, 3), socialDriver(spyfallV2, 2), spyfallDriver] : [drivers[game]];
+  if (game === "spyfall") return [drivers.spyfall, socialDriver(spyfall, 3), socialDriver(spyfallV2, 2), spyfallDriver];
+  if (game === "dixit") return [drivers.dixit, socialDriver(dixit)];
+  return [drivers[game]];
 }
 
 export function gameDriverForVersion(game: GameId, rulesVersion: number) {

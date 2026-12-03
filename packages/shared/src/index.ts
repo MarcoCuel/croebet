@@ -173,6 +173,7 @@ export * from "./love-letter.js";
 export * from "./solo.js";
 export * from "./spyfall.js";
 export * from "./sala-social.js";
+export * from "./dixit.js";
 
 export * from "./game-registry.js";
 

@@ -1,4 +1,5 @@
 "use client";
+import { AdminDixitDeck, type DixitDeckEditor } from "./admin-dixit-deck";
 import { ImagePicker } from "@/features/media/image-picker";
 import { AdminGameHistory } from "./admin-game-history";
 import { SeoEditor } from "./seo-fields";
@@ -19,7 +20,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { commandResultSchema } from "@croebet/shared";
 import { managementRequest } from "@/features/admin/management-api";
 
-export function AdminGameEditor({ game }: { game?: GameRecord }) {
+export function AdminGameEditor({ game, dixitDeck }: { game?: GameRecord; dixitDeck?: DixitDeckEditor | null }) {
   const router = useRouter();
   const [imageUrl, setImageUrl] = useState(game?.imageUrl ?? "");
   const [seo, setSeo] = useState(game?.seo ?? seoFieldsSchema.parse({}));
@@ -49,6 +50,8 @@ export function AdminGameEditor({ game }: { game?: GameRecord }) {
           <Field>Descrição<Textarea name="description" defaultValue={game?.description} maxLength={2000} rows={12} /></Field>
         </Card>
       </form>
+      {game && dixitDeck && <AdminDixitDeck gameId={game.id} initial={dixitDeck} />}
+      {dixitDeck === null && <Card role="alert">Não foi possível carregar o baralho. Atualize a página para tentar novamente.</Card>}
       {game && <AdminGameHistory gameId={game.id} />}
     </div>
     <aside className="grid min-w-0 gap-4 xl:sticky xl:top-[var(--header-height)]" aria-label="Configurações do jogo">

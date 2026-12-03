@@ -1,3 +1,5 @@
+import type { PoolClient } from "pg";
+
 /** The executor owns persistence; the driver owns rules and public projections. */
 export type GameDriver<State, View, Setup, Action> = {
   rulesVersion: number;
@@ -15,12 +17,19 @@ export type GameSetup = {
   setup: {name:string;kind:"human"|"normal"}[];
   options: unknown;
   onlyBots?: boolean;
+  content?: unknown;
 };
 export type GameOutcome = { winners:number[]; humanSeats:number[] };
 export type GamePlayerSummary = {name:string;score:number;bot:boolean;winner:boolean;placement?:number};
 
+export class SetupUnavailable extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) { super(message); this.code = code; }
+}
+
 /** Unknown values cross the registry boundary only through the module's parsers. */
 export type MatchDriver<View, Action> = GameDriver<unknown,View,GameSetup,Action> & {
+  prepareSetup?: (client: PoolClient, setup: GameSetup) => Promise<GameSetup>;
   /** authorize must bind stale commands to their phase and reject repeated submissions. */
   concurrentActions?: true | ((action: Action) => boolean);
   authorize?: (state:unknown,seat:number,action:Action)=>boolean;

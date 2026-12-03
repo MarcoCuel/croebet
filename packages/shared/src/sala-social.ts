@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dixitTableSchema } from "./dixit.js";
 export const socialIds = ["coup", "dixit", "secret-hitler", "spyfall"] as const;
 export const socialIdSchema = z.enum(socialIds);
 export type SocialId = z.infer<typeof socialIdSchema>;
@@ -117,6 +118,7 @@ export const socialViewSchema = z
     locations: z.array(z.string()),
     notes: z.array(z.string()),
     hand: z.array(z.number().int()),
+    dixit: dixitTableSchema.optional(),
     investigation: z.object({
       localControls: z.array(z.object({ seat, available: z.boolean(), choices: z.array(choiceSchema) }).strict()).optional(),
       totalRounds: z.number().int().positive(),

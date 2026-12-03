@@ -1,3 +1,4 @@
+import {imageDeck} from "./fixtures/dixit.mjs";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -12,7 +13,7 @@ import {botAction} from '../dist/modules/games/flip7/engine.js';
 function fixture(game, rulesVersion=gameDriver(game).rulesVersion){
  const driver=gameDriverForVersion(game,rulesVersion),definition=gameDefinitionForVersion(game,rulesVersion),capacity=definition.minPlayers;
  const ids=Array.from({length:capacity},()=>randomUUID());
- const initial=driver.create({setup:ids.map((_,seat)=>({name:`Pessoa ${seat+1}`,kind:'human'})),options:definition.defaults},'Ana');
+ const initial=driver.create({setup:ids.map((_,seat)=>({name:`Pessoa ${seat+1}`,kind:'human'})),options:definition.defaults,...(game==='dixit'&&{content:imageDeck()})},'Ana');
  const row={id:randomUUID(),game_id:randomUUID(),code:'ABCDEF123456',game_slug:game,rules_version:rulesVersion,version:1,status:'playing',state:execute(driver,initial,1).state,owner_id:ids[0],capacity,options:definition.defaults,development:true,bots:0,only_bots:false,entry_amount:'0'};
  const receipts=new Map(),events=[];
  const client={release(){},async query(sql,values=[]){
@@ -32,7 +33,7 @@ for(const game of Object.keys(gameDefinitions)){
  test(`${game}: mesmo executor cria, automatiza e conclui bots sem alterar o estado inicial`,()=>{
   const definition=gameDefinitions[game],driver=gameDriver(game);
   const setup=Array.from({length:definition.minPlayers},(_,seat)=>({name:`Bot ${seat+1}`,kind:'normal'}));
-  const initial=driver.create({setup,options:definition.defaults,onlyBots:true},'Observador');
+  const initial=driver.create({setup,options:definition.defaults,onlyBots:true,...(game==='dixit'&&{content:imageDeck()})},'Observador');
   const before=structuredClone(initial);let result=execute(driver,initial,1);
   if(driver.deferredAutomaticMs){
    for(let steps=0;result.status!=="finished";steps++){

@@ -63,7 +63,8 @@ export async function deleteMedia(pool: Pool, actorId: string, hash: string, id:
       or exists(select 1 from achievement_levels where image_url like $1)
       or exists(select 1 from pages where seo::text like $1)
       or exists(select 1 from seo_settings where data::text like $1)
-      or exists(select 1 from navigation_menus where items::text like $1)`, [pattern]);
+      or exists(select 1 from navigation_menus where items::text like $1)
+      or exists(select 1 from dixit_deck_cards where media_id=$2)`, [pattern, id]);
     if (used.rows.length) throw new ManagementError(409, "MEDIA_IN_USE", "Esta imagem está em uso. Remova ou substitua suas referências antes de excluir.");
     await client.query("update media_assets set state='deleted' where id=$1", [id]);
     await audit(client, actorId, id, "media.deleted", "Exclusão de imagem", { before: project(row) });

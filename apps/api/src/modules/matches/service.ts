@@ -11,6 +11,7 @@ import { avatarUrl } from "../avatars/storage.ts";
 import { cancellationApproved, hasExpiredCancellation, resolveCancellation } from "./cancellation.ts";
 import { fundMatch, settleMatch, readMatchEconomy, readMatchEconomies, MatchEconomyError } from "./economy.ts";
 import { WalletError } from "../wallet/service.ts";
+import { SetupUnavailable, type GameSetup } from "./driver.ts";
 import { execute } from "./execution.ts";
 
 export class MatchError extends Error {
@@ -480,7 +481,21 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
       await client.query("update game_match_players set seat=seat+100 where match_id=$1",[row.id]);
       for(const [index,person] of people.entries()) { await client.query("update game_match_players set seat=$3 where match_id=$1 and coalesce(user_id,id)=$2",[row.id,person.userId,index]); person.seat=index; }
       if(!row.development)await fundMatch(client,row.id,row.code,Number(row.entry_amount),people);
-      const initial=driver.create({onlyBots:row.only_bots,setup:[...people.map(person=>({name:person.displayName || person.username,kind:"human" as const})),...Array.from({length:row.bots ?? 0},(_,i)=>({name:`Bot ${i+1}`,kind:"normal" as const}))],options:row.options},people[0]?.displayName || people[0]?.username || "Observador");
+      let setup: GameSetup = {
+        onlyBots: row.only_bots,
+        setup: [
+          ...people.map(person => ({ name: person.displayName || person.username, kind: "human" as const })),
+          ...Array.from({ length: row.bots ?? 0 }, (_, index) => ({ name: `Bot ${index + 1}`, kind: "normal" as const })),
+        ],
+        options: row.options,
+      };
+      try {
+        if (driver.prepareSetup) setup = await driver.prepareSetup(client, setup);
+      } catch (error) {
+        if (error instanceof SetupUnavailable) throw new MatchError(error.code, 409, error.message);
+        throw error;
+      }
+      const initial = driver.create(setup, people[0]?.displayName || people[0]?.username || "Observador");
       const result=row.only_bots?{state:initial,before:driver.project(initial),version:row.version+1,status:"playing" as const,frames:[]}:execute(driver,initial,row.version+1);
       row.state=result.state; row.version=result.version; row.status=result.status;
       await recordFrames(client,row.id,[{action:{type:"start"},state:result.before,version:result.frames[0]?.version ? result.frames[0].version-1 : row.version},...result.frames.map(frame=>({...frame,action:driver.eventAction(frame.action)}))]);

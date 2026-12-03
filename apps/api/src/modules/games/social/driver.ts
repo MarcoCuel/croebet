@@ -38,6 +38,7 @@ export function socialDriver<S extends Base>(
       locations: v.locations ?? [],
       notes: v.privateInfo ?? [],
       hand: v.hand ?? [],
+      ...(v.dixit && { dixit: v.dixit }),
       ...(v.coup && { coup: v.coup }),
       ...(v.investigation && { investigation: v.investigation }),
       choices:
@@ -68,7 +69,7 @@ export function socialDriver<S extends Base>(
       const options = definition.options.parse(input.options);
       if (input.setup.length < definition.minPlayers || input.setup.length > definition.maxPlayers(options))
         throw Error("Quantidade de jogadores inválida.");
-      return rules.setup(input.setup, options);
+      return rules.setup(input.setup, options, input);
     },
     parse,
     project: (raw) => project(parse(raw), null),
@@ -95,7 +96,8 @@ export function socialDriver<S extends Base>(
       if (s.phase === "over") return null;
       const key = systemAction(s);
       if (key) return { type: "social-choice", game: rules.id, seat: s.turn, key };
-      const seat = s.turn;
+      const seat = rules.botSeat ? rules.botSeat(s) : s.turn;
+      if (seat < 0) return null;
       const a = { type: "social-choice" as const, game: rules.id, seat };
       if (s.players[seat].kind === "human") return null;
       const opts = rules.choices(s, seat);

@@ -1,10 +1,10 @@
 import { applyLove, createLove, projectLove } from "../../../api/src/modules/games/love-letter/engine";
-import { gameDriver } from "../../../api/src/modules/games/registry";
+import { gameDriver, gameDriverForVersion } from "../../../api/src/modules/games/registry";
 import { flip7Driver } from "../../../api/src/modules/games/flip7/driver";
 import { applySolo, createSolo, projectSolo, soloDeck } from "../../../api/src/modules/games/solo/engine";
 import { applySpyfall, createSpyfall, legalSignals, projectSpyfall } from "../../../api/src/modules/games/spyfall/engine";
 import { Server as SocketServer } from "socket.io";
-import { gameDefinitions, socialIds, socialSettings, socialViewSchema, gameReplaySchema, gameRoomSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
+import { dixitDeckEditorSchema, dixitDeckWriteSchema, gameDefinitions, socialIds, socialSettings, socialViewSchema, gameReplaySchema, gameRoomSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
 import { createServer, type Server } from "node:http";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import type { GameRecord, LoveView, SoloAction, SoloCard } from "@croebet/shared";
@@ -74,6 +74,8 @@ let archivedReplay: ReturnType<typeof gameReplaySchema.parse> | null = null;
 let personalMatches: PersonalMatches = {items:[]};
 let gameCommands:unknown[]=[];
 let createRequest:((input:Record<string,unknown>)=>unknown)|undefined;
+let dixitDraft: ReturnType<typeof dixitDeckEditorSchema.parse> | null = null;
+let dixitMedia: { id: string; name: string; width: number; height: number; title: string; description: string; url: string; bytes: number; createdAt: string }[] = [];
 let roomWatches: { code: string; afterVersion: number }[] = [];
 function respond(path: string, method: string, body: Record<string, unknown> = {}): { status: number; data: unknown } {
   const url=new URL(path,"http://fixture");
@@ -127,6 +129,23 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
       return {status:200,data:upcoming};
     }
     return { status: 200, data: { items: [game, ...(upcoming ? [upcoming] : [])] } };
+  }
+  if (dixitDraft && path === "/api/v1/admin/media") return { status: 200, data: { items: dixitMedia, hasMore: false } };
+  if (upcoming && dixitDraft && path === `/api/v1/admin/games/${upcoming.id}/dixit-deck`) {
+    if (method === "PUT") {
+      const input = dixitDeckWriteSchema.parse(body);
+      const revision = dixitDraft.revision + 1;
+      dixitDraft = {
+        ...dixitDraft,
+        revision,
+        cards: input.cards.map(card => {
+          const art = dixitMedia.find(item => item.id === card.mediaId) ?? dixitDraft!.cards.find(item => item.mediaId === card.mediaId)!;
+          return { ...card, name: art.name, width: art.width, height: art.height };
+        }),
+        ...(input.publish && { publishedRevision: revision, publishedVersion: dixitDraft.publishedVersion + 1, publishedCount: input.cards.length }),
+      };
+    }
+    return { status: 200, data: dixitDraft };
   }
   if (upcoming && path === `/api/v1/admin/games/${upcoming.id}/matches`) return {status:200,data:{items:[],hasMore:false}};
   if (upcoming && path === `/api/v1/admin/games/${upcoming.id}`) {
@@ -235,6 +254,8 @@ test.beforeEach(async ({ page, context }) => {
   developmentHistory=false;
   validForStats = true;
   expandedRankings = false;
+  dixitDraft = null;
+  dixitMedia = [];
   archivedReplay = null;
   loveRoom = null;createRequest=undefined;roomWatches=[];gameCommands=[];personalMatches={items:[]};
   game = { id, seo: seoFieldsSchema.parse({}), slug: "flip7", name: "Flip 7", description: "", enabled: true, imageUrl: null, version: 1 }; failure = false; upcoming = null; sessionRole = "admin";
@@ -2077,7 +2098,7 @@ for (const moduleId of ["dixit", "secret-hitler", "spyfall"] as const) {
   test(`${socialSettings[moduleId].title}: reabre o resultado pela barra da mesa`, async ({ page }) => {
     const name = socialSettings[moduleId].title;
     const { minPlayers, defaults: options } = gameDefinitions[moduleId];
-    const driver = gameDriver(moduleId);
+    const driver = moduleId === "dixit" ? gameDriverForVersion(moduleId, 1)! : gameDriver(moduleId);
     const code = "ABCDEF654321";
     const setup = Array.from({ length: minPlayers }, (_, seat) => ({
       name: seat === 0 ? "Ana" : `Bot ${seat}`,
@@ -2107,7 +2128,7 @@ for (const moduleId of socialIds) {
     await page.setViewportSize({ width: 1440, height: 900 });
     const name = socialSettings[moduleId].title;
     const definition = gameDefinitions[moduleId];
-    const driver = gameDriver(moduleId);
+    const driver = moduleId === "dixit" ? gameDriverForVersion(moduleId, 1)! : gameDriver(moduleId);
     upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", moduleId, slug: moduleId, name };
     const code = "ABCDEF654321";
     const options = definition.defaults;
@@ -2257,7 +2278,7 @@ for (const moduleId of socialIds) {
       await expect(card).toBeDisabled();
       text = "Entre dois mundos";
       await choices.getByLabel("Sua pista").fill(text);
-      await expect(card.getByRole("img")).toBeVisible();
+      await expect(card.getByRole("img", { name: /ilustração indisponível/ })).toBeVisible();
       await card.click();
     } else if (moduleId === "coup") {
       const seats = board.getByRole("list", { name: "Assentos da mesa" });
@@ -3615,4 +3636,108 @@ test("Spyfall adiciona pessoa local no próprio modal de convite",async({page})=
   await expect.poll(()=>received).toMatchObject({name:"Bia local"});
   await expect(modal.getByLabel("Adicionar pessoa neste aparelho",{exact:true})).toHaveValue("");
   await expect(page).toHaveURL(/\/jogos\/spyfall\?partida=/);
+});
+
+test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revelados apenas na apuração", async ({ page }) => {
+  const driver = gameDriver("dixit");
+  const options = gameDefinitions.dixit.defaults;
+  const code = "ABCDEF654321";
+  const deck = {
+    version: 1,
+    cards: Array.from({ length: 26 }, (_, index) => ({
+      mediaId: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      alt: `Cena ${index + 1}`,
+    })),
+  };
+  const players = ["Lia", "Ana", "Rui"];
+  const setup = players.map(name => ({ name, kind: "human" as const }));
+  let state = driver.create({ setup, options, content: deck }, "Lia");
+  upcoming = { ...game, id: matchId, slug: "dixit", moduleId: "dixit", name: "Dixit" };
+  const update = (version: number) => {
+    loveRoom = gameRoomSchema.parse({
+      id: matchId, code, game: "dixit", rulesVersion: driver.rulesVersion, version,
+      capacity: 3, options, hostId: id, development: true, status: "playing",
+      participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 1 }],
+      state: driver.projectFor(state, 1),
+    });
+  };
+  const select = (seat: number, key: string, text?: string) => {
+    state = driver.apply(state, { type: "social-choice", game: "dixit", seat, key, ...(text && { text }) });
+  };
+  const scene = `/jogos/dixit?partida=${code}`;
+  await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/dixit/1.png", contentType: "image/png" }));
+  select(0, socialViewSchema.parse(driver.projectFor(state, 0)).choices[0].key, "Maré de papel");
+  update(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(scene);
+  const board = page.getByTestId("dixit-table");
+  const hand = board.getByRole("list", { name: "Sua mão", exact: true });
+  await expect(hand.getByRole("listitem")).toHaveCount(7);
+  await expect(hand.getByRole("img").first()).toHaveJSProperty("complete", true);
+  await expect.poll(() => hand.getByRole("img").first().evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await hand.getByRole("button", { name: "Ampliar carta 1", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Carta 1" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  const send = board.getByRole("button", { name: "Enviar cartas", exact: true });
+  await hand.getByRole("button", { name: /^Selecionar: Carta 1/ }).click();
+  await expect(send).toBeDisabled();
+  await hand.getByRole("button", { name: /^Selecionar: Carta 2/ }).click();
+  await send.click();
+  const pair = socialViewSchema.parse(driver.projectFor(state, 1)).choices[0].key;
+  await expect.poll(() => gameCommands[0]).toEqual({ type: "social-choice", game: "dixit", seat: 1, key: pair });
+  select(1, pair);
+  select(2, socialViewSchema.parse(driver.projectFor(state, 2)).choices[0].key);
+  update(4);
+  await page.reload();
+  const cards = board.getByRole("list", { name: "Galeria da rodada" });
+  await expect(cards.getByRole("listitem")).toHaveCount(5);
+  await expect(cards.getByText("Sua carta")).toHaveCount(2);
+  await expect(cards.getByText("Carta da pista")).toHaveCount(0);
+  const answer = socialViewSchema.parse(driver.projectFor(state, 0)).dixit!.gallery.findIndex(card => card.own);
+  const vote = `vote:1:${answer}`;
+  await cards.getByRole("button", { name: new RegExp(`^Selecionar voto: Carta ${answer + 1}`) }).click();
+  await board.getByRole("button", { name: "Confirmar voto", exact: true }).click();
+  await expect.poll(() => gameCommands[1]).toEqual({ type: "social-choice", game: "dixit", seat: 1, key: vote });
+  select(1, vote);
+  select(2, socialViewSchema.parse(driver.projectFor(state, 2)).choices.find(choice => choice.key !== vote)!.key);
+  update(6);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.reload();
+  await expect(cards.getByText("Carta da pista")).toBeVisible();
+  await board.getByRole("button", { name: "Pontos da rodada" }).click();
+  await expect(page.getByRole("dialog", { name: "Placar" }).getByRole("progressbar")).toHaveCount(3);
+});
+
+
+test("Dixit: admin seleciona mídia em lote, salva o rascunho e publica o baralho", async ({ page }) => {
+  upcoming = { ...game, id: matchId, slug: "dixit", moduleId: "dixit", name: "Dixit" };
+  dixitDraft = {
+    revision: 1, publishedVersion: 0, publishedRevision: 1, publishedCount: 0,
+    cards: Array.from({ length: 24 }, (_, index) => ({
+      mediaId: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      alt: `Cena ${index + 1}`, name: `Imagem ${index + 1}.png`, width: 1024, height: 1536,
+    })),
+  };
+  dixitMedia = Array.from({ length: 2 }, (_, index) => {
+    const mediaId = `00000000-0000-4000-8000-00000000010${index}`;
+    return { id: mediaId, name: `Nova carta ${index + 1}.png`, width: 1024, height: 1536, title: "", description: "",
+      url: `/api/v1/media/${mediaId}.webp`, bytes: 10, createdAt: new Date().toISOString() };
+  });
+  await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/dixit/1.png", contentType: "image/png" }));
+  await page.goto(`/admin/jogos/${matchId}`);
+  const publish = page.getByRole("button", { name: "Publicar baralho", exact: true });
+  await expect(publish).toBeDisabled();
+  await page.getByRole("button", { name: "Adicionar cartas", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Selecionar cartas" });
+  for (const media of dixitMedia) await dialog.getByRole("button", { name: `Selecionar ${media.name}`, exact: true }).click();
+  await dialog.getByRole("button", { name: "Adicionar ao baralho", exact: true }).click();
+  await page.getByRole("textbox", { name: "Descrição da carta Nova carta 1.png" }).fill("Uma rua pintada de azul");
+  await page.getByRole("button", { name: "Salvar rascunho", exact: true }).click();
+  await expect(page.getByText("Rascunho salvo.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Descrição da carta Nova carta 1.png" })).toHaveValue("Uma rua pintada de azul");
+  await publish.click();
+  await expect(page.getByText("Versão 1 publicada · 26 cartas", { exact: true })).toBeVisible();
+  await expect(publish).toBeDisabled();
 });

@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import { z } from "zod";
 import type { Choice, SocialAction, SocialId, SocialView } from "@croebet/shared";
+import type { GameSetup } from "../../matches/driver.ts";
 import { shuffleItems } from "../cards.ts";
 export const person = z.object({
   name: z.string(),
@@ -72,6 +73,7 @@ export type Screen = {
   privateInfo?: string[];
   hand?: number[];
   coup?: SocialView["coup"];
+  dixit?: SocialView["dixit"];
   investigation?: SocialView["investigation"];
   deadline?: number | null;
   details?: string[];
@@ -79,7 +81,7 @@ export type Screen = {
 export interface Rules<S extends Base> {
   id: SocialId;
   schema: z.ZodType<S>;
-  setup: (p: Seats, options: unknown) => S;
+  setup: (p: Seats, options: unknown, input?: GameSetup) => S;
   screen: (s: S, viewer: number | null) => Screen;
   choices: (s: S, seat: number) => Choice[];
   move: (s: S, seat: number, key: string, text: string) => void;
@@ -88,6 +90,7 @@ export interface Rules<S extends Base> {
     s: S,
     seat: number,
   ) => { key: string; text?: string };
+  botSeat?: (s: S) => number;
   expired?: (s: S) => boolean;
   systemAction?: (s: S) => string | undefined;
   concurrentAction?: (action: SocialAction) => boolean;

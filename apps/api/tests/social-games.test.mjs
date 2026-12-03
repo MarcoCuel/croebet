@@ -1,8 +1,13 @@
+import { imageDeck } from "./fixtures/dixit.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gameDriver as currentGameDriver, gameDriverForVersion } from "../dist/modules/games/registry.js";
 import { socialIds, socialSettings, gameDefinitions, gameDefinitionForVersion, socialViewSchema } from "@croebet/shared";
-const gameDriver = id => id === "spyfall" ? gameDriverForVersion(id, 2) : currentGameDriver(id);
+const gameDriver = id => {
+  if (id === "spyfall") return gameDriverForVersion(id, 2);
+  if (id === "dixit") return gameDriverForVersion(id, 1);
+  return currentGameDriver(id);
+};
 function setup(id, n = socialSettings[id].min, options = (id === "spyfall" ? gameDefinitionForVersion(id, 2) : gameDefinitions[id]).defaults) {
   return gameDriver(id).create(
     {
@@ -685,4 +690,110 @@ test("Spyfall Clássico permite avançar quando o distribuidor é o espião iden
   assert.equal(state.phase, "reveal");
   state = act(state, "spyfall", "next");
   assert.equal(state.round, 2);
+});
+
+function dixitSetup(playerCount, count, onlyBots = false) {
+  const driver = currentGameDriver("dixit");
+  const setup = Array.from({ length: playerCount }, (_, index) => ({ name: `Pessoa ${index}`, kind: "human" }));
+  return driver.create({ setup, options: gameDefinitions.dixit.defaults, content: imageDeck(count), onlyBots }, "Pessoa 0");
+}
+function dixitAction(driver, state, seat, index = 0, text) {
+  return { type: "social-choice", game: "dixit", seat, key: driver.projectFor(state, seat).choices[index].key, ...(text && { text }) };
+}
+function gallery(driver, state) {
+  state = driver.apply(state, dixitAction(driver, state, state.story, 0, "Maré de papel"));
+  for (const seat of state.players.keys()) {
+    if (seat !== state.story) state = driver.apply(state, dixitAction(driver, state, seat));
+  }
+  return state;
+}
+function voteOn(driver, state, seat, index) {
+  return driver.apply(state, { type: "social-choice", game: "dixit", seat, key: `vote:${state.round}:${index}` });
+}
+
+test("Dixit v2: envio e voto simultâneos mantêm sigilo, rejeitam duplicatas e apuram uma vez", () => {
+  const driver = currentGameDriver("dixit");
+  let state = dixitSetup(3, 26);
+  assert.throws(() => dixitSetup(3, 25), /Baralho insuficiente/);
+  assert.deepEqual(driver.project(state).dixit.hand, []);
+  assert.equal(driver.projectFor(state, 1).dixit.hand.length, 7);
+  state = driver.apply(state, dixitAction(driver, state, 0, 0, "Uma ilha em silêncio"));
+  const first = dixitAction(driver, state, 1);
+  const second = dixitAction(driver, state, 2);
+  assert.ok(driver.concurrentActions(first));
+  assert.ok(driver.decisionFor(state, 1));
+  assert.ok(driver.decisionFor(state, 2));
+  state = driver.apply(state, second);
+  assert.deepEqual(driver.project(state).dixit.ready, [0, 2]);
+  assert.deepEqual(driver.project(state).dixit.gallery, []);
+  assert.equal(driver.authorize(state, 2, second), false);
+  assert.ok(driver.authorize(state, 1, first));
+  state = driver.apply(state, first);
+  const before = driver.project(state).dixit;
+  assert.equal(before.gallery.length, 5);
+  assert.ok(before.gallery.every(card => !("author" in card) && !("voters" in card)));
+  assert.equal(driver.projectFor(state, 1).dixit.gallery.filter(card => card.own).length, 2);
+  const answer = state.entries.findIndex(card => card.seat === 0);
+  const own = state.entries.findIndex(card => card.seat === 1);
+  assert.throws(() => voteOn(driver, state, 1, own), /ILLEGAL_ACTION/);
+  state = voteOn(driver, state, 1, answer);
+  assert.deepEqual(driver.project(state).dixit.ready, [1]);
+  assert.equal(driver.project(state).dixit.ownVote, null);
+  assert.equal(driver.projectFor(state, 1).dixit.ownVote, answer);
+  state = voteOn(driver, state, 2, own);
+  const after = driver.project(state).dixit;
+  assert.deepEqual(after.gallery.map(card => card.slot), before.gallery.map(card => card.slot));
+  assert.deepEqual(after.gallery[answer].voters, [1]);
+  assert.deepEqual(after.gains, [{ base: 3, bonus: 0 }, { base: 3, bonus: 1 }, { base: 0, bonus: 0 }]);
+  assert.equal(driver.automatic(state), null);
+  state = driver.apply({ ...state, revealDeadline: Date.now() - 1 }, { type: "social-choice", game: "dixit", seat: 0, key: "next" });
+  assert.deepEqual(state.hands.map(hand => hand.length), [7, 7, 7]);
+  assert.equal(state.deck.length, 0);
+  assert.equal(state.round, 2);
+  assert.equal(driver.authorize(state, 2, second), false);
+});
+
+test("Dixit v2: unanimidade, nenhum acerto, empate e fim do monte para mesas de 3 a 6", () => {
+  for (const [players, cardCount] of [[3, 26], [4, 28], [5, 35], [6, 42]]) {
+    const driver = currentGameDriver("dixit");
+    let state = gallery(driver, dixitSetup(players, cardCount, true));
+    const answer = state.entries.findIndex(entry => entry.seat === 0);
+    for (let seat = 1; seat < players; seat++) state = voteOn(driver, state, seat, answer);
+    assert.deepEqual(state.players.map(player => player.score), [0, ...Array(players - 1).fill(2)]);
+    state = driver.apply(state, driver.automatic(state));
+    assert.equal(state.story, 1);
+    state = gallery(driver, state);
+    for (const seat of state.players.keys()) {
+      if (seat !== state.story) state = voteOn(driver, state, seat, state.entries.findIndex(entry => entry.seat !== seat && entry.seat !== state.story));
+    }
+    assert.equal(state.gains[state.story].base, 0);
+    assert.ok(state.gains.every((gain, seat) => seat === state.story || gain.base === 2));
+    state.players.forEach(player => { player.score = 7; });
+    state = driver.apply(state, driver.automatic(state));
+    assert.ok(driver.finished(state));
+    assert.deepEqual(driver.project(state).winners, state.players.map((_, seat) => seat));
+  }
+});
+
+test("Dixit v2: bot joga enquanto pessoas escolhem e o placar encerra a partida após a revelação", () => {
+  const driver = currentGameDriver("dixit");
+  let state = dixitSetup(4, 42, true);
+  state = driver.replace(state, 3);
+  state.players[0].score = 28;
+  state = driver.apply(state, dixitAction(driver, state, 0, 0, "Um lugar esquecido"));
+  const bot = driver.automatic(state);
+  assert.equal(bot.seat, 3);
+  state = driver.apply(state, bot);
+  assert.ok(driver.decisionFor(state, 1));
+  state = driver.apply(state, dixitAction(driver, state, 1));
+  state = driver.apply(state, dixitAction(driver, state, 2));
+  const answer = state.entries.findIndex(entry => entry.seat === 0);
+  state = voteOn(driver, state, 1, answer);
+  state = voteOn(driver, state, 2, state.entries.findIndex(entry => entry.seat === 1));
+  state = voteOn(driver, state, 3, answer);
+  assert.equal(driver.finished(state), false);
+  assert.equal(state.phase, "reveal");
+  assert.equal(state.players[0].score, 31);
+  state = driver.apply(state, driver.automatic(state));
+  assert.deepEqual(driver.project(state).winners, [0]);
 });

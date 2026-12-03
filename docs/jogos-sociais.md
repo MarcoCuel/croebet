@@ -35,7 +35,11 @@ O baralho e as influências usam as artes de cantos retos em `apps/web/public/ga
 
 ## Dixit
 
-O narrador envia uma pista e uma imagem. Os demais enviam imagens e votam na que acreditam ser do narrador. Em três pessoas, cada adversário envia duas imagens. Se parte da mesa acerta, o narrador e quem acertou ganham três pontos. Se todos ou ninguém acertam, os adversários recebem dois. Cada voto numa contribuição adversária rende um ponto a quem a enviou. Após a apuração, a mesa revela a autoria e os votos por imagem. O [baralho de 84 ilustrações](../apps/web/public/games/dixit) acompanha o jogo.
+O narrador escolhe uma carta e envia uma pista. Os demais enviam cartas em paralelo e votam na que acreditam ser a do narrador, sem votar nas próprias. São seis cartas na mão ou sete em mesas de três pessoas, em que cada adversário envia duas cartas juntas. Ao enviar, a mesa mostra os versos e o progresso por jogador. Na votação, as imagens embaralhadas aparecem sem autoria. A revelação mantém a ordem da galeria e mostra autores, votos e a pontuação separada do bônus.
+
+Se parte da mesa acerta, o narrador e quem acertou ganham três pontos. Se todos ou ninguém acerta, os adversários recebem dois. Cada voto numa carta adversária rende um ponto a quem a enviou. A revelação dura 12 segundos em partidas com pessoas. Depois o narrador muda e a mesa repõe as mãos. A partida termina quando alguém chega a 30 pontos ou o monte não comporta a reposição completa. Vence a maior pontuação e empates compartilham a vitória.
+
+Em Admin → Jogos → Dixit → Baralho, selecione ou envie imagens em lote pela biblioteca. Use ilustrações verticais 2:3 e descreva a cena nos campos de texto alternativo. O rascunho pode ser salvo antes de publicar. Para iniciar, a versão publicada precisa conter cartas suficientes para as mãos iniciais e uma reposição (26, 28, 35 ou 42 cartas, em mesas de 3, 4, 5 ou 6 pessoas). Os testes com bots usam o mesmo baralho e têm avanço controlado pelo modo Desenvolvimento. A mesa usa fileiras com rolagem horizontal em telas estreitas e permite ampliar cada carta. [Persistência, implantação e replays](backend-architecture.md#base-compartilhada-dos-jogos).
 
 ## Secret Hitler
 

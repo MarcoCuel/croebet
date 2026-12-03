@@ -273,6 +273,22 @@ export const mediaAssets = pgTable("media_assets", {
   check("media_dimensions", sql`${table.width}>0 and ${table.height}>0 and ${table.bytes}>0`),
   index("media_listing").on(table.state, table.createdAt, table.id)]);
 
+export const dixitDecks = pgTable("dixit_decks", {
+  version: integer("version").primaryKey(),
+  revision: integer("revision").notNull().default(0),
+}, table => [check("dixit_deck_version", sql`${table.version} >= 0 and ${table.revision} >= 0`)]);
+export const dixitDeckCards = pgTable("dixit_deck_cards", {
+  version: integer("version").notNull().references(() => dixitDecks.version),
+  position: integer("position").notNull(),
+  mediaId: uuid("media_id").notNull().references(() => mediaAssets.id),
+  alt: text("alt").notNull(),
+}, table => [
+  primaryKey({ columns: [table.version, table.position] }),
+  uniqueIndex("dixit_deck_card_once").on(table.version, table.mediaId),
+  index("dixit_deck_media").on(table.mediaId),
+  check("dixit_deck_card_position_and_alt", sql`${table.position} >= 0 and char_length(${table.alt}) <= 240`),
+]);
+
 // Independent of operational rooms/users so settlement audit survives deletion.
 export const gameMatchStakes = pgTable("game_match_stakes", {
   matchId: uuid("match_id").primaryKey(),
