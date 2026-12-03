@@ -37,7 +37,7 @@ export function GamePlayerRow({ profile, seat, current, inactive, compact, bot, 
       </span>}
     </div>
     <div className="min-w-0 flex-1">
-      <div className="flex min-w-0 items-center gap-1.5">
+      <div className="flex min-w-0 items-center gap-2">
         {target ? <>
           <span className="shrink-0 text-xs text-muted tabular-nums">#{seat + 1}</span>
           <span className="truncate text-sm font-medium">{profile.name}</span>

@@ -176,7 +176,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
       {inGallery && revealed && !!card.voters?.length && <ul aria-label="Votos recebidos"
         className="pointer-events-none absolute inset-x-0 bottom-0 grid gap-1 rounded-b-[inherit] bg-linear-to-t from-black/85 to-transparent px-2 pt-5 pb-2 text-xs font-semibold text-white">
         {card.voters.map(seat => <li key={seat} className="flex min-w-0 items-center gap-1.5">
-          <ProfileAvatar profile={profile(seat)} className="size-5 shrink-0" />
+          <ProfileAvatar profile={profile(seat)} className="size-6 shrink-0" />
           <span className="truncate" title={state.players[seat].name}>{state.players[seat].name}</span>
         </li>)}
       </ul>}
