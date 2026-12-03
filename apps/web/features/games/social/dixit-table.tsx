@@ -71,24 +71,29 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   const [vote, setVote] = useState<number | null>(null);
   const [clue, setClue] = useState("");
   const [handOpen, setHandOpen] = useState(false);
+  const [nextRoundOpen, setNextRoundOpen] = useState(false);
   const [preview, setPreview] = useState<{ card: Card; label: string } | null>(null);
   const handId = useId();
   const profile = (seat: number) => playerProfile(participants, seat, state.players[seat].name);
+  const nextStoryteller = state.phase === "reveal" ? table.nextStoryteller : undefined;
+  const preparingNext = nextRoundOpen && nextStoryteller !== undefined;
   const hasChoices = !!play && ownSeat !== undefined && state.choices.length > 0;
   const voting = state.phase === "vote";
-  const preparing = state.phase === "clue";
-  const revealed = state.phase === "reveal" || state.phase === "over";
+  const preparing = state.phase === "clue" || preparingNext;
+  const revealed = (state.phase === "reveal" && !preparingNext) || state.phase === "over";
   const gallery = voting || revealed;
   const hasHand = table.hand.length > 0;
   const choosingHand = hasChoices && !gallery && hasHand;
   const storytellerWaiting = state.phase === "submit" && ownSeat === table.storyteller;
-  const showHandDock = hasHand && !choosingHand && !voting && !storytellerWaiting;
+  const showHandDock = hasHand && !choosingHand && !gallery && !preparingNext && !storytellerWaiting;
   const waitingForClue = preparing && !choosingHand;
   const largeHand = choosingHand || waitingForClue;
   const required = state.phase === "submit" && state.players.length === 3 ? 2 : 1;
   const handSelection = table.hand.filter(card => selected.includes(card.slot));
+  const handPhase = preparingNext ? "clue" : state.phase;
+  const handRound = preparingNext ? state.round + 1 : state.round;
   const choiceKey = voting && vote !== null ? `vote:${state.round}:${vote}`
-    : !gallery && handSelection.length === required ? `${state.phase}:${state.round}:${handSelection.map(card => card.slot)}` : null;
+    : !gallery && handSelection.length === required ? `${handPhase}:${handRound}:${handSelection.map(card => card.slot)}` : null;
   const choice = hasChoices ? state.choices.find(item => item.key === choiceKey) : undefined;
   const selectedVote = table.ownVote ?? vote;
   const submittedCount = table.ready.length === 0 ? 0 : 1 + (table.ready.length - 1) * required;
@@ -105,7 +110,13 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
     return handSelection.length === 0 ? "Escolha duas cartas para a pista" : "Escolha mais uma carta para a pista";
   })();
   const confirmLabel = preparing ? "Confirmar pista" : voting ? "Confirmar voto" : required === 2 ? "Confirmar cartas" : "Confirmar carta";
-  const storyteller = profile(table.storyteller);
+  const storyteller = profile(preparingNext ? nextStoryteller : table.storyteller);
+
+  function openNextRound() {
+    setSelected([]);
+    setClue("");
+    setNextRoundOpen(true);
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -145,6 +156,13 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
         className="absolute right-1.5 bottom-1.5 size-7 bg-background/90 text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
         onClick={zoom}><Expand className="size-3.5" aria-hidden="true" /></Button>}
       {inGallery && !revealed && card.own && <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-md bg-background/90 px-1.5 py-0.5 text-xs">Sua carta</span>}
+      {inGallery && revealed && !!card.voters?.length && <ul aria-label="Votos recebidos"
+        className="pointer-events-none absolute inset-x-0 bottom-0 grid gap-1 rounded-b-[inherit] bg-linear-to-t from-black/85 to-transparent px-2 pt-5 pb-2 text-xs font-semibold text-white">
+        {card.voters.map(seat => <li key={seat} className="flex min-w-0 items-center gap-1.5">
+          <ProfileAvatar profile={profile(seat)} className="size-5 shrink-0" />
+          <span className="truncate" title={state.players[seat].name}>{state.players[seat].name}</span>
+        </li>)}
+      </ul>}
       {pending && <div className="absolute inset-x-0 top-full mt-1 grid gap-2">
         {editingClue && <Input aria-label="Sua pista" placeholder="Sua pista" maxLength={180}
           value={clue} onChange={event => setClue(event.target.value)}
@@ -190,7 +208,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
       "relative flex min-h-[calc(100dvh-var(--header-height)-1.5rem)] min-w-0 flex-col [--dixit-hand-card:clamp(3.75rem,8dvh,5.5rem)]",
       showHandDock && "pb-[calc(1.5*var(--dixit-hand-card)+1.5rem+env(safe-area-inset-bottom))]",
     )}>
-      {table.clue && <SurfaceCard asChild className="mx-auto mt-2 grid w-full max-w-2xl justify-items-center gap-2 px-4 py-4 text-center sm:px-6 sm:py-5">
+      {!preparingNext && table.clue && <SurfaceCard asChild className="mx-auto mt-2 grid w-full max-w-2xl justify-items-center gap-2 px-4 py-4 text-center sm:px-6 sm:py-5">
         <header aria-label="Dica do narrador">
           <ProfileLink profile={storyteller} className="inline-flex min-w-0 max-w-full items-center gap-2 text-sm font-semibold sm:text-base">
             <ProfileAvatar profile={storyteller} className="size-6 shrink-0" />
@@ -221,14 +239,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
                   {gain && <RoundPoints gain={gain} name={state.players[author].name} />}
                 </div>}
                 {face(card, index, true)}
-                {revealed && <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
-                  {author === table.storyteller && <span className="font-medium">Carta da pista</span>}
-                  {!!card.voters?.length && <ul className="flex flex-wrap -space-x-1.5" aria-label="Votos recebidos">
-                    {card.voters.map(seat => <li key={seat} title={state.players[seat].name} aria-label={state.players[seat].name}>
-                      <ProfileAvatar profile={profile(seat)} className="size-5 ring-2 ring-background" />
-                    </li>)}
-                  </ul>}
-                </div>}
+                {revealed && author === table.storyteller && <span className="text-xs font-medium">Carta da pista</span>}
               </li>;
             })}
           </ul>
@@ -244,6 +255,9 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
         </div>}
       </div>
       {status && <GameActionBar contained inlineStatus status={status} />}
+      {play && ownSeat !== undefined && nextStoryteller !== undefined && !nextRoundOpen && <GameActionBar contained>
+        <Button variant="secondary" onClick={openNextRound}>Próxima</Button>
+      </GameActionBar>}
       {resultControl && <div className="flex justify-center pb-4">{resultControl}</div>}
       {showHandDock && <div data-dixit-hand-dock className={cn(
         "pointer-events-none fixed inset-x-0 z-20",

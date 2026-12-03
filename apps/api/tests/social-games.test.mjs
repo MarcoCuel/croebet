@@ -752,10 +752,32 @@ test("Dixit v2: envio e voto simultâneos mantêm sigilo, rejeitam duplicatas e 
   assert.deepEqual(after.gallery[answer].voters, [1]);
   assert.deepEqual(after.gains, [{ base: 3, bonus: 0 }, { base: 3, bonus: 1 }, { base: 0, bonus: 0 }]);
   assert.equal(driver.automatic(state), null);
-  state = driver.apply({ ...state, revealDeadline: Date.now() - 1 }, { type: "social-choice", game: "dixit", seat: 0, key: "next" });
-  assert.deepEqual(state.hands.map(hand => hand.length), [7, 7, 7]);
+  const expired = { ...state, revealDeadline: Date.now() - 1 };
+  assert.equal(driver.automatic(expired), null);
+  assert.equal(after.nextStoryteller, 1);
+  assert.deepEqual(after.hand, []);
+  assert.deepEqual(driver.projectFor(state, 0).choices, []);
+  assert.equal(driver.projectFor(state, 0).dixit.hand.length, 6);
+  const upcoming = driver.projectFor(state, 1);
+  assert.equal(upcoming.dixit.hand.length, 7);
+  const card = upcoming.dixit.hand.at(-1);
+  assert.ok(state.deck.includes(card.slot));
+  const clue = dixitAction(driver, state, 1, upcoming.choices.length - 1, "Uma nova pista");
+  assert.equal(driver.authorize(state, 0, { ...clue, seat: 0 }), false);
+  assert.equal(driver.authorize(state, 1, { ...clue, text: undefined }), false);
+  const botState = driver.replace(expired, 1);
+  const automaticClue = driver.automatic(botState);
+  assert.equal(automaticClue.seat, 1);
+  assert.ok(automaticClue.text);
+  assert.equal(driver.apply(botState, automaticClue).phase, "submit");
+  state = driver.apply(expired, clue);
+  assert.deepEqual(state.hands.map(hand => hand.length), [7, 6, 7]);
   assert.equal(state.deck.length, 0);
   assert.equal(state.round, 2);
+  assert.equal(state.phase, "submit");
+  assert.equal(state.clue, clue.text);
+  assert.deepEqual(driver.projectFor(state, 1).dixit.submittedClueCard, card);
+  assert.equal(driver.authorize(state, 1, clue), false);
   assert.equal(driver.authorize(state, 2, second), false);
 });
 
@@ -766,9 +788,11 @@ test("Dixit v2: unanimidade, nenhum acerto, empate e fim do monte para mesas de 
     const answer = state.entries.findIndex(entry => entry.seat === 0);
     for (let seat = 1; seat < players; seat++) state = voteOn(driver, state, seat, answer);
     assert.deepEqual(state.players.map(player => player.score), [0, ...Array(players - 1).fill(2)]);
-    state = driver.apply(state, driver.automatic(state));
+    state = driver.apply(state, dixitAction(driver, state, 1, 0, "Uma nova pista"));
     assert.equal(state.story, 1);
-    state = gallery(driver, state);
+    for (const seat of state.players.keys()) {
+      if (seat !== state.story) state = driver.apply(state, dixitAction(driver, state, seat));
+    }
     for (const seat of state.players.keys()) {
       if (seat !== state.story) state = voteOn(driver, state, seat, state.entries.findIndex(entry => entry.seat !== seat && entry.seat !== state.story));
     }

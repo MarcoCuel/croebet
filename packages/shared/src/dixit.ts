@@ -27,6 +27,7 @@ export const dixitDeckEditorSchema = z.object({
 const card = deckCard.extend({ slot: index });
 export const dixitTableSchema = z.object({
   storyteller: seat,
+  nextStoryteller: seat.optional(),
   clue: z.string(),
   submittedClueCard: card.optional(),
   hand: z.array(card),

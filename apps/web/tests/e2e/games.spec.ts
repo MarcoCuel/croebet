@@ -3789,8 +3789,12 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   update(6);
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.reload();
-  await expect(hand.getByRole("listitem")).toHaveCount(5);
+  await expect(hand).toHaveCount(0);
   await expect(cards.getByText("Carta da pista")).toBeVisible();
+  const voters = answerCard.getByRole("list", { name: "Votos recebidos" });
+  await expect(voters.getByText("Ana", { exact: true })).toBeVisible();
+  await expect(voters.locator('[data-slot="avatar"]')).toBeVisible();
+  await expect(voters).toHaveCSS("position", "absolute");
   const anaGain = { name: "Pontos de Ana nesta rodada", exact: true };
   await expect(cards.getByRole("group", anaGain)).toHaveCount(1);
   await expect(cards.getByRole("group", anaGain)).toHaveText("+3+1");
@@ -3802,6 +3806,33 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   await expect(scoreboard.getByRole("group", anaGain)).toHaveText("+3+1");
   await expect(scoreboard.getByLabel("4 pontos no total")).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Placar" })).toHaveCount(0);
+
+  const nextRound = actions.getByRole("button", { name: "Próxima", exact: true });
+  update(6, 0);
+  await page.reload();
+  await nextRound.click();
+  await expect(cards).toHaveCount(0);
+  await expect(waiting).toContainText("Ana");
+  await expect(waiting).toContainText("está preparando a pista");
+  await expect(hand).toHaveCount(0);
+  await expect.poll(() => gameCommands.length).toBe(3);
+
+  update(6);
+  await page.reload();
+  await expect(cards.getByText("Carta da pista")).toBeVisible();
+  await nextRound.click();
+  await expect(hand.getByRole("listitem")).toHaveCount(7);
+  await chooseFirst.click();
+  await expect(clueInput).toHaveValue("");
+  await clueInput.fill("A próxima maré");
+  await confirmClue.click();
+  const nextClue = socialViewSchema.parse(driver.projectFor(state, 1)).choices[0].key;
+  await expect.poll(() => gameCommands[3]).toEqual({ type: "social-choice", game: "dixit", seat: 1, key: nextClue, text: "A próxima maré" });
+  select(1, nextClue, "A próxima maré");
+  update(7, 0);
+  await page.reload();
+  await expect(header.getByText("A próxima maré", { exact: true })).toBeVisible();
+  await expect(actions.getByRole("status")).toHaveText("Escolha duas cartas para a pista");
 });
 
 

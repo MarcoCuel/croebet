@@ -20,11 +20,32 @@ const key = (s: State, phase: "clue" | "submit" | "vote", value: number | number
 const authors = (s: State) => new Set(s.entries.map(entry => entry.seat));
 const reveal = (s: State) => s.phase === "reveal" || s.phase === "over";
 
+function endReason(s: State) {
+  if (s.players.some(player => player.score >= dixitTargetScore)) return "Fim da galeria. Vence a maior pontuação.";
+  if (s.deck.length < s.entries.length) return "O monte terminou. Vence a maior pontuação.";
+}
+
+function nextStoryteller(s: State) {
+  if (s.phase === "reveal" && !endReason(s)) return next(s, s.story);
+}
+
+function missingCards(s: State, hand: number[]) {
+  return dixitHandSize(s.players.length) - hand.length;
+}
+
+function nextHand(s: State, seat: number) {
+  const offset = s.hands.slice(0, seat).reduce((total, hand) => total + missingCards(s, hand), 0);
+  const hand = s.hands[seat];
+  return [...hand, ...s.deck.slice(offset, offset + missingCards(s, hand))];
+}
+
+const clueChoices = (round: number, hand: number[]) =>
+  hand.map(slot => opt(`clue:${round}:${slot}`, "Enviar pista", { input: "Sua pista" }));
+
 function choices(s: State, seat: number) {
   const hand = s.hands[seat];
-  if (s.phase === "clue" && seat === s.story) {
-    return hand.map(slot => opt(key(s, "clue", slot), "Enviar pista", { input: "Sua pista" }));
-  }
+  if (s.phase === "clue" && seat === s.story) return clueChoices(s.round, hand);
+  if (seat === nextStoryteller(s)) return clueChoices(s.round + 1, nextHand(s, seat));
   if (s.phase === "submit" && seat !== s.story && !authors(s).has(seat)) {
     if (s.players.length === 3) {
       return hand.flatMap((first, index) => hand.slice(index + 1).map(second =>
@@ -55,16 +76,8 @@ function score(s: State) {
 
 function advance(s: State) {
   s.revealDeadline = null;
-  if (s.players.some(player => player.score >= dixitTargetScore)) {
-    finish(s, high(s), "Fim da galeria. Vence a maior pontuação.");
-    return;
-  }
-  if (s.deck.length < s.entries.length) {
-    finish(s, high(s), "O monte terminou. Vence a maior pontuação.");
-    return;
-  }
   for (const hand of s.hands) {
-    hand.push(...s.deck.splice(0, dixitHandSize(s.players.length) - hand.length));
+    hand.push(...s.deck.splice(0, missingCards(s, hand)));
   }
   s.story = next(s, s.story);
   s.turn = s.story;
@@ -102,17 +115,19 @@ export const dixitV2: Rules<State> = {
   screen: (s, viewer) => {
     const card = (slot: number) => ({ ...s.manifest.cards[slot], slot });
     const revealed = reveal(s);
+    const upcoming = nextStoryteller(s);
+    const hand = viewer === null || s.phase === "over" ? [] : viewer === upcoming ? nextHand(s, viewer) : s.hands[viewer];
     const clueEntry = s.phase === "submit" && viewer === s.story ? s.entries.find(entry => entry.seat === s.story) : undefined;
     const ready = s.phase === "submit" ? [...authors(s)].sort((a, b) => a - b)
       : s.phase === "vote" ? s.votes.flatMap((vote, seat) => vote >= 0 ? [seat] : []) : [];
     return {
       heading: "Galeria",
-      deadline: s.revealDeadline,
       dixit: {
         storyteller: s.story,
+        ...(upcoming !== undefined && { nextStoryteller: upcoming }),
         clue: s.clue,
         ...(clueEntry && { submittedClueCard: card(clueEntry.slot) }),
-        hand: viewer === null || s.phase === "over" ? [] : s.hands[viewer].map(card),
+        hand: hand.map(card),
         gallery: s.phase === "vote" || revealed ? s.entries.map((entry, idx) => ({
           ...card(entry.slot),
           ...(entry.seat === viewer ? { own: true as const } : {}),
@@ -128,10 +143,14 @@ export const dixitV2: Rules<State> = {
     };
   },
   move: (s, seat, action, text) => {
-    if (s.phase === "reveal") {
-      advance(s);
+    if (action === "next") {
+      const reason = endReason(s);
+      if (!reason) throw Error("ILLEGAL_ACTION");
+      s.revealDeadline = null;
+      finish(s, high(s), reason);
       return;
     }
+    if (s.phase === "reveal") advance(s);
     const value = action.split(":")[2];
     if (s.phase === "vote") {
       s.votes[seat] = Number(value);
@@ -153,9 +172,12 @@ export const dixitV2: Rules<State> = {
     }
   },
   concurrentAction: action => /^(?:submit|vote):/.test(action.key),
-  decisionKey: s => `${s.round}:${s.phase}`,
-  botSeat: s => s.players.findIndex((player, seat) => player.kind !== "human" && choices(s, seat).length > 0),
-  systemAction: s => s.phase === "reveal" && (s.revealDeadline === null || Date.now() >= s.revealDeadline) ? "next" : undefined,
+  decisionKey: s => s.phase === "reveal" ? `${s.round + 1}:clue` : `${s.round}:${s.phase}`,
+  botSeat: s => {
+    if (s.phase === "reveal") return s.revealDeadline === null || Date.now() >= s.revealDeadline ? nextStoryteller(s) ?? -1 : -1;
+    return s.players.findIndex((player, seat) => player.kind !== "human" && choices(s, seat).length > 0);
+  },
+  systemAction: s => s.phase === "reveal" && endReason(s) && (s.revealDeadline === null || Date.now() >= s.revealDeadline) ? "next" : undefined,
   bot: options => {
     const selected = choose(options);
     return {

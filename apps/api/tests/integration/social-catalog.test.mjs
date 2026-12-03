@@ -113,9 +113,19 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
       continue;
     }
     if (game === "dixit" && state.phase === "reveal") {
+      const upcoming = driver.project(state).dixit.nextStoryteller;
       await pool.query("update game_matches set state=jsonb_set(state,'{revealDeadline}',to_jsonb(1)),updated_at=now()-interval '2 seconds' where id=$1", [lobby.id]);
       await Promise.all([advanceDeferredMatches(pool), advanceDeferredMatches(pool)]);
-      assert.equal((await getRoomSync(pool, host[0], lobby.code)).room.version, version + 1);
+      const { room } = await getRoomSync(pool, host[0], lobby.code);
+      assert.equal(room.version, upcoming === undefined ? version + 1 : version);
+      if (upcoming !== undefined) {
+        const key = driver.projectFor(state, upcoming).choices[0].key;
+        await commandMatch(pool, ...actors[upcoming], lobby.code, { expectedVersion: version, commandId: randomUUID(),
+          action: { type: "social-choice", game, seat: upcoming, key, text: "Uma nova pista" } });
+        const { room: nextRound } = await getRoomSync(pool, host[0], lobby.code);
+        assert.equal(nextRound.state.round, state.round + 1);
+        assert.equal(nextRound.state.phase, "submit");
+      }
       continue;
     }
     const seat = state.turn;
