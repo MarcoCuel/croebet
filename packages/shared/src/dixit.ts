@@ -28,6 +28,7 @@ const card = deckCard.extend({ slot: index });
 export const dixitTableSchema = z.object({
   storyteller: seat,
   clue: z.string(),
+  submittedClueCard: card.optional(),
   hand: z.array(card),
   gallery: z.array(card.extend({ own: z.literal(true).optional(), author: seat.optional(), voters: z.array(seat).optional() })),
   ready: z.array(seat),

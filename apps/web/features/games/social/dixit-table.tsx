@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card as SurfaceCard } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ProfileAvatar } from "@/features/profile/profile-link";
+import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
 import { GameActionBar } from "../game-action-bar";
 import type { GameTableProps } from "../game-module";
@@ -81,7 +81,8 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   const gallery = voting || revealed;
   const hasHand = table.hand.length > 0;
   const choosingHand = hasChoices && !gallery && hasHand;
-  const showHandDock = hasHand && !choosingHand && !voting;
+  const storytellerWaiting = state.phase === "submit" && ownSeat === table.storyteller;
+  const showHandDock = hasHand && !choosingHand && !voting && !storytellerWaiting;
   const waitingForClue = preparing && !choosingHand;
   const largeHand = choosingHand || waitingForClue;
   const required = state.phase === "submit" && state.players.length === 3 ? 2 : 1;
@@ -90,7 +91,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
     : !gallery && handSelection.length === required ? `${state.phase}:${state.round}:${handSelection.map(card => card.slot)}` : null;
   const choice = hasChoices ? state.choices.find(item => item.key === choiceKey) : undefined;
   const selectedVote = table.ownVote ?? vote;
-  const deckBacks = table.ready.length === 0 ? 0 : 1 + (table.ready.length - 1) * required;
+  const submittedCount = table.ready.length === 0 ? 0 : 1 + (table.ready.length - 1) * required;
   const status = (() => {
     if (revealed || waitingForClue) return "";
     if (preparing) return choice ? "Escreva uma pista para a carta" : "Escolha uma carta para dar a pista";
@@ -126,11 +127,13 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
     const chosen = inGallery ? voting && selectedVote === index : !gallery && selected.includes(card.slot);
     const pending = canSelect && chosen;
     const confirmation = pending && (inGallery || card.slot === selected.at(-1)) ? choice : undefined;
+    const editingClue = preparing && !!confirmation?.input;
     const correct = inGallery && revealed && card.author === table.storyteller;
     const art = <Artwork card={card} alt={card.alt || label} />;
     const zoom = () => setPreview({ card, label });
 
-    return <div className={cn("group relative rounded-lg motion-safe:transition-transform", pending && "-translate-y-5")}>
+    return <div className={cn("group relative rounded-lg motion-safe:transition-transform",
+      pending && (editingClue ? "-translate-y-10" : "-translate-y-5"))}>
       <Button type="button" variant="flat" disabled={canSelect && busy} onClick={canSelect ? () => inGallery ? setVote(vote === index ? null : index) : selectCard(card.slot) : zoom}
         aria-label={canSelect ? `${inGallery ? "Selecionar voto" : "Selecionar"}: ${label}${card.alt ? `, ${card.alt}` : ""}` : `Ampliar ${label.toLowerCase()}`}
         aria-pressed={canSelect ? chosen : undefined}
@@ -142,15 +145,20 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
         className="absolute right-1.5 bottom-1.5 size-7 bg-background/90 text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
         onClick={zoom}><Expand className="size-3.5" aria-hidden="true" /></Button>}
       {inGallery && !revealed && card.own && <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-md bg-background/90 px-1.5 py-0.5 text-xs">Sua carta</span>}
-      {pending && <div className="absolute inset-x-0 top-full mt-1 flex justify-center gap-2">
-        {confirmation && <Button type="submit" variant="secondary" size="icon" aria-label={confirmLabel} title={confirmLabel}
-          disabled={busy || (!!confirmation.input && !clue.trim())} className="rounded-full bg-tertiary text-tertiary-foreground hover:bg-tertiary/80">
-          <Check className="size-5" aria-hidden="true" />
-        </Button>}
-        <Button variant="destructive" size="icon" aria-label={`Cancelar seleção da carta ${index + 1}`} title="Cancelar seleção"
-          disabled={busy} className="rounded-full" onClick={() => inGallery ? setVote(null) : selectCard(card.slot)}>
-          <X className="size-5" aria-hidden="true" />
-        </Button>
+      {pending && <div className="absolute inset-x-0 top-full mt-1 grid gap-2">
+        {editingClue && <Input aria-label="Sua pista" placeholder="Sua pista" maxLength={180}
+          value={clue} onChange={event => setClue(event.target.value)}
+          className="mx-auto w-[calc(100%-1rem)] rounded-none border-b-2 border-b-foreground/60 bg-transparent px-1 text-center" />}
+        <div className="flex justify-center gap-2">
+          {confirmation && <Button type="submit" variant="secondary" size="icon" aria-label={confirmLabel} title={confirmLabel}
+            disabled={busy || (!!confirmation.input && !clue.trim())} className="rounded-full bg-tertiary text-tertiary-foreground hover:bg-tertiary/80">
+            <Check className="size-5" aria-hidden="true" />
+          </Button>}
+          <Button variant="destructive" size="icon" aria-label={`Cancelar seleção da carta ${index + 1}`} title="Cancelar seleção"
+            disabled={busy} className="rounded-full" onClick={() => inGallery ? setVote(null) : selectCard(card.slot)}>
+            <X className="size-5" aria-hidden="true" />
+          </Button>
+        </div>
       </div>}
     </div>;
   }
@@ -162,7 +170,8 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
     if (card.author !== undefined && !firstCardByAuthor.has(card.author)) firstCardByAuthor.set(card.author, index);
   }
   const hand = hasHand && <div className="pointer-events-auto w-full min-w-0 overflow-x-auto overscroll-x-contain" data-lenis-prevent>
-    <ul aria-label="Sua mão" className={cn("mx-auto flex w-max gap-2", largeHand ? "px-3 sm:gap-3" : "px-2", choosingHand ? "pt-6 pb-8" : "pt-3 pb-1")}
+    <ul aria-label="Sua mão" className={cn("mx-auto flex w-max gap-2", largeHand ? "px-3 sm:gap-3" : "px-2",
+      choosingHand ? preparing ? "py-16" : "py-8" : "pt-3 pb-1")}
       style={largeHand ? {
         "--dixit-hand-count": table.hand.length,
         "--dixit-hand-gaps": `${table.hand.length * 0.75 + 0.75}rem`,
@@ -183,12 +192,14 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
     )}>
       {table.clue && <SurfaceCard asChild className="mx-auto mt-2 grid w-full max-w-2xl justify-items-center gap-2 px-4 py-4 text-center sm:px-6 sm:py-5">
         <header aria-label="Dica do narrador">
-          <ProfileAvatar profile={storyteller} className="size-11 sm:size-14" />
-          <p className="text-sm font-semibold wrap-anywhere sm:text-base">{storyteller.name}</p>
+          <ProfileLink profile={storyteller} className="inline-flex min-w-0 max-w-full items-center gap-2 text-sm font-semibold sm:text-base">
+            <ProfileAvatar profile={storyteller} className="size-6 shrink-0" />
+            <span data-profile-name className="wrap-anywhere">{storyteller.name}</span>
+          </ProfileLink>
           <p className="text-xl font-semibold wrap-anywhere sm:text-3xl">{table.clue}</p>
         </header>
       </SurfaceCard>}
-      <div className={cn("@container grid min-w-0 flex-1 py-4", choosingHand || voting ? "content-end" : "content-center")}>
+      <div className="@container grid min-w-0 flex-1 content-center py-4">
         {waitingForClue ? <div role="status" className="grid justify-items-center gap-3 px-5 text-center">
           <span className="flex max-w-full items-center gap-2.5 text-lg font-semibold sm:text-2xl">
             <ProfileAvatar profile={storyteller} className="size-9 shrink-0 sm:size-11" />
@@ -221,17 +232,18 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
               </li>;
             })}
           </ul>
-        </div> : deckBacks > 0 && <div className="flex items-center justify-center -space-x-[clamp(2.5rem,10vw,5rem)] px-4 py-3"
-          role="img" aria-label={deckBacks === 1 ? "Uma carta enviada" : `${deckBacks} cartas enviadas`}>
-          {Array.from({ length: deckBacks }, (_, index) =>
-            <Image key={index} src="/games/dixit/card.png" alt="" width={586} height={888} unoptimized draggable={false}
-              className="aspect-2/3 w-[clamp(4rem,15dvh,8rem)] -rotate-4 rounded-xl object-cover select-none even:rotate-4" />)}
+        </div> : submittedCount > 0 && <div className="flex items-center justify-center -space-x-[clamp(2.5rem,10vw,5rem)] px-4 py-3"
+          role="group" aria-label={submittedCount === 1 ? "Uma carta enviada" : `${submittedCount} cartas enviadas`}>
+          {Array.from({ length: submittedCount }, (_, index) => <div key={index}
+            className="w-[clamp(4rem,15dvh,8rem)] min-w-0 -rotate-4 rounded-xl even:rotate-4">
+            {index === 0 && table.submittedClueCard
+              ? <Artwork card={table.submittedClueCard} alt={table.submittedClueCard.alt || "Sua carta da pista"} />
+              : <Image src="/games/dixit/card.png" alt="" width={586} height={888} unoptimized draggable={false}
+                className="aspect-2/3 w-full rounded-[inherit] object-cover select-none" />}
+          </div>)}
         </div>}
       </div>
-      {status && <GameActionBar contained inlineStatus={!preparing || !choice} status={status}>
-        {preparing && choice?.input && <Input aria-label="Sua pista" placeholder="Sua pista" maxLength={180}
-          value={clue} onChange={event => setClue(event.target.value)} className="w-64 max-w-full" />}
-      </GameActionBar>}
+      {status && <GameActionBar contained inlineStatus status={status} />}
       {resultControl && <div className="flex justify-center pb-4">{resultControl}</div>}
       {showHandDock && <div data-dixit-hand-dock className={cn(
         "pointer-events-none fixed inset-x-0 z-20",

@@ -717,6 +717,7 @@ test("Dixit v2: envio e voto simultâneos mantêm sigilo, rejeitam duplicatas e 
   assert.throws(() => dixitSetup(3, 25), /Baralho insuficiente/);
   assert.deepEqual(driver.project(state).dixit.hand, []);
   assert.equal(driver.projectFor(state, 1).dixit.hand.length, 7);
+  const clueCard = driver.projectFor(state, 0).dixit.hand[0];
   state = driver.apply(state, dixitAction(driver, state, 0, 0, "Uma ilha em silêncio"));
   const first = dixitAction(driver, state, 1);
   const second = dixitAction(driver, state, 2);
@@ -726,10 +727,15 @@ test("Dixit v2: envio e voto simultâneos mantêm sigilo, rejeitam duplicatas e 
   state = driver.apply(state, second);
   assert.deepEqual(driver.project(state).dixit.ready, [0, 2]);
   assert.deepEqual(driver.project(state).dixit.gallery, []);
+  assert.equal(driver.project(state).dixit.submittedClueCard, undefined);
+  assert.equal(driver.projectFor(state, 1).dixit.submittedClueCard, undefined);
+  assert.equal(driver.projectFor(state, 2).dixit.submittedClueCard, undefined);
+  assert.deepEqual(driver.projectFor(state, 0).dixit.submittedClueCard, clueCard);
   assert.equal(driver.authorize(state, 2, second), false);
   assert.ok(driver.authorize(state, 1, first));
   state = driver.apply(state, first);
   const before = driver.project(state).dixit;
+  assert.equal(driver.projectFor(state, 0).dixit.submittedClueCard, undefined);
   assert.equal(before.gallery.length, 5);
   assert.ok(before.gallery.every(card => !("author" in card) && !("voters" in card)));
   assert.equal(driver.projectFor(state, 1).dixit.gallery.filter(card => card.own).length, 2);

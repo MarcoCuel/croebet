@@ -102,6 +102,7 @@ export const dixitV2: Rules<State> = {
   screen: (s, viewer) => {
     const card = (slot: number) => ({ ...s.manifest.cards[slot], slot });
     const revealed = reveal(s);
+    const clueEntry = s.phase === "submit" && viewer === s.story ? s.entries.find(entry => entry.seat === s.story) : undefined;
     const ready = s.phase === "submit" ? [...authors(s)].sort((a, b) => a - b)
       : s.phase === "vote" ? s.votes.flatMap((vote, seat) => vote >= 0 ? [seat] : []) : [];
     return {
@@ -110,6 +111,7 @@ export const dixitV2: Rules<State> = {
       dixit: {
         storyteller: s.story,
         clue: s.clue,
+        ...(clueEntry && { submittedClueCard: card(clueEntry.slot) }),
         hand: viewer === null || s.phase === "over" ? [] : s.hands[viewer].map(card),
         gallery: s.phase === "vote" || revealed ? s.entries.map((entry, idx) => ({
           ...card(entry.slot),
