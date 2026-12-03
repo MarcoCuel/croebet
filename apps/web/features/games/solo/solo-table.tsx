@@ -2,7 +2,7 @@
 import { playerProfile } from "../player-name";
 import { Fragment, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { soloCardLabel, soloColorNames, soloColors, type SoloAction, type SoloView, type MatchParticipant } from "@croebet/shared";
-import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, PlayingCardsFan, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CardDeck, CardDiscard, CardHand, GameCard, PlayerSeat, SeatSpeech, TableHeading, type TableHeader } from "../table-2d/components";
 import { MatchHeader } from "@/components/layout/match-navbar";
@@ -116,10 +116,13 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     const crowded = local ? visible.length > 4 : !!player.hand && visible.length > 4;
     return <PlayerSeat profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
       className="w-full"
-      identityClassName="[contain:inline-size]"
+      identityClassName="justify-center [contain:inline-size]"
       targetLabel={`Escolher jogador ${player.name}`} choose={!busy && targets.includes(seat) ? () => chooseSeat(seat) : undefined} number
       speech={announcement === seat && <SeatSpeech compact>Solo!</SeatSpeech>}
-      summary={<span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted" aria-label={`${player.handCount} cartas`}>{player.handCount}<span className="hidden @[42rem]/table-2d:inline"> cartas</span></span>}>
+      summary={<span className="inline-flex shrink-0 items-center gap-2 ml-2 whitespace-nowrap text-sm tabular-nums text-muted">
+        <PlayingCardsFan className="size-4" aria-hidden="true" />
+        <span>{player.handCount}<span className="sr-only"> {player.handCount === 1 ? "carta" : "cartas"}</span></span>
+      </span>}>
       <CardHand data-table-anchor={`hand:${seat}`} data-lenis-prevent={crowded || undefined} tabIndex={crowded && !local ? 0 : undefined}
         aria-label={local ? "Sua mão" : `Cartas de ${player.name}`} crowded={crowded} stacked={!local && !crowded} count={visible.length}
         className={local ? cn("max-w-full", crowded && "justify-center-safe")
@@ -186,7 +189,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
             <SoloCardFaces />
             <span className="absolute inset-x-0 bottom-1 text-center text-xs font-semibold tabular-nums">{view.deckCount}</span>
           </CardDeck>
-          <CardDiscard aria-label="Descarte" className={cn("grid place-items-center rounded-lg border border-dashed border-contrast/20", cardShape)}>
+          <CardDiscard aria-label="Descarte" className={cn("grid place-items-center rounded-lg bg-contrast/6", cardShape)}>
             {top && <GameCard label={soloTableCardLabel(top.card)} data-table-card={top.id} className={cardShape}><SoloCardFaces card={top.card} /></GameCard>}
           </CardDiscard>
         </div>}

@@ -18,8 +18,8 @@ function SoloFront({ card }: { card: Card }) {
 
 export function SoloCardFaces({ card }: { card?: Card }) {
   return <CardFaces front={card && <SoloFront card={card} />}
-    back={<Image src="/games/solo/card.png" alt="" draggable={false} fill unoptimized loading="eager" className="object-contain" />}
-    className="border border-contrast/10" />;
+    back={<Image src="/games/solo/card.png" alt="" draggable={false} fill unoptimized loading="eager" className="object-cover" />}
+    className="border border-contrast/6" />;
 }
 
 export function soloTableCardLabel(card?: Card) {

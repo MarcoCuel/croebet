@@ -1270,8 +1270,12 @@ test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=
  const deckArt = deck.locator('img[src="/games/solo/card.png"]');
  await expect(deckArt).toBeVisible();
  await expect(deckArt).toHaveAttribute("draggable", "false");
+ await expect(deckArt).toHaveCSS("object-fit", "cover");
+ await expect(deckArt).toHaveCSS("scale", "1.32");
  await expect(deck).toHaveCSS("user-select", "none");
- await expect(table.getByRole("img", { name: "Carta oculta", exact: true }).first().locator('img[src="/games/solo/card.png"]')).toBeVisible();
+ const opponentArt = table.getByRole("img", { name: "Carta oculta", exact: true }).first().locator('img[src="/games/solo/card.png"]');
+ await expect(opponentArt).toBeVisible();
+ await expect(opponentArt).toHaveCSS("object-fit", "cover");
  await wild.focus();await wild.press("Enter");
  await table.getByRole("button",{name:"Escolher azul",exact:true}).click();
  await expect.poll(()=>gameCommands[0]).toEqual({type:"solo-play",seat:0,cardId:"wild",color:"blue",solo:false});
@@ -1299,7 +1303,24 @@ test("Solo mantém a mesa em pílula, as ações abaixo da mão e os jogadores a
  expect(leftBox.x).toBeLessThan(surfaceBox.x + surfaceBox.width / 2);
  expect(rightBox.x).toBeGreaterThan(surfaceBox.x + surfaceBox.width / 2);
  expect(Math.abs(leftBox.y - rightBox.y)).toBeLessThan(2);
- await expect(table.getByRole("group", { name: "Jogador Bot 1", exact: true })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+ const opponent = table.getByRole("group", { name: "Jogador Bot 1", exact: true });
+ await expect(opponent).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+ for (const [seat, name, count, cards] of [
+  [opponent, "Bot 1", "8", opponent.getByLabel("Cartas de Bot 1", { exact: true })],
+  [table.getByRole("group", { name: "Jogador Ana", exact: true }), "Ana", "2", hand],
+ ] as const) {
+  const identity = seat.getByText(name, { exact: true }).locator("..");
+  const counter = seat.getByText(`${count} cartas`, { exact: true }).locator("..");
+  await expect(counter.locator("svg")).toBeVisible();
+  await expect(counter.getByText("cartas", { exact: true })).toHaveCSS("position", "absolute");
+  const identityBox = (await identity.boundingBox())!;
+  const counterBox = (await counter.boundingBox())!;
+  const cardsBox = (await cards.boundingBox())!;
+  const identityRight = identityBox.x + identityBox.width;
+  expect(counterBox.x - identityRight).toBeGreaterThanOrEqual(0);
+  expect(counterBox.x - identityRight).toBeLessThanOrEqual(8);
+  expect(Math.abs((identityBox.x + counterBox.x + counterBox.width) / 2 - (cardsBox.x + cardsBox.width / 2))).toBeLessThan(2);
+ }
  await expect(table.getByRole("button", { name: "Ajustar pilhas", exact: true })).toHaveCount(0);
  const players = page.getByRole("region", { name: "Jogadores da mesa" });
  await expect(players.getByText("Bot 1", { exact: true })).toBeVisible();
