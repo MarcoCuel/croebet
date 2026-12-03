@@ -379,6 +379,7 @@ test("baralho fica acima da barra inferior e os jogadores ficam no aside, acima 
   const aside = page.locator("[data-game-table-aside]");
   const history = page.getByRole("complementary", { name: "Histórico da partida", exact: true });
   await expect(deckElement).toBeVisible();
+  await expect(deckElement).toHaveCSS("user-select", "none");
   await expect(users).toBeVisible();
   const [deckBox, actionBox, usersBox, contentBox, historyBox, asideBox, layoutBox] = await Promise.all([
     deckElement.boundingBox(),

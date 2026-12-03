@@ -27,7 +27,7 @@ export function PlayingCard({ card, flipped = false, compact = false, fluid = fa
       data-card-back={flipped || undefined}
       data-card-sideways={sideways || undefined}
       data-holographic={holographic || undefined}
-      className={cn("relative @container shrink-0 font-sans normal-nums [perspective:50rem]", fluid ? sideways ? "aspect-[8/5] w-full sm:aspect-[3/2]" : "aspect-[5/8] w-full sm:aspect-[2/3]" : compact ? "h-14 w-9" : "h-32 w-20 sm:h-36 sm:w-24")}>
+      className={cn("relative @container shrink-0 font-sans normal-nums select-none [perspective:50rem]", fluid ? sideways ? "aspect-[8/5] w-full sm:aspect-[3/2]" : "aspect-[5/8] w-full sm:aspect-[2/3]" : compact ? "h-14 w-9" : "h-32 w-20 sm:h-36 sm:w-24")}>
       <div className={cn("relative @container w-full aspect-[5/8] transition-transform duration-300 ease-in-out motion-reduce:transition-none sm:aspect-[2/3]", compact && "h-full aspect-auto sm:aspect-auto", sideways && "absolute top-1/2 left-1/2 w-[62.5%] -translate-x-1/2 -translate-y-1/2 rotate-90 sm:w-2/3")}>
       <div className={cn("relative size-full transition-transform duration-700 [transform-style:preserve-3d] motion-reduce:transition-none", flipped && "[transform:rotateY(180deg)]")}>
         <div aria-hidden={flipped} style={{ "--card-color": !compact && card.type === "chance" ? "var(--color-brand)" : `var(--color-flip-${color})` } as CSSProperties}

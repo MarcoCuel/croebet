@@ -23,13 +23,14 @@ export function GameActionPlayer({ profile }: { profile: ComponentProps<typeof P
   );
 }
 
-export function GameActionBar({ children, status, inlineStatus = false, wide = false, contained = false, above, settings, anchor }: {
+export function GameActionBar({ children, status, inlineStatus = false, wide = false, contained = false, above, aboveClassName, settings, anchor }: {
   children?: ReactNode;
   status?: ReactNode;
   inlineStatus?: boolean;
   wide?: boolean;
   contained?: boolean;
   above?: ReactNode;
+  aboveClassName?: string;
   settings?: ActionBarPreferences;
   anchor?: RefObject<HTMLElement | null>;
 }) {
@@ -54,8 +55,8 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
       data-game-actions
     >
       {above && (
-        settings ? (
-          <div className={cn("flex justify-center", compactWidth)}>
+        settings || aboveClassName ? (
+          <div className={cn("flex justify-center", aboveClassName ?? compactWidth)}>
             {above}
           </div>
         ) : above
@@ -157,6 +158,7 @@ function useAnchoredOffset(
 
       const delta = tableBox.left + tableBox.width / 2 - viewport / 2;
 
+      element.style.setProperty("--game-action-anchor-width", `${tableBox.width}px`);
       element.style.setProperty(
         "--game-action-offset",
         `${Math.min(limit, Math.max(-limit, delta))}px`
@@ -186,6 +188,7 @@ function useAnchoredOffset(
       window.removeEventListener("scroll", schedule);
 
       element.style.removeProperty("--game-action-offset");
+      element.style.removeProperty("--game-action-anchor-width");
     };
   }, [anchor, host, panel]);
 }

@@ -21,7 +21,7 @@ type CardProps = Pick<ComponentProps<"span">, "children" | "className" | "title"
 };
 
 export function GameCard({ label, className, onChoose, disabled, selected, ...props }: CardProps) {
-  const shape = cn("relative isolate block shrink-0 overflow-hidden rounded-lg [perspective:700px]", className);
+  const shape = cn("relative isolate block shrink-0 overflow-hidden rounded-lg select-none [perspective:700px]", className);
   if (onChoose) return <Button {...props} type="button" variant="flat" aria-label={label} aria-pressed={selected} disabled={disabled}
     onClick={onChoose} className={cn(shape, "h-auto min-h-0 p-0 enabled:cursor-pointer enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary", selected && "ring-2 ring-secondary")} />;
   return <span {...props} className={shape} role={label ? "img" : undefined} aria-label={label} />;

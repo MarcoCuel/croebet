@@ -691,7 +691,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   // deslocar a centralização do baralho.
   const deckPanel = (
     <div className="pointer-events-auto relative flex max-w-full flex-wrap items-center justify-center gap-2" aria-label="Baralho e ações pendentes">
-      <div ref={deckRef} className="relative @container z-10 h-32 w-20 overflow-hidden rounded-2xl bg-flip-card font-sans shadow-md after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[box-shadow:var(--inset-shadow-flip-card)] sm:h-36 sm:w-24" aria-label={`${game.deckCount} cartas no baralho`}>
+      <div ref={deckRef} className="relative @container z-10 h-32 w-20 overflow-hidden rounded-2xl bg-flip-card font-sans shadow-md select-none after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[box-shadow:var(--inset-shadow-flip-card)] sm:h-36 sm:w-24" aria-label={`${game.deckCount} cartas no baralho`}>
         <div className="absolute inset-x-[12cqi] top-[12cqi] flex items-start justify-between gap-[6cqi]">
           <span className="text-[16cqi] leading-tight font-medium">Cartas</span>
         </div>
