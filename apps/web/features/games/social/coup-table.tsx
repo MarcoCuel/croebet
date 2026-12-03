@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { ArrowLeftRight, Banknote, Coins, Gift, HandCoins, MessageCircleQuestion, PanelLeftClose, PanelLeftOpen, Shield, Skull, Sword, ThumbsUp } from "lucide-react";
 import { coupActionLabels, type Choice, type SocialView } from "@croebet/shared";
@@ -14,7 +14,7 @@ import { TargetPicker, type PlayerTargetSelection } from "../player-target-picke
 import { shortcutLabel, useGameActionBar } from "../use-game-action-bar";
 import { useStoredFlag } from "../use-stored-flag";
 import { playerProfile } from "../player-name";
-import { CardDeck, CardFaces, CardHand, GameCard, LocalPlayerSeat, PlayerSeat, SeatSpeech, TokenPile } from "../table-2d/components";
+import { CardDeck, CardFaces, CardHand, GameCard, LocalPlayerSeat, PlayerSeat, SeatSpeech, TableCoin, tableCoinPileOffsets, TokenPile } from "../table-2d/components";
 import { GameTable, TableMotionLayer } from "../table-2d/layout";
 import { OvalTable, tableCardWidths } from "../table-2d/oval-table";
 import type { TableMotionOptions } from "../table-2d/motion";
@@ -259,11 +259,7 @@ export function CoupCoinCount({ coins }: { coins: number }) {
   return <PlayerCounter icon={Coins} label={coins === 1 ? "moeda" : "moedas"}>{coins}</PlayerCounter>;
 }
 
-const treasuryCoins = [[5, 45], [19, 27], [32, 43], [45, 15], [50, 44], [64, 28], [69, 48], [15, 62], [36, 70], [58, 62], [69, 73]];
-function CoinPiece({ style }: { style: CSSProperties }) {
-  return <Image src="/games/coup/coin.png" alt="" width={300} height={192} unoptimized
-    className="pointer-events-none absolute h-auto w-7 select-none" style={style} />;
-}
+const coinArtwork = "/games/coup/coin.png";
 
 function CoupSeat({ state, participants, seat, coins, playing, play, targeting, compact, local, children }: {
   state: SocialView;
@@ -293,7 +289,7 @@ function CoupSeat({ state, participants, seat, coins, playing, play, targeting, 
       <div className="flex items-end justify-center gap-1">
         <TokenPile anchor={`coins:${seat}`} aria-hidden="true" data-coup-coins={seat} className={cn("w-8 max-sm:absolute max-sm:bottom-0 max-sm:w-0 max-sm:[&>img]:hidden", compact && "w-4 sm:w-7 [&>img]:w-5 sm:[&>img]:w-6")}>
           {Array.from({ length: Math.min(coins, 6) }, (_, index) =>
-            <CoinPiece key={index} style={{ bottom: 2 + index * 5 }} />)}
+            <TableCoin key={index} src={coinArtwork} style={{ bottom: 2 + index * 5 }} />)}
         </TokenPile>
         <CardHand stacked data-coup-seat={seat} data-table-anchor={`hand:${seat}`} className="min-w-[calc(var(--table-card-width)*2+0.5rem)] max-sm:min-w-[calc(var(--table-card-width)*2+0.25rem)] max-sm:gap-1 [--table-stack-overlap:calc(1rem*var(--coup-card-overlap))]">
           {children}
@@ -510,7 +506,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                 </div>
                 <div className="grid shrink-0 justify-items-center gap-1 text-xs text-muted">
                   <TokenPile label="Tesouro da corte" anchor="treasury" data-coup-treasury className="block h-10 w-10 max-sm:h-8 max-sm:w-7 max-sm:[&>img]:w-4 sm:h-20 sm:w-16">
-                    {treasuryCoins.map(([x, y]) => <CoinPiece key={`${x},${y}`} style={{ left: `${x}%`, top: `${y}%` }} />)}
+                    {tableCoinPileOffsets.map(([x, y]) => <TableCoin key={`${x},${y}`} src={coinArtwork} style={{ left: `${x}%`, top: `${y}%` }} />)}
                   </TokenPile>
                 </div>
               </div>

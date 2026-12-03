@@ -1,4 +1,5 @@
 import type { ComponentProps, CSSProperties, KeyboardEvent, ReactNode } from "react";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { ProfileAvatar } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
@@ -92,8 +93,11 @@ export function CardDiscard(props: ComponentProps<"div"> & { anchor?: string }) 
   return <div {...rest} data-table-anchor={anchor} className={cn("relative min-w-0", className)} />;
 }
 
-export function GameToken(props: ComponentProps<"span">) {
-  return <span {...props} className={cn("inline-block shrink-0", props.className)} />;
+export const tableCoinPileOffsets = [[5, 45], [19, 27], [32, 43], [45, 15], [50, 44], [64, 28], [69, 48], [15, 62], [36, 70], [58, 62], [69, 73]];
+
+export function TableCoin({ src, style, className, ...props }: { src: string; style: CSSProperties; className?: string; "data-table-token"?: string }) {
+  return <Image {...props} src={src} alt="" width={300} height={192} unoptimized draggable={false}
+    className={cn("pointer-events-none absolute h-auto w-7 select-none", className)} style={style} />;
 }
 
 export function TokenPile({ anchor, label, className, ...props }: ComponentProps<"span"> & { anchor: string; label?: string }) {

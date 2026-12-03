@@ -687,6 +687,9 @@ async function selectLoveCard(page: import("@playwright/test").Page, name: strin
 
 test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe histórico",async({page},testInfo)=>{
  prepareLoveTable();
+ if (!loveRoom || loveRoom.status === "lobby" || !("privateInfo" in loveRoom.state)) throw new Error("Fixture Love Letter ausente");
+ loveRoom.state.players[0].discard = [2, 5, 6];
+ loveRoom.state.players[2].discard = [4, 7, 8];
  const commands=gameCommands;
  await page.goto("/jogos/love-letter?partida=ABCDEF654321");
  const table=page.getByLabel("Mesa do Love Letter");
@@ -700,7 +703,8 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await expect(localSeat.getByText(/cartas/)).toHaveCount(0);
  await expect(localSeat.getByLabel("1 de 3 fichas para vencer", { exact: true })).toBeVisible();
  await expect(localSeat.getByText("1/3", { exact: true })).toBeVisible();
- await expect(localSeat.locator(".rounded-full.bg-brand")).toHaveCount(1);
+ await expect(localSeat.locator('[data-table-anchor="tokens:0"] img[src="/games/love-letter/coin.png"]')).toHaveCount(1);
+ await expect(table.locator('[data-table-anchor="token-supply"] img[src="/games/love-letter/coin.png"]').first()).toBeVisible();
  await expect(localSeat.locator('[data-slot="avatar"]')).toBeVisible();
 
  await expect(table.getByRole("status")).toHaveText("Escolha uma carta para descartar");
@@ -712,12 +716,21 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await expect(table.getByText("Eliminado",{exact:false})).toBeVisible();
  await expect(table.getByRole("combobox")).toHaveCount(0);
  await expect(table.getByRole("button",{name:"Descartar 1 · Guarda",exact:true})).toBeVisible();
+ const localCardRow = localSeat.locator("[data-love-card-row]");
+ const hand = localSeat.getByLabel("Sua mão", { exact: true });
+ const handFits = await hand.evaluate(element => {
+  const viewport = element.closest("[data-love-card-row]")!.getBoundingClientRect();
+  const bounds = element.getBoundingClientRect();
+  return bounds.left >= viewport.left && bounds.right <= viewport.right;
+ });
+ expect(handFits).toBe(true);
+ await expect(localCardRow.getByLabel("Descartes de Ana").locator("[data-table-card]")).toHaveCount(3);
  const actions = page.locator("[data-game-actions]");
  await expect(actions.getByRole("button", { name: "Comprar", exact: true })).toHaveCount(0);
  await expect(actions.getByRole("button", { name: "Parar", exact: false })).toHaveCount(0);
  const scene = table.getByTestId("love-table-scene");
  const assertActionsBelowHand = async () => {
-  const hand = (await localSeat.getByLabel("Sua mão", { exact: true }).boundingBox())!;
+  const hand = (await localSeat.locator("[data-love-card-row]").boundingBox())!;
   const panel = (await actions.locator("[data-game-action-panel]").boundingBox())!;
   expect(panel.y).toBeGreaterThanOrEqual(hand.y + hand.height);
   expect(Math.abs(hand.x + hand.width / 2 - panel.x - panel.width / 2)).toBeLessThan(2);
@@ -800,7 +813,7 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await page.screenshot({path:testInfo.outputPath("love-letter-table.png"),fullPage:true});
 });
 
-test("fichas exibem a meta da partida e os espaços restantes", async ({ page }) => {
+test("Love Letter exibe a meta e empilha as fichas conquistadas", async ({ page }) => {
  prepareLoveTable();
  const state = loveRoom!.state as LoveView;
  loveRoom = gameRoomSchema.parse({ ...loveRoom!, bots: 3, capacity: 4, state: { ...state, players: state.players.slice(0, 4).map((player, seat) => ({ ...player, tokens: seat === 0 ? 3 : 0 })) } });
@@ -808,10 +821,8 @@ test("fichas exibem a meta da partida e os espaços restantes", async ({ page })
  const localSeat = page.getByTestId("love-table-scene").getByRole("group", { name: "Jogador Ana", exact: true });
  await expect(localSeat.getByLabel("3 de 4 fichas para vencer", { exact: true })).toBeVisible();
  await expect(localSeat.getByText("3/4", { exact: true })).toBeVisible();
- await expect(localSeat.locator(".rounded-full.bg-brand")).toHaveCount(3);
- const progress = localSeat.getByLabel("3 de 4 fichas para vencer", { exact: true });
- await expect(progress.locator("[data-table-token]")).toHaveCount(3);
-
+ const stack = localSeat.locator('[data-table-anchor="tokens:0"]');
+ await expect(stack.locator('[data-table-token][src="/games/love-letter/coin.png"]')).toHaveCount(3);
 });
 
 test("Guarda com um único alvo válido abre palpites sem confirmar jogador",async({page})=>{
@@ -997,7 +1008,14 @@ for (const mode of ["classic", "modern"] as const) for (const count of (mode ===
   sockets.emit("room", { room: loveRoom, frames: [], reset: false });
   await expect(table).toHaveAttribute("data-table-animating", "");
   await expect(table.locator("[data-table-motion-layer] > *")).toHaveCount(2);
-  await expect(table.getByLabel("Descartes de Ana").getByRole("img", { name: "4 · Aia" })).toBeVisible();
+  const playedCard = table.getByLabel("Descartes de Ana").getByRole("img", { name: "4 · Aia" });
+  await expect(playedCard).toBeVisible();
+  await expect(playedCard.locator('img[src="/games/love-letter/4.png"]')).toHaveCount(1);
+  await expect.poll(async () => {
+   const discard = (await playedCard.boundingBox())!;
+   const held = (await table.getByLabel("Sua mão", { exact: true }).locator("[data-table-card]").boundingBox())!;
+   return { sameSize: Math.abs(discard.width - held.width) < 1, sameLine: Math.abs(discard.y - held.y) < 1, separated: discard.x + discard.width < held.x };
+  }).toEqual({ sameSize: true, sameLine: true, separated: true });
   await expect(table).not.toHaveAttribute("data-table-animating", "");
 
   archivedReplay = gameReplaySchema.parse({
@@ -1053,6 +1071,9 @@ test("catálogo Love Letter reutiliza cartas, miniaturas e versos das duas ediç
  await expect(page.getByRole("heading",{name:"Cartas do Love Letter",exact:true})).toBeVisible();
  await expect(page.getByRole("region",{name:"Edição clássica"}).getByRole("article")).toHaveCount(8);
  await expect(page.getByRole("region",{name:"Edição moderna"}).getByRole("article")).toHaveCount(10);
+ const classicKing = page.getByRole("region", { name: "Edição clássica" }).getByRole("article").filter({ hasText: "6 · Rei" });
+ await expect(classicKing.locator('img[src="/games/love-letter/8.png"]')).toHaveCount(3);
+ await expect(classicKing.locator('span[aria-hidden="true"]').filter({ hasText: /^6$/ })).toHaveCount(3);
  await expect(page.getByText("Verso · normal, reduzido e miniatura",{exact:true})).toHaveCount(2);
  const layout=await page.evaluate(()=>({
   viewport:window.innerWidth,
