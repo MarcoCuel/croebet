@@ -1,16 +1,15 @@
 import { soloCardPoints, soloColors, type SoloView, type SoloCard } from "@croebet/shared";
-import type { TableCardSnapshot } from "../table-2d/card-motion";
-import type { CardMovement } from "../table-2d/motion";
 
-type VisualCard = Pick<TableCardSnapshot, "id" | "hidden"> & { card?: SoloCard };
-type SoloTableState = {
+type VisualCard = { id: string; hidden?: boolean; card?: SoloCard };
+
+export type SoloTableState = {
   round: number;
   serial: number;
   mapping: Record<string, string>;
   logLength: number;
   hands: VisualCard[][];
   discard: VisualCard[];
-  motions: Record<string, CardMovement>;
+  motions: Record<string, { kind: "deal" | "draw" | "discard" | "swap" | "shuffle"; order: number; seat?: number; from?: number }>;
 };
 
 export function compareSoloHandCards({ card: left }: VisualCard, { card: right }: VisualCard) {
@@ -28,6 +27,8 @@ export function soloTableState(view: SoloView, previous?: SoloTableState): SoloT
   const mapping: Record<string, string> = {};
   const motions: SoloTableState["motions"] = {};
   const used = new Set<string>();
+  const previousCards = new Set(old?.hands.flatMap(hand => hand.map(card => card.id)));
+  let drawOrder = 0;
   const discard = view.discard.map((card, index): VisualCard => {
     const known = old?.mapping[card.id];
     const played = old && move && ["play", "swap", "rotate"].includes(move.kind)
@@ -36,12 +37,12 @@ export function soloTableState(view: SoloView, previous?: SoloTableState): SoloT
     const id = known ?? (candidate ? candidate.id : card.id);
     used.add(id);
     mapping[card.id] = id;
-    if (played) motions[id] = { kind: "discard", order: 0, from: `hand:${move.seat}` };
-    if (!old && move?.kind === "deal") motions[id] = { kind: "deal", order: 6 };
+    if (played) motions[id] = { kind: "discard", order: 0, from: move.seat };
+    if (!old && move?.kind === "deal" && index === view.discard.length - 1) motions[id] = { kind: "deal", order: Math.max(...view.players.map(player => player.handCount)) * view.players.length };
     return { id, card };
   });
-  if (old && old.discard.length > discard.length) {
-    motions.shuffle = { kind: "shuffle", order: 0, from: "discard" };
+  if (old?.discard.some(item => item.card && !mapping[item.card.id])) {
+    motions.shuffle = { kind: "shuffle", order: 0 };
   }
 
   const hands = view.players.map((player, seat) => {
@@ -53,22 +54,23 @@ export function soloTableState(view: SoloView, previous?: SoloTableState): SoloT
     if (move?.kind === "rotate") source = (seat - view.direction + view.players.length) % view.players.length;
     const before = old?.hands[source] ?? [];
     // A hand that becomes private again keeps only visual slot identity.
-    const knownIds = new Set(player.hand?.map(card => old?.mapping[card.id]));
+    const knownIds = new Set(player.hand?.map(card => old?.mapping[card.id]).filter(id => id && previousCards.has(id)));
     const candidates = before.filter(card => !used.has(card.id) && !knownIds.has(card.id));
     return Array.from({ length: player.handCount }, (_, index): VisualCard => {
       const card = player.hand?.[index];
       const known = card && old?.mapping[card.id];
-      const candidate = known || (!card || source !== seat ? candidates.shift()?.id : undefined);
+      const candidate = known && knownIds.has(known) ? known
+        : (!card || candidates[0]?.hidden ? candidates.shift()?.id : undefined);
       const id = candidate || card?.id || `hidden:${view.round}:${seat}:${serial}:${index}`;
       used.add(id);
       if (card) mapping[card.id] = id;
 
       if (newRound || (!old && move?.kind === "deal")) {
-        motions[id] = { kind: "deal", order: index * view.players.length + (seat - view.turn + view.players.length) % view.players.length };
+        motions[id] = { kind: "deal", seat, order: index * view.players.length + (seat - view.turn + view.players.length) % view.players.length };
+      } else if (old && !previousCards.has(id)) {
+        motions[id] = { kind: "draw", seat, order: drawOrder++, ...(source !== seat && { from: source }) };
       } else if (source !== seat) {
-        motions[id] = { kind: "swap", order: Math.min(index, 4), from: `hand:${source}`, afterDiscard: true };
-      } else if (old && !before.some(card => card.id === id)) {
-        motions[id] = { kind: "draw", order: Math.max(0, index - before.length), afterDiscard: true };
+        motions[id] = { kind: "swap", seat, from: source, order: 0 };
       }
       return card ? { id, card }
         : { id, hidden: true };

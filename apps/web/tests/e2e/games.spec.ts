@@ -1,11 +1,12 @@
 import { gameDriver } from "../../../api/src/modules/games/registry";
 import { flip7Driver } from "../../../api/src/modules/games/flip7/driver";
+import { applySolo, createSolo, projectSolo, soloDeck } from "../../../api/src/modules/games/solo/engine";
 import { applySpyfall, createSpyfall, legalSignals, projectSpyfall } from "../../../api/src/modules/games/spyfall/engine";
 import { Server as SocketServer } from "socket.io";
 import { gameDefinitions, socialIds, socialSettings, socialViewSchema, gameReplaySchema, gameRoomSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
 import { createServer, type Server } from "node:http";
 import { expect, test, type Page, type Locator } from "@playwright/test";
-import type { GameRecord, LoveView } from "@croebet/shared";
+import type { GameRecord, LoveView, SoloAction, SoloCard } from "@croebet/shared";
 
 async function openMatchOptions(page: Page) {
  const menu = page.locator('[data-slot="dropdown-menu-content"][data-state="open"]');
@@ -1364,7 +1365,7 @@ test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=
  const table=page.getByTestId("solo-table-scene");await expect(table).toHaveAttribute("data-discard-count","1");
  await expect(table.getByRole("button",{name:"Comprar 4",exact:true})).toBeVisible();
  const wild=table.getByRole("button",{name:"Jogar Escolher cor",exact:true});
- const cardArt = wild.locator('[data-solo-art="color-choice.png"]');
+ const cardArt = wild.locator('[data-solo-art="color.png"]');
  await expect(cardArt).toBeVisible();
  await expect(cardArt).toHaveAttribute("draggable", "false");
  const deck = table.locator("[data-table-deck]");
@@ -1559,6 +1560,108 @@ test("Solo mantém a carta anterior no descarte e estabiliza a mão durante a jo
  expect(afterCard.x - afterHand.x).toBeGreaterThanOrEqual(7);
  expect(afterHand.x + afterHand.width - lastCard.x - lastCard.width).toBeGreaterThanOrEqual(7);
 });
+
+for (const count of [2, 6, 10]) {
+ test(`Solo encadeia compras, descartes, troca e rodízio por Socket.IO com ${count} jogadores`, async ({ page }) => {
+  prepareSolo();
+  if (!loveRoom || loveRoom.status === "lobby") throw new Error("Solo ausente");
+  const room = loveRoom;
+  const random = (upper: number) => upper - 1;
+  let state = createSolo(Array.from({ length: count }, (_, seat) => ({
+   name: seat === 0 ? "Ana" : `Bot ${seat}`, kind: seat === 0 ? "human" : "normal",
+  })), "single", random);
+  const deck = soloDeck();
+  const take = (kind: SoloCard["kind"], color?: SoloCard["color"], number?: number) => {
+   const index = deck.findIndex(card => card.kind === kind && (color === undefined || card.color === color) &&
+    (number === undefined || card.number === number));
+   if (index < 0) throw new Error("Carta ausente na fixture");
+   return deck.splice(index, 1)[0];
+  };
+  const payer = 2 % count;
+  const rotator = (payer + 1) % count;
+  const opening = take("number", "red", 5);
+  const purchased = take("number", "red", 6);
+  const penalty = take("draw4");
+  const swap = take("swap", "red");
+  const rotate = take("rotate");
+  state.players.forEach((player, seat) => {
+   player.hand = [];
+   if (seat === 1) player.hand.push(penalty);
+   if (seat === payer) player.hand.push(swap);
+   if (seat === (count === 2 ? payer : rotator)) player.hand.push(rotate);
+   while (player.hand.length < 8) player.hand.push(deck.shift()!);
+  });
+  state = { ...state, deck: [...deck, purchased], discard: [opening], activeColor: "red", turn: 0, direction: 1, move: { kind: "deal", seat: 0 } };
+  loveRoom = gameRoomSchema.parse({ ...room, capacity: count, bots: count - 1, state: projectSolo(state, 0) });
+  let version = room.version;
+
+  const push = (action: SoloAction, duplicate = false) => {
+   state = applySolo(state, action, random);
+   loveRoom = gameRoomSchema.parse({ ...room, capacity: count, bots: count - 1, version: ++version, state: projectSolo(state, 0) });
+   const sync = { room: loveRoom, frames: [], reset: true };
+   sockets.emit("room", sync);
+   if (duplicate) sockets.emit("room", sync);
+  };
+
+  await page.addInitScript(() => {
+   const body = document;
+   const log = document.createElement("div");
+   log.id = "solo-motion-log";
+   log.hidden = true;
+   document.addEventListener("DOMContentLoaded", () => document.body.append(log), { once: true });
+   const seen = new WeakSet<Element>();
+   const moved = new WeakSet<Element>();
+   new MutationObserver(records => {
+    for (const record of records) {
+     for (const node of record.addedNodes) {
+      if (!(node instanceof HTMLElement) || seen.has(node)) continue;
+      const kind = node.dataset.soloFlight ?? (node.dataset.soloTransfer === undefined ? null : "transfer");
+      if (kind) {
+       seen.add(node);
+       log.dataset[kind] = String(Number(log.dataset[kind] ?? 0) + 1);
+      }
+     }
+     const group = record.target;
+     if (!(group instanceof HTMLElement) || group.dataset.soloTransfer === undefined || moved.has(group)) continue;
+     const pose = new DOMMatrixReadOnly(getComputedStyle(group).transform);
+     if (Math.abs(pose.m41) > 0.01 || Math.abs(pose.m42) > 0.01) {
+      moved.add(group);
+      log.dataset.starts = `${log.dataset.starts ?? ""} ${Math.round(performance.now())}`;
+     }
+    }
+   }).observe(body, { subtree: true, childList: true, attributes: true, attributeFilter: ["style"] });
+  });
+  await page.goto(`/jogos/solo?partida=${room.code}`);
+  const table = page.getByTestId("solo-table-scene");
+  const log = page.locator("#solo-motion-log");
+  await expect.poll(() => roomWatches.some(watch => watch.code === room.code)).toBe(true);
+  await expect(log).toHaveAttribute("data-deal", String(count * 8 + 1));
+  await expect(table).not.toHaveAttribute("data-table-animating", "");
+
+  push({ type: "solo-draw", seat: 0 }, true);
+  push({ type: "solo-play", seat: 0, cardId: purchased.id, solo: false });
+  push({ type: "solo-play", seat: 1, cardId: penalty.id, color: "red", solo: false });
+  await expect(log).toHaveAttribute("data-draw", "1");
+  await expect(log).toHaveAttribute("data-discard", "2");
+  await expect(table).not.toHaveAttribute("data-table-animating", "");
+
+  push({ type: "solo-draw", seat: payer });
+  push({ type: "solo-play", seat: payer, cardId: swap.id, target: 1, solo: false });
+  push({ type: "solo-play", seat: rotator, cardId: rotate.id, solo: false });
+  await expect(log).toHaveAttribute("data-draw", "5");
+  await expect(log).toHaveAttribute("data-discard", "4");
+  await expect(log).toHaveAttribute("data-transfer", String(2 + count));
+  await expect(table).not.toHaveAttribute("data-table-animating", "");
+  await expect(table.locator("[data-table-motion-layer] > *")).toHaveCount(0);
+  const starts = (await log.getAttribute("data-starts"))!.trim().split(/\s+/).map(Number);
+  expect(starts).toHaveLength(count + 2);
+  expect(Math.max(...starts.slice(0, 2)) - Math.min(...starts.slice(0, 2))).toBeLessThan(40);
+  expect(Math.max(...starts.slice(2)) - Math.min(...starts.slice(2))).toBeLessThan(40);
+  await expect(table.getByLabel("Sua mão", { exact: true }).locator("[data-table-card]")).toHaveCount(state.players[0].hand.length);
+  const opponentCards = table.locator('[data-table-anchor^="hand:"]:not([data-table-live-hand]) [data-table-card]');
+  await expect(opponentCards.locator("img[data-solo-art]")).toHaveCount(0);
+ });
+}
 
 test("Solo preserva o tamanho e o acesso por teclado numa mão extensa com PNGs transparentes", async ({ page }) => {
  prepareSolo();

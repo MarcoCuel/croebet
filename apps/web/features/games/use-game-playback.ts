@@ -6,12 +6,15 @@ import { standardLogLength } from "./standard-decision";
 
 const coupFrameSpacing = 220;
 const coupQueueLimit = 3;
+const soloQueueLimit = 4;
 
 /** Public frames are presentation only. Commands always use the confirmed room. */
 export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () => void) {
   const [room, setRoom] = useState<GameRoom | null>(initialRoom);
   const [animating, setAnimating] = useState(false);
   const [motionEpoch, setMotionEpoch] = useState(0);
+  const [soloPresenting, setSoloPresenting] = useState(false);
+  const [soloConfirmedVersion, setSoloConfirmedVersion] = useState(initialRoom?.version);
   const confirmed = useRef<GameRoom | null>(initialRoom);
   const queue = useRef<GameRoom[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -48,16 +51,55 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
   useEffect(() => { resume.current = advance; }, [advance]);
   const setPresentationBusy = useCallback((busy: boolean) => {
     presentationBusy.current = busy;
+    if (confirmed.current?.game === "solo") setSoloPresenting(busy);
     if (!busy && waiting.current) {
       waiting.current = false;
       timer.current = setTimeout(() => resume.current(), 0);
     }
   }, []);
+  // Each Solo frame starts after the previous commit has measured the table
+  // and reported its animation. A burst of socket events cannot batch the frames away.
+  useEffect(() => {
+    if (room?.game !== "solo" || !animating || soloPresenting || presentationBusy.current) return;
+    const next = queue.current.shift();
+    if (next) {
+      cueFrame(next.state);
+      setRoom(next);
+    } else {
+      setAnimating(false);
+    }
+  }, [room, animating, soloPresenting, cueFrame]);
   const receive = useCallback((sync: GameRoomSync) => {
     const previous = confirmed.current;
     if (previous?.code === sync.room.code && previous.version > sync.room.version) return;
     confirmed.current = sync.room;
     const { room: latest } = sync;
+    if (latest.game === "solo") {
+      setSoloConfirmedVersion(latest.version);
+      const sameMatch = previous?.code === latest.code;
+      if (sameMatch && previous.version === latest.version) {
+        const last = queue.current.length - 1;
+        if (queue.current[last]?.version === latest.version) queue.current[last] = latest;
+        else setRoom(current => current?.code === latest.code && current.version === latest.version ? latest : current);
+        return;
+      }
+      const canAnimate = sameMatch && previous.status === "playing" &&
+        (latest.status === "playing" || latest.status === "finished") &&
+        latest.version === previous.version + 1 && queue.current.length < soloQueueLimit &&
+        !document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (canAnimate) {
+        queue.current.push(latest);
+        setAnimating(true);
+      } else {
+        stop();
+        if (sameMatch && previous.status === "playing") setMotionEpoch(epoch => epoch + 1);
+        setSoloPresenting(false);
+        setRoom(latest);
+        setAnimating(false);
+        logLength.current = standardLogLength(latest.state);
+      }
+      return;
+    }
     if (latest.game === "coup" && latest.status === "playing" && "choices" in latest.state &&
         latest.state.deadline !== null && latest.state.choices.some(choice => choice.key.includes("@"))) {
       // The deadline runs on the server. A viewer who can react needs the
@@ -108,7 +150,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     queue.current.push(...frames);
     if (!timer.current && queue.current.length) { setAnimating(true); advance(); }
   }, [advance, stop, cueFrame]);
-  const clear = useCallback(() => { stop(); confirmed.current = null; setRoom(null); setAnimating(false); logLength.current = 0; }, [stop]);
+  const clear = useCallback(() => { stop(); confirmed.current = null; setRoom(null); setAnimating(false); setSoloPresenting(false); logLength.current = 0; }, [stop]);
   useEffect(() => {
     const skip = () => {
       if (document.hidden) {
@@ -119,5 +161,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     document.addEventListener("visibilitychange", skip);
     return () => { stop(); document.removeEventListener("visibilitychange", skip); };
   }, [stop]);
-  return { room, receive, confirmed, animating, clear, setPresentationBusy, motionEpoch };
+  const catchingUp = room?.game === "solo" && room.version !== soloConfirmedVersion;
+  return { room, receive, confirmed, animating: animating || (room?.game === "solo" && soloPresenting),
+    catchingUp, clear, setPresentationBusy, motionEpoch };
 }

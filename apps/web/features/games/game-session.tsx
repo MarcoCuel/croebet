@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useEffectEvent,useRef,useState} from "react";
 import {useRouter,useSearchParams} from "next/navigation";
 import {gameRoomSchema,gameIdSchema,commandResultSchema,type GameRecord,type GameAction} from "@croebet/shared";
 import type {GameRankings} from "./game-ranking";
@@ -68,18 +68,31 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
   document.addEventListener("visibilitychange",update);
   return()=>{active=false;window.clearInterval(timer);document.removeEventListener("visibilitychange",update);void report(false).catch(()=>{});};
  },[code,admin,room?.hostId,room?.onlyBots,room?.status,userId,running]);
- useEffect(()=>{if(!running || busy || playback.animating || room?.status!=="playing" || !room.onlyBots)return;const timer=window.setTimeout(()=>void step(),1000);return()=>window.clearTimeout(timer);});
+ const waitForPresentation=room?.game!=="solo" && playback.animating;
+ const stepOnTimer=useEffectEvent(()=>void step());
+ useEffect(()=>{
+  if(!running || busy || waitForPresentation || room?.status!=="playing" || !room.onlyBots)return;
+  const timer=window.setTimeout(stepOnTimer,1000);
+  return()=>window.clearTimeout(timer);
+ },[running,busy,waitForPresentation,room?.code,room?.status,room?.onlyBots]);
  async function play(action:GameAction){
   if(!room)return;
   // Card indices and target choices refer to the snapshot that rendered the controls.
-  const expectedVersion=room.game==="coup"?room.version:playback.confirmed.current!.version;
-  await run(async()=>{const result=await sendGameCommand(code,{commandId:randomUUID(),expectedVersion,action});const next=await managementRequest(`/matches/${code}`,gameRoomSchema);playback.receive({room:next,frames:"frames" in result?result.frames:[],reset:!("frames" in result)});});
+  const expectedVersion=room.game==="coup" || room.game==="solo"?room.version:playback.confirmed.current!.version;
+  if (room.game==="solo" && expectedVersion!==playback.confirmed.current?.version) return;
+  await run(async()=>{
+   const result=await sendGameCommand(code,{commandId:randomUUID(),expectedVersion,action});
+   // The Solo socket delivers the authorized projection before the command receipt.
+   if(room.game==="solo")return;
+   const next=await managementRequest(`/matches/${code}`,gameRoomSchema);
+   playback.receive({room:next,frames:"frames" in result?result.frames:[],reset:!("frames" in result)});
+  });
  }
  const canAbandon=room?.status==="playing" && !room.onlyBots && room.participants.some(p=>p.userId===userId && room.state.players[p.seat]?.kind==="human");
  const canEnd=room?.status==="playing" && room.development && admin && room.hostId===userId;
  const backToLobby=()=>router.push(gameUrl(game.slug),{scroll:false});
  const exit=room?.status==="playing" && (canAbandon || canEnd)?<MatchExitControl match={room} onOpen={()=>setRunning(false)} onLeave={development?undefined:backToLobby} onIndividual={canAbandon?async()=>{await abandonGame(code,randomUUID(),playback.confirmed.current!.version);if(development)await refresh();else backToLobby();}:undefined} onEndTest={canEnd?async()=>{await managementRequest(`/matches/${code}/end-test`,commandResultSchema,"POST",{commandId:randomUUID(),expectedVersion:playback.confirmed.current!.version});setRoom(null);window.history.replaceState(null,"",gameUrl(game.slug,{development:admin}));}:undefined}/>:null;
- const controls=room?.development && admin && room.hostId===userId && room.status==="playing" && room.onlyBots?<div role="group" aria-label="Controles de desenvolvimento" className="flex items-center gap-1"><Button size="icon" variant="ghost" disabled={busy || playback.animating} aria-label={running?"Pausar teste":"Reproduzir teste"} title={running?"Pausar teste":"Reproduzir teste"} aria-pressed={running} onClick={()=>setRunning(!running)}>{running?<Pause className="size-4"/>:<Play className="size-4"/>}</Button><Button size="icon" variant="ghost" disabled={busy || running || playback.animating} aria-label="Avançar jogada" title="Avançar jogada" onClick={()=>void step()}><StepForward className="size-4"/></Button></div>:null;
+ const controls=room?.development && admin && room.hostId===userId && room.status==="playing" && room.onlyBots?<div role="group" aria-label="Controles de desenvolvimento" className="flex items-center gap-1"><Button size="icon" variant="ghost" disabled={busy || waitForPresentation} aria-label={running?"Pausar teste":"Reproduzir teste"} title={running?"Pausar teste":"Reproduzir teste"} aria-pressed={running} onClick={()=>setRunning(!running)}>{running?<Pause className="size-4"/>:<Play className="size-4"/>}</Button><Button size="icon" variant="ghost" disabled={busy || running || waitForPresentation} aria-label="Avançar jogada" title="Avançar jogada" onClick={()=>void step()}><StepForward className="size-4"/></Button></div>:null;
  if(code && !room)return error?<div role="alert" className="space-y-4"><p>{error}</p><Button variant="secondary" onClick={()=>{setError("");void refresh().catch(e=>setError(e instanceof Error?e.message:"Não foi possível abrir a partida."));}}>Tentar novamente</Button></div>:<Skeleton className="min-h-96 w-full" aria-label="Carregando partida"/>;
  if(replaying && room && room.status!=="lobby")return <GameReplay game={game} code={room.code} room={room} onClose={()=>setReplaying(false)}/>;
  const disconnected=room?.status==="playing" && connectionEpoch>=0 && !connected;
@@ -90,7 +103,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  {development && (!room || room.status==="lobby") && <LobbyScreen key={room?.id ?? "new"} development game={game} rankings={rankings} initial={{revision:code,match:null,lobby:room?.status==="lobby"?room:null,directory:{items:[],joined:[],owned:null,active:null},items:[],error:"",unavailable:false}} onTestOpen={setRoom} onTestStarted={openTest}/>}
  {room?.status==="abandoned" && <p role="status">{development?"Teste encerrado.":"Partida encerrada."}</p>}
  {room?.status==="playing" && !development && <CancellationNotice match={room}/>}
- {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || playback.animating || (!presentation.managesLive && !connected)} controls={controls} exit={exit ?? (!development ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : null)} play={play} onAnimating={playback.setPresentationBusy} tableMotion={table2D?{scope:`${room.code}:${Math.max(0,connectionEpoch)}:${playback.motionEpoch}:${disconnected?"offline":"online"}`}:undefined} audio={audio} resultControl={result}/>}
+ {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || (room.game==="solo" ? playback.catchingUp : playback.animating) || (!presentation.managesLive && !connected)} controls={controls} exit={exit ?? (!development ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : null)} play={play} onAnimating={playback.setPresentationBusy} tableMotion={table2D?{scope:`${room.code}:${Math.max(0,connectionEpoch)}:${playback.motionEpoch}:${disconnected?"offline":"online"}`}:undefined} audio={audio} resultControl={result}/>}
  {error && <p role="alert" className="text-sm text-danger">{error}</p>}
  </div>;
 }

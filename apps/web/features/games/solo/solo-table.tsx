@@ -9,7 +9,7 @@ import { CardDeck, CardDiscard, CardHand, GameCard, LocalPlayerSeat, PlayerSeat,
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { GameTable, TableMotionLayer } from "../table-2d/layout";
 import { OvalTable } from "../table-2d/oval-table";
-import { useCardMotion } from "../table-2d/card-motion";
+import { useSoloTableMotion } from "./solo-table-motion";
 import { GameTableLayout } from "../game-table-layout";
 import type { GameHistoryEntry } from "../game-history";
 import { PlayerTargetButton } from "../player-target-picker";
@@ -47,7 +47,8 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   const board = useRef<HTMLElement>(null);
   const playArea = useRef<HTMLDivElement>(null);
   const liveLayout = !isReplay;
-  useCardMotion(board, version, scope, state.motions, motion, onAnimating, [], !isReplay && view.move?.kind === "deal");
+  const playedFromRef = useRef<{ id: string; version: number; lift: number } | null>(null);
+  useSoloTableMotion(board, version, scope, state, motion, onAnimating, !isReplay, playedFromRef);
 
   const [selected, setSelected] = useState<string | null>(null);
   const [announce, setAnnounce] = useState(false);
@@ -68,6 +69,19 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   const targets = [...new Set(selectedActions.flatMap(action => action.target === undefined ? [] : [action.target]))];
   const colorActions = selectedActions.filter(action => action.color !== undefined);
   const hand = viewerSeat === undefined ? [] : view.players[viewerSeat]?.hand ?? [];
+
+  function rememberCardOrigin(target: EventTarget) {
+    const table = board.current;
+    if (!table || !(target instanceof Element)) return;
+    const selectedId = selected && state.mapping[selected];
+    const card = target.closest("[data-table-live-hand] [data-table-card]")
+      ?? (selectedId && table.querySelector(`[data-table-card="${CSS.escape(selectedId)}"]`));
+    const id = card && card.getAttribute("data-table-card");
+    const face = card && card.querySelector("[data-table-hand-face]");
+    if (card && id && face) {
+      playedFromRef.current = { id, version, lift: face.getBoundingClientRect().top - card.getBoundingClientRect().top };
+    }
+  }
 
   function submit(action: SoloAction) {
     if (busy) return;
@@ -183,7 +197,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   </GameActionBar>;
 
   const DirectionIcon = view.direction === 1 ? RefreshCw : RefreshCcw;
-  const table = <GameTable ref={board} aria-label="Mesa do Solo" data-testid="solo-table-scene" data-discard-count={view.discard.length}
+  const table = <GameTable ref={board} onClickCapture={event => rememberCardOrigin(event.target)} aria-label="Mesa do Solo" data-testid="solo-table-scene" data-discard-count={view.discard.length}
     className="@container [container-name:table-2d_table-oval]">
     {header && <MatchHeader identity={header.identity} controls={header.controls}><TableHeading header={header} /></MatchHeader>}
     <div className={cn(
@@ -210,7 +224,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
           </CardDeck>
           <CardDiscard aria-label="Descarte" className={cn("rounded-lg bg-contrast/6", cardShape)}>
             {/* The last discard remains on the table while the new card is in flight. */}
-            {underneath && <GameCard key={underneath.id} aria-hidden="true" className="absolute inset-0"><SoloCardFaces card={underneath.card} /></GameCard>}
+            {underneath && view.move?.kind !== "deal" && <GameCard key={underneath.id} aria-hidden="true" className="absolute inset-0"><SoloCardFaces card={underneath.card} /></GameCard>}
             {top && <GameCard key={top.id} label={soloTableCardLabel(top.card)} data-table-card={top.id} className="absolute inset-0"><SoloCardFaces card={top.card} /></GameCard>}
           </CardDiscard>
         </div>}

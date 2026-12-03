@@ -22,8 +22,8 @@ test('cartas do Solo apontam para PNGs e usam os quatro tokens da Croebet', asyn
   const cards = [
     ...Array.from({ length: 9 }, (_, i) => [{ kind: 'number', number: i + 1 }, `${i + 1}.png`]),
     [{ kind: 'skip' }, 'block.png'], [{ kind: 'reverse' }, 'rotate.png'],
-    [{ kind: 'draw2' }, 'more2.png'], [{ kind: 'draw4' }, 'more4-art.png'],
-    [{ kind: 'swap' }, 'change.png'], [{ kind: 'wild' }, 'color-choice.png'],
+    [{ kind: 'draw2' }, 'more2.png'], [{ kind: 'draw4' }, 'more4.png'],
+    [{ kind: 'swap' }, 'change.png'], [{ kind: 'wild' }, 'color.png'],
   ];
   for (const [card, file] of cards) {
     assert.equal(soloCardFile(card), file);

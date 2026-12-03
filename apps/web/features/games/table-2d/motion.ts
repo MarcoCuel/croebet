@@ -14,8 +14,8 @@ export type CardMovement = {
   from?: string;
   afterDiscard?: boolean;
 };
-type Timeline = gsap.core.Timeline;
-type Rect = Pick<DOMRect, "left" | "top" | "width" | "height">;
+export type Timeline = gsap.core.Timeline;
+export type Rect = Pick<DOMRect, "left" | "top" | "width" | "height">;
 type Pose = { x?: number; y?: number; width?: number; height?: number; scale?: number; rotation?: number; visibility?: string };
 
 export const tableTiming = { travel: 0.48, stagger: 0.085, reorder: 0.3, flip: 0.32, token: 0.56 };
@@ -91,24 +91,35 @@ function cloneCardArt(art: HTMLElement) {
   return copy;
 }
 
-/** Use the destination's authorized artwork in a layer above scrolling hands. */
-export function flyCard(board: HTMLElement, timeline: Timeline, card: HTMLElement, from: Rect, to: Rect, at: number, {
-  reveal = false, rotation = 0,
-}: { reveal?: boolean; rotation?: number } = {}) {
-  const art = cardFace(card);
-  if (!art) return;
-  const piece = floatingPiece(board, cloneCardArt(art), from, "invisible overflow-hidden rounded-lg [perspective:700px]");
+export function floatingCard(board: HTMLElement, art: HTMLElement, rect: Rect) {
+  return floatingPiece(board, cloneCardArt(art), rect, "invisible overflow-hidden rounded-lg [perspective:700px]");
+}
+
+/** Use artwork already authorized for the current viewer. */
+export function flyCardArt(board: HTMLElement, timeline: Timeline, art: HTMLElement, from: Rect, to: Rect, at: number, {
+  reveal = false, rotation = 0, duration = tableTiming.travel, flipDuration = tableTiming.flip,
+}: { reveal?: boolean; rotation?: number; duration?: number; flipDuration?: number } = {}) {
+  const piece = floatingCard(board, art, from);
   if (!piece) return;
-  gsap.set(card, { opacity: 0 });
   timeline.set(piece, { visibility: "visible" }, at);
-  travelCard(timeline, piece, { x: from.left, y: from.top, rotation }, { x: to.left, y: to.top, width: to.width, height: to.height, rotation: 0 }, at);
+  travelCard(timeline, piece, { x: from.left, y: from.top, rotation },
+    { x: to.left, y: to.top, width: to.width, height: to.height, rotation: 0 }, at, duration);
   const face = cardFace(piece);
   if (reveal && face) {
     timeline.set(face, { rotationY: 180 }, at);
-    flipCard(timeline, face, 180, 0, at + tableTiming.travel - tableTiming.flip);
+    flipCard(timeline, face, 180, 0, at + duration - flipDuration, flipDuration);
   }
-  timeline.set(piece, { visibility: "hidden" }, at + tableTiming.travel)
-    .set(card, { clearProps: "opacity" }, at + tableTiming.travel);
+  timeline.set(piece, { visibility: "hidden" }, at + duration);
+  return piece;
+}
+
+export function flyCard(board: HTMLElement, timeline: Timeline, card: HTMLElement, from: Rect, to: Rect, at: number, options: {
+  reveal?: boolean; rotation?: number;
+} = {}) {
+  const art = cardFace(card);
+  if (!art || !flyCardArt(board, timeline, art, from, to, at, options)) return;
+  gsap.set(card, { opacity: 0 });
+  timeline.set(card, { clearProps: "opacity" }, at + tableTiming.travel);
 }
 
 export function moveTokens(board: HTMLElement, timeline: Timeline, options: {
@@ -144,7 +155,7 @@ export function useTableTimeline<T>(
   compose: (board: HTMLElement, timeline: Timeline, previous: T | undefined, current: T) => void,
   onAnimating?: (busy: boolean) => void, enabled = true, animateInitial = false,
 ) {
-  const previous = useRef<{ revision: number; scope: string; width: number; value: T } | null>(null);
+  const previous = useRef<{ revision: number; scope: string; width: number; value: T; initial: boolean } | null>(null);
   const active = useRef<Timeline | null>(null);
   const measure = useEffectEvent(capture);
   const build = useEffectEvent(compose);
@@ -161,15 +172,17 @@ export function useTableTimeline<T>(
     const playfield = board.querySelector("[data-table-playfield]") ?? board;
     const size = playfield.getBoundingClientRect();
     const value = measure(board);
-    previous.current = { revision, scope, value, width: size.width };
+    // Strict Mode can set up the first layout effect a second time after cleanup.
+    const initial = !last || (last.initial && last.revision === revision && last.scope === scope);
+    previous.current = { revision, scope, value, width: size.width, initial };
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (!enabled || document.hidden || reduced.matches) return;
-    if (last ? last.scope !== scope || Math.abs(size.width - last.width) > 1 || revision !== last.revision + 1 : !animateInitial) return;
+    if (initial ? !animateInitial : last.scope !== scope || Math.abs(size.width - last.width) > 1 || revision !== last.revision + 1) return;
     const context = gsap.context(() => {}, board);
     const layer = board.querySelector("[data-table-motion-layer]");
     const timeline = context.add(() => {
       const result = gsap.timeline({ paused: true, defaults: { ease: "power2.inOut" } });
-      build(board, result, last?.value, value);
+      build(board, result, initial ? undefined : last.value, value);
       return result;
     });
     if (!timeline.duration()) {

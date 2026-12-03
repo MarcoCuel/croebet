@@ -59,3 +59,71 @@ test('mão local ordena por cor, valor e coringas sem mudar a ordem do estado', 
  assert.deepEqual(sorted.map(card => card.id), ['vermelho-baixo', 'vermelho-alto', 'pular', 'roxo', 'verde', 'azul', 'coringa']);
  assert.equal(hand[0].id, 'azul');
 });
+
+test('compra com reposição preserva o topo e anima cartas recicladas a partir do baralho', () => {
+ const before = view();
+ const recycled = card('recycled');
+ before.discard.unshift(recycled);
+ before.deckCount = 0;
+ const initial = soloTableState(before);
+ const after = structuredClone(before);
+ after.discard = [before.discard.at(-1), card('a')];
+ after.players[0].hand = [card('b', 2, 'blue'), recycled];
+ after.move = { kind: 'play', seat: 0 };
+ after.log.push('A esqueceu Solo e comprou duas cartas.', 'A jogou 5 vermelho.');
+ const next = soloTableState(after, initial);
+ assert.equal(next.discard[0].id, initial.discard.at(-1).id);
+ assert.equal(next.motions.shuffle.kind, 'shuffle');
+ assert.equal(next.motions[next.mapping.a].kind, 'discard');
+ assert.deepEqual(next.motions[next.mapping.recycled], { kind: 'draw', seat: 0, order: 0 });
+});
+
+test('penalidade no mesmo passo da troca identifica a mão de origem para entrar no grupo', () => {
+ const before = view();
+ const initial = soloTableState(before);
+ const after = structuredClone(before);
+ after.players[0].hand = [card('received1'), card('received2'), card('received3')];
+ after.players[0].handCount = 3;
+ after.players[1].handCount = 3;
+ after.discard.push(card('a'));
+ after.move = { kind: 'swap', seat: 0, target: 1 };
+ after.log.push('A esqueceu Solo e comprou duas cartas.', 'A trocou a mão.');
+ const next = soloTableState(after, initial);
+ assert.equal(next.discard.at(-1).id, initial.hands[0][0].id);
+ assert.deepEqual(next.hands[1].map(({ id }) => next.motions[id].kind), ['swap', 'draw', 'draw']);
+ assert.deepEqual(next.motions[next.hands[1][1].id], { kind: 'draw', seat: 1, order: 0, from: 0 });
+ assert.deepEqual(next.hands[0].map(({ id }) => next.motions[id].order), [0, 0, 0]);
+});
+
+test('revelação do placar mantém as identidades e não simula compras', () => {
+ const before = view();
+ const initial = soloTableState(before);
+ const after = structuredClone(before);
+ after.phase = 'summary';
+ after.players[1].hand = [card('public1'), card('public2'), card('public3')];
+ after.move = { kind: 'pass', seat: 1 };
+ after.log.push('Rodada vencida por A.');
+ const next = soloTableState(after, initial);
+ assert.deepEqual(next.hands[1].map(({ id }) => id), initial.hands[1].map(({ id }) => id));
+ assert.deepEqual(next.motions, {});
+});
+
+test('distribuição de 2 e 10 vagas segue a ordem da vez e abre só o topo do descarte', () => {
+ for (const count of [2, 10]) {
+  const before = view();
+  const after = structuredClone(before);
+  after.round++;
+  after.turn = count - 1;
+  after.move = { kind: 'deal', seat: after.turn };
+  after.discard = [card('under'), card('new-top')];
+  after.players = Array.from({ length: count }, (_, index) => ({
+   name: String(index), kind: 'normal', hand: null, handCount: 8, points: 0,
+  }));
+  const next = soloTableState(after, soloTableState(before));
+  assert.equal(next.motions[next.hands[after.turn][0].id].order, 0);
+  assert.equal(next.motions[next.hands[0][0].id].order, 1);
+  assert.equal(next.motions[next.hands[count - 2][7].id].order, count * 8 - 1);
+  assert.equal(next.motions['new-top'].order, count * 8);
+  assert.equal(next.motions.under, undefined);
+ }
+});
