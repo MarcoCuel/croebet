@@ -9,15 +9,13 @@ export const soloCardColors = {
 
 export function soloCardFile(card: SoloCard) {
   switch (card.kind) {
-    case "number":
-      if (card.number === 9) return "9-art.png";
-      return card.number === null ? undefined : `${card.number}.png`;
-    case "skip": return "block-art.png";
+    case "number": return card.number === null ? undefined : `${card.number}.png`;
+    case "skip": return "block.png";
     case "reverse": return "rotate.png";
     case "draw2": return "more2.png";
-    case "draw4": return "more4-art.png";
+    case "draw4": return "more4.png";
     case "swap": return "change.png";
-    case "wild": return "color-choice.png";
+    case "wild": return "color.png";
     default: return undefined;
   }
 }
