@@ -1,8 +1,21 @@
 import { soloActionSchema, soloOptionsSchema, soloViewSchema, type GameView, type GameEngineAction } from "@croebet/shared";
 import type { MatchDriver } from "../../matches/driver.ts";
 import { createSolo, parseSolo, applySolo, projectSolo, botSolo, legalSolo } from "./engine.ts";
+
+const botDelayMs=1000;
+const reactionDelayMs=2400;
+
 export const soloDriver:MatchDriver<GameView,GameEngineAction>={
- rulesVersion:1, deferredAutomaticMs:2400,
+ rulesVersion:1,
+ deferredAutomaticMs:{
+  minimumMs:botDelayMs,
+  forState:state=>{
+   const s=parseSolo(state);
+   if(s.phase==="summary")return reactionDelayMs;
+   const humanCanAct=s.players.some((player,seat)=>player.kind==="human" && legalSolo(s,seat).length>0);
+   return humanCanAct?reactionDelayMs:botDelayMs;
+  },
+ },
  create:input=>createSolo(input.setup,soloOptionsSchema.parse(input.options).mode),parse:parseSolo,
  project:state=>projectSolo(parseSolo(state),null),projectFor:(state,seat)=>projectSolo(parseSolo(state),seat),
  apply:(state,action)=>applySolo(parseSolo(state),soloActionSchema.parse(action)),

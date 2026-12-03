@@ -1285,6 +1285,48 @@ test("Solo em desenvolvimento permite intervenção e anúncio fora da vez sem e
  await expect(table.getByRole("button",{name:/Jogar .*Bot/})).toHaveCount(0);
  await page.reload();await expect(table).toBeVisible();
 });
+
+test("Solo mantém a mão disponível ao abrir a partida e enquanto outro jogador compra", async ({ page }) => {
+ prepareSolo();
+ const room = loveRoom;
+ if (!room || room.status === "lobby") throw new Error("Solo ausente");
+ const state = room.state;
+ if (!("game" in state) || state.game !== "solo") throw new Error("Solo ausente");
+ state.move = { kind: "deal", seat: 0 };
+ state.players[1].handCount = 7;
+ await page.goto(`/jogos/solo?partida=${room.code}`);
+ const table = page.getByTestId("solo-table-scene");
+ const hand = table.getByLabel("Sua mão", { exact: true });
+ const playable = hand.getByRole("button", { name: "Intervir com 5 vermelho", exact: true });
+ const unavailable = hand.getByRole("button", { name: "Escolher cor", exact: true });
+ await expect(playable).toBeEnabled();
+ await expect(playable).toHaveCSS("opacity", "1");
+ await expect(unavailable).toBeEnabled();
+ await expect.poll(() => roomWatches.some(watch => watch.code === room.code)).toBe(true);
+ await expect(table).not.toHaveAttribute("data-table-animating", "");
+ await unavailable.click();
+ await expect(page.getByText("Esta carta não pode ser jogada agora.", { exact: true })).toBeVisible();
+ expect(gameCommands).toHaveLength(0);
+
+ await playable.evaluate(button => {
+  button.addEventListener("click", () => {
+   const board = button.closest("[data-testid=solo-table-scene]")!;
+   button.setAttribute("data-clicked-during-move", String(board.hasAttribute("data-table-animating")));
+  }, { once: true });
+ });
+
+ state.players[1].handCount = 11;
+ state.move = { kind: "draw", seat: 1 };
+ state.log.push("Bot 1 comprou quatro cartas.");
+ room.version++;
+ sockets.emit("room", { room, frames: [], reset: true });
+ await expect(table).toHaveAttribute("data-table-animating", "");
+ await playable.click();
+ await expect(playable).toHaveAttribute("data-clicked-during-move", "true");
+ await expect(playable).toHaveCSS("opacity", "1");
+ await expect.poll(() => gameCommands).toEqual([{ type: "solo-play", seat: 0, cardId: "red5", solo: false }]);
+});
+
 test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=>{
  prepareSolo();if(!loveRoom || loveRoom.status==="lobby" || !("game" in loveRoom.state) || loveRoom.state.game!=="solo")throw Error("Solo ausente");
  const state=loveRoom.state;state.turn=0;state.penalty=4;state.penaltyKind="draw4";
@@ -1306,26 +1348,28 @@ test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=
  const opponentArt = table.getByRole("img", { name: "Carta oculta", exact: true }).first().locator('img[src="/games/solo/card.png"]');
  await expect(opponentArt).toBeVisible();
  await expect(opponentArt).toHaveCSS("object-fit", "cover");
- const rest = (await wild.boundingBox())!;
+ const face = wild.locator("[data-table-hand-face]");
+ const rest = (await face.boundingBox())!;
  if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
   const pointer = { x: rest.x + rest.width / 2, y: rest.y + rest.height - 3 };
   await page.mouse.move(pointer.x, pointer.y);
-  await expect.poll(async () => rest.y - (await wild.boundingBox())!.y).toBeGreaterThan(rest.height / 7);
+  await expect.poll(async () => rest.y - (await face.boundingBox())!.y).toBeGreaterThan(rest.height / 7);
+  expect((await wild.boundingBox())!.y).toBeCloseTo(rest.y, 0);
   await expect(wild).toHaveAttribute("aria-pressed", "false");
   expect(await wild.evaluate((card, { x, y }) => card.contains(document.elementFromPoint(x, y)), pointer)).toBe(true);
   await page.mouse.move(0, 0);
-  await expect.poll(async () => Math.abs((await wild.boundingBox())!.y - rest.y)).toBeLessThan(1);
+  await expect.poll(async () => Math.abs((await face.boundingBox())!.y - rest.y)).toBeLessThan(1);
  }
  await wild.focus();await wild.press("Enter");
  await expect(wild).toHaveAttribute("aria-pressed", "true");
  await expect(wild).toHaveCSS("border-top-width", "0px");
  await expect(wild).toHaveCSS("z-index", "auto");
- await expect.poll(async () => rest.y - (await wild.boundingBox())!.y).toBeGreaterThan(rest.height / 7);
- const liftFitsHand = await wild.evaluate(card => card.getBoundingClientRect().top >= card.parentElement!.getBoundingClientRect().top);
+ await expect.poll(async () => rest.y - (await face.boundingBox())!.y).toBeGreaterThan(rest.height / 7);
+ const liftFitsHand = await face.evaluate(art => art.getBoundingClientRect().top >= art.closest("[data-table-live-hand]")!.getBoundingClientRect().top);
  expect(liftFitsHand).toBe(true);
  await table.getByRole("button",{name:"Cancelar escolha",exact:true}).click();
  await expect(wild).toHaveAttribute("aria-pressed", "false");
- await expect.poll(async () => Math.abs((await wild.boundingBox())!.y - rest.y)).toBeLessThan(1);
+ await expect.poll(async () => Math.abs((await face.boundingBox())!.y - rest.y)).toBeLessThan(1);
  await wild.focus();await wild.press("Enter");
  await table.getByRole("button",{name:"Escolher azul",exact:true}).click();
  await expect.poll(()=>gameCommands[0]).toEqual({type:"solo-play",seat:0,cardId:"wild",color:"blue",solo:false});

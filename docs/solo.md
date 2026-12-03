@@ -20,7 +20,7 @@ Duração configurável: uma rodada, 3 ou 4 rodadas, ou limite de 100/250/500 pe
 
 ## Adaptações online e privacidade
 
-O servidor serializa intervenções por versão e lock da sala; uma disputa recusa o comando obsoleto e exige ressincronização, sem reaplicação automática. Bots e próxima rodada são automações persistidas com intervalo de 2,4 segundos, permitindo reação entre jogadas. Testes só com bots preservam pausa e avanço manual. Desconectar não abandona nem passa a vez humana.
+O servidor serializa intervenções por versão e lock da sala; uma disputa recusa o comando obsoleto e exige ressincronização, sem reaplicação automática. Nas mesas com jogadores, cada ação automática do bot espera pelo menos 1 segundo desde a última atualização. A espera é de 2,4 segundos quando um humano puder agir, incluindo na própria vez, ao jogar uma carta idêntica fora da vez ou ao anunciar Solo. O início automático da próxima rodada também mantém 2,4 segundos para leitura do placar. Testes só com bots preservam pausa e avanço manual. Desconectar não abandona nem passa a vez humana.
 
 Quando o baralho acaba, embaralhar os descartes preservando o topo. Se todas as cartas estiverem nas mãos, comprar não inventa cartas; um ciclo completo de passes sem reposição encerra a rodada pela menor penalidade de mão. Esta resolução de bloqueio é uma adaptação explícita da implementação online.
 

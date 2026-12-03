@@ -731,12 +731,17 @@ export async function advanceDeferredMatches(pool:Pool){
  for(const game of Object.keys(gameDefinitions) as GameId[]){
   for(const driver of gameDriverVersions(game)){
    const delay=driver.deferredAutomaticMs;if(!delay)continue;
+   const minimumMs=typeof delay==="number"?delay:delay.minimumMs;
    const client=await pool.connect();
    try{
     await client.query("begin");
-    const rooms=await client.query<Row>("select * from game_matches where game_slug=$1 and rules_version=$2 and status='playing' and not only_bots and updated_at<=clock_timestamp()-($3 * interval '1 millisecond') order by updated_at for update skip locked",[game,driver.rulesVersion,delay]);
+    const rooms=await client.query<Row & { elapsed_ms:number }>(`select *, (extract(epoch from (statement_timestamp()-updated_at))*1000)::double precision as elapsed_ms
+      from game_matches where game_slug=$1 and rules_version=$2 and status='playing' and not only_bots
+      and updated_at<=statement_timestamp()-($3 * interval '1 millisecond') order by updated_at for update skip locked`,[game,driver.rulesVersion,minimumMs]);
     for(const row of rooms.rows){
-     const current=driver.parse(row.state),action=driver.automatic(current);if(!action)continue;
+     const current=driver.parse(row.state);
+     if(typeof delay!=="number" && row.elapsed_ms<delay.forState(current))continue;
+     const action=driver.automatic(current);if(!action)continue;
      const state=driver.apply(current,action);driver.parse(state);const status=driver.finished(state)?"finished":"playing";
      if(!row.development)await settleMatch(client,row.id,row.code,status,driver.outcome(state));
      await recordFrames(client,row.id,[{action:driver.eventAction(action),state:driver.project(state),version:row.version+1}]);

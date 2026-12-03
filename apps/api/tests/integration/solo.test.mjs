@@ -39,7 +39,10 @@ test('PostgreSQL Solo: desenvolvimento, intervenções concorrentes, recibos, pr
  const events=(await pool.query('select event from game_match_events where match_id=$1',[lobby.id])).rows;
  for(const {event} of events)if(event.state.phase==='playing'){assert.ok(event.state.players.every(p=>p.hand===null));assert.deepEqual(event.state.legalActions,[]);assert.equal('cardId' in event.action,false);assert.equal('deck' in event.state,false);}
  const current=(await pool.query('select state from game_matches where id=$1',[lobby.id])).rows[0].state;current.players[2].kind='normal';
- await pool.query("update game_matches set state=$2,updated_at=clock_timestamp()-interval '3 seconds' where id=$1",[lobby.id,JSON.stringify(current)]);
+ await pool.query("update game_matches set state=$2,updated_at=clock_timestamp()-interval '1.5 seconds' where id=$1",[lobby.id,JSON.stringify({...current,pendingCalls:[1]})]);
+ await advanceDeferredMatches(pool);
+ assert.equal((await getRoomSync(pool,users[0],lobby.code)).room.version,after.version);
+ await pool.query("update game_matches set state=$2,updated_at=clock_timestamp()-interval '1.5 seconds' where id=$1",[lobby.id,JSON.stringify(current)]);
  await Promise.all([advanceDeferredMatches(pool),advanceDeferredMatches(pool)]);
  const advanced=(await getRoomSync(pool,users[0],lobby.code)).room;assert.equal(advanced.version,after.version+1);
  await advanceDeferredMatches(pool);assert.equal((await getRoomSync(pool,users[0],lobby.code)).room.version,advanced.version);

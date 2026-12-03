@@ -3,6 +3,7 @@ import { playerProfile } from "../player-name";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import { soloCardLabel, soloColorNames, soloColors, type SoloAction, type SoloView, type MatchParticipant } from "@croebet/shared";
 import { ArrowLeft, ArrowRight, PlayingCardsFan, X } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { CardDeck, CardDiscard, CardHand, GameCard, LocalPlayerSeat, PlayerSeat, SeatSpeech, TableHeading, type TableHeader } from "../table-2d/components";
 import { MatchHeader } from "@/components/layout/match-navbar";
@@ -61,6 +62,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   const actions = busy ? [] : legal;
   const plays = legal.filter((action): action is Extract<SoloAction, { type: "solo-play" }> =>
     action.type === "solo-play" && action.solo === announce);
+  const playableCards = new Set(plays.map(action => action.cardId));
   const selectedActions = plays.filter(action => action.cardId === selected);
   const targets = [...new Set(selectedActions.flatMap(action => action.target === undefined ? [] : [action.target]))];
   const colorActions = selectedActions.filter(action => action.color !== undefined);
@@ -73,10 +75,16 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   }
 
   function choose(cardId: string) {
-    if (busy) return;
     const options = plays.filter(action => action.cardId === cardId);
-    if (options.length === 1) submit(options[0]);
-    else if (options.length) setSelected(cardId === selected ? null : cardId);
+    if (!options.length) {
+      toast.info(view.phase === "playing" ? "Esta carta não pode ser jogada agora." : "A rodada já terminou.", { id: "solo-card-feedback" });
+    } else if (busy) {
+      toast.info("Aguarde a sincronização da partida e tente novamente.", { id: "solo-card-feedback" });
+    } else if (options.length === 1) {
+      submit(options[0]);
+    } else {
+      setSelected(cardId === selected ? null : cardId);
+    }
   }
 
   function chooseSeat(seat: number) {
@@ -85,8 +93,6 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   }
 
   const labelPrefix = viewerSeat === view.turn ? "Jogar" : "Intervir com";
-  const labels = Object.fromEntries(hand.filter(card => plays.some(action => action.cardId === card.id))
-    .map(card => [card.id, `${labelPrefix} ${soloCardLabel(card)}`]));
   const draw = actions.find(action => action.type === "solo-draw");
   const pass = actions.find(action => action.type === "solo-pass");
   const call = actions.find(action => action.type === "solo-call");
@@ -127,7 +133,8 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
         <PlayingCardsFan className="size-4" aria-hidden="true" />
         <span>{player.handCount}<span className="sr-only"> {player.handCount === 1 ? "carta" : "cartas"}</span></span>
       </span>}>
-      <CardHand data-table-anchor={`hand:${seat}`} data-lenis-prevent={local || revealedOpponent || undefined} tabIndex={revealedOpponent ? 0 : undefined}
+      <CardHand data-table-anchor={`hand:${seat}`} data-table-live-hand={local && !isReplay ? "" : undefined}
+        data-lenis-prevent={local || revealedOpponent || undefined} tabIndex={revealedOpponent ? 0 : undefined}
         aria-label={local ? "Sua mão" : `Cartas de ${player.name}`} crowded={local} stacked={!local} count={visible.length}
         className={local ? cn(
           // Keep room for raised cards and focus outlines inside the scroller without moving the seat.
@@ -141,8 +148,10 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
               : "[--table-stack-overlap:calc(var(--table-card-width)*0.82)] max-sm:[--table-stack-overlap:calc(var(--table-card-width)*0.88)]")}>
         {visible.map(item => {
           const card = item.card;
-          return <GameCard key={item.id} label={card && labels[card.id] || soloTableCardLabel(card)}
-            inHand={local} onChoose={local && card && labels[card.id] ? () => choose(card.id) : undefined} disabled={busy} selected={local && card?.id === selected}
+          const playable = local && card && playableCards.has(card.id);
+          const label = playable ? `${labelPrefix} ${soloCardLabel(card)}` : soloTableCardLabel(card);
+          return <GameCard key={item.id} label={label}
+            inHand={local} stableHitbox={local} onChoose={local && !isReplay && card ? () => choose(card.id) : undefined} selected={local && card?.id === selected}
             data-table-card={item.id} data-table-stacked={!local || undefined} data-table-hidden={item.hidden || undefined} className={cardShape}>
             <SoloCardFaces card={card} />
           </GameCard>;

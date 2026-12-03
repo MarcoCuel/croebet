@@ -26,16 +26,24 @@ type CardProps = Pick<ComponentProps<"span">, "children" | "className" | "title"
   disabled?: boolean;
   selected?: boolean;
   inHand?: boolean;
+  stableHitbox?: boolean;
 };
 
-export function GameCard({ label, className, onChoose, disabled, selected, inHand, ...props }: CardProps) {
+export function GameCard({ label, className, onChoose, disabled, selected, inHand, stableHitbox, children, ...props }: CardProps) {
+  const liftFace = inHand && stableHitbox;
+  const liftCard = inHand && !liftFace;
   const shape = cn("relative isolate block shrink-0 overflow-hidden rounded-lg select-none [perspective:700px]",
-    inHand && handCardMotion, inHand && selected && raisedHandCard, className,
-    inHand && !disabled && cn("overflow-visible", hoveredHandCard, handCardHoverHitbox));
+    liftCard && handCardMotion, liftCard && selected && raisedHandCard, className,
+    liftCard && !disabled && cn("overflow-visible", hoveredHandCard, handCardHoverHitbox),
+    liftFace && "group/hand-card overflow-visible");
+  const content = liftFace ? <span data-table-hand-face className={cn(
+    "absolute inset-0 rounded-[inherit] group-focus-visible/hand-card:outline-solid group-focus-visible/hand-card:outline-2 group-focus-visible/hand-card:outline-offset-2 group-focus-visible/hand-card:outline-foreground",
+    handCardMotion, !disabled && "group-hover/hand-card:-translate-y-1/6", selected && raisedHandCard,
+  )}>{children}</span> : children;
   if (onChoose) return <Button {...props} type="button" variant="flat" aria-label={label} aria-pressed={selected} disabled={disabled}
     onClick={onChoose} className={cn(shape, "h-auto min-h-0 p-0 enabled:cursor-pointer",
-      inHand ? cn("border-0 hover:bg-transparent", handCardFocus) : "enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")} />;
-  return <span {...props} className={shape} role={label ? "img" : undefined} aria-label={label} />;
+      inHand ? cn("border-0 hover:bg-transparent", !liftFace && handCardFocus) : "enabled:hover:ring-2 enabled:hover:ring-secondary focus-visible:ring-2 focus-visible:ring-secondary")}>{content}</Button>;
+  return <span {...props} className={shape} role={label ? "img" : undefined} aria-label={label}>{content}</span>;
 }
 
 export function CardHand({ crowded, stacked, count = 0, className, style, onKeyDown, ...props }: ComponentProps<"div"> & { crowded?: boolean; stacked?: boolean; count?: number }) {

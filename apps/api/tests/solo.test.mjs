@@ -86,6 +86,19 @@ test('troca com duas mãos unitárias permite anunciar cada mão, sem penalizar 
  let s=fixture([[special('swap'),num(1)],[num(2)]],num(8));s=play(s,0,0,{target:1});assert.deepEqual(s.pendingCalls,[0,1]);
  s=applySolo(s,{type:'solo-call',seat:1},rng);assert.deepEqual(s.pendingCalls,[0]);s=applySolo(s,{type:'solo-call',seat:0},rng);assert.deepEqual(s.pendingCalls,[]);
 });
+test('bots avançam mais rápido quando nenhum humano pode reagir',()=>{
+ const delay=soloDriver.deferredAutomaticMs;
+ const s=fixture([[num(5,'blue')],[num(3)]],num(5),{turn:1});
+ s.players[1].kind='normal';
+ assert.equal(delay.forState(s),1000);
+ assert.equal(delay.forState({...s,pendingCalls:[0]}),2400);
+ assert.equal(delay.forState({...s,turn:0}),2400);
+ assert.equal(delay.forState({...s,phase:'summary'}),2400);
+
+ const jump=fixture([[num(5)],[num(3)]],num(5),{turn:1});
+ jump.players[1].kind='normal';
+ assert.equal(delay.forState(jump),2400);
+});
 test('bots intervêm também na vez humana; partidas completas conservam cartas e encerram em todos os modos',()=>{
  const jump=fixture([[num(1),num(2)],[num(5),num(3)]],num(5));jump.players[1].kind='normal';assert.equal(soloDriver.automatic(jump).seat,1);
  for(const [players,mode,seed] of [[2,'single',7],[4,'rounds3',17],[10,'points100',31]]){

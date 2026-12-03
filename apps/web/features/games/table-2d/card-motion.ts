@@ -11,7 +11,10 @@ export type TableCardSnapshot = {
 function cardPositions(board: HTMLElement) {
   const bounds = board.getBoundingClientRect();
   return new Map(Array.from(board.querySelectorAll<HTMLElement>("[data-table-card]"), element => [
-    element.dataset.tableCard!, { rect: relativeRect(element, bounds), hidden: element.hasAttribute("data-table-hidden"), element },
+    element.dataset.tableCard!, {
+      rect: relativeRect(element, bounds), hidden: element.hasAttribute("data-table-hidden"),
+      staysInteractive: !!element.closest("[data-table-live-hand]"), element,
+    },
   ]));
 }
 
@@ -55,7 +58,7 @@ export function useCardMotion(board: RefObject<HTMLElement | null>, revision: nu
             timeline.set(piece, { visibility: "hidden" }, offset + tableTiming.travel);
           }
         }
-      } else if (target) {
+      } else if (target && !target.staysInteractive) {
         const drawing = move.kind === "draw" || move.kind === "deal";
         const discardDelay = move.afterDiscard ? tableTiming.travel : drawing ? 0.16 : 0;
         const at = offset + (hasDiscard ? discardDelay : 0) + (drawing ? afterShuffle : 0);
@@ -64,7 +67,7 @@ export function useCardMotion(board: RefObject<HTMLElement | null>, revision: nu
       }
     }
     for (const [id, target] of current) {
-      if (movements[id]) continue;
+      if (movements[id] || target.staysInteractive) continue;
       const origin = previous?.get(id);
       if (!origin) continue;
       if (Math.abs(origin.rect.left - target.rect.left) > 1 || Math.abs(origin.rect.top - target.rect.top) > 1) {

@@ -1,8 +1,8 @@
 /** The executor owns persistence; the driver owns rules and public projections. */
 export type GameDriver<State, View, Setup, Action> = {
   rulesVersion: number;
-  /** Persisted updated_at anchors the server-side reaction interval. */
-  deferredAutomaticMs?: number;
+  /** Persisted updated_at anchors the interval. A state-dependent delay must be at least minimumMs. */
+  deferredAutomaticMs?: number | { minimumMs: number; forState: (state: State) => number };
   create: (setup: Setup, username: string) => State;
   parse: (value: unknown) => State;
   project: (state: State) => View;
