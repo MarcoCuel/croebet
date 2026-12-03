@@ -5,6 +5,7 @@ import { gameSchema, gamesSchema, type gameCreateSchema, type gameDeleteSchema, 
 import { getGameDefinition } from "@croebet/shared";
 import { randomUUID } from "node:crypto";
 import { adminTransaction, audit, ManagementError } from "../admin/service.ts";
+import { finishedMatchForStats } from "../matches/statistics.ts";
 
 // Completed archives survive account deletion. Never expose their private state.
 const selection = (admin: boolean) => `select games.*, ${admin ? "(select count(*)::int from game_playtest_interests where game_id=games.id) as playtest_interest_count," : ""} coalesce(
@@ -19,8 +20,9 @@ const selection = (admin: boolean) => `select games.*, ${admin ? "(select count(
 function project(row: Record<string, unknown>) {
   return gameSchema.parse({ id: row.id, moduleId: row.module_id ?? row.slug, slug: row.slug, name: row.name, description: row.description, enabled: row.enabled, imageUrl: row.image_url, seo: row.seo, version: row.version, fallbackDurationMinutes: row.fallback_duration_minutes ?? null, averageDurationSeconds: row.average_duration_seconds ?? null, playtestInterestCount: row.playtest_interest_count });
 }
-export async function readGames(pool: Pool, admin = false) {
-  const result = await pool.query(`${selection(admin)} where deleted_at is null ${admin ? "" : "and enabled=true"} order by name,slug`);
+export async function readGames(pool: Pick<Pool, "query">, admin = false, mostPlayed = false) {
+  const popularityOrder = mostPlayed ? `(select count(*) from game_match_archives a where a.game_id=games.id and ${finishedMatchForStats}) desc, ` : "";
+  const result = await pool.query(`${selection(admin)} where deleted_at is null ${admin ? "" : "and enabled=true"} order by ${popularityOrder}name,slug`);
   return gamesSchema.parse({ items: result.rows.map(project) });
 }
 export async function readGame(pool: Pool, identifier: string, admin = false) {

@@ -124,3 +124,38 @@ test('PostgreSQL: duração do hero prioriza oficiais, testes e fallback sem dup
     client.release();
   }
 });
+
+test('PostgreSQL: jogos mais jogados contam apenas partidas oficiais concluídas e válidas', async t => {
+  assert.ok(process.env.TEST_DATABASE_URL);
+  const { pool } = createDatabase(process.env.TEST_DATABASE_URL);
+  t.after(() => pool.end());
+  assert.equal((await pool.query('select environment from application_environment where id=1')).rows[0]?.environment, 'test');
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const names = ['A Sem partidas', 'B Sem partidas', 'C Uma partida', 'D Duas partidas'];
+    const ids = [];
+    for (const name of names) {
+      const id = randomUUID();
+      await client.query('insert into games(id,slug,name,enabled) values($1,$2,$3,true)', [id, `popularity-${id}`, name]);
+      ids.push(id);
+    }
+    for (const [gameId, status, valid] of [
+      [ids[3], 'finished', true], [ids[3], 'finished', true], [ids[2], 'finished', true],
+      [ids[0], 'finished', false], [ids[0], 'abandoned', true],
+    ]) {
+      const id = randomUUID();
+      await client.query(`insert into game_match_archives(id,game_id,code,rules_version,status,valid_for_stats,options,participants,state,started_at,ended_at)
+        values($1,$2,$3,1,$4,$5,'{}','[]','{"phase":"over"}',now()-interval '1 minute',now())`, [id, gameId, id, status, valid]);
+    }
+    const testId = randomUUID();
+    await client.query(`insert into game_test_archives(id,game_id,code,owner_id,rules_version,status,options,participants,state,only_bots,recorded_at,started_at,ended_at)
+      values($1,$2,$3,$1,1,'finished','{}','[]','{"phase":"over"}',true,now(),now()-interval '1 minute',now())`, [testId, ids[0], testId]);
+    const listedIds = catalog => catalog.items.map(game => game.id).filter(id => ids.includes(id));
+    assert.deepEqual(listedIds(await readGames(client, false, true)), [ids[3], ids[2], ids[0], ids[1]]);
+    assert.deepEqual(listedIds(await readGames(client)), ids);
+  } finally {
+    await client.query('rollback');
+    client.release();
+  }
+});

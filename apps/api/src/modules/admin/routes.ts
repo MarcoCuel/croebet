@@ -102,7 +102,7 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
   app.patch("/api/v1/admin/bonus-windows", (request, reply) => run(request, reply, true, async (actor, hash) =>
     saveBonusWindowSettings(pool, actor.id, hash, bonusWindowSettingsSchema.parse(request.body))));
   app.get("/api/v1/admin/overview", (request, reply) => run(request, reply, true, async () => readOverview(pool, overviewQuerySchema.parse(request.query).days)));
-  app.get("/api/v1/games", async () => readGames(pool));
+  app.get<{ Querystring: { sort?: string } }>("/api/v1/games", async request => readGames(pool, false, request.query.sort === "most-played"));
   app.get("/api/v1/games/:slug", async (request, reply) => {
     const parsed = gameSlugSchema.safeParse((request.params as { slug: string }).slug);
     if (!parsed.success) return reply.code(404).send({ error: { code: "NOT_FOUND", message: "Jogo não encontrado." } });

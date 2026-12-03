@@ -28,6 +28,7 @@ Imagens de notificações, avatares, capas, mídia e as artes da mesa do Coup us
 
 - Consulte endpoints HTTP do Fastify no servidor para dados necessários à primeira exibição e redirecionamentos dependentes deles. Passe projeções validadas para a interface; não comece vazio/deslogado para buscar em `useEffect`.
 - Reutilize os loaders `server-*` dos domínios. `API_INTERNAL_URL` é exclusivo do servidor; encaminhe somente o cookie de sessão necessário, sem enviar tokens nas props. Dados pessoais usam `no-store`, sem cache compartilhado.
+- A grade da Home solicita `GET /api/v1/games?sort=most-played` na primeira renderização. A API ordena pelo total histórico de partidas oficiais concluídas e válidas para estatísticas, com desempate por nome e slug. A listagem `/jogos` mantém a ordem alfabética.
 - `GameOverview` renderiza a faixa de jogadores a partir do registro compartilhado no contexto que o chama. Na página “Em breve”, o cálculo ocorre no servidor e a capa, os badges e a descrição ficam no aside. O botão “Me avise quando disponível” fica na área principal, à direita do aside em telas largas e abaixo dele em telas menores, e recebe apenas o ID do jogo.
 - `features/auth/server-session.ts` usa `React.cache` por requisição. Sem cookie, confirma visitante; falha da API deixa a sessão indeterminada. Revalidação cliente preserva dados confirmados; falha não confirma logout, saldo zero ou lista vazia.
 - Login, logout e mutações atualizam contexto e Server Components. Skeletons ficam para esperas reais; editor, localStorage e WebGL podem carregar no cliente.

@@ -7,11 +7,11 @@ export default function Home() {
   return (
     <PageShell>
       <HomeBanners />
-      <section className="mt-8" aria-labelledby="games-title">
+      <section className="mt-4" aria-labelledby="games-title">
         <h2 className="mb-4 text-2xl font-medium tracking-tight" id="games-title">
           Jogos
         </h2>
-        <GameGrid />
+        <GameGrid sort="most-played" />
       </section>
     </PageShell>
   );

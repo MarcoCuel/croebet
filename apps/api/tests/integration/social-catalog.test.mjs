@@ -144,10 +144,19 @@ test("PostgreSQL Coup público: contas comuns criam, retomam e terminam uma sala
   assert.equal(replay.match.development, false);
   assert.equal(replay.finalState.phase, "over");
   assert.equal((await pool.query("select 1 from game_match_stakes where match_id=$1", [lobby.id])).rowCount, 0);
-  for (const category of ["wins", "losers"]) {
-    const ranking = await readRanking(pool, { category, period: "all", page: 1 }, guest[0]);
-    assert.equal(ranking.own, null);
-    assert.ok(ranking.items.every(item => actors.every(([id]) => id !== item.userId)));
+  const { rows: [{ slug }] } = await pool.query("select slug from games where module_id=$1", [game]);
+  const [winnerSeat] = replay.finalState.winners;
+  const winnerId = actors[winnerSeat][0];
+  const loserId = actors[1 - winnerSeat][0];
+  for (const gameFilter of [{}, { game: slug }]) {
+    const query = { ...gameFilter, period: "all", page: 1 };
+    for (const [category, creditedId, otherId] of [["wins", winnerId, loserId], ["losers", loserId, winnerId]]) {
+      const ranking = await readRanking(pool, { ...query, category }, creditedId);
+      assert.equal(ranking.own?.userId, creditedId);
+      assert.equal(ranking.own?.value, 1);
+      assert.equal(ranking.own?.games, 1);
+      assert.equal((await readRanking(pool, { ...query, category }, otherId)).own, null);
+    }
   }
 });
 

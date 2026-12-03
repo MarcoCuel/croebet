@@ -106,7 +106,6 @@ export const gameDefinitions = {
   coup: {
     ...socialDefinition("coup"),
     developmentOnly: false,
-    ranked: false,
     options: coupOptionsSchema,
     defaults: coupOptionsSchema.parse({ mode: "social" }),
     settings: [{

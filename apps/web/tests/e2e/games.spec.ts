@@ -142,10 +142,18 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
     }
     return { status: 200, data: game };
   }
-  if (path === "/api/v1/games") return { status: 200, data: { items: [...(game.enabled ? [game] : []), ...(upcoming?.enabled ? [upcoming] : [])] } };
+  if (path === "/api/v1/games") {
+    const items = [game, upcoming].filter((item): item is GameRecord => Boolean(item?.enabled));
+    if (url.searchParams.get("sort") !== "most-played") items.sort((a, b) => a.name.localeCompare(b.name));
+    return { status: 200, data: { items } };
+  }
   if ((path === `/api/v1/games/${game.slug}` || path === "/api/v1/games/flip7") && game.enabled) return { status: 200, data: game };
   if (path === "/api/v1/rankings") {
     const category = url.searchParams.get("category") ?? "wins";
+    if (url.searchParams.get("game") === "coup" && category === "wins") {
+      const items = [{ userId: matchId, username: "Beto", displayName: "Beto", avatarUrl: null, position: 1, value: 2, games: 4 }];
+      return { status: 200, data: { category, period: "all", page: 1, hasMore: false, own: null, items } };
+    }
     let items = category === "flip7s" ? [
       { userId: matchId, username: "Beto", displayName: "Beto", avatarUrl: null, position: 1, value: 5, games: 2 },
     ] : [
@@ -235,6 +243,18 @@ test.beforeEach(async ({ page, context }) => {
     const req = route.request(); const result = respond(new URL(req.url()).pathname+new URL(req.url()).search, req.method(), req.postDataJSON() ?? {});
     await route.fulfill({ status: result.status, json: result.data });
   });
+});
+test("Home lista os jogos mais jogados primeiro e o catálogo segue a ordem alfabética", async ({ page }) => {
+  upcoming = { ...game, id: matchId, slug: "coup", name: "Coup" };
+  const cards = page.getByRole("main").locator('li > a[href^="/jogos/"]');
+  await page.goto("/");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toHaveAttribute("href", "/jogos/flip7");
+  await expect(cards.nth(1)).toHaveAttribute("href", "/jogos/coup");
+  await page.goto("/jogos");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toHaveAttribute("href", "/jogos/coup");
+  await expect(cards.nth(1)).toHaveAttribute("href", "/jogos/flip7");
 });
 test("jogo em breve mostra a descrição no aside e o pedido de aviso na área principal", async ({ page }, testInfo) => {
   upcoming = { ...game, id: matchId, moduleId: matchId, slug: "em-breve", name: "Jogo em breve", description: "Apresentação do próximo jogo." };
@@ -2858,6 +2878,10 @@ test("Coup público: uma conta comum cria, inicia e retoma a mesa gratuita", asy
   await expect(coup).toBeVisible();
   await expect(coup.getByText("Em breve", { exact: true })).toHaveCount(0);
   await coup.click();
+  const ranking = page.getByRole("list", { name: "Ranking de vitórias em Coup" });
+  const leader = ranking.getByRole("listitem");
+  await expect(leader.getByRole("link", { name: "Beto" })).toBeVisible();
+  await expect(leader.getByText("2x", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Criar sala", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Configurar sala" });
   await expect(dialog.getByRole("switch", { name: "Jogar apostando" })).toHaveCount(0);

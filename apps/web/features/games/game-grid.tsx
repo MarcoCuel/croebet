@@ -7,8 +7,8 @@ import { GameCover } from "@/features/games/game-cover";
 import { getPublicGames } from "@/features/games/server-games";
 import { ManagementUnavailable } from "@/features/admin/management-shared";
 
-export async function GameGrid() {
-  const data = await getPublicGames();
+export async function GameGrid({ sort }: { sort?: "most-played" }) {
+  const data = sort ? await getPublicGames(undefined, sort) : await getPublicGames();
   if (!data) return <ManagementUnavailable />;
   if (!data.items.length) return <EmptyState title="Nenhum jogo disponível." />;
   return <ul className="grid gap-4 grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(320px,1fr))]">
