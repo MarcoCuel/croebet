@@ -8,7 +8,12 @@ export type TableMotionOptions = {
   timeScale?: number;
 };
 
-export type CardMovement = { kind: "deal" | "draw" | "discard" | "swap" | "collect" | "flip" | "shuffle"; order: number; from?: string };
+export type CardMovement = {
+  kind: "deal" | "draw" | "discard" | "swap" | "collect" | "flip" | "shuffle";
+  order: number;
+  from?: string;
+  afterDiscard?: boolean;
+};
 type Timeline = gsap.core.Timeline;
 type Rect = Pick<DOMRect, "left" | "top" | "width" | "height">;
 type Pose = { x?: number; y?: number; width?: number; height?: number; scale?: number; rotation?: number; visibility?: string };

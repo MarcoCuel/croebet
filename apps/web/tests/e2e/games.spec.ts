@@ -1329,7 +1329,7 @@ test("Solo mantém a mesa em pílula, as ações abaixo da mão e os jogadores a
  expect((await players.boundingBox())!.y).toBeLessThan((await history.boundingBox())!.y);
 });
 
-test("Solo ordena e mantém a mão centralizada após descartar", async ({ page }) => {
+test("Solo mantém a carta anterior no descarte e estabiliza a mão durante a jogada", async ({ page }) => {
  prepareSolo();
  if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw new Error("Solo ausente");
  const room = loveRoom;
@@ -1340,7 +1340,6 @@ test("Solo ordena e mantém a mão centralizada após descartar", async ({ page 
   { id: "red2", number: 2, color: "red" },
   { id: "purple1", number: 1, color: "yellow" },
   { id: "green3", number: 3, color: "green" },
-  { id: "blue9", number: 9, color: "blue" },
  ] as const).map(card => ({ ...card, kind: "number" as const }));
  state.players[0].hand = dealt;
  state.players[0].handCount = dealt.length;
@@ -1349,15 +1348,18 @@ test("Solo ordena e mantém a mão centralizada após descartar", async ({ page 
  const scene = page.getByTestId("solo-table-scene");
  const hand = scene.getByLabel("Sua mão", { exact: true });
  const cards = hand.locator("[data-table-card]");
+ const discard = scene.locator('[data-table-anchor="discard"]');
  const centered = () => hand.evaluate(el => {
   const { left, right } = el.getBoundingClientRect();
   const boxes = [...el.querySelectorAll("[data-table-card]")].map(card => card.getBoundingClientRect());
   return Math.abs(Math.min(...boxes.map(box => box.left)) + Math.max(...boxes.map(box => box.right)) - left - right) / 2;
  });
  await expect.poll(() => cards.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-table-card"))))
-  .toEqual(["red2", "red7", "purple1", "green3", "blue1", "blue9"]);
+  .toEqual(["red2", "red7", "purple1", "green3", "blue1"]);
  await expect.poll(centered).toBeLessThan(2);
  await expect.poll(() => roomWatches.some(watch => watch.code === room.code)).toBe(true);
+ const beforeHand = (await hand.boundingBox())!;
+ const beforeCard = (await cards.first().boundingBox())!;
 
  const discarded = dealt[1];
  state.players[0].hand = dealt.filter(card => card.id !== discarded.id);
@@ -1368,9 +1370,22 @@ test("Solo ordena e mantém a mão centralizada após descartar", async ({ page 
  room.version++;
  sockets.emit("room", { room, frames: [], reset: true });
 
- await expect(cards).toHaveCount(5);
+ const incoming = discard.getByRole("img", { name: "7 vermelho", exact: true });
+ await expect(incoming).toHaveCSS("opacity", "0");
+ await expect(discard.locator(':scope > [aria-hidden="true"] img[data-solo-art="5.png"]')).toBeVisible();
  await expect(scene).not.toHaveAttribute("data-table-animating", "");
+ await expect(incoming).toHaveCSS("opacity", "1");
+ await expect(cards).toHaveCount(4);
  await expect.poll(centered).toBeLessThan(2);
+ const afterHand = (await hand.boundingBox())!;
+ const afterCard = (await cards.first().boundingBox())!;
+ const lastCard = (await cards.last().boundingBox())!;
+ expect(afterHand.width).toBeCloseTo(beforeHand.width, 0);
+ expect(afterHand.height).toBeCloseTo(beforeHand.height, 0);
+ expect(afterCard.width).toBeCloseTo(beforeCard.width, 0);
+ expect(afterCard.height).toBeCloseTo(beforeCard.height, 0);
+ expect(afterCard.x - afterHand.x).toBeGreaterThanOrEqual(7);
+ expect(afterHand.x + afterHand.width - lastCard.x - lastCard.width).toBeGreaterThanOrEqual(7);
 });
 
 test("Solo preserva o tamanho e o acesso por teclado numa mão extensa com PNGs transparentes", async ({ page }) => {

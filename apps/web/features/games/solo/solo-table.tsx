@@ -1,6 +1,6 @@
 "use client";
 import { playerProfile } from "../player-name";
-import { Fragment, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { soloCardLabel, soloColorNames, soloColors, type SoloAction, type SoloView, type MatchParticipant } from "@croebet/shared";
 import { ArrowLeft, ArrowRight, PlayingCardsFan, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -104,6 +104,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   ]);
   const [drawShortcut, passShortcut] = actionBarSettings.shortcuts.map(shortcut => shortcut.key);
   const top = state.discard.at(-1);
+  const underneath = state.discard.at(-2);
   const cardShape = "aspect-[586/888] w-(--table-card-width)";
   const deckLabel = draw ? view.penalty ? `Comprar ${view.penalty} cartas` : "Comprar carta" : "Baralho";
   const announcement = view.move?.kind === "call" ? view.move.seat
@@ -113,7 +114,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     const player = view.players[seat];
     const cards = state.hands[seat];
     const visible = local ? cards.toSorted(compareSoloHandCards) : player.hand ? cards : cards.slice(-8);
-    const crowded = local ? visible.length > 4 : !!player.hand && visible.length > 4;
+    const crowded = local || (!!player.hand && visible.length > 4);
     return <PlayerSeat profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
       className="w-full"
       identityClassName="justify-center [contain:inline-size]"
@@ -125,7 +126,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
       </span>}>
       <CardHand data-table-anchor={`hand:${seat}`} data-lenis-prevent={crowded || undefined} tabIndex={crowded && !local ? 0 : undefined}
         aria-label={local ? "Sua mão" : `Cartas de ${player.name}`} crowded={crowded} stacked={!local && !crowded} count={visible.length}
-        className={local ? cn("max-w-full", crowded && "justify-center-safe")
+        className={local ? "pointer-events-auto min-h-[calc(var(--table-card-width)*888/586+1rem)] max-w-full justify-center-safe overscroll-x-contain scroll-px-2"
           : cn("min-h-9 max-w-full gap-0 [--table-hand-min-step:0.85rem]",
             !crowded && "[--table-stack-overlap:calc(var(--table-card-width)*0.82)] max-sm:[--table-stack-overlap:calc(var(--table-card-width)*0.88)]")}>
         {visible.map(item => {
@@ -142,8 +143,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
 
   const localHand = viewerSeat === undefined ? undefined : <section
     aria-label="Cartas da sua vaga"
-    className="pointer-events-auto min-w-0 max-w-full w-[min(100%,max(9rem,calc(var(--table-card-width)*var(--solo-hand-count)+0.5rem*var(--solo-hand-count)+1rem)))] [--table-card-width:clamp(3.75rem,14vw,6rem)]"
-    style={{ "--solo-hand-count": view.players[viewerSeat].handCount } as CSSProperties}
+    className="w-full min-w-0 [--table-card-width:clamp(3.75rem,14vw,6rem)]"
   >{renderSeat(viewerSeat, true)}</section>;
   const actionBar = isReplay && !replayControls ? null : <GameActionBar contained={!liveLayout} anchor={playArea} above={localHand}
     aboveClassName="w-[min(56rem,var(--game-action-anchor-width,100%),100%)]" wide={!!replayControls} settings={replayControls ? undefined : actionBarSettings} status={status}>
@@ -189,8 +189,10 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
             <SoloCardFaces />
             <span className="absolute inset-x-0 bottom-1 text-center text-xs font-semibold tabular-nums">{view.deckCount}</span>
           </CardDeck>
-          <CardDiscard aria-label="Descarte" className={cn("grid place-items-center rounded-lg bg-contrast/6", cardShape)}>
-            {top && <GameCard label={soloTableCardLabel(top.card)} data-table-card={top.id} className={cardShape}><SoloCardFaces card={top.card} /></GameCard>}
+          <CardDiscard aria-label="Descarte" className={cn("rounded-lg bg-contrast/6", cardShape)}>
+            {/* The last discard remains on the table while the new card is in flight. */}
+            {underneath && <GameCard key={underneath.id} aria-hidden="true" className="absolute inset-0"><SoloCardFaces card={underneath.card} /></GameCard>}
+            {top && <GameCard key={top.id} label={soloTableCardLabel(top.card)} data-table-card={top.id} className="absolute inset-0"><SoloCardFaces card={top.card} /></GameCard>}
           </CardDiscard>
         </div>}
         seat={seat => renderSeat(seat, false)}

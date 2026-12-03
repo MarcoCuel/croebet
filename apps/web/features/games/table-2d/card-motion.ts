@@ -25,8 +25,7 @@ export function useCardMotion(board: RefObject<HTMLElement | null>, revision: nu
     if (!deck) return;
     const deckRect = relativeRect(deck, bounds);
     const entries = Object.entries(movements);
-    // Discards land before the next draw. Transfers share an offset and can fly in both directions.
-    const afterDiscard = entries.some(([, move]) => move.kind === "discard") ? 0.16 : 0;
+    const hasDiscard = entries.some(([, move]) => move.kind === "discard");
     const afterShuffle = entries.some(([, move]) => move.kind === "shuffle") ? 0.18 : 0;
     const lastOrder = Math.max(1, ...entries.map(([, move]) => move.order));
     const stagger = Math.min(tableTiming.stagger, 1.35 / lastOrder);
@@ -58,7 +57,8 @@ export function useCardMotion(board: RefObject<HTMLElement | null>, revision: nu
         }
       } else if (target) {
         const drawing = move.kind === "draw" || move.kind === "deal";
-        const at = offset + (drawing ? afterDiscard + afterShuffle : 0);
+        const discardDelay = move.afterDiscard ? tableTiming.travel : drawing ? 0.16 : 0;
+        const at = offset + (hasDiscard ? discardDelay : 0) + (drawing ? afterShuffle : 0);
         const reveal = !target.hidden && (origin?.hidden ?? true);
         flyCard(table, timeline, target.element, start, target.rect, at, { reveal, rotation: drawing ? -6 : 0 });
       }

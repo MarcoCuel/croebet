@@ -66,9 +66,9 @@ export function soloTableState(view: SoloView, previous?: SoloTableState): SoloT
       if (newRound || (!old && move?.kind === "deal")) {
         motions[id] = { kind: "deal", order: index * view.players.length + (seat - view.turn + view.players.length) % view.players.length };
       } else if (source !== seat) {
-        motions[id] = { kind: "swap", order: Math.min(index, 4), from: `hand:${source}` };
+        motions[id] = { kind: "swap", order: Math.min(index, 4), from: `hand:${source}`, afterDiscard: true };
       } else if (old && !before.some(card => card.id === id)) {
-        motions[id] = { kind: "draw", order: Math.max(0, index - before.length) };
+        motions[id] = { kind: "draw", order: Math.max(0, index - before.length), afterDiscard: true };
       }
       return card ? { id, card }
         : { id, hidden: true };
