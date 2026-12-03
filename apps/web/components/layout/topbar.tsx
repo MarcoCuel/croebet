@@ -21,7 +21,6 @@ import { useGameLinks } from "@/features/games/game-links";
 import {
   MatchNavbarControls,
   MatchNavbarIdentity,
-  useMatchNavbar,
 } from "./match-navbar";
 import { usePageBack } from "./page-back";
 import { cn } from "@/lib/utils";
@@ -35,8 +34,6 @@ export function Topbar({
   mobileMenuOpen: boolean;
   onOpenMenu: () => void;
 }) {
-  const matchNavbar = useMatchNavbar();
-  const compactMatch = matchNavbar?.active && matchNavbar.hasHeader;
   const pathname = usePathname();
   const games = useGameLinks();
   const pages = usePageLinks() ?? [];
@@ -160,13 +157,8 @@ export function Topbar({
         : { href: "/", label: "Voltar para o início" };
 
   return (
-    <header
-      className={cn(
-        "fixed top-0 right-0 left-(--sidebar-width) z-20 flex h-(--header-height) items-center justify-between gap-2 bg-linear-to-b from-background to-transparent px-(--page-gap) transition-[left,padding-left] duration-300 ease-in-out motion-reduce:transition-none md:group-data-[sidebar=collapsed]/navigation:pl-16 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]",
-        compactMatch && "md:flex",
-      )}
-    >
-      <div className="flex min-w-0 items-center gap-2">
+    <header className="topbar fixed top-0 right-0 left-(--sidebar-width) z-20 flex h-(--header-height) items-center justify-between gap-2 bg-linear-to-b from-background to-transparent px-(--page-gap) transition-[left] duration-300 ease-in-out motion-reduce:transition-none md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <div className="flex min-w-0 items-center gap-2 transition-[padding-left] duration-300 ease-in-out motion-reduce:transition-none md:group-data-[sidebar=collapsed]/navigation:pl-8">
         <Button
           variant="secondary"
           size="icon"
@@ -216,12 +208,7 @@ export function Topbar({
               />
             )} */}
 
-            <span
-              className={cn(
-                "truncate text-sm font-medium md:text-base",
-                compactMatch && "md:shrink-0",
-              )}
-            >
+            <span className="truncate text-sm font-medium md:text-base">
               {pageTitle}
             </span>
 
@@ -238,12 +225,7 @@ export function Topbar({
         />
       ) : username ? (
         <>
-          <div
-            className={cn(
-              "hidden items-center gap-1 rounded-panel bg-contrast/6 p-1.5 md:flex backdrop-blur-2xl",
-              compactMatch && "md:hidden 2xl:flex",
-            )}
-          >
+          <div className="hidden items-center gap-1 rounded-panel bg-contrast/6 p-1.5 backdrop-blur-2xl md:col-start-2 md:row-start-1 md:flex">
             <Button
               asChild
               variant="flat"
@@ -261,7 +243,7 @@ export function Topbar({
             <RedeemButton />
           </div>
 
-          <div className="flex shrink-0 items-center justify-self-end gap-2">
+          <div className="topbar-actions flex shrink-0 items-center justify-self-end gap-2 md:col-start-3">
             <MatchNavbarControls />
 
             <div className="hidden lg:contents">
@@ -280,7 +262,7 @@ export function Topbar({
           </div>
         </>
       ) : (
-        <div className="col-start-3 flex shrink-0 justify-self-end gap-2 sm:gap-2">
+        <div className="topbar-actions col-start-3 flex shrink-0 justify-self-end gap-2">
           <MatchNavbarControls />
 
           <Button

@@ -628,6 +628,36 @@ function prepareLoveTable() {
  loveRoom=gameRoomSchema.parse({id:matchId,code:"ABCDEF654321",game:"love-letter",rulesVersion:1,version:2,capacity:6,options:{mode:"modern",brutal:false},hostId:id,participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0}],development:true,bots:5,onlyBots:false,status:"playing",state:{mode:"modern",round:1,turn:0,phase:"playing",deckCount:12,removed:[],winners:[],log:["Rodada 1 iniciada.","Bot 1 jogou 4."],pending:false,players:[{name:"Ana",kind:"human",hand:[1,4],handCount:2,discard:[],protected:false,out:false,tokens:1},...[1,2,3,4,5].map(index=>({name:`Bot ${index}`,kind:"normal",hand:null,handCount:1,discard:[4],protected:index===1,out:index===5,tokens:0}))],privateInfo:["Bot 2: 4 (ao jogar Sacerdote)."],legalActions:[{type:"play",card:1,target:2,guess:9},{type:"play",card:1,target:3,guess:8},{type:"play",card:4}]}});
 }
 
+test("carteira fica no centro do topbar durante a partida", async ({ page, isMobile }) => {
+  test.skip(isMobile, "No celular, a carteira fica no menu lateral");
+  prepareLoveTable();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/jogos/love-letter?partida=ABCDEF654321&teste=1");
+
+  const topbar = page.getByRole("banner");
+  const wallet = topbar.getByRole("link", { name: "Ver carteira" });
+  const coupon = topbar.getByRole("button", { name: "Resgatar cupom" });
+  const options = topbar.getByRole("button", { name: "Opções da partida" });
+  const checkCenter = async () => {
+    await expect(wallet).toBeVisible();
+    await expect(coupon).toBeVisible();
+    const [barBox, walletBox, couponBox] = await Promise.all([
+      topbar.boundingBox(), wallet.boundingBox(), coupon.boundingBox(),
+    ]);
+    const walletCenter = (walletBox!.x + couponBox!.x + couponBox!.width) / 2;
+    expect(Math.abs(walletCenter - (barBox!.x + barBox!.width / 2))).toBeLessThan(1);
+    await options.click({ trial: true });
+  };
+
+  for (const width of [1920, 1440, 1024, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await checkCenter();
+    await page.getByRole("button", { name: "Mostrar menu lateral" }).click();
+    await checkCenter();
+    await page.getByRole("button", { name: "Ocultar menu lateral" }).click();
+  }
+});
+
 test("link de teste abre a mesa sem exibir o lobby durante a revalidação", async ({page}) => {
  prepareLoveTable();
  await page.addInitScript(() => {

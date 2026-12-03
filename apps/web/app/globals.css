@@ -150,6 +150,22 @@
   }
 }
 
+@media (48rem <= width < 86rem) {
+  [data-sidebar]:has(> .topbar [data-match-controls]) {
+    --header-height: 7.375rem;
+  }
+
+  .topbar:has([data-match-controls]) {
+    grid-template-rows: 4.375rem 2.75rem;
+    row-gap: 0;
+  }
+
+  .topbar-actions:has(> [data-match-controls]) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
 :root[data-theme="dark-contrast"] {
   --color-background: #000;
 }
