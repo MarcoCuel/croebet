@@ -21,9 +21,10 @@ test('mesa de 2 a 10 vagas mantém ordem circular e reserva a mão local', () =>
 test('cartas do Solo apontam para PNGs e usam os quatro tokens da Croebet', async () => {
   const cards = [
     ...Array.from({ length: 9 }, (_, i) => [{ kind: 'number', number: i + 1 }, `${i + 1}.png`]),
-    [{ kind: 'skip' }, 'block.png'], [{ kind: 'reverse' }, 'rotate.png'],
+    [{ kind: 'skip' }, 'block.png'], [{ kind: 'reverse' }, 'reverse.png'],
     [{ kind: 'draw2' }, 'more2.png'], [{ kind: 'draw4' }, 'more4.png'],
     [{ kind: 'swap' }, 'change.png'], [{ kind: 'wild' }, 'color.png'],
+    [{ kind: 'rotate' }, 'rotate.png'],
   ];
   for (const [card, file] of cards) {
     assert.equal(soloCardFile(card), file);
@@ -31,7 +32,6 @@ test('cartas do Solo apontam para PNGs e usam os quatro tokens da Croebet', asyn
     assert.equal(png.subarray(1, 4).toString(), 'PNG');
     assert.equal(png[25], 6, `${file} deve usar RGBA`);
   }
-  assert.equal(soloCardFile({ kind: 'rotate' }), undefined);
   assert.deepEqual(Object.values(soloCardColors).map(classes => classes.split(' ')[0]),
     ['bg-brand', 'bg-secondary', 'bg-tertiary', 'bg-quaternary']);
 });

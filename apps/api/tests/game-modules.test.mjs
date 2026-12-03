@@ -65,6 +65,7 @@ for(const game of Object.keys(gameDefinitions)){
  });
  test(`${game}: abandono usa o mesmo comando e entrega a vaga ao bot`,async()=>{
   const f=fixture(game);
+  if(game==='spyfall'){await assert.rejects(commandMatch(f.pool,f.ids[0],'session',f.row.code,{commandId:randomUUID(),expectedVersion:f.row.version},true),{code:'HUMANS_REQUIRED'});assert.equal(f.driver.human(f.row.state,0),true);return;}
   await commandMatch(f.pool,f.ids[0],'session',f.row.code,{commandId:randomUUID(),expectedVersion:f.row.version},true);
   assert.equal(f.driver.human(f.row.state,0),false);
   const sync=await getRoomSync(f.pool,f.ids[0],f.row.code);

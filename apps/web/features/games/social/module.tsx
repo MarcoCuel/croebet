@@ -19,6 +19,7 @@ import { playerProfile } from "../player-name";
 import type { PlayerTargetSelection } from "../player-target-picker";
 import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { CoupCoinCount, CoupTable, formatCoupHistory } from "./coup-table";
+import { SpyfallGroupDesk } from "./spyfall-group-desk";
 import { SpyfallDesk } from "./spyfall-desk";
 import { DixitCard } from "./face";
 
@@ -161,7 +162,8 @@ function TableChoices({ state, seat, busy, play }: { state: SocialView; seat: nu
 }
 
 export function SocialBoard({ state, name, participants, ownSeat, playing = false, replaying = false, busy = false, header,
-  replayControls, replayDelay, tableMotion, onAnimating, play, resultControl }: {
+  replayControls, replayDelay, tableMotion, onAnimating, play, resultControl, roomCode }: {
+  roomCode?: string;
   state: SocialView; name: string; participants: Parameters<typeof Players>[0]["participants"];
   ownSeat?: number; playing?: boolean; replaying?: boolean; busy?: boolean; header?: ReactNode; replayControls?: ReactNode;
   replayDelay?: GameTableProps["replayDelay"];
@@ -200,7 +202,9 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
     <section aria-label="Mesa de Spyfall" className="grid min-w-0 gap-4" data-testid="spyfall-table">
       {header}
       {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
-      <SpyfallDesk key={`${state.round}:${ownSeat}`} state={state} seat={ownSeat} busy={busy} play={playing ? play : undefined} />
+      {state.investigation.localControls && roomCode && playing && play
+        ? <SpyfallGroupDesk key={state.round} code={roomCode} state={state} busy={busy} play={play}/>
+        : <SpyfallDesk key={`${state.round}:${ownSeat}`} state={state} seat={ownSeat} busy={busy} play={playing ? play : undefined} /> }
       {resultControl && <GameActionBar contained>{resultControl}</GameActionBar>}
     </section>
   </GameTableLayout>;
@@ -254,7 +258,7 @@ function Table({ game, room, viewerId, busy, controls, exit, play, replayControl
     {room.development && <Badge>Desenvolvimento</Badge>}
   </>;
   const controlsInHeader = <GameControls audio={audio} exit={exit} developmentControls={controls}><TableRules game={state.game} name={game.name} /></GameControls>;
-  return <SocialBoard key={room.code} state={state} name={game.name} participants={room.participants}
+  return <SocialBoard roomCode={room.code} key={room.code} state={state} name={game.name} participants={room.participants}
     ownSeat={ownSeat} playing={room.status === "playing" && !replayControls} replaying={Boolean(replayControls)} busy={busy}
     play={play} replayControls={replayControls} replayDelay={replayDelay} tableMotion={tableMotion} onAnimating={onAnimating} resultControl={resultControl} header={<MatchHeader identity={identity} controls={controlsInHeader}>
       <div className="flex flex-wrap items-center gap-2">{identity}{controlsInHeader}</div>

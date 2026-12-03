@@ -9,7 +9,8 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { GameActionBar } from "../game-action-bar";
 import type { GameTableProps } from "../game-module";
 
-export function SpyfallDesk({ state, seat, busy, play }: {
+export function SpyfallDesk({ state, seat, busy, play, sharedDevice = false }: {
+  sharedDevice?: boolean;
   state: SocialView; seat?: number; busy: boolean; play?: GameTableProps["play"];
 }) {
   const info = state.investigation!;
@@ -54,15 +55,15 @@ export function SpyfallDesk({ state, seat, busy, play }: {
       </div>}
     </Card>
     <Card className="grid gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Locais possíveis</h3><Button variant="flat" onClick={() => setMarks({})}>Limpar marcações</Button></div>
-      <p className="text-xs text-muted">Anotações privadas nesta aba. Clique para alternar: normal, possível, descartado. Reiniciam a cada rodada.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Locais possíveis</h3>{!sharedDevice && <Button variant="flat" onClick={() => setMarks({})}>Limpar marcações</Button>}</div>
+      <p className="text-xs text-muted">{sharedDevice ? "Locais para consulta de todos neste aparelho." : "Anotações privadas nesta aba. Clique para alternar: normal, possível, descartado. Reiniciam a cada rodada."}</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {state.locations.map(location => {
           const mark = marks[location] ?? 0;
-          return <Button key={location} variant={mark === 1 ? "secondary" : "flat"} aria-label={`${location}: ${["normal", "possível", "descartado"][mark]}`} onClick={() => setMarks(current => ({ ...current, [location]: (mark + 1) % 3 }))} className={`h-auto min-h-11 whitespace-normal text-sm ${mark === 2 ? "text-muted line-through opacity-60" : ""}`}>{mark === 1 && "✓ "}{location}</Button>;
+          return <Button disabled={sharedDevice} key={location} variant={mark === 1 ? "secondary" : "flat"} aria-label={`${location}: ${["normal", "possível", "descartado"][mark]}`} onClick={() => setMarks(current => ({ ...current, [location]: (mark + 1) % 3 }))} className={`h-auto min-h-11 whitespace-normal text-sm ${mark === 2 ? "text-muted line-through opacity-60" : ""}`}>{mark === 1 && "✓ "}{location}</Button>;
         })}
       </div>
-      {seat !== undefined && <details><summary className="cursor-pointer text-sm">Suspeitas privadas</summary><div className="mt-2 flex flex-wrap gap-2">{state.players.map((player, index) => index !== seat && <Button variant={suspects.includes(index) ? "secondary" : "flat"} aria-pressed={suspects.includes(index)} key={index} onClick={() => setSuspects(current => current.includes(index) ? current.filter(value => value !== index) : [...current, index])}>{player.name}</Button>)}</div></details>}
+      {!sharedDevice && seat !== undefined && <details><summary className="cursor-pointer text-sm">Suspeitas privadas</summary><div className="mt-2 flex flex-wrap gap-2">{state.players.map((player, index) => index !== seat && <Button variant={suspects.includes(index) ? "secondary" : "flat"} aria-pressed={suspects.includes(index)} key={index} onClick={() => setSuspects(current => current.includes(index) ? current.filter(value => value !== index) : [...current, index])}>{player.name}</Button>)}</div></details>}
     </Card>
     {play && <GameActionBar contained status={state.phase === "final" ? `Acusação final: ${state.players[state.turn].name}` : state.phase === "vote" ? "Votação simultânea" : "Conversa livre"}>
       <div className="flex flex-wrap justify-center gap-2">

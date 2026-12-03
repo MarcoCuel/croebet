@@ -118,6 +118,7 @@ export const socialViewSchema = z
     notes: z.array(z.string()),
     hand: z.array(z.number().int()),
     investigation: z.object({
+      localControls: z.array(z.object({ seat, available: z.boolean(), choices: z.array(choiceSchema) }).strict()).optional(),
       totalRounds: z.number().int().positive(),
       remaining: z.number().nonnegative(),
       serverNow: z.number(),

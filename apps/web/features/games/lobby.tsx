@@ -277,6 +277,7 @@ export function LobbyScreen({
   const [busy, setBusy] = useState(false);
   const [setup, setSetup] = useState<"create" | "edit" | null>(null);
   const [editCode, setEditCode] = useState<string | null>(null);
+  const [inviteProfiles,setInviteProfiles] = useState(true);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [closeCode, setCloseCode] = useState<string | null>(null);
   const [error, setError] = useState(initial.error);
@@ -1124,7 +1125,7 @@ export function LobbyScreen({
                                 />
                               )}
                           </span>
-                        ) : !active && joined && cardHost && i === nextSeat ? (
+                        ) : !active && joined && (cardHost || game.slug === "spyfall") && i === nextSeat ? (
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1132,7 +1133,7 @@ export function LobbyScreen({
                             aria-label="Convidar jogadores"
                             title="Convidar jogadores"
                             disabled={busy || !connected}
-                            onClick={() => setInviteCode(lobby.code)}
+                            onClick={() => {setInviteProfiles(cardHost);setInviteCode(lobby.code);}}
                           >
                             <SeatOutline />
                             <Plus className="size-4" aria-hidden="true" />
@@ -1423,6 +1424,7 @@ export function LobbyScreen({
       {inviteCode && (
         <InvitePlayers
           key={inviteCode}
+          allowProfiles={inviteProfiles}
           gameSlug={game.slug}
           code={inviteCode}
           open

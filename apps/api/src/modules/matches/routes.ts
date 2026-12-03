@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { cancellationVoteSchema, gameCommandSchema, confirmEntrySchema, invitePlayerSchema, lobbyPlayersQuerySchema, createMatchSchema, matchAbandonSchema, matchCodeSchema, lobbyCommandSchema, updateLobbySchema, kickMatchSchema, pushSubscriptionSchema, pushUnsubscribeSchema } from "@croebet/shared";
+import { localPlayerInputSchema, localIdentityInputSchema, cancellationVoteSchema, gameCommandSchema, confirmEntrySchema, invitePlayerSchema, lobbyPlayersQuerySchema, createMatchSchema, matchAbandonSchema, matchCodeSchema, lobbyCommandSchema, updateLobbySchema, kickMatchSchema, pushSubscriptionSchema, pushUnsubscribeSchema } from "@croebet/shared";
 import { matchLive } from "./live.ts";
 import { tokenHash } from "../auth/security.ts";
 import { PushError, type PushService } from "../push/service.ts";
-import { trackTestPlayback, abandonLove, collectiveCancellation, endTest, stepTest, commandLove, declineInvitation, refreshPresence, listLobbyPlayers, inviteLobbyPlayer, MatchError, listMatches, getMatch, createMatch, commandMatch, listLobbies, lobbyAction, kickMatch } from "./service.ts";
+import { addLocalSpyfallPlayer, revealLocalSpyfallIdentity, trackTestPlayback, abandonLove, collectiveCancellation, endTest, stepTest, commandLove, declineInvitation, refreshPresence, listLobbyPlayers, inviteLobbyPlayer, MatchError, listMatches, getMatch, createMatch, commandMatch, listLobbies, lobbyAction, kickMatch } from "./service.ts";
 
 type Options = { pool: Pool; sessionName: string; maxConnections?: number; trustCloudflareProxy?: boolean; origins?: readonly string[]; current: (token: string | undefined) => Promise<{ id: string } | null>; csrfName: string; csrfSecret: string; environment: string; limit: (key: string, maximum: number) => Promise<boolean>; push: PushService };
 export async function matchRoutes(app: FastifyInstance, options: Options) {
@@ -48,6 +48,8 @@ export async function matchRoutes(app: FastifyInstance, options: Options) {
   app.post<{Params:{code:string}}>("/api/v1/matches/:code/love-command",(req,reply)=>run(req,reply,(id,hash)=>commandLove(pool,id,hash,matchCodeSchema.parse(req.params.code),gameCommandSchema.parse(req.body))));
   app.post("/api/v1/matches/presence",(req,reply)=>run(req,reply,(id,hash)=>refreshPresence(pool,id,hash)));
   app.get<{Params:{code:string}}>("/api/v1/matches/:code/players",(req,reply)=>run(req,reply,id=>listLobbyPlayers(pool,id,matchCodeSchema.parse(req.params.code),lobbyPlayersQuerySchema.parse(req.query).q)));
+  app.post<{Params:{code:string}}>("/api/v1/matches/:code/local-player",(req,reply)=>run(req,reply,(id,hash)=>addLocalSpyfallPlayer(pool,id,hash,matchCodeSchema.parse(req.params.code),localPlayerInputSchema.parse(req.body))));
+  app.post<{Params:{code:string}}>("/api/v1/matches/:code/local-identity",(req,reply)=>{ reply.header("Cache-Control","private, no-store"); return run(req,reply,(id,hash)=>revealLocalSpyfallIdentity(pool,id,hash,matchCodeSchema.parse(req.params.code),localIdentityInputSchema.parse(req.body))); });
   app.post<{Params:{code:string}}>("/api/v1/matches/:code/invite",(req,reply)=>run(req,reply,async(id,hash)=>{
     if(!await limit(`invitations:${id}`,30))return reply.code(429).send({error:{code:"RATE_LIMIT",message:"Muitos convites. Aguarde antes de enviar outros."}});
     return inviteLobbyPlayer(pool,id,hash,matchCodeSchema.parse(req.params.code),invitePlayerSchema.parse(req.body).targetUserId);

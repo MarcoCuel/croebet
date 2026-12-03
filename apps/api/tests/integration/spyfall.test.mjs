@@ -31,7 +31,7 @@ test("PostgreSQL Spyfall v1 preserva escolhas lacradas em concorrência, retomad
   await assert.rejects(createMatch(pool, ...host, { ...input, development: false }), { code: "DEVELOPMENT_ONLY" });
   await assert.rejects(createMatch(pool, ...first, input), { code: "ADMIN_ONLY" });
   const lobby = await createMatch(pool, ...host, input);
-  assert.equal(lobby.rulesVersion, 3);
+  assert.equal(lobby.rulesVersion, 4);
   // Simulate a lobby that was already open before the release.
   await pool.query("update game_matches set rules_version=1, options=$2 where id=$1", [lobby.id, { mode: "standard", phaseSeconds: "60" }]);
   const start = version => lobbyAction(pool, ...host, lobby.code, "start", { commandId: randomUUID(), expectedVersion: version });
@@ -107,7 +107,7 @@ test("PostgreSQL Spyfall v3: votos concorrentes, reconexão privada e replay pú
   }
   const [host] = actors;
   const lobby = await createMatch(pool, ...host, { requestId: randomUUID(), game: "spyfall", capacity: 4, development: true, options: { mode: "investigation", rounds: "1" } });
-  assert.equal(lobby.rulesVersion, 3);
+  assert.equal(lobby.rulesVersion, 4);
   for (const [id, session] of actors.slice(1)) {
     await inviteLobbyPlayer(pool, ...host, lobby.code, id);
     await lobbyAction(pool, id, session, lobby.code, "join", { commandId: randomUUID() });
@@ -141,4 +141,67 @@ test("PostgreSQL Spyfall v3: votos concorrentes, reconexão privada e replay pú
     assert.ok(["start", "step"].includes(frame.action.type));
     if (["discuss", "vote"].includes(frame.state.phase)) assert.ok(!frame.state.board.some(line => line.startsWith("Local:")));
   }
+});
+
+test("PostgreSQL Spyfall misto: três no aparelho, três perfis, consulta única e votos por vaga", async t=>{
+  const {addLocalSpyfallPlayer,revealLocalSpyfallIdentity}=await import("../../dist/modules/matches/service.js");
+  assert.ok(process.env.TEST_DATABASE_URL);
+  const {pool}=createDatabase(process.env.TEST_DATABASE_URL);t.after(()=>pool.end());
+  assert.equal((await pool.query("select environment from application_environment where id=1")).rows[0]?.environment,"test");
+  const actors=[];
+  for(let i=0;i<4;i++){
+    const name=`Mixed_${randomUUID().replaceAll("-","").slice(0,12)}`;
+    const {rows:[{id}]}=await pool.query("insert into users(username,display_name,password_hash,role) values($1,$1,'test',$2) returning id",[name,i===0?"admin":"user"]);
+    const session=tokenHash(randomUUID());await pool.query("insert into sessions(token_hash,user_id,expires_at,idle_expires_at) values($1,$2,now()+interval '1 day',now()+interval '1 day')",[session,id]);actors.push([id,session]);
+  }
+  const [host]=actors;
+  const lobby=await createMatch(pool,...host,{requestId:randomUUID(),game:"spyfall",capacity:6,development:true,options:{mode:"investigation",rounds:"3"}});
+  const localInput={commandId:randomUUID(),name:"Pessoa local A"};
+  await addLocalSpyfallPlayer(pool,...host,lobby.code,localInput);
+  await addLocalSpyfallPlayer(pool,...host,lobby.code,localInput);
+  await addLocalSpyfallPlayer(pool,...host,lobby.code,{commandId:randomUUID(),name:"Pessoa local B"});
+  await assert.rejects(addLocalSpyfallPlayer(pool,...host,lobby.code,{commandId:randomUUID(),name:"Pessoa local A"}),{code:"INVALID_INPUT"});
+  for(const [id,session] of actors.slice(1)){
+    await inviteLobbyPlayer(pool,...host,lobby.code,id);await lobbyAction(pool,id,session,lobby.code,"join",{commandId:randomUUID()});
+  }
+  await assert.rejects(addLocalSpyfallPlayer(pool,...host,lobby.code,{commandId:randomUUID(),name:"Excesso"}),{code:"LOBBY_FULL"});
+  for(const [id] of actors)await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')",[randomUUID(),lobby.id,id]);
+  let room=(await getRoomSync(pool,host[0],lobby.code)).room;
+  assert.equal(room.participants.length,6);
+  assert.equal(room.participants.filter(p=>p.localControllerId===host[0]).length,2);
+  await lobbyAction(pool,...host,lobby.code,"start",{commandId:randomUUID(),expectedVersion:room.version});
+  await pool.query("update game_matches set state=jsonb_set(state,'{spies}','[1]'::jsonb) where id=$1",[lobby.id]);
+  room=(await getRoomSync(pool,host[0],lobby.code)).room;
+  assert.deepEqual(room.state.notes,[]);assert.deepEqual(room.state.choices,[]);
+  assert.equal(room.state.investigation.localControls.length,3);
+  assert.equal(room.state.investigation.localControls.filter(c=>c.choices.some(choice=>choice.key.startsWith("guess:"))).length,3);
+  const remote=(await getRoomSync(pool,actors[1][0],lobby.code)).room;
+  assert.equal(remote.state.investigation.localControls,undefined);assert.ok(remote.state.notes.length);
+  await assert.rejects(revealLocalSpyfallIdentity(pool,...actors[1],lobby.code,{seat:1,round:1}));
+  const results=await Promise.allSettled([1,2].map(()=>revealLocalSpyfallIdentity(pool,...host,lobby.code,{seat:1,round:1})));
+  assert.equal(results.filter(r=>r.status==="fulfilled").length,1);
+  assert.match(results.find(r=>r.status==="fulfilled").value.notes.join(),/espião/);
+  await revealLocalSpyfallIdentity(pool,...host,lobby.code,{seat:0,round:1});
+  await assert.rejects(revealLocalSpyfallIdentity(pool,...host,lobby.code,{seat:0,round:1}),{code:"IDENTITY_SEEN"});
+  room=(await getRoomSync(pool,host[0],lobby.code)).room;
+  assert.deepEqual(room.state.notes,[]);assert.equal(room.state.investigation.localControls.find(c=>c.seat===1).available,false);
+  const act=async(actor,seat,key)=>{const current=(await getRoomSync(pool,host[0],lobby.code)).room;return commandMatch(pool,...actor,lobby.code,{commandId:randomUUID(),expectedVersion:current.version,action:{type:"social-choice",game:"spyfall",seat,key}});};
+  await assert.rejects(act(actors[1],2,"pause"),{code:"NOT_YOUR_TURN"});
+  await act(host,2,"pause");await act(host,0,"resume");
+  await act(host,0,"accuse:1");
+  room=(await getRoomSync(pool,host[0],lobby.code)).room;
+  await act(host,2,room.state.investigation.localControls.find(c=>c.seat===2).choices.find(c=>c.key.endsWith(":yes")).key);
+  for(const actor of actors.slice(1)){
+    const own=(await getRoomSync(pool,actor[0],lobby.code)).room;
+    const seat=own.participants.find(p=>p.userId===actor[0]).seat;
+    await act(actor,seat,own.state.choices.find(c=>c.key.endsWith(":yes")).key);
+  }
+  room=(await getRoomSync(pool,host[0],lobby.code)).room;assert.equal(room.state.phase,"reveal");
+  await act(host,0,"next");
+  room=(await getRoomSync(pool,host[0],lobby.code)).room;assert.equal(room.state.round,2);
+  assert.ok(room.state.investigation.localControls.every(c=>c.available));
+  await revealLocalSpyfallIdentity(pool,...host,lobby.code,{seat:1,round:2});
+  const {rows:events}=await pool.query("select event from game_match_events where match_id=$1",[lobby.id]);
+  assert.ok(events.every(({event})=>!event.state.notes.length && !event.state.investigation.localControls));
+  assert.equal((await pool.query("select count(*)::int n from game_match_players where match_id=$1 and kind='bot'",[lobby.id])).rows[0].n,0);
 });

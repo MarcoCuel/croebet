@@ -9,6 +9,7 @@ export const createMatchSchema = z.object({ requestId: z.uuid(), game: gameIdSch
   const options=definition.options.safeParse(input.options);
   if(!options.success){ctx.addIssue({code:"custom",path:["options"],message:"Configuração inválida para este jogo."});return;}
   if(input.capacity<definition.minPlayers || input.capacity>definition.maxPlayers(options.data))ctx.addIssue({code:"custom",path:["capacity"],message:"Quantidade inválida para este modo."});
+  if("bots" in definition && definition.bots === false && (input.bots || input.onlyBots))ctx.addIssue({code:"custom",path:["bots"],message:"Spyfall exige pessoas reais."});
   if(input.onlyBots && input.bots<definition.minPlayers)ctx.addIssue({code:"custom",path:["bots"],message:"Número de bots insuficiente para este jogo."});
 });
 export const lobbyCommandSchema = z.object({ commandId: z.uuid() }).strict();
@@ -22,7 +23,7 @@ export const kickMatchSchema = z.object({ commandId: z.uuid(), expectedVersion: 
 export type KickMatch = z.infer<typeof kickMatchSchema>;
 export const matchAbandonSchema = z.object({ commandId: z.uuid(), expectedVersion: integer.positive() }).strict();
 export const matchCodeSchema = z.string().regex(/^[A-F0-9]{12}$/);
-export const matchParticipantSchema = z.object({ userId: z.uuid(), username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(), seat: integer.min(0).max(11) }).strict();
+export const matchParticipantSchema = z.object({ localControllerId: z.uuid().optional(), userId: z.uuid(), username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(), seat: integer.min(0).max(11) }).strict();
 export const cancellationDurationSeconds = 60;
 export const cancellationProposalSchema=z.object({id:z.uuid(),proposedBy:z.uuid(),eligibleUserIds:z.array(z.uuid()).min(1).max(12),acceptedUserIds:z.array(z.uuid()).min(1).max(12),createdAt:z.iso.datetime()}).strict();
 export const cancellationVoteSchema=matchAbandonSchema.extend({proposalId:z.uuid(),accept:z.boolean()}).strict();
@@ -78,3 +79,7 @@ export type GameRoomSync=z.infer<typeof gameRoomSyncSchema>;
 export type GameCommand=z.infer<typeof gameCommandSchema>;
 
 export const lobbyActionResultSchema = z.union([gameRoomSchema,z.object({code:matchCodeSchema,status:z.literal("started")}).strict(), z.object({code:matchCodeSchema,status:z.literal("closed")}).strict()]);
+
+export const localPlayerInputSchema = z.object({ commandId: z.uuid(), name: z.string().trim().min(1).max(40) }).strict();
+export const localIdentityInputSchema = z.object({ seat, round: integer.positive() }).strict();
+export const localIdentitySchema = z.object({ notes: z.array(z.string()).max(3) }).strict();

@@ -11,10 +11,11 @@ export function soloCardFile(card: SoloCard) {
   switch (card.kind) {
     case "number": return card.number === null ? undefined : `${card.number}.png`;
     case "skip": return "block.png";
-    case "reverse": return "rotate.png";
+    case "reverse": return "reverse.png";
     case "draw2": return "more2.png";
     case "draw4": return "more4.png";
     case "swap": return "change.png";
+    case "rotate": return "rotate.png";
     case "wild": return "color.png";
     default: return undefined;
   }

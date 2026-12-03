@@ -1,4 +1,5 @@
 "use client";
+import { randomUUID } from "@/lib/uuid";
 import { gameUrl } from "./game-url";
 import { useEffect, useState } from "react";
 import { Check, Copy, UserPlus } from "lucide-react";
@@ -8,17 +9,19 @@ import { realtimeRequest } from "./realtime";
 import { managementRequest } from "@/features/admin/management-api";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { SearchInput } from "@/components/ui/search-input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
-export function InvitePlayers({gameSlug,code,open,onOpenChange}:{gameSlug:string;code:string;open:boolean;onOpenChange:(open:boolean)=>void}) {
+export function InvitePlayers({gameSlug,code,open,onOpenChange,allowProfiles=true}:{allowProfiles?:boolean;gameSlug:string;code:string;open:boolean;onOpenChange:(open:boolean)=>void}) {
+  const [localName,setLocalName]=useState("");
   const [query,setQuery]=useState("");
   const [players,setPlayers]=useState<LobbyPlayers|null>(null);
   const [error,setError]=useState("");
   const [loading,setLoading]=useState(false);
   const [sending,setSending]=useState<string|null>(null);
   useEffect(()=>{
-    if(!open)return;
+    if(!open || !allowProfiles)return;
     let active=true;
     async function load(){
       setLoading(true);
@@ -31,7 +34,7 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange}:{gameSlug:string
     const debounce=window.setTimeout(()=>void load(),200);
     const refresh=window.setInterval(()=>void load(),15000);
     return()=>{active=false;window.clearTimeout(debounce);window.clearInterval(refresh);};
-  },[code,open,query]);
+  },[code,open,query,allowProfiles]);
   async function invite(userId:string){
     if(sending)return;
     setSending(userId);
@@ -46,14 +49,20 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange}:{gameSlug:string
     <DialogContent aria-describedby={undefined} className="overflow-visible">
       <DialogTitle>Convidar jogadores</DialogTitle>
       <div className="mt-5 space-y-4">
+        {gameSlug === "spyfall" && <form className="grid gap-2" onSubmit={async event => {
+          event.preventDefault(); if(sending || !localName.trim())return; setSending("local");
+          try { await managementRequest(`/matches/${code}/local-player`,commandResultSchema,"POST",{commandId:randomUUID(),name:localName.trim()}); setLocalName(""); toast.success("Pessoa adicionada neste aparelho."); }
+          catch(e) { toast.error(e instanceof Error ? e.message : "Não foi possível adicionar."); } finally { setSending(null); }
+        }}><label htmlFor="local-player-name" className="text-sm">Adicionar pessoa neste aparelho</label><Input id="local-player-name" maxLength={40} value={localName} onChange={event=>setLocalName(event.target.value)} placeholder="Nome da pessoa" /><Button disabled={sending!==null || !localName.trim()} type="submit">Adicionar pessoa local</Button><p className="text-xs text-muted">Cada pessoa ocupa uma vaga e consulta sua carta uma vez por rodada.</p></form>}
+
         <Button className="w-full" onClick={async()=>{
           try{await navigator.clipboard.writeText(`${window.location.origin}${gameUrl(gameSlug,{code})}`);toast.success("Link de convite copiado.");}
           catch{toast.error("Não foi possível copiar o link.");}
         }}><Copy className="size-4" aria-hidden="true"/>Copiar link de convite</Button>
-        <SearchInput aria-label="Encontrar jogadores" placeholder="Pesquisar…" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/>
+        {allowProfiles && <SearchInput aria-label="Encontrar jogadores" placeholder="Pesquisar…" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        {!players && !error && <p role="status" className="text-sm text-muted">Buscando jogadores…</p>}
-        {players && <div aria-busy={loading} className="max-h-[min(20rem,55dvh)] space-y-4 overflow-y-auto" data-lenis-prevent>
+        {allowProfiles && !players && !error && <p role="status" className="text-sm text-muted">Buscando jogadores…</p>}
+        {allowProfiles && players && <div aria-busy={loading} className="max-h-[min(20rem,55dvh)] space-y-4 overflow-y-auto" data-lenis-prevent>
           {[true,false].map(online=>{
             const group=players.items.filter(person=>person.online===online);
             return <details key={String(online)} open>

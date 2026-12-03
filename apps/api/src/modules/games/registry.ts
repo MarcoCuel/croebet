@@ -15,7 +15,7 @@ const drivers: Record<GameId,MatchDriver<GameView,GameEngineAction>> = {
   flip7,
   solo:soloDriver,
   "love-letter":loveDriver,
-  spyfall:socialDriver(spyfall, 3),
+  spyfall:socialDriver(spyfall, 4),
   coup:socialDriver(coup),
   dixit:socialDriver(dixit),
   "secret-hitler":socialDriver(government),
@@ -23,7 +23,7 @@ const drivers: Record<GameId,MatchDriver<GameView,GameEngineAction>> = {
 export function gameDriver(game:GameId) { return drivers[game]; }
 
 export function gameDriverVersions(game: GameId) {
-  return game === "spyfall" ? [drivers.spyfall, socialDriver(spyfallV2, 2), spyfallDriver] : [drivers[game]];
+  return game === "spyfall" ? [drivers.spyfall, socialDriver(spyfall, 3), socialDriver(spyfallV2, 2), spyfallDriver] : [drivers[game]];
 }
 
 export function gameDriverForVersion(game: GameId, rulesVersion: number) {

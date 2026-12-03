@@ -8,7 +8,7 @@ const move = (s, seat, key) => d.apply(s, action(seat, key));
 const voteKey = (s, seat, yes = true) => d.projectFor(s, seat).choices.find(c => c.key.endsWith(yes ? ":yes" : ":no")).key;
 
 test("mesa v3 preserva motores antigos e não controla a conversa", () => {
-  assert.equal(d.rulesVersion, 3);
+  assert.equal(d.rulesVersion, 4);
   assert.ok(gameDriverForVersion("spyfall", 1)); assert.ok(gameDriverForVersion("spyfall", 2));
   const s = make();
   assert.equal(s.phase, "discuss"); assert.equal(s.totalRounds, 5); assert.equal(s.minutes, 8);

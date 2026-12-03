@@ -400,6 +400,13 @@
       "when": 1796239695553,
       "tag": "0056_lobby_ownership",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796310000000,
+      "tag": "0057_spyfall_local",
+      "breakpoints": true
     }
   ]
 }

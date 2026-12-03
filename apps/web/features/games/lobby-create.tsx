@@ -77,7 +77,7 @@ export function LobbyCreateDialog({
             <Field className="grid-cols-[1fr_auto] items-center gap-3">Jogar apostando<Switch aria-label="Jogar apostando" checked={entry > 0} disabled={!economy && !entry} onCheckedChange={enabled => { if (!enabled || economy) onChange(settings, capacity, enabled ? economy!.defaultBet : 0, {}); }} /></Field>
             {entry > 0 && <BetInput label="Entrada por jogador" value={entry} presets={economy?.suggestedBets ?? []} disabled={busy} onValueChange={amount => onChange(settings, capacity, amount, {})} />}
           </div>}
-          {development && !editing && <>
+          {development && !editing && definition.bots !== false && <>
             <Field className="grid-cols-[1fr_auto] items-center gap-4">Bots<Select aria-label="Bots" value={bots} onChange={event => onBots(Number(event.target.value))}>{Array.from({ length: capacity + (onlyBots ? 1 : 0) }, (_, index) => index).filter(count => !onlyBots || count >= definition.minPlayers).map(count => <option key={count} value={count}>{count}</option>)}</Select></Field>
             <Field className="grid-cols-[1fr_auto] items-center gap-4">Somente bots<Switch aria-label="Somente bots" checked={onlyBots} onCheckedChange={value => { onOnlyBots(value); onBots(value ? capacity : 0); }} /></Field>
           </>}

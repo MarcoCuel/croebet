@@ -33,7 +33,7 @@ export async function maintainLobbies(pool: Pool) {
       for (const person of people.rows) {
         // Keep the whole group during the five-minute all-offline grace period.
         if (!room.development && online && person.user_id !== room.owner_id && !person.online && person.expired) {
-          await client.query("delete from game_match_players where match_id=$1 and user_id=$2", [room.id, person.user_id]);
+          await client.query("delete from game_match_players where match_id=$1 and (user_id=$2 or (kind='guest' and controller_id=$2))", [room.id, person.user_id]);
           removed = true;
         } else {
           await client.query(`update game_match_players set lobby_offline_since=case when $3 then null else clock_timestamp() end

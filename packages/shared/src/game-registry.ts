@@ -25,6 +25,7 @@ export type GameDefinition = {
   defaults: Record<string,string|boolean>;
   developmentOnly: boolean; croins: boolean; replay: boolean; kickDuringPlay:boolean; media:GameMedia;
   ranked?: boolean;
+  bots?: boolean;
   minPlayers: number; maxPlayers: (options:unknown)=>number;
   settings: SettingField[];
 };
@@ -89,6 +90,7 @@ export const gameDefinitions = {
   },
   spyfall: {
     ...socialDefinition("spyfall"),
+    bots: false,
     options: investigationOptionsSchema,
     defaults: { mode: "investigation", brutal: false, minutes: "8", rounds: "5", roles: true },
     media: { card: false, turn: true, reason: "A conversa acontece por voz, sem movimentos de carta." },

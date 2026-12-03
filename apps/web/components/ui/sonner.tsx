@@ -7,7 +7,7 @@ export function Toaster(props: ToasterProps) {
   return (
     <Sonner
       theme="system"
-      position="bottom-center"
+      position="bottom-left"
       closeButton
       icons={{ close: <X aria-hidden className="size-5" /> }}
       toastOptions={{

@@ -3472,3 +3472,59 @@ test("Spyfall: pausa, voto simultâneo, confirmação de palpite e reset privado
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test("Spyfall misto mantém as cartas e os controles dentro da Croebet", async ({page})=>{
+  const driver=gameDriver("spyfall");
+  const options=gameDefinitions.spyfall.defaults;
+  const state=driver.create({setup:["Ana","Bia local","Caio local","Davi"].map(name=>({name,kind:"human" as const})),options},"Ana");
+  upcoming={...game,moduleId:"spyfall",slug:"spyfall",name:"Spyfall"};
+  const consumed=new Set<number>();
+  function projection(){
+    const view=socialViewSchema.parse(driver.project(state));
+    view.investigation!.localControls=[0,1,2].map(seat=>({seat,available:!consumed.has(seat),choices:socialViewSchema.parse(driver.projectFor(state,seat)).choices.filter(c=>!c.key.startsWith("guess:"))}));
+    return view;
+  }
+  loveRoom=gameRoomSchema.parse({id:matchId,code:"ABCDEF654321",game:"spyfall",rulesVersion:4,version:1,capacity:4,options,hostId:id,development:true,status:"playing",participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0},...[1,2].map((seat)=>({userId:`93089d02-0b34-4b78-9d3e-f2679c190b6${seat}`,username:"",displayName:seat===1?"Bia local":"Caio local",avatarUrl:null,seat,localControllerId:id}))],state:projection()});
+  let disclosures=0;
+  await page.route("**/api/v1/matches/ABCDEF654321/local-identity",async route=>{
+    const {seat}=route.request().postDataJSON();disclosures++;
+    if(consumed.has(seat))return route.fulfill({status:409,json:{error:{message:"Carta já consultada"}}});
+    consumed.add(seat);
+    loveRoom=gameRoomSchema.parse({...loveRoom,state:projection()});
+    await route.fulfill({json:{notes:["Identidade privada de Bia"]}});
+  });
+  await page.goto("/jogos/spyfall?partida=ABCDEF654321");
+  const table=page.getByTestId("spyfall-table");
+  await expect(page.getByRole("banner").getByText("Spyfall",{exact:true})).toBeVisible();
+  await table.getByRole("button",{name:"Bia local · Consultar carta",exact:true}).click();
+  const card=page.getByRole("dialog",{name:"Carta de Bia local"});
+  await expect(card.getByText("Identidade privada de Bia")).toHaveCount(0);
+  await card.getByRole("button",{name:"Revelar minha carta"}).click();
+  await expect(card.getByText("Identidade privada de Bia")).toBeVisible();
+  await card.getByRole("button",{name:"Esconder e devolver"}).click();
+  await expect(page.getByText("Identidade privada de Bia")).toHaveCount(0);
+  await expect(table.getByRole("button",{name:"Bia local · Carta consultada",exact:true})).toBeDisabled();
+  await page.reload();
+  await expect(table.getByRole("button",{name:"Bia local · Carta consultada",exact:true})).toBeDisabled();
+  expect(disclosures).toBe(1);
+  await table.getByLabel("Pessoa neste aparelho",{exact:true}).selectOption("2");
+  await table.getByRole("button",{name:"Pausar",exact:true}).click();
+  await expect.poll(()=>gameCommands.at(-1)).toEqual({type:"social-choice",game:"spyfall",seat:2,key:"pause"});
+  await expect(page).toHaveURL(/\/jogos\/spyfall\?partida=/);
+});
+
+test("Spyfall adiciona pessoa local no próprio modal de convite",async({page})=>{
+  upcoming={...game,moduleId:"spyfall",slug:"spyfall",name:"Spyfall"};
+  loveRoom=lobbySchema.parse({id:matchId,code:"ABCDEF654321",game:"spyfall",rulesVersion:4,version:1,capacity:6,options:gameDefinitions.spyfall.defaults,hostId:id,development:true,status:"lobby",state:null,participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0}],onlineUserIds:[id]});
+  let received:Record<string,unknown>|null=null;
+  await page.route("**/api/v1/matches/ABCDEF654321/local-player",async route=>{received=route.request().postDataJSON();await route.fulfill({json:{ok:true}});});
+  await page.route("**/api/v1/matches/ABCDEF654321/players?*",route=>route.fulfill({json:{items:[],hasMore:false}}));
+  await page.goto("/jogos/spyfall?partida=ABCDEF654321");
+  await page.getByRole("button",{name:"Convidar jogadores",exact:true}).click();
+  const modal=page.getByRole("dialog",{name:"Convidar jogadores"});
+  await modal.getByLabel("Adicionar pessoa neste aparelho",{exact:true}).fill("Bia local");
+  await modal.getByRole("button",{name:"Adicionar pessoa local",exact:true}).click();
+  await expect.poll(()=>received).toMatchObject({name:"Bia local"});
+  await expect(modal.getByLabel("Adicionar pessoa neste aparelho",{exact:true})).toHaveValue("");
+  await expect(page).toHaveURL(/\/jogos\/spyfall\?partida=/);
+});
