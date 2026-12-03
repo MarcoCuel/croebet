@@ -127,6 +127,15 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
         (previous.code !== latest.code || latest.version > previous.version + 1)) {
       setMotionEpoch(epoch => epoch + 1);
     }
+    if (latest.game === "dixit" && latest.status !== "lobby" && "dixit" in latest.state && latest.state.dixit) {
+      // Live image cards transition between viewer projections. Public frames omit the hand.
+      stop();
+      setRoom(latest);
+      setAnimating(false);
+      if (previous?.code === latest.code && latest.version > previous.version && !document.hidden) cueFrame(latest.state);
+      else logLength.current = standardLogLength(latest.state);
+      return;
+    }
     if (previous?.code === sync.room.code && previous.version === sync.room.version) {
       if (sync.reset) { stop(); setAnimating(false); logLength.current = standardLogLength(sync.room.state); }
       if (!timer.current) setRoom(sync.room);

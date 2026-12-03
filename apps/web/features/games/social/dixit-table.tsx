@@ -15,6 +15,7 @@ import type { GameTableProps } from "../game-module";
 import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { useGameSidebar } from "../game-table-layout";
 import { playerProfile } from "../player-name";
+import { dixitCardBack, DixitMotionForm } from "./dixit-motion";
 
 type Card = TableView["hand"][number];
 type GalleryCard = TableView["gallery"][number];
@@ -61,9 +62,10 @@ export function DixitScoreboard({ state, table, participants, ownSeat, playing }
   </GamePlayersPanel>;
 }
 
-export function DixitTable({ state, table, participants, ownSeat, busy, play, resultControl }: BoardProps & {
+export function DixitTable({ state, table, participants, ownSeat, busy, play, replaying, resultControl }: BoardProps & {
   busy: boolean;
   play?: GameTableProps["play"];
+  replaying: boolean;
   resultControl?: ReactNode;
 }) {
   const { pinned } = useGameSidebar();
@@ -73,6 +75,16 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   const [handOpen, setHandOpen] = useState(false);
   const [nextRoundOpen, setNextRoundOpen] = useState(false);
   const [preview, setPreview] = useState<{ card: Card; label: string } | null>(null);
+  const [round, setRound] = useState(state.round);
+  if (round !== state.round) {
+    setRound(state.round);
+    setSelected([]);
+    setVote(null);
+    setClue("");
+    setHandOpen(false);
+    setNextRoundOpen(false);
+    setPreview(null);
+  }
   const handId = useId();
   const profile = (seat: number) => playerProfile(participants, seat, state.players[seat].name);
   const nextStoryteller = state.phase === "reveal" ? table.nextStoryteller : undefined;
@@ -97,6 +109,11 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   const choice = hasChoices ? state.choices.find(item => item.key === choiceKey) : undefined;
   const selectedVote = table.ownVote ?? vote;
   const submittedCount = table.ready.length === 0 ? 0 : 1 + (table.ready.length - 1) * required;
+  const showPile = !waitingForClue && !choosingHand && !gallery && submittedCount > 0;
+  const handPosition = choosingHand ? "center" : !showHandDock ? "hidden" : !waitingForClue ? "dock" : handOpen ? "open" : "fan";
+  const handSlots = table.hand.map(card => card.slot);
+  const motionScene = [state.round, state.phase, handPosition, handSlots.join(","),
+    gallery ? table.gallery.map(card => card.slot).join(",") : "", showPile ? submittedCount : 0].join(":");
   const status = (() => {
     if (revealed || waitingForClue) return "";
     if (preparing) return choice ? "Escreva uma pista para a carta" : "Escolha uma carta para dar a pista";
@@ -143,7 +160,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
     const art = <Artwork card={card} alt={card.alt || label} />;
     const zoom = () => setPreview({ card, label });
 
-    return <div className={cn("group relative rounded-lg motion-safe:transition-transform",
+    return <div data-dixit-card={`${inGallery ? "gallery" : "hand"}:${card.slot}`} className={cn("group relative rounded-lg motion-safe:transition-transform",
       pending && (editingClue ? "-translate-y-10" : "-translate-y-5"))}>
       <Button type="button" variant="flat" disabled={canSelect && busy} onClick={canSelect ? () => inGallery ? setVote(vote === index ? null : index) : selectCard(card.slot) : zoom}
         aria-label={canSelect ? `${inGallery ? "Selecionar voto" : "Selecionar"}: ${label}${card.alt ? `, ${card.alt}` : ""}` : `Ampliar ${label.toLowerCase()}`}
@@ -187,7 +204,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   for (const [index, card] of table.gallery.entries()) {
     if (card.author !== undefined && !firstCardByAuthor.has(card.author)) firstCardByAuthor.set(card.author, index);
   }
-  const hand = hasHand && <div className="pointer-events-auto w-full min-w-0 overflow-x-auto overscroll-x-contain" data-lenis-prevent>
+  const hand = hasHand && <div className="pointer-events-auto w-full min-w-0 overflow-x-auto overscroll-x-contain" data-dixit-scroll data-lenis-prevent>
     <ul aria-label="Sua mão" className={cn("mx-auto flex w-max gap-2", largeHand ? "px-3 sm:gap-3" : "px-2",
       choosingHand ? preparing ? "py-16" : "py-8" : "pt-3 pb-1")}
       style={largeHand ? {
@@ -204,7 +221,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   </div>;
 
   return <>
-    <form aria-label="Ações da partida" onSubmit={submit} className={cn(
+    <DixitMotionForm aria-label="Ações da partida" onSubmit={submit} scene={motionScene} handSlots={handSlots} motionEnabled={!replaying} className={cn(
       "relative flex min-h-[calc(100dvh-var(--header-height)-1.5rem)] min-w-0 flex-col [--dixit-hand-card:clamp(3.75rem,8dvh,5.5rem)]",
       showHandDock && "pb-[calc(1.5*var(--dixit-hand-card)+1.5rem+env(safe-area-inset-bottom))]",
     )}>
@@ -224,7 +241,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
             <span className="wrap-anywhere">{storyteller.name}</span>
           </span>
           <p className="text-2xl font-semibold sm:text-4xl">está preparando a pista</p>
-        </div> : choosingHand ? hand : gallery ? <div className="min-w-0 overflow-x-auto overscroll-x-contain" data-lenis-prevent>
+        </div> : choosingHand ? hand : gallery ? <div className="min-w-0 overflow-x-auto overscroll-x-contain" data-dixit-gallery data-dixit-scroll data-lenis-prevent>
           <ul aria-label="Galeria da rodada" className={cn("mx-auto flex w-max items-start gap-3 px-3 sm:gap-4", voting ? "pt-6 pb-8" : "py-2")} style={rowStyle}>
             {table.gallery.map((card, index) => {
               const author = card.author;
@@ -243,13 +260,13 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
               </li>;
             })}
           </ul>
-        </div> : submittedCount > 0 && <div className="flex items-center justify-center -space-x-[clamp(2.5rem,10vw,5rem)] px-4 py-3"
+        </div> : showPile && <div className="flex items-center justify-center -space-x-[clamp(2.5rem,10vw,5rem)] px-4 py-3"
           role="group" aria-label={submittedCount === 1 ? "Uma carta enviada" : `${submittedCount} cartas enviadas`}>
-          {Array.from({ length: submittedCount }, (_, index) => <div key={index}
+          {Array.from({ length: submittedCount }, (_, index) => <div key={index} data-dixit-card={`pile:${index}`} data-dixit-angle={index % 2 ? 4 : -4}
             className="w-[clamp(4rem,15dvh,8rem)] min-w-0 -rotate-4 rounded-xl even:rotate-4">
             {index === 0 && table.submittedClueCard
               ? <Artwork card={table.submittedClueCard} alt={table.submittedClueCard.alt || "Sua carta da pista"} />
-              : <Image src="/games/dixit/card.png" alt="" width={586} height={888} unoptimized draggable={false}
+              : <Image src={dixitCardBack} alt="" width={586} height={888} unoptimized draggable={false}
                 className="aspect-2/3 w-full rounded-[inherit] object-cover select-none" />}
           </div>)}
         </div>}
@@ -270,7 +287,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
             className={cn("pointer-events-auto", !handOpen && "relative isolate block h-auto w-auto overflow-hidden rounded-none px-3 hover:bg-transparent")}>
             {handOpen ? <ChevronDown className="size-5" aria-hidden="true" /> : <>
               <span aria-hidden="true" className="flex h-[clamp(4.5rem,12dvh,7rem)] items-start justify-center -space-x-24 pt-3">
-                {table.hand.slice(0, 3).map((card, index) => <span key={card.slot}
+                {table.hand.slice(0, 3).map((card, index) => <span key={card.slot} data-dixit-card={`hand:${card.slot}`} data-dixit-angle={(index - 1) * 8}
                   className={cn("block w-32 rounded-xl shadow-lg", index === 1 ? "relative z-10" : "translate-y-3", index === 0 && "-rotate-8", index === 2 && "rotate-8")}>
                   <Artwork card={card} alt="" />
                 </span>)}
@@ -283,7 +300,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
           <div id={handId} hidden={!handOpen} className="w-full min-w-0">{handOpen && hand}</div>
         </div> : <div className="mx-auto w-fit max-w-full min-w-0 px-2">{hand}</div>}
       </div>}
-    </form>
+    </DixitMotionForm>
     <Dialog open={preview !== null} onOpenChange={open => { if (!open) setPreview(null); }}>
       <DialogContent aria-describedby={undefined} className="w-[min(32rem,calc(100%-2rem))]">
         <DialogTitle>{preview?.label}</DialogTitle>

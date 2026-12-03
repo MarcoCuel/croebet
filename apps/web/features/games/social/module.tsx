@@ -204,8 +204,8 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
     <section aria-label="Mesa de Dixit" className="grid min-w-0 gap-3" data-testid="dixit-table">
       {header}
       {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
-      <DixitTable key={state.round} state={state} table={state.dixit} participants={participants} ownSeat={ownSeat}
-        busy={busy} play={playing ? play : undefined}
+      <DixitTable key={ownSeat} state={state} table={state.dixit} participants={participants} ownSeat={ownSeat}
+        busy={busy} play={playing ? play : undefined} replaying={replaying}
         resultControl={resultControl && <GameActionBar contained>{resultControl}</GameActionBar>} />
     </section>
   </GameTableLayout>;
