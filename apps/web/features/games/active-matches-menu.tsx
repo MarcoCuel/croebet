@@ -25,9 +25,9 @@ const toastId = (code: string) => `match-turn:${code}`;
 export function ActiveMatchesMenu() {
   const { userId } = useSession();
   const games = useGameLinks();
-  const getGameCoverUrl = useEffectEvent((gameId: Item["game"]) =>
-    games.find(game => (game.moduleId ?? game.slug) === gameId)?.imageUrl ?? null,
-  );
+  const getGameCoverUrl = (gameId: Item["game"]) =>
+    games.find(game => (game.moduleId ?? game.slug) === gameId)?.imageUrl ?? null;
+  const getTurnAlertCoverUrl = useEffectEvent(getGameCoverUrl);
   const { play } = useGameAudio("notifications");
   const pathname = usePathname();
   const search = useSearchParams();
@@ -57,7 +57,7 @@ export function ActiveMatchesMenu() {
           if (location.current !== item.code) {
             toast(<Link href={destination(item)} prefetch={false} onClick={() => toast.dismiss(toastId(item.code))} className="flex w-full items-center gap-3 text-sm font-medium">
               <GameCover
-                imageUrl={getGameCoverUrl(item.game)}
+                imageUrl={getTurnAlertCoverUrl(item.game)}
                 name={item.gameName}
                 alt=""
                 className="size-8 shrink-0 rounded-md"
@@ -104,18 +104,21 @@ export function ActiveMatchesMenu() {
   return <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
     <DropdownMenuTrigger asChild><Button variant="default" size="icon" className="relative bg-quaternary" aria-label={`Minhas partidas (${items.length})`}>{icon}</Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" className="w-80 space-y-1 p-2 max-h-[min(32rem,70dvh)] overflow-y-auto">
-      <DropdownMenuLabel>Minhas partidas</DropdownMenuLabel>
       {items.map(item => <div key={item.code} className="rounded-lg bg-contrast/4 p-2">
       <DropdownMenuItem asChild>
-        <Link href={destination(item)} prefetch={false} aria-current={currentCode === item.code ? "page" : undefined} className="flex flex-col items-stretch gap-3">
-          <span className="flex items-center justify-between gap-3">
+        <Link href={destination(item)} prefetch={false} aria-current={currentCode === item.code ? "page" : undefined} className="gap-3">
+          <GameCover
+            imageUrl={getGameCoverUrl(item.game)}
+            name={item.gameName}
+            alt=""
+            className="size-10 shrink-0 rounded-md"
+            iconClassName="size-5"
+          />
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="flex min-w-0 items-center gap-2"><span className="truncate text-sm font-medium">{item.gameName}</span>{item.development && <span className="rounded bg-contrast/6 px-1.5 py-0.5 text-[0.625rem] text-muted">Dev</span>}</span>
-            <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
-          </span>
-          <span className="flex items-center justify-between gap-3">
             <span className={item.yourTurn ? "flex items-center gap-2 text-xs font-medium text-brand" : "text-xs text-muted"}>{item.yourTurn && <span className="size-1.5 rounded-full bg-brand" aria-hidden="true" />}{item.yourTurn ? "Sua vez" : item.status === "lobby" ? "No lobby" : "Em andamento"}</span>
-            <span className="text-[0.625rem] text-muted">#{item.code.slice(-6)}</span>
           </span>
+          <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
         </Link>
       </DropdownMenuItem>
       {item.participants.length > 0 && <div className="flex flex-wrap gap-1 px-2 pb-1 pt-2">

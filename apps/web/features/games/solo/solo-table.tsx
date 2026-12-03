@@ -2,7 +2,7 @@
 import { playerProfile } from "../player-name";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import { soloCardLabel, soloColorNames, soloColors, type SoloAction, type SoloView, type MatchParticipant } from "@croebet/shared";
-import { PlayingCardsFan, RefreshCcw, RefreshCw, X } from "lucide-react";
+import { Layers, PlayingCardsFan, RefreshCcw, RefreshCw, Target, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { CardDeck, CardDiscard, CardHand, GameCard, localCardSeatWidth, LocalCardHand, LocalPlayerSeat, PlayerSeat, SeatSpeech, type TableHeader } from "../table-2d/components";
@@ -36,6 +36,26 @@ type Props = {
   motion?: TableMotionOptions;
   isReplay?: boolean;
 };
+
+function SoloPlayerScore({ mode, player, className }: {
+  mode: SoloView["mode"];
+  player: SoloView["players"][number];
+  className?: string;
+}) {
+  const counterClassName = cn("shrink-0 whitespace-nowrap tabular-nums", className);
+  if (mode !== "single") {
+    return <span className={cn(counterClassName, "font-medium text-tertiary")}
+      title={`${player.points} pontos de penalidade`}>
+      {player.points}<span className="sr-only"> pontos de penalidade</span>
+    </span>;
+  }
+  const label = player.handCount === 1 ? "carta" : "cartas";
+  return <span className={cn(counterClassName, "inline-flex items-center gap-2 text-muted")}
+    title={`${player.handCount} ${label}`}>
+    <PlayingCardsFan className="size-4" aria-hidden="true" />
+    <span>{player.handCount}<span className="sr-only"> {label}</span></span>
+  </span>;
+}
 
 export function SoloTable({ state: view, busy, play, viewerSeat, participants, header, history, notice,
   replayControls, resultControl, onAnimating, version, motion = {}, isReplay = false }: Props) {
@@ -140,10 +160,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
       identityClassName="justify-center [contain:inline-size]"
       targetLabel={`Escolher jogador ${player.name}`} choose={!busy && targets.includes(seat) ? () => chooseSeat(seat) : undefined} number
       speech={announcement === seat && <SeatSpeech compact>Solo!</SeatSpeech>}
-      summary={<span className="inline-flex shrink-0 items-center gap-2 ml-2 whitespace-nowrap text-sm tabular-nums text-muted">
-        <PlayingCardsFan className="size-4" aria-hidden="true" />
-        <span>{player.handCount}<span className="sr-only"> {player.handCount === 1 ? "carta" : "cartas"}</span></span>
-      </span>}>
+      summary={<SoloPlayerScore mode={view.mode} player={player} className="ml-2 text-sm" />}>
       <Hand data-table-anchor={`hand:${seat}`} data-table-live-hand={local && !isReplay ? "" : undefined}
         data-lenis-prevent={local || revealedOpponent || undefined} tabIndex={revealedOpponent ? 0 : undefined}
         aria-label={local ? "Sua mão" : `Cartas de ${player.name}`} crowded={local} stacked={!local} count={visible.length}
@@ -187,6 +204,14 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   };
 
   const DirectionIcon = view.direction === 1 ? RefreshCw : RefreshCcw;
+  const roundLimit = view.mode === "rounds3" ? 3 : view.mode === "rounds4" ? 4 : null;
+  const pointsLimit = view.mode.startsWith("points") ? view.mode.slice("points".length) : null;
+  const completedRounds = view.round - (view.phase === "playing" ? 1 : 0);
+  const progress = roundLimit ? {
+    icon: Layers, label: `${completedRounds} de ${roundLimit} rodadas concluídas`, value: `${completedRounds}/${roundLimit}`,
+  } : pointsLimit ? {
+    icon: Target, label: `Limite da partida: ${pointsLimit} pontos`, value: pointsLimit,
+  } : null;
   const table = <CardTable board={board} header={header} isReplay={isReplay} hand={localHand} actionBar={actionBar}
     onClickCapture={event => rememberCardOrigin(event.target)} aria-label="Mesa do Solo" data-testid="solo-table-scene" data-discard-count={view.discard.length}
     table={{
@@ -196,20 +221,23 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
           <div role="group" aria-label="Indicadores do Solo"
             className="pointer-events-none absolute inset-y-0 right-full mr-4 flex flex-col items-center justify-center gap-4">
             {view.activeColor && <span role="img" aria-label={`Cor ativa: ${soloColorNames[view.activeColor]}`}
-              className={cn("size-8 rounded-sm", soloCardColors[view.activeColor])} />}
+              className={cn("size-10 rounded-xl border-4 border-white", soloCardColors[view.activeColor])} />}
             <DirectionIcon role="img" aria-label={view.direction === 1 ? "Sentido horário" : "Sentido anti-horário"}
               className="size-8 text-foreground" />
             {view.penalty > 0 && <Badge variant="secondary" size="sm" className="tabular-nums">+{view.penalty}</Badge>}
           </div>
           <CardDeck count={view.deckCount} label={deckLabel} className={cardShape} onChoose={draw && (() => submit(draw))}>
             <SoloCardFaces />
-            <span className="absolute inset-x-0 bottom-1 text-center text-xs font-semibold tabular-nums">{view.deckCount}</span>
           </CardDeck>
           <CardDiscard aria-label="Descarte" className={cn("rounded-lg bg-contrast/6", cardShape)}>
             {/* The last discard remains on the table while the new card is in flight. */}
             {underneath && view.move?.kind !== "deal" && <GameCard key={underneath.id} aria-hidden="true" className="absolute inset-0"><SoloCardFaces card={underneath.card} /></GameCard>}
             {top && <GameCard key={top.id} label={soloTableCardLabel(top.card)} data-table-card={top.id} className="absolute inset-0"><SoloCardFaces card={top.card} /></GameCard>}
           </CardDiscard>
+          {progress && <span role="img" aria-label={progress.label} title={progress.label}
+            className="absolute top-1/2 left-full ml-4 inline-flex -translate-y-1/2 items-center gap-1.5 whitespace-nowrap text-sm tabular-nums text-muted">
+            <progress.icon className="size-4" aria-hidden="true" />{progress.value}
+          </span>}
         </div>,
       seat: seat => renderSeat(seat, false),
     }} />;
@@ -219,7 +247,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   const players = <GamePlayersPanel>
     {view.players.map((player, seat) => <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
       current={view.phase === "playing" && seat === view.turn} compact={view.players.length > 6} targeting={targeting}
-      summary={<span className="shrink-0 text-xs tabular-nums text-muted">{player.handCount} {player.handCount === 1 ? "carta" : "cartas"}</span>} />)}
+      summary={<SoloPlayerScore mode={view.mode} player={player} className="text-xs" />} />)}
   </GamePlayersPanel>;
   return <GameTableLayout aside={players} history={history}>{notice}{table}</GameTableLayout>;
 }

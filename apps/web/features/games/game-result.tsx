@@ -1,7 +1,7 @@
 "use client";
 
 import type { GameRoom } from "@croebet/shared";
-import { Trophy, RotateCcw } from "lucide-react";
+import { History, Trophy, RotateCcw, type LucideIcon } from "lucide-react";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { playerProfile } from "./player-name";
 import { Button } from "@/components/ui/button";
@@ -12,11 +12,12 @@ export type ResultMetadata = Pick<Exclude<GameRoom, { status: "lobby" }>, "parti
 export type GameResultSummary = {
   round: number;
   scoreLabel: string;
+  scoreIcon?: LucideIcon;
   /** Overrides the standings heading; defaults to "Placar final". */
   standingsTitle?: string;
   /** Games ranked by elimination hide their points from the standings. */
   showScores?: boolean;
-  players: { seat: number; name: string; score: number; winner: boolean; placement?: number }[];
+  players: { seat: number; name: string; score: number; roundScore?: number; winner: boolean; placement?: number }[];
 };
 
 export function resultDuration(seconds: number | null | undefined) {
@@ -37,6 +38,7 @@ export function GameResult({ result, match }: { result: GameResultSummary; match
   const winners = standings.filter(player => player.winner);
   const rank = (player: typeof standings[number]) => player.placement ?? standings.findIndex(person => person.score === player.score) + 1;
   const showScores = result.showScores !== false;
+  const ScoreIcon = result.scoreIcon;
   const identity = (player: typeof standings[number]) => playerProfile(match?.participants ?? [], player.seat, player.name);
   return <>
     <DialogTitle>Resultado da partida</DialogTitle>
@@ -60,7 +62,15 @@ export function GameResult({ result, match }: { result: GameResultSummary; match
             <ProfileAvatar profile={identity(player)} className="size-9" />
             <span data-profile-name className="min-w-0 break-words font-medium">{player.name}</span>
           </ProfileLink>
-          <span className="grid shrink-0 justify-items-end gap-0.5">{showScores && <span className="font-semibold tabular-nums">{player.score} <span className="text-xs font-normal text-muted">{result.scoreLabel}</span></span>}{payout && <span className="flex items-center gap-1 text-xs text-muted tabular-nums"><CroinIcon className="size-3.5 text-[0.625rem]" />{payout.amount.toLocaleString("pt-BR")}{payout.house && " · Casa"}</span>}</span>
+          <span className="grid shrink-0 justify-items-end gap-0.5">
+            {showScores && (ScoreIcon ? <span role="img" aria-label={`${player.score} ${result.scoreLabel}`} title={`${player.score} ${result.scoreLabel}`}
+              className="flex items-center gap-1 font-semibold tabular-nums"><ScoreIcon className="size-4" aria-hidden="true" />{player.score}</span>
+              : <span className="font-semibold tabular-nums">{player.score} <span className="text-xs font-normal text-muted">{result.scoreLabel}</span></span>)}
+            {showScores && player.roundScore !== undefined && <span role="img"
+              aria-label={`${player.roundScore} na última rodada`} title={`${player.roundScore} na última rodada`}
+              className="flex items-center gap-1 text-xs text-muted tabular-nums"><History className="size-3.5" aria-hidden="true" />{player.roundScore}</span>}
+            {payout && <span className="flex items-center gap-1 text-xs text-muted tabular-nums"><CroinIcon className="size-3.5 text-[0.625rem]" />{payout.amount.toLocaleString("pt-BR")}{payout.house && " · Casa"}</span>}
+          </span>
         </li>;
       })}
     </ol>

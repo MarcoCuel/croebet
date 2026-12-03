@@ -729,6 +729,9 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await expect(actions.getByRole("button", { name: "Comprar", exact: true })).toHaveCount(0);
  await expect(actions.getByRole("button", { name: "Parar", exact: false })).toHaveCount(0);
  const scene = table.getByTestId("love-table-scene");
+ const deck = scene.getByRole("img", { name: "Baralho", exact: true });
+ await expect(deck).toHaveText("12");
+ await expect(deck.locator("[data-table-deck-count]")).toHaveCSS("bottom", "0px");
  const assertArtworkFits = async () => {
   await expect.poll(() => scene.locator("[data-table-card], [data-table-deck]").evaluateAll(cards =>
    cards.flatMap(card => {
@@ -1143,13 +1146,18 @@ test("navbar acompanha partidas e avisa turno fora da mesa sem repetir alertas",
  await expect(direct).toBeVisible();
  personalMatches={items:[flip,love]};sockets.emit("personal-matches",personalMatches);
  await page.getByRole("button",{name:"Minhas partidas (2)"}).click();
- await expect(page.getByRole("menuitem").filter({hasText:"Love Letter"})).toHaveAttribute("href","/jogos/love-letter?partida=ABCDEF654321");
- const card=page.getByRole("menuitem").filter({hasText:"Love Letter"});
+ const menu=page.getByRole("menu");
+ const loveLink=menu.getByRole("menuitem",{name:"Love Letter Dev No lobby"});
+ await expect(loveLink).toHaveAttribute("href","/jogos/love-letter?partida=ABCDEF654321");
+ const card=loveLink.locator("..");
  await expect(card.getByLabel("Ana",{exact:true})).toBeVisible();
- await expect(card.getByRole("img",{name:"Beto",exact:true})).toHaveAttribute("src",new URL("/avatar-fixture.svg",page.url()).href);
+ await expect(card.getByLabel("Beto",{exact:true}).locator("img")).toHaveAttribute("src",/\/avatar-fixture\.svg$/);
  for(let i=1;i<=6;i++)await expect(card.getByLabel(`Bot ${i}`,{exact:true})).toBeVisible();
  await expect(card.getByText("No lobby",{exact:true})).toBeVisible();
- await expect(card.getByText("#654321",{exact:true})).toBeVisible();
+ const menuCover=menu.getByRole("menuitem",{name:"Flip 7 Em andamento"}).locator('img[alt=""]');
+ await expect(menuCover).toHaveAttribute("src","/cover-fixture.svg");
+ await expect(menuCover).toHaveJSProperty("naturalWidth",32);
+ await expect(menu.getByText(/^#[0-9A-F]{6}$/i)).toHaveCount(0);
  await page.keyboard.press("Escape");
  personalMatches={items:[{...flip,yourTurn:true,turnKey:"1:0"},love]};
  sockets.emit("personal-matches",personalMatches);
@@ -1412,22 +1420,47 @@ function prepareSolo(){
 
 test("Solo reabre o resultado pela barra inferior da mesa", async ({ page }) => {
   prepareSolo();
-  if (!loveRoom || loveRoom.status === "lobby") throw new Error("Solo ausente");
-  const initial = loveRoom;
+  if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw new Error("Solo ausente");
+  const state = loveRoom.state;
+  const initial = gameRoomSchema.parse({
+    ...loveRoom, options: { mode: "points100", brutal: false },
+    state: { ...state, mode: "points100", round: 3, players: state.players.map((p, seat) => ({ ...p, points: [20, 95, 45][seat] })) },
+  });
+  loveRoom = initial;
   await page.goto("/jogos/solo?partida=ABCDEF654321&teste=1");
   const table = page.getByTestId("solo-table-scene");
   const result = page.getByRole("dialog", { name: "Resultado da partida" });
   const button = table.locator("[data-game-actions]").getByRole("button", { name: "Ver resultado", exact: true });
   await expect(table).toBeVisible();
+  const ana = table.getByRole("group", { name: "Jogador Ana", exact: true });
+  const score = ana.getByTitle("20 pontos de penalidade", { exact: true });
+  await expect(score).toHaveClass(/text-quaternary/);
+  await expect(score).toHaveText("20 pontos de penalidade");
+  await expect(score.locator("svg")).toHaveCount(0);
+  await expect(ana.getByTitle("2 cartas", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Jogadores da mesa" }).getByTitle("95 pontos de penalidade", { exact: true })).toHaveClass(/text-quaternary/);
+  await expect(table.getByRole("img", { name: "Limite da partida: 100 pontos" })).toHaveText("100");
   await expect(button).toHaveCount(0);
   await expect.poll(() => roomWatches.some(watch => watch.code === initial.code)).toBe(true);
 
   loveRoom = gameRoomSchema.parse({
     ...initial, status: "finished", version: 3,
-    state: { ...initial.state, phase: "over", winners: [0], legalActions: [] },
+    state: {
+      ...initial.state, phase: "over", turn: 2, winners: [0], legalActions: [],
+      players: state.players.map((player, seat) => ({
+        ...player, points: [25, 104, 45][seat], handCount: seat === 2 ? 0 : 1,
+        hand: seat === 2 ? [] : [{ id: `last-${seat}`, kind: "number", color: "red", number: seat === 0 ? 5 : 9 }],
+      })),
+    },
   });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
   await expect(result).toBeVisible();
+  const standings = result.getByRole("list", { name: "Classificação final" });
+  await expect(standings.getByRole("listitem").first()).toContainText("Ana");
+  await expect(standings.getByRole("img", { name: "-104 pontos no total", exact: true })).toBeVisible();
+  await expect(standings.getByRole("img", { name: "-9 na última rodada", exact: true })).toBeVisible();
+  await expect(standings.getByRole("listitem").filter({ hasText: "Bot 2" })
+    .getByRole("img", { name: "0 na última rodada", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(result).toBeHidden();
   await expect(button).toBeFocused();
@@ -1435,6 +1468,32 @@ test("Solo reabre o resultado pela barra inferior da mesa", async ({ page }) => 
   await page.keyboard.press("Enter");
   await expect(result).toBeVisible();
 });
+
+for (const limit of [3, 4] as const) {
+  test(`Solo mostra rodadas concluídas de um total de ${limit}`, async ({ page }) => {
+    prepareSolo();
+    if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw new Error("Solo ausente");
+    const mode = `rounds${limit}` as const;
+    const room = { ...loveRoom, options: { mode, brutal: false }, state: { ...loveRoom.state, mode } };
+    loveRoom = gameRoomSchema.parse(room);
+    await page.goto(`/jogos/solo?partida=${room.code}`);
+    const progress = (completed: number) => page.getByRole("img", { name: `${completed} de ${limit} rodadas concluídas` });
+    await expect(progress(0)).toHaveText(`0/${limit}`);
+    await expect.poll(() => roomWatches.some(watch => watch.code === room.code)).toBe(true);
+
+    loveRoom = gameRoomSchema.parse({
+      ...room, version: room.version + 1,
+      state: { ...room.state, phase: "summary", winners: [1], legalActions: [] },
+    });
+    sockets.emit("room", { room: loveRoom, frames: [], reset: false });
+    await expect(progress(1)).toHaveText(`1/${limit}`);
+
+    loveRoom = gameRoomSchema.parse({ ...room, version: room.version + 2, state: { ...room.state, round: 2 } });
+    sockets.emit("room", { room: loveRoom, frames: [], reset: false });
+    await expect(page.getByTestId("solo-table-scene").locator("[data-game-actions]")).toContainText("Vez de");
+    await expect(progress(1)).toHaveText(`1/${limit}`);
+  });
+}
 
 test("Solo em desenvolvimento permite intervenção e anúncio fora da vez sem expor mãos",async({page})=>{
  prepareSolo();
@@ -1531,6 +1590,9 @@ test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=
  await expect(cardArt).toBeVisible();
  await expect(cardArt).toHaveAttribute("draggable", "false");
  const deck = table.locator("[data-table-deck]");
+ await expect(deck).toHaveText("80");
+ await expect(deck.locator("[data-table-deck-count]")).toHaveCSS("bottom", "0px");
+ await expect(deck).toHaveAccessibleName("Comprar 4 cartas");
  const deckArt = deck.locator('img[src="/games/solo/card.png"]');
  await expect(deckArt).toBeVisible();
  await expect(deckArt).toHaveAttribute("draggable", "false");

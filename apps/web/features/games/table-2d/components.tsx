@@ -84,7 +84,11 @@ export function LocalCardHand({ className, ...props }: ComponentProps<typeof Car
 
 export function CardDeck({ count, children, label = "Baralho", className, ...props }: CardProps & { count: number }) {
   return <GameCard {...props} data-table-deck data-table-anchor="deck" label={label} className={className}>
-    {children ?? <span className="absolute inset-x-1 bottom-1 rounded bg-background/90 px-1 py-0.5 text-center text-xs font-semibold tabular-nums text-foreground">{count}</span>}
+    {children}
+    <span data-table-deck-count className={cn(
+      "pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-2 text-center font-bold leading-none tabular-nums text-foreground",
+      count >= 100 ? "text-[calc(var(--table-card-width)*0.5)]" : "text-[calc(var(--table-card-width)*0.75)]",
+    )}>{count}</span>
   </GameCard>;
 }
 

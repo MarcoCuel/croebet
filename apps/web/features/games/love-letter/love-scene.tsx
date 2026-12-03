@@ -143,7 +143,6 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
         <div className="flex items-center justify-center gap-2 sm:gap-4">
           <CardDeck count={view.deckCount} label={nextRound ? "Distribuir próxima rodada" : "Baralho"} className={shape} onChoose={nextRound}>
             {faces()}
-            <span className="absolute inset-x-1 bottom-1 rounded bg-background/90 text-center text-xs font-semibold tabular-nums">{view.deckCount}</span>
           </CardDeck>
           <TokenPile anchor="token-supply" label="Fichas de vitória" className={cn("block", reserveSize)}>
             {tableCoinPileOffsets.map(([x, y]) => <TableCoin key={`${x},${y}`} src={coinArtwork} className="max-sm:w-4"

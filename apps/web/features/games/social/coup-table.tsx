@@ -500,8 +500,6 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                 <div className="grid shrink-0 justify-items-center gap-1 font-medium">
                   <CardDeck count={court.deckCount} data-coup-deck className={cn(cardShape, "max-sm:justify-center max-sm:p-0")}>
                     <InfluenceArt />
-                    <div className={cn("relative z-2 opacity-60 max-sm:hidden")}>Baralho</div>
-                    <div className="relative z-2 -mb-4 text-8xl max-sm:mb-0 max-sm:text-lg max-sm:tabular-nums">{court.deckCount} </div>
                   </CardDeck>
                 </div>
                 <div className="grid shrink-0 justify-items-center gap-1 text-xs text-muted">

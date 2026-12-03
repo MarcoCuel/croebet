@@ -32,7 +32,9 @@ A [mesa 2D compartilhada](frontend-architecture.md#mesas-de-cartas-2d) apresenta
 
 No jogo ao vivo, revisões privadas contíguas do Socket.IO entram em uma fila curta de apresentação. Uma confirmação repetida mantém a animação atual. Reconexões, lacunas de versão e filas atrasadas retomam a partir da projeção confirmada. O servidor continua aplicando seus próprios tempos para bots. Os comandos podem ser enviados durante a animação quando a projeção exibida corresponde à última versão confirmada.
 
-Em cada assento, avatar, nome e contador com ícone de cartas ficam juntos e centralizados acima da mão. A mão local se agrupa por cor e, dentro do grupo, por valor crescente. Coringas sem cor ficam no fim. A área da mão local mantém as mesmas dimensões e o mesmo respiro nas bordas ao comprar ou descartar. As cartas se reorganizam no centro enquanto couberem. O espaçamento diminui até expor uma faixa mínima por carta. Mãos maiores rolam na horizontal, mantendo tamanho e acesso por toque e teclado.
+Os assentos e a lista lateral mostram um ícone com o número de cartas no modo de rodada única. Nos demais modos, mostram apenas os pontos atuais de cada jogador em `quaternary`. Junto ao descarte, um indicador mostra o limite da partida por pontos ou o progresso das rodadas concluídas, a partir de `0/3` ou `0/4`. Após a última jogada da partida, o modal compartilhado abre automaticamente e mostra a classificação, o total de pontos perdidos e a perda da última rodada por jogador.
+
+A mão local se agrupa por cor e, dentro do grupo, por valor crescente. Coringas sem cor ficam no fim. A área da mão local mantém as mesmas dimensões e o mesmo respiro nas bordas ao comprar ou descartar. As cartas se reorganizam no centro enquanto couberem. O espaçamento diminui até expor uma faixa mínima por carta. Mãos maiores rolam na horizontal, mantendo tamanho e acesso por toque e teclado.
 
 As mãos reveladas dos adversários usam a mesma sobreposição em qualquer contagem para deixar os valores e símbolos no canto visíveis. Se a mão não couber no assento, ela pode ser rolada na horizontal.
 
