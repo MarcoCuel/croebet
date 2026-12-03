@@ -1329,6 +1329,51 @@ test("Solo mantém a mesa em pílula, as ações abaixo da mão e os jogadores a
  expect((await players.boundingBox())!.y).toBeLessThan((await history.boundingBox())!.y);
 });
 
+test("Solo usa a mesma sobreposição legível nas mãos reveladas com 2, 3 ou 5 cartas", async ({ page }) => {
+ prepareSolo();
+ if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw new Error("Solo ausente");
+ const state = loveRoom.state;
+ loveRoom = gameRoomSchema.parse({
+  ...loveRoom,
+  status: "finished",
+  capacity: 4,
+  bots: 3,
+  state: {
+   ...state,
+   phase: "over",
+   winners: [0],
+   legalActions: [],
+   players: [
+    { ...state.players[0], hand: [], handCount: 0 },
+    ...[2, 3, 5].map((handCount, index) => ({
+     name: `Bot ${index + 1}`,
+     kind: "normal",
+     handCount,
+     points: handCount * 5,
+     hand: Array.from({ length: handCount }, (_, card) => ({
+      id: `bot-${index}-${card}`, kind: "number", number: 5, color: "red",
+     })),
+    })),
+   ],
+  },
+ });
+ await page.goto(`/jogos/solo?partida=${loveRoom!.code}`);
+ const table = page.getByTestId("solo-table-scene");
+ for (const [index, count] of [2, 3, 5].entries()) {
+  const hand = table.getByLabel(`Cartas de Bot ${index + 1}`, { exact: true });
+  const cards = hand.locator("[data-table-card]");
+  await expect(cards).toHaveCount(count);
+  await expect(cards.first()).toBeVisible();
+  const boxes = await cards.evaluateAll(elements => elements.map(element => {
+   const { x, width } = element.getBoundingClientRect();
+   return { x, width };
+  }));
+  for (let card = 1; card < boxes.length; card++) {
+   expect((boxes[card].x - boxes[card - 1].x) / boxes[card - 1].width).toBeCloseTo(0.44, 2);
+  }
+ }
+});
+
 test("Solo mantém a carta anterior no descarte e estabiliza a mão durante a jogada", async ({ page }) => {
  prepareSolo();
  if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw new Error("Solo ausente");

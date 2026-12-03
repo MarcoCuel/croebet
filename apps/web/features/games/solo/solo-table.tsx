@@ -114,7 +114,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     const player = view.players[seat];
     const cards = state.hands[seat];
     const visible = local ? cards.toSorted(compareSoloHandCards) : player.hand ? cards : cards.slice(-8);
-    const crowded = local || (!!player.hand && visible.length > 4);
+    const revealedOpponent = !local && player.hand !== null && visible.length > 0;
     return <PlayerSeat profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
       className="w-full"
       identityClassName="justify-center [contain:inline-size]"
@@ -124,16 +124,18 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
         <PlayingCardsFan className="size-4" aria-hidden="true" />
         <span>{player.handCount}<span className="sr-only"> {player.handCount === 1 ? "carta" : "cartas"}</span></span>
       </span>}>
-      <CardHand data-table-anchor={`hand:${seat}`} data-lenis-prevent={crowded || undefined} tabIndex={crowded && !local ? 0 : undefined}
-        aria-label={local ? "Sua mão" : `Cartas de ${player.name}`} crowded={crowded} stacked={!local && !crowded} count={visible.length}
+      <CardHand data-table-anchor={`hand:${seat}`} data-lenis-prevent={local || revealedOpponent || undefined} tabIndex={revealedOpponent ? 0 : undefined}
+        aria-label={local ? "Sua mão" : `Cartas de ${player.name}`} crowded={local} stacked={!local} count={visible.length}
         className={local ? "pointer-events-auto min-h-[calc(var(--table-card-width)*888/586+1rem)] max-w-full justify-center-safe overscroll-x-contain scroll-px-2"
-          : cn("min-h-9 max-w-full gap-0 [--table-hand-min-step:0.85rem]",
-            !crowded && "[--table-stack-overlap:calc(var(--table-card-width)*0.82)] max-sm:[--table-stack-overlap:calc(var(--table-card-width)*0.88)]")}>
+          : cn("min-h-9 max-w-full gap-0",
+            revealedOpponent
+              ? "justify-center-safe overflow-x-auto overscroll-x-contain [--table-stack-overlap:calc(var(--table-card-width)*0.56)]"
+              : "[--table-stack-overlap:calc(var(--table-card-width)*0.82)] max-sm:[--table-stack-overlap:calc(var(--table-card-width)*0.88)]")}>
         {visible.map(item => {
           const card = item.card;
           return <GameCard key={item.id} label={card && labels[card.id] || soloTableCardLabel(card)}
             onChoose={local && card && labels[card.id] ? () => choose(card.id) : undefined} disabled={busy} selected={local && card?.id === selected}
-            data-table-card={item.id} data-table-stacked={!local && !crowded || undefined} data-table-hidden={item.hidden || undefined} className={cardShape}>
+            data-table-card={item.id} data-table-stacked={!local || undefined} data-table-hidden={item.hidden || undefined} className={cardShape}>
             <SoloCardFaces card={card} />
           </GameCard>;
         })}
