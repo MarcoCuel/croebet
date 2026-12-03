@@ -2426,8 +2426,21 @@ test("Coup: declara a ação ao clicar na própria influência", async ({ page }
   await expect(duque).toHaveAttribute("aria-keyshortcuts", "I");
   await expect(capitao).toHaveAttribute("aria-keyshortcuts", "R");
 
-  await duque.click();
-  await expect.poll(() => gameCommands[0]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "tax" });
+  const refresh = Promise.withResolvers<void>();
+  await page.route(`**/api/v1/matches/${code}`, async route => {
+    await refresh.promise;
+    await route.fallback();
+  }, { times: 1 });
+  try {
+    await duque.click();
+    await expect.poll(() => gameCommands[0]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "tax" });
+    await expect(duque).toBeDisabled();
+    await expect(duque).toHaveCSS("opacity", "1");
+    await expect(capitao).toHaveCSS("opacity", "1");
+  } finally {
+    refresh.resolve();
+  }
+  await expect(capitao).toBeEnabled();
 
   const rest = (await capitao.boundingBox())!;
   await capitao.click();

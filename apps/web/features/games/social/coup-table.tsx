@@ -229,6 +229,7 @@ export function formatCoupHistory(message: string, player?: string): Pick<GameHi
 }
 
 const cardShape = "relative aspect-[586/888] w-(--coup-card-width) shrink-0 flex flex-col justify-between items-center pt-4 overflow-hidden rounded-lg [perspective:700px]";
+const ownCardButtonShape = cn(cardShape, "p-0 disabled:opacity-100");
 const influenceBorder = "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-contrast/15";
 const cardBack = "/games/coup/card.png";
 
@@ -463,7 +464,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
           const key = shortcut(choice.key);
           return (
             <GameCard key={index} label={role} aria-keyshortcuts={key} title={key ? `${role} (${shortcutLabel(key)})` : role} data-coup-hidden data-table-stacked inHand disabled={busy} onChoose={() => choose(choice)}
-              className={cn(cardShape, "p-0")}>
+              className={ownCardButtonShape}>
               <InfluenceArt role={role} />
             </GameCard>
           );
@@ -476,7 +477,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
           <GameCard key={index} label={label} aria-keyshortcuts={key} title={key ? `${label} (${shortcutLabel(key)})` : label}
             data-coup-hidden data-table-stacked inHand selected={playable.targeted ? playable.selected && targetPrompt?.cardIndex === index : undefined}
             disabled={busy} onChoose={() => playable.run?.(index)}
-            className={cn(cardShape, "p-0")}>
+            className={ownCardButtonShape}>
             <InfluenceArt role={role} />
           </GameCard>
         );
