@@ -17,6 +17,8 @@ O lobby oferece 3/5/8/10/15 minutos, 1/3/5/10 rodadas e papéis opcionais. O pad
 
 ## Participantes locais na sala compartilhada
 
+Salas da versão 3 ainda no lobby, sem snapshot de jogo e sem bots, passam à versão 4 quando a inclusão de uma pessoa local é confirmada na mesma transação. Configurações, participantes e convites são preservados. Salas mais antigas ou com bots recebem uma orientação para criar outra sala; partidas iniciadas não são convertidas.
+
 O modal **Convidar jogadores** também permite adicionar pessoas pelo nome no aparelho da conta conectada. Uma sala pode misturar três vagas em uma conta e outras três em perfis individuais. Cada pessoa ocupa uma vaga humana, com voto, acusação e pontuação próprios. Convidados locais usam registros `guest`, sem criar contas; o identificador público da vaga é o próprio id do participante, acompanhado de `localControllerId` e sem username de perfil. Eles seguem a presença da conta responsável e são removidos junto dela no lobby.
 
 Em contas compartilhadas, inclusive a vaga do titular, as identidades são consultadas uma vez por rodada. O servidor consome a consulta ao entregar a resposta: fechar, recarregar, reconectar ou fazer uma segunda requisição não devolve a carta. Se a conexão cair após a entrega, a consulta continua consumida. O contador persistido permite nova consulta na rodada seguinte. O sigilo presencial depende de cada pessoa consultar apenas a carta com seu nome.

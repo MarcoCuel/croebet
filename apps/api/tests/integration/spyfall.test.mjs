@@ -156,7 +156,16 @@ test("PostgreSQL Spyfall misto: três no aparelho, três perfis, consulta única
   }
   const [host]=actors;
   const lobby=await createMatch(pool,...host,{requestId:randomUUID(),game:"spyfall",capacity:6,development:true,options:{mode:"investigation",rounds:"3"}});
+  // An open lobby from the previous release must support the new explicit action.
+  await pool.query("update game_matches set rules_version=3 where id=$1",[lobby.id]);
   const localInput={commandId:randomUUID(),name:"Pessoa local A"};
+  await pool.query("update game_matches set rules_version=2 where id=$1",[lobby.id]);
+  await assert.rejects(addLocalSpyfallPlayer(pool,...host,lobby.code,localInput),{code:"LOCAL_PLAYERS_UNSUPPORTED"});
+  assert.equal((await pool.query("select rules_version from game_matches where id=$1",[lobby.id])).rows[0].rules_version,2);
+  await pool.query("update game_matches set rules_version=3,bots=1 where id=$1",[lobby.id]);
+  await assert.rejects(addLocalSpyfallPlayer(pool,...host,lobby.code,localInput),{code:"LOCAL_PLAYERS_UNSUPPORTED"});
+  assert.equal((await pool.query("select rules_version from game_matches where id=$1",[lobby.id])).rows[0].rules_version,3);
+  await pool.query("update game_matches set bots=0 where id=$1",[lobby.id]);
   await addLocalSpyfallPlayer(pool,...host,lobby.code,localInput);
   await addLocalSpyfallPlayer(pool,...host,lobby.code,localInput);
   await addLocalSpyfallPlayer(pool,...host,lobby.code,{commandId:randomUUID(),name:"Pessoa local B"});
@@ -167,6 +176,8 @@ test("PostgreSQL Spyfall misto: três no aparelho, três perfis, consulta única
   await assert.rejects(addLocalSpyfallPlayer(pool,...host,lobby.code,{commandId:randomUUID(),name:"Excesso"}),{code:"LOBBY_FULL"});
   for(const [id] of actors)await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')",[randomUUID(),lobby.id,id]);
   let room=(await getRoomSync(pool,host[0],lobby.code)).room;
+  assert.equal(room.rulesVersion,4);
+  assert.equal(room.capacity,6);
   assert.equal(room.participants.length,6);
   assert.equal(room.participants.filter(p=>p.localControllerId===host[0]).length,2);
   await lobbyAction(pool,...host,lobby.code,"start",{commandId:randomUUID(),expectedVersion:room.version});
@@ -200,6 +211,10 @@ test("PostgreSQL Spyfall misto: três no aparelho, três perfis, consulta única
   await act(host,0,"next");
   room=(await getRoomSync(pool,host[0],lobby.code)).room;assert.equal(room.state.round,2);
   assert.ok(room.state.investigation.localControls.every(c=>c.available));
+  await pool.query("update game_matches set rules_version=3 where id=$1",[lobby.id]);
+  await assert.rejects(addLocalSpyfallPlayer(pool,...host,lobby.code,{commandId:randomUUID(),name:"Pessoa tardia"}),{code:"LOBBY_CLOSED"});
+  assert.equal((await pool.query("select rules_version from game_matches where id=$1",[lobby.id])).rows[0].rules_version,3);
+  await pool.query("update game_matches set rules_version=4 where id=$1",[lobby.id]);
   await revealLocalSpyfallIdentity(pool,...host,lobby.code,{seat:1,round:2});
   const {rows:events}=await pool.query("select event from game_match_events where match_id=$1",[lobby.id]);
   assert.ok(events.every(({event})=>!event.state.notes.length && !event.state.investigation.localControls));

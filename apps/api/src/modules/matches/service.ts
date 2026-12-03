@@ -773,7 +773,7 @@ export async function advanceDeferredMatches(pool:Pool){
 export async function addLocalSpyfallPlayer(pool: Pool, actor: string, sessionHash: string, code: string, input: {commandId:string;name:string}) {
   return transaction(pool,actor,sessionHash,async client => {
     const {rows:[row]} = await client.query<Row>("select * from game_matches where code=$1 for update",[code]);
-    if(!row || row.game_slug!=="spyfall" || row.rules_version<4)throw new MatchError("NOT_FOUND",404,"Sala indisponível.");
+    if(!row || row.game_slug!=="spyfall")throw new MatchError("NOT_FOUND",404,"Sala indisponível.");
     await authorizeTest(client,row,actor);
     const people=(await participants(client,[row.id])).get(row.id) ?? [];
     if(!people.some(p=>p.userId===actor && !p.localControllerId))throw new MatchError("NOT_FOUND",404,"Entre na sala para adicionar pessoas neste aparelho.");
@@ -781,12 +781,16 @@ export async function addLocalSpyfallPlayer(pool: Pool, actor: string, sessionHa
     const receipt=await client.query("select payload_hash,response from game_match_commands where match_id=$1 and actor_id=$2 and command_id=$3",[row.id,actor,input.commandId]);
     if(receipt.rows[0]) { if(receipt.rows[0].payload_hash!==digest)throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Comando já utilizado."); return {ok:true as const}; }
     if(row.status!=="lobby")throw new MatchError("LOBBY_CLOSED",409,"Adicione pessoas antes de iniciar.");
+    // Version 3 has the same lobby options and no engine snapshot before start.
+    // Upgrade only when this explicit local-player action succeeds, under the room lock.
+    if(row.rules_version<4 && (row.rules_version!==3 || row.state!==null || row.bots!==0 || row.only_bots))throw new MatchError("LOCAL_PLAYERS_UNSUPPORTED",409,"Esta sala usa regras antigas ou bots. Crie uma nova sala sem bots para adicionar pessoas locais.");
+    if(row.rules_version===3)gameDefinitionForVersion("spyfall",4).options.parse(row.options);
     if(people.length+(await reservations(client,row.id)).length>=row.capacity)throw new MatchError("LOBBY_FULL",409,"Não há vagas na sala.");
     const name=input.name.trim();
     if(!name || name.length>40 || people.some(p=>p.displayName.toLocaleLowerCase()===name.toLocaleLowerCase()))throw new MatchError("INVALID_INPUT",400,"Use um nome diferente, com até 40 caracteres.");
     const used=new Set(people.map(p=>p.seat)); let seat=0; while(used.has(seat))seat++;
     await client.query("insert into game_match_players(match_id,seat,controller_id,name,kind) values($1,$2,$3,$4,'guest')",[row.id,seat,actor,name]);
-    await client.query("update game_matches set version=version+1,updated_at=clock_timestamp() where id=$1",[row.id]);
+    await client.query("update game_matches set rules_version=$2,version=version+1,updated_at=clock_timestamp() where id=$1",[row.id,row.rules_version===3 ? 4 : row.rules_version]);
     await client.query("insert into game_match_commands(match_id,actor_id,command_id,payload_hash,response) values($1,$2,$3,$4,$5)",[row.id,actor,input.commandId,digest,JSON.stringify({ok:true})]);
     await client.query("select pg_notify('croebet_matches',$1)",[JSON.stringify({kind:"room",code:row.code,directory:true,matches:true})]);
     return {ok:true as const};
