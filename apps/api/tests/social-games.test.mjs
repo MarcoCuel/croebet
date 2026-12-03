@@ -5,7 +5,6 @@ import { gameDriver as currentGameDriver, gameDriverForVersion } from "../dist/m
 import { socialIds, socialSettings, gameDefinitions, gameDefinitionForVersion, socialViewSchema } from "@croebet/shared";
 const gameDriver = id => {
   if (id === "spyfall") return gameDriverForVersion(id, 2);
-  if (id === "dixit") return gameDriverForVersion(id, 1);
   return currentGameDriver(id);
 };
 function setup(id, n = socialSettings[id].min, options = (id === "spyfall" ? gameDefinitionForVersion(id, 2) : gameDefinitions[id]).defaults) {
@@ -16,6 +15,7 @@ function setup(id, n = socialSettings[id].min, options = (id === "spyfall" ? gam
         kind: "human",
       })),
       options,
+      ...(id === "dixit" && { content: imageDeck() }),
     },
     "Pessoa 0",
   );
@@ -569,33 +569,6 @@ test("Coup: rouba as moedas do alvo eliminado depois de perder o desafio ao bloq
     assert.equal(state.phase, count === 2 ? "over" : "action");
   }
 });
-test("Dixit: três jogadores enviam cinco imagens, voto na própria imagem é recusado e a pontuação é conferível", () => {
-  let s = setup("dixit");
-  for (let j = 0; j < 5; j++) {
-    const a = gameDriver("dixit").projectFor(s, s.turn).choices[0];
-    s = act(s, "dixit", a.key, s.turn, j === 0 ? "Maré de papel" : undefined);
-  }
-  assert.equal(s.entries.length, 5);
-  assert.equal(s.phase, "vote");
-  const story = s.entries.findIndex((e) => e.seat === 0),
-    two = s.entries.findIndex((e) => e.seat === 1);
-  let own = s.entries.findIndex((e) => e.seat === s.turn);
-  assert.equal(
-    gameDriver("dixit").authorize(s, s.turn, {
-      type: "social-choice",
-      game: "dixit",
-      seat: s.turn,
-      key: "vote:" + own,
-    }),
-    false,
-  );
-  s = act(s, "dixit", "vote:" + story);
-  s = act(s, "dixit", "vote:" + two);
-  assert.deepEqual(
-    s.players.map((p) => p.score),
-    [3, 4, 0],
-  );
-});
 test("Secret Hitler: eleição especial volta à sucessão original, caos ignora o poder e terceiro ato habilita vitória eleitoral", () => {
   const id = "secret-hitler",
     d = gameDriver(id);
@@ -711,7 +684,7 @@ function voteOn(driver, state, seat, index) {
   return driver.apply(state, { type: "social-choice", game: "dixit", seat, key: `vote:${state.round}:${index}` });
 }
 
-test("Dixit v2: envio e voto simultâneos mantêm sigilo, rejeitam duplicatas e apuram uma vez", () => {
+test("Dixit: envio e voto simultâneos mantêm sigilo, rejeitam duplicatas e apuram uma vez", () => {
   const driver = currentGameDriver("dixit");
   let state = dixitSetup(3, 26);
   assert.throws(() => dixitSetup(3, 25), /Baralho insuficiente/);
@@ -751,6 +724,7 @@ test("Dixit v2: envio e voto simultâneos mantêm sigilo, rejeitam duplicatas e 
   assert.deepEqual(after.gallery.map(card => card.slot), before.gallery.map(card => card.slot));
   assert.deepEqual(after.gallery[answer].voters, [1]);
   assert.deepEqual(after.gains, [{ base: 3, bonus: 0 }, { base: 3, bonus: 1 }, { base: 0, bonus: 0 }]);
+  assert.deepEqual(state.players.map(player => player.score), [3, 4, 0]);
   assert.equal(driver.automatic(state), null);
   const expired = { ...state, revealDeadline: Date.now() - 1 };
   assert.equal(driver.automatic(expired), null);
@@ -781,7 +755,7 @@ test("Dixit v2: envio e voto simultâneos mantêm sigilo, rejeitam duplicatas e 
   assert.equal(driver.authorize(state, 2, second), false);
 });
 
-test("Dixit v2: unanimidade, nenhum acerto, empate e fim do monte para mesas de 3 a 6", () => {
+test("Dixit: unanimidade, nenhum acerto, empate e fim do monte para mesas de 3 a 6", () => {
   for (const [players, cardCount] of [[3, 26], [4, 28], [5, 35], [6, 42]]) {
     const driver = currentGameDriver("dixit");
     let state = gallery(driver, dixitSetup(players, cardCount, true));
@@ -805,7 +779,7 @@ test("Dixit v2: unanimidade, nenhum acerto, empate e fim do monte para mesas de 
   }
 });
 
-test("Dixit v2: bot joga enquanto pessoas escolhem e o placar encerra a partida após a revelação", () => {
+test("Dixit: bot joga enquanto pessoas escolhem e o placar encerra a partida após a revelação", () => {
   const driver = currentGameDriver("dixit");
   let state = dixitSetup(4, 42, true);
   state = driver.replace(state, 3);
