@@ -3665,14 +3665,16 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
     state = driver.apply(state, { type: "social-choice", game: "dixit", seat, key, ...(text && { text }) });
   };
   const scene = `/jogos/dixit?partida=${code}`;
-  await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/dixit/1.png", contentType: "image/png" }));
+  await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/dixit/card.png", contentType: "image/png" }));
   select(0, socialViewSchema.parse(driver.projectFor(state, 0)).choices[0].key, "Maré de papel");
   update(2);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(scene);
   const board = page.getByTestId("dixit-table");
   const hand = board.getByRole("list", { name: "Sua mão", exact: true });
+  await expect(board.locator("[data-dixit-hand-dock]")).toHaveCSS("position", "fixed");
   await expect(hand.getByRole("listitem")).toHaveCount(7);
+  await expect(board.getByRole("img", { name: "Uma carta enviada" }).locator("img")).toHaveAttribute("src", "/games/dixit/card.png");
   await expect(hand.getByRole("img").first()).toHaveJSProperty("complete", true);
   await expect.poll(() => hand.getByRole("img").first().evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
@@ -3690,6 +3692,8 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   select(2, socialViewSchema.parse(driver.projectFor(state, 2)).choices[0].key);
   update(4);
   await page.reload();
+  await expect(hand).toBeInViewport();
+  await expect(hand.getByRole("listitem")).toHaveCount(5);
   const cards = board.getByRole("list", { name: "Galeria da rodada" });
   await expect(cards.getByRole("listitem")).toHaveCount(5);
   await expect(cards.getByText("Sua carta")).toHaveCount(2);
@@ -3705,8 +3709,17 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.reload();
   await expect(cards.getByText("Carta da pista")).toBeVisible();
-  await board.getByRole("button", { name: "Pontos da rodada" }).click();
-  await expect(page.getByRole("dialog", { name: "Placar" }).getByRole("progressbar")).toHaveCount(3);
+  const anaGain = { name: "Pontos de Ana nesta rodada", exact: true };
+  await expect(cards.getByRole("group", anaGain)).toHaveCount(1);
+  await expect(cards.getByRole("group", anaGain)).toHaveText("+3+1");
+  const sidebar = page.locator("[data-game-table-aside]");
+  const scoreboard = sidebar.getByRole("region", { name: "Placar", exact: true });
+  await expect(scoreboard).toHaveClass(/\bbg-surface\b/);
+  await expect(sidebar.getByRole("complementary", { name: "Histórico da partida" })).toHaveClass(/\bbg-surface\b/);
+  await expect(scoreboard.getByRole("listitem")).toHaveCount(3);
+  await expect(scoreboard.getByRole("group", anaGain)).toHaveText("+3+1");
+  await expect(scoreboard.getByLabel("4 pontos no total")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Placar" })).toHaveCount(0);
 });
 
 
@@ -3724,7 +3737,7 @@ test("Dixit: admin seleciona mídia em lote, salva o rascunho e publica o baralh
     return { id: mediaId, name: `Nova carta ${index + 1}.png`, width: 1024, height: 1536, title: "", description: "",
       url: `/api/v1/media/${mediaId}.webp`, bytes: 10, createdAt: new Date().toISOString() };
   });
-  await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/dixit/1.png", contentType: "image/png" }));
+  await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/dixit/card.png", contentType: "image/png" }));
   await page.goto(`/admin/jogos/${matchId}`);
   const publish = page.getByRole("button", { name: "Publicar baralho", exact: true });
   await expect(publish).toBeDisabled();

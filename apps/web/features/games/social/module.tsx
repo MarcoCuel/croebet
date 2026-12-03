@@ -22,7 +22,7 @@ import { CoupCoinCount, CoupTable, formatCoupHistory } from "./coup-table";
 import { SpyfallGroupDesk } from "./spyfall-group-desk";
 import { SpyfallDesk } from "./spyfall-desk";
 import { DixitCard } from "./face";
-import { DixitTable } from "./dixit-table";
+import { DixitScoreboard, DixitTable } from "./dixit-table";
 
 const rules = {
   coup: [
@@ -86,7 +86,7 @@ function Players({ state, participants, ownSeat, playing, targeting }: {
     {state.players.map((player, seat) => {
       const coupSeat = state.coup?.seats[seat];
       return <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
-        current={playing && !state.investigation && (state.dixit ? state.phase === "clue" && state.dixit.storyteller === seat : state.turn === seat)} inactive={!player.active}
+        current={playing && !state.investigation && state.turn === seat} inactive={!player.active}
         compact={state.game === "coup" && state.players.length > 6} targeting={targeting}
         bot={!coupSeat && player.kind !== "human"}
         detail={!coupSeat && <>{seat === ownSeat && "Você · "}{player.detail}</>}
@@ -199,13 +199,14 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
       history={history} header={header} renderPlayers={renderPlayers} />;
   }
 
-  if (state.dixit) return <GameTableLayout aside={renderPlayers()} history={history}>
+  if (state.dixit) return <GameTableLayout history={history}
+    aside={<DixitScoreboard state={state} table={state.dixit} participants={participants} ownSeat={ownSeat} playing={playing} />}>
     <section aria-label="Mesa de Dixit" className="grid min-w-0 gap-3" data-testid="dixit-table">
       {header}
       {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
       <DixitTable key={state.round} state={state} table={state.dixit} participants={participants} ownSeat={ownSeat}
-        busy={busy} play={playing ? play : undefined} />
-      {resultControl && <GameActionBar contained>{resultControl}</GameActionBar>}
+        busy={busy} play={playing ? play : undefined}
+        resultControl={resultControl && <GameActionBar contained>{resultControl}</GameActionBar>} />
     </section>
   </GameTableLayout>;
 

@@ -35,7 +35,7 @@ O baralho e as influências usam as artes de cantos retos em `apps/web/public/ga
 
 ## Dixit
 
-O narrador escolhe uma carta e envia uma pista. Os demais enviam cartas em paralelo e votam na que acreditam ser a do narrador, sem votar nas próprias. São seis cartas na mão ou sete em mesas de três pessoas, em que cada adversário envia duas cartas juntas. Ao enviar, a mesa mostra os versos e o progresso por jogador. Na votação, as imagens embaralhadas aparecem sem autoria. A revelação mantém a ordem da galeria e mostra autores, votos e a pontuação separada do bônus.
+O narrador escolhe uma carta e envia uma pista. Os demais enviam cartas em paralelo e votam na que acreditam ser a do narrador, sem votar nas próprias. São seis cartas na mão ou sete em mesas de três pessoas, em que cada adversário envia duas cartas juntas. A mão fica fixa no rodapé em todas as etapas da partida. Ao enviar, a mesa usa `games/dixit/card.png` para as cartas de costas. Na votação, a galeria aparece sem autoria. A revelação mantém a ordem das cartas, destaca a carta da pista e mostra autores, votos e pontos ganhos. Na lateral, o painel compartilhado de jogadores mostra o total por jogador e diferencia os pontos da rodada em verde dos pontos pelos votos recebidos em roxo.
 
 Se parte da mesa acerta, o narrador e quem acertou ganham três pontos. Se todos ou ninguém acerta, os adversários recebem dois. Cada voto numa carta adversária rende um ponto a quem a enviou. A revelação dura 12 segundos em partidas com pessoas. Depois o narrador muda e a mesa repõe as mãos. A partida termina quando alguém chega a 30 pontos ou o monte não comporta a reposição completa. Vence a maior pontuação e empates compartilham a vitória.
 
