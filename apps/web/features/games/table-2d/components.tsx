@@ -121,7 +121,7 @@ export function PlayerSeat({ profile, seat, current, inactive, chosen, choose, t
     <div className={cn("flex w-full min-w-0 items-center justify-between gap-1 sm:gap-2", identityClassName)}>
       <div className="flex min-w-0 items-center gap-1 sm:gap-2">
         <ProfileAvatar profile={profile} className={cn(
-          "size-4 shrink-0 transition-[box-shadow,opacity] duration-300 motion-reduce:transition-none sm:size-7",
+          "size-6 shrink-0 transition-[box-shadow,opacity] duration-300 motion-reduce:transition-none sm:size-8",
           current && "ring-2 ring-brand", inactive && "opacity-50", avatarClassName,
         )} />
         {number && choose && <span className="shrink-0 text-xs text-muted tabular-nums">#{seat + 1}</span>}
