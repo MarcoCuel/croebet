@@ -70,6 +70,11 @@ function score(s: State) {
     return { base, bonus };
   });
   log(s, `A carta ${answer + 1} era de ${s.players[s.story].name}. ${hits} acerto(s).`);
+  const reason = endReason(s);
+  if (reason) {
+    finish(s, high(s), reason);
+    return;
+  }
   s.phase = "reveal";
   s.revealDeadline = s.manual ? null : Date.now() + revealMs;
 }
@@ -143,6 +148,7 @@ export const dixit: Rules<State> = {
     };
   },
   move: (s, seat, action, text) => {
+    // A final reveal saved before immediate settlement still needs its automatic step.
     if (action === "next") {
       const reason = endReason(s);
       if (!reason) throw Error("ILLEGAL_ACTION");

@@ -2139,11 +2139,13 @@ for (const moduleId of ["dixit", "secret-hitler", "spyfall"] as const) {
     });
     await page.goto(`/jogos/${moduleId}?partida=${code}`);
     const result = page.getByRole("dialog", { name: "Resultado da partida" });
+    const board = page.getByTestId(`${moduleId}-table`);
+    const showResult = board.locator("[data-game-actions]").getByRole("button", { name: "Ver resultado", exact: true });
+    if (moduleId === "dixit") await showResult.click();
     await expect(result).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(result).toBeHidden();
-    const board = page.getByTestId(`${moduleId}-table`);
-    await board.locator("[data-game-actions]").getByRole("button", { name: "Ver resultado", exact: true }).click();
+    await showResult.click();
     await expect(result).toBeVisible();
   });
 }
@@ -3681,7 +3683,7 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   const update = (version: number, seat = 1) => {
     loveRoom = gameRoomSchema.parse({
       id: matchId, code, game: "dixit", rulesVersion: driver.rulesVersion, version,
-      capacity: 3, options, hostId: id, development: true, status: "playing",
+      capacity: 3, options, hostId: id, development: true, status: driver.finished(state) ? "finished" : "playing",
       participants: [{ userId: id, username: "Admin", displayName: players[seat], avatarUrl: null, seat }],
       state: driver.projectFor(state, seat),
     });
@@ -3781,9 +3783,23 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   await expect(hand.getByRole("img").first()).toHaveJSProperty("complete", true);
   await expect.poll(() => hand.getByRole("img").first().evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  await hand.getByRole("button", { name: "Ampliar carta 1", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Carta 1" })).toBeVisible();
+  const zoom = hand.getByRole("button", { name: "Ampliar carta 1", exact: true });
+  await zoom.click();
+  const preview = page.getByRole("dialog", { name: "Carta 1" });
+  const previewImage = preview.getByRole("img");
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(preview.getByRole("heading", { name: "Carta 1" })).toHaveClass("sr-only");
+  await expect(previewImage).toHaveAttribute("src", (await chooseFirst.locator("img").getAttribute("src"))!);
+  await expect.poll(async () => (await previewImage.boundingBox())?.width).toBeGreaterThan(handWidth * 2);
+  await expect(previewImage).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await expect(zoom).toBeFocused();
+  await zoom.click();
+  await preview.getByRole("button", { name: "Fechar", exact: true }).click();
+  await expect(preview).toHaveCount(0);
+  await expect(chooseFirst).toHaveAttribute("aria-pressed", "false");
   const confirmPair = second.getByRole("button", { name: "Confirmar cartas", exact: true });
   const chooseSecond = second.getByRole("button", { name: /^Selecionar: Carta 2/ });
   await chooseFirst.click();
@@ -3843,6 +3859,10 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   await page.reload();
   await expect(hand).toHaveCount(0);
   await expect(cards.getByText("Carta da pista")).toBeVisible();
+  await cards.getByRole("button", { name: "Ampliar carta 1", exact: true }).click();
+  await expect(preview).toBeVisible();
+  await preview.click({ position: { x: 8, y: 200 } });
+  await expect(preview).toHaveCount(0);
   const voters = answerCard.getByRole("list", { name: "Votos recebidos" });
   await expect(voters.getByText("Ana", { exact: true })).toBeVisible();
   await expect(voters.locator('[data-slot="avatar"]')).toBeVisible();
@@ -3887,6 +3907,31 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   await page.reload();
   await expect(header.getByText("A próxima maré", { exact: true })).toBeVisible();
   await expect(actions.getByRole("status")).toHaveText("Escolha duas cartas para a pista");
+
+  for (const seat of [0, 2]) select(seat, socialViewSchema.parse(driver.projectFor(state, seat)).choices[0].key);
+  const finalAnswer = socialViewSchema.parse(driver.projectFor(state, 1)).dixit!.gallery.findIndex(card => card.own);
+  select(0, `vote:2:${finalAnswer}`);
+  await page.clock.install();
+  await expect.poll(() => roomWatches.some(watch => watch.code === code && watch.afterVersion === 7)).toBe(true);
+  select(2, `vote:2:${finalAnswer}`);
+  update(11, 0);
+  sendUpdate();
+
+  const result = page.getByRole("dialog", { name: "Resultado da partida" });
+  const showResult = actions.getByRole("button", { name: "Ver resultado", exact: true });
+  await expect(showResult).toBeVisible();
+  await expect(result).toBeHidden();
+  await showResult.click();
+  await expect(result).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.clock.fastForward(10_000);
+  await expect(result).toBeHidden();
+
+  await page.reload();
+  await expect(showResult).toBeVisible();
+  await expect(result).toBeHidden();
+  await page.clock.fastForward(10_000);
+  await expect(result).toBeVisible();
 });
 
 

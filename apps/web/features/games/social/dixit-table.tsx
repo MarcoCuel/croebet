@@ -1,12 +1,12 @@
 "use client";
 
 import Image from "next/image";
+import * as Dialog from "@radix-ui/react-dialog";
 import { Check, ChevronDown, ChevronUp, Expand, Trophy, X } from "lucide-react";
-import { useId, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode, type Ref } from "react";
 import type { DixitTable as TableView, SocialView } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
 import { Card as SurfaceCard } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,7 @@ import { dixitCardBack, DixitMotionForm } from "./dixit-motion";
 
 type Card = TableView["hand"][number];
 type GalleryCard = TableView["gallery"][number];
+type CardPreview = { card: Card; label: string; cardKey: string; trigger: HTMLButtonElement; source: HTMLImageElement };
 type BoardProps = {
   state: SocialView;
   table: TableView;
@@ -26,19 +27,97 @@ type BoardProps = {
   ownSeat?: number;
 };
 
-function Artwork({ card, alt, large = false }: { card: Card; alt: string; large?: boolean }) {
+function Artwork({ card, alt, imageRef, hidden }: { card: Card; alt: string; imageRef?: Ref<HTMLImageElement>; hidden?: boolean }) {
   return <Image src={`/api/v1/media/${card.mediaId}.webp`} alt={alt} width={480} height={720}
-    sizes={large ? "(max-width: 480px) 90vw, 460px" : "(max-width: 768px) 128px, 190px"} unoptimized
-    draggable={false} className="aspect-2/3 h-auto w-full rounded-[inherit] object-contain select-none" />;
+    ref={imageRef} loading={imageRef ? "eager" : undefined} unoptimized
+    draggable={false} className={cn("aspect-2/3 h-auto w-full rounded-[inherit] object-contain select-none", hidden && "opacity-0")} />;
+}
+
+function zoomTransform(from: DOMRect, to: DOMRect) {
+  return `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`;
+}
+
+function DixitCardPreview({ preview, onClose }: { preview: CardPreview; onClose: () => void }) {
+  const image = useRef<HTMLImageElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
+  const animations = useRef<Animation[]>([]);
+  const closing = useRef(false);
+
+  const mountImage = useCallback((art: HTMLImageElement | null) => {
+    if (!art) return;
+    image.current = art;
+    const from = preview.source.getBoundingClientRect();
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      animations.current = [
+        art.animate([{ transform: zoomTransform(from, art.getBoundingClientRect()) }, { transform: "none" }],
+          { duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }),
+        overlay.current!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "ease-out" }),
+      ];
+    }
+    return () => {
+      for (const animation of animations.current) animation.cancel();
+      image.current = null;
+    };
+  }, [preview]);
+
+  function close() {
+    if (closing.current) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      onClose();
+      return;
+    }
+    closing.current = true;
+    const art = image.current!;
+    const backdrop = overlay.current!;
+    const current = art.getBoundingClientRect();
+    const opacity = getComputedStyle(backdrop).opacity;
+    for (const animation of animations.current) animation.cancel();
+    const resting = art.getBoundingClientRect();
+    const source = preview.source.getBoundingClientRect();
+    const visibleSource = preview.source.isConnected && source.width > 0 && source.height > 0 &&
+      source.right > 0 && source.left < window.innerWidth && source.bottom > 0 && source.top < window.innerHeight;
+    const options = { duration: 220, easing: "ease-in-out", fill: "forwards" } as const;
+    const exit = art.animate([
+      { transform: zoomTransform(current, resting), opacity: 1 },
+      visibleSource ? { transform: zoomTransform(source, resting), opacity: 1 } : { opacity: 0 },
+    ], options);
+    animations.current = [exit, backdrop.animate([{ opacity }, { opacity: 0 }], options)];
+    exit.onfinish = onClose;
+  }
+
+  return <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
+    <Dialog.Portal>
+      <Dialog.Overlay ref={overlay} className="fixed inset-0 z-50 bg-black/90" data-lenis-prevent />
+      <Dialog.Content aria-describedby={undefined}
+        className="fixed inset-0 z-50 grid place-items-center overflow-hidden px-4 py-14 outline-none"
+        data-lenis-prevent
+        onClick={event => { if (event.target === event.currentTarget) close(); }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          preview.trigger.focus({ preventScroll: true });
+        }}>
+        <Dialog.Title className="sr-only">{preview.label}</Dialog.Title>
+        <div className="w-[min(100%,calc((100dvh-7rem)*2/3))] rounded-lg [&>img]:origin-top-left">
+          <Artwork card={preview.card} alt={preview.card.alt || preview.label} imageRef={mountImage} />
+        </div>
+        <Dialog.Close asChild>
+          <Button type="button" variant="flat" size="icon" aria-label="Fechar"
+            className="absolute top-[max(0.5rem,env(safe-area-inset-top))] right-[max(0.5rem,env(safe-area-inset-right))] text-white hover:bg-white/15 hover:text-white">
+            <X className="size-6" aria-hidden="true" />
+          </Button>
+        </Dialog.Close>
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>;
 }
 
 function RoundPoints({ gain, name }: { gain: TableView["gains"][number]; name: string }) {
   return <span role="group" aria-label={`Pontos de ${name} nesta rodada`}
-    className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums">
+    className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-white">
     {gain.base > 0 && <span aria-label={`+${gain.base} pontos da rodada`} title={`+${gain.base} pontos da rodada`}
-      className="rounded-full bg-tertiary px-1.5 text-tertiary-foreground">+{gain.base}</span>}
+      className="rounded-full bg-tertiary px-2">+{gain.base}</span>}
     {gain.bonus > 0 && <span aria-label={`+${gain.bonus} pontos pelos votos recebidos`} title={`+${gain.bonus} pelos votos recebidos`}
-      className="rounded-full bg-quaternary px-1.5 text-quaternary-foreground">+{gain.bonus}</span>}
+      className="rounded-full bg-quaternary px-2">+{gain.bonus}</span>}
     {gain.base + gain.bonus === 0 && <span className="text-muted">0</span>}
   </span>;
 }
@@ -74,7 +153,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   const [clue, setClue] = useState("");
   const [handOpen, setHandOpen] = useState(false);
   const [nextRoundOpen, setNextRoundOpen] = useState(false);
-  const [preview, setPreview] = useState<{ card: Card; label: string } | null>(null);
+  const [preview, setPreview] = useState<CardPreview | null>(null);
   const [round, setRound] = useState(state.round);
   if (round !== state.round) {
     setRound(state.round);
@@ -157,10 +236,15 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
     const confirmation = pending && (inGallery || card.slot === selected.at(-1)) ? choice : undefined;
     const editingClue = preparing && !!confirmation?.input;
     const correct = inGallery && revealed && card.author === table.storyteller;
-    const art = <Artwork card={card} alt={card.alt || label} />;
-    const zoom = () => setPreview({ card, label });
+    const cardKey = `${inGallery ? "gallery" : "hand"}:${card.slot}`;
+    const art = <Artwork card={card} alt={card.alt || label} hidden={preview?.cardKey === cardKey} />;
+    const zoom = (event: MouseEvent<HTMLButtonElement>) => {
+      const trigger = event.currentTarget;
+      const source = trigger.closest("[data-dixit-card]")?.querySelector("img");
+      if (source) setPreview({ card, label, cardKey, trigger, source });
+    };
 
-    return <div data-dixit-card={`${inGallery ? "gallery" : "hand"}:${card.slot}`} className={cn("group relative rounded-lg motion-safe:transition-transform",
+    return <div data-dixit-card={cardKey} className={cn("group relative rounded-lg motion-safe:transition-transform",
       pending && (editingClue ? "-translate-y-10" : "-translate-y-5"))}>
       <Button type="button" variant="flat" disabled={canSelect && busy} onClick={canSelect ? () => inGallery ? setVote(vote === index ? null : index) : selectCard(card.slot) : zoom}
         aria-label={canSelect ? `${inGallery ? "Selecionar voto" : "Selecionar"}: ${label}${card.alt ? `, ${card.alt}` : ""}` : `Ampliar ${label.toLowerCase()}`}
@@ -172,7 +256,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
       {canSelect && <Button type="button" size="icon" variant="secondary" aria-label={`Ampliar ${label.toLowerCase()}`}
         className="absolute right-1.5 bottom-1.5 size-7 bg-background/90 text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
         onClick={zoom}><Expand className="size-3.5" aria-hidden="true" /></Button>}
-      {inGallery && !revealed && card.own && <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-md bg-background/90 px-1.5 py-0.5 text-xs">Sua carta</span>}
+      {inGallery && !revealed && card.own && <span className="pointer-events-none absolute bottom-2 left-2 rounded-xl bg-contrast/12 backdrop-blur-lg p-2 text-xs">Sua carta</span>}
       {inGallery && revealed && !!card.voters?.length && <ul aria-label="Votos recebidos"
         className="pointer-events-none absolute inset-x-0 bottom-0 grid gap-1 rounded-b-[inherit] bg-linear-to-t from-black/85 to-transparent px-2 pt-5 pb-2 text-xs font-semibold text-white">
         {card.voters.map(seat => <li key={seat} className="flex min-w-0 items-center gap-1.5">
@@ -186,7 +270,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
           className="mx-auto w-[calc(100%-1rem)] rounded-none border-b-2 border-b-foreground/60 bg-transparent px-1 text-center" />}
         <div className="flex justify-center gap-2">
           {confirmation && <Button type="submit" variant="secondary" size="icon" aria-label={confirmLabel} title={confirmLabel}
-            disabled={busy || (!!confirmation.input && !clue.trim())} className="rounded-full bg-tertiary text-tertiary-foreground hover:bg-tertiary/80">
+            disabled={busy || (!!confirmation.input && !clue.trim())} className="rounded-full bg-terti2 hover:bg-tertiary/80">
             <Check className="size-5" aria-hidden="true" />
           </Button>}
           <Button variant="destructive" size="icon" aria-label={`Cancelar seleção da carta ${index + 1}`} title="Cancelar seleção"
@@ -301,11 +385,6 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
         </div> : <div className="mx-auto w-fit max-w-full min-w-0 px-2">{hand}</div>}
       </div>}
     </DixitMotionForm>
-    <Dialog open={preview !== null} onOpenChange={open => { if (!open) setPreview(null); }}>
-      <DialogContent aria-describedby={undefined} className="w-[min(32rem,calc(100%-2rem))]">
-        <DialogTitle>{preview?.label}</DialogTitle>
-        {preview && <div className="mx-auto w-[min(100%,48dvh)] rounded-xl"><Artwork card={preview.card} alt={preview.card.alt || preview.label} large /></div>}
-      </DialogContent>
-    </Dialog>
+    {preview && <DixitCardPreview preview={preview} onClose={() => setPreview(null)} />}
   </>;
 }

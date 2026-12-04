@@ -767,21 +767,26 @@ test("Dixit: unanimidade, nenhum acerto, empate e fim do monte para mesas de 3 a
     for (const seat of state.players.keys()) {
       if (seat !== state.story) state = driver.apply(state, dixitAction(driver, state, seat));
     }
-    for (const seat of state.players.keys()) {
-      if (seat !== state.story) state = voteOn(driver, state, seat, state.entries.findIndex(entry => entry.seat !== seat && entry.seat !== state.story));
+    const votes = state.players.flatMap((_, seat) => seat === state.story ? [] : [{
+      seat, vote: state.entries.findIndex(entry => entry.seat !== seat && entry.seat !== state.story),
+    }]);
+    for (const [seat, player] of state.players.entries()) {
+      const bonus = votes.filter(({ vote }) => state.entries[vote].seat === seat).length;
+      player.score = seat === state.story ? 7 : 5 - bonus;
     }
+    for (const { seat, vote } of votes) state = voteOn(driver, state, seat, vote);
     assert.equal(state.gains[state.story].base, 0);
     assert.ok(state.gains.every((gain, seat) => seat === state.story || gain.base === 2));
-    state.players.forEach(player => { player.score = 7; });
-    state = driver.apply(state, driver.automatic(state));
     assert.ok(driver.finished(state));
+    assert.equal(state.revealDeadline, null);
+    assert.deepEqual(state.players.map(player => player.score), Array(players).fill(7));
     assert.deepEqual(driver.project(state).winners, state.players.map((_, seat) => seat));
   }
 });
 
-test("Dixit: bot joga enquanto pessoas escolhem e o placar encerra a partida após a revelação", () => {
+test("Dixit: bot joga enquanto pessoas escolhem e a meta encerra a partida no último voto", () => {
   const driver = currentGameDriver("dixit");
-  let state = dixitSetup(4, 42, true);
+  let state = dixitSetup(4, 42);
   state = driver.replace(state, 3);
   state.players[0].score = 28;
   state = driver.apply(state, dixitAction(driver, state, 0, 0, "Um lugar esquecido"));
@@ -794,10 +799,13 @@ test("Dixit: bot joga enquanto pessoas escolhem e o placar encerra a partida ap�
   const answer = state.entries.findIndex(entry => entry.seat === 0);
   state = voteOn(driver, state, 1, answer);
   state = voteOn(driver, state, 2, state.entries.findIndex(entry => entry.seat === 1));
-  state = voteOn(driver, state, 3, answer);
   assert.equal(driver.finished(state), false);
-  assert.equal(state.phase, "reveal");
+  state = voteOn(driver, state, 3, answer);
+  assert.equal(driver.finished(state), true);
   assert.equal(state.players[0].score, 31);
-  state = driver.apply(state, driver.automatic(state));
-  assert.deepEqual(driver.project(state).winners, [0]);
+  assert.equal(driver.automatic(state), null);
+  const final = driver.project(state);
+  assert.deepEqual(final.winners, [0]);
+  assert.deepEqual(final.dixit.gallery[answer].voters, [1, 3]);
+  assert.equal(final.dixit.nextStoryteller, undefined);
 });

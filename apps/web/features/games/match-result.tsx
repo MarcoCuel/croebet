@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { GameRoom } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,14 @@ export function MatchResult({ room, result, onReplay }: {
   result: GameResultSummary;
 }) {
   const router = useRouter();
-  const [dismissed, setDismissed] = useState(false);
+  const [dialog, setDialog] = useState<"waiting" | "open" | "closed">(room.game === "dixit" ? "waiting" : "open");
+  useEffect(() => {
+    if (dialog !== "waiting" || room.status !== "finished") return;
+    const timer = window.setTimeout(() => setDialog(current => current === "waiting" ? "open" : current), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [dialog, room.status]);
   if (room.status !== "finished") return null;
-  return <Dialog open={!dismissed} onOpenChange={open => setDismissed(!open)}>
+  return <Dialog open={dialog === "open"} onOpenChange={open => setDialog(open ? "open" : "closed")}>
       <DialogTrigger asChild><Button>Ver resultado</Button></DialogTrigger>
       <DialogContent
         className="max-h-[85dvh] w-[min(36rem,calc(100%-2rem))] overflow-visible"
