@@ -93,7 +93,7 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
       select id, 'Nova carta', 1024, 1536, 1, 'ready' from unnest($1::uuid[]) as id`, [[nextId, draftOnlyId, finalId]]);
     const replacement = { mediaId: nextId, alt: "Nova arte" };
     const draft = await saveDixitDeck(pool, ...host, gameId, {
-      revision: editor.revision, cards: [...dixitCards, replacement, { mediaId: draftOnlyId, alt: "" }], publish: false,
+      revision: editor.revision, cards: [...dixitCards, { mediaId: draftOnlyId, alt: "" }], publish: false,
     });
     const removed = dixitCards[0].mediaId;
     const usages = await readMediaUsages(pool, [removed, draftOnlyId]);
