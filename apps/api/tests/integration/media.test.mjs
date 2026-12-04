@@ -55,7 +55,7 @@ test('PostgreSQL: upload, exclusão com desvinculação e limpeza com retentativ
   const globalSeo=await readSeo(pool);
   const seo=await saveSeo(pool,admin.id,admin.hash,{...globalSeo,...imageSeo,home:{...globalSeo.home,...imageSeo}});
   const keep={id:randomUUID(),type:'custom',label:'Outro destino',newTab:false,url:`https://example.com/?img=${item.url}`};
-  const remove={...keep,id:randomUUID(),url:item.url};
+  const remove={...keep,id:randomUUID(),label:'Remover',url:item.url};
   const menu=await saveMenu(pool,admin.id,admin.hash,'main',{version:previousMenu.version,items:[...previousMenu.items,remove,keep]});
   const [usage] = await readMediaUsages(pool, [item.id]);
   assert.deepEqual(new Set(usage.labels), new Set([
