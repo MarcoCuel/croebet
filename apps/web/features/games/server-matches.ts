@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { matchCodeSchema, gameRoomSchema, matchListSchema, lobbyListSchema, type GameRoom, type MatchSummary, type Lobby, type LobbyList, gameReplaySchema, type GameId } from "@croebet/shared";
 
@@ -39,7 +39,7 @@ export async function getInitialMatches(code: string | undefined, game?:GameId):
 }
 
 /** Resolve development links before rendering, including public spectator views. */
-export async function getInitialTestRoom(code: string): Promise<GameRoom | null> {
+export async function getInitialTestRoom(code: string, gamePath: string): Promise<GameRoom | null> {
   const jar = await cookies();
   const cookie = jar.get("__Host-croebet-session") ?? jar.get("croebet-session");
   let response: Response;
@@ -49,7 +49,8 @@ export async function getInitialTestRoom(code: string): Promise<GameRoom | null>
       cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000),
     });
   } catch { return null; }
-  if (response.status === 401 || response.status === 404) notFound();
+  if (response.status === 404) redirect(gamePath);
+  if (response.status === 401) notFound();
   if (!response.ok) return null;
   const parsed = gameRoomSchema.safeParse(await response.json().catch(() => null));
   return parsed.success ? parsed.data : null;

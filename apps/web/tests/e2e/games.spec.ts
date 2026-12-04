@@ -665,6 +665,17 @@ test("código de partida inválido do Dixit redireciona para a página do jogo",
   await expect(page.getByRole("main").getByRole("heading", { name: "Dixit", exact: true }).first()).toBeAttached();
 });
 
+test("link de teste cancelado do Dixit redireciona para a página do jogo", async ({ page }) => {
+  upcoming = { ...game, id: matchId, moduleId: "dixit", slug: "dixit", name: "Dixit" };
+
+  // A API responde 404 ao consultar uma partida abandonada.
+  const response = await page.goto("/jogos/dixit?partida=04EDF26995FC&teste=1");
+
+  expect(response?.status()).toBe(200);
+  await expect(page).toHaveURL("/jogos/dixit");
+  await expect(page.getByRole("main").getByRole("heading", { name: "Dixit", exact: true }).first()).toBeAttached();
+});
+
 test("URL do modo dev retorna 404 para jogador comum antes de renderizar o lobby",async({page})=>{
  sessionRole="user";
  const response=await page.goto("/jogos/flip7?teste=1");

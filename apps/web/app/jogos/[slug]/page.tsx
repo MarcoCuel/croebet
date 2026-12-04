@@ -24,7 +24,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 }
 async function renderTestGame(game: GameRecord, code?: string) {
   const [room, rankings] = await Promise.all([
-    code ? getInitialTestRoom(code) : null,
+    code ? getInitialTestRoom(code, gameUrl(encodeURIComponent(game.slug))) : null,
     getGameDefinition(game.moduleId ?? game.slug)?.ranked === false ? undefined : getGameRankings(game),
   ]);
   if (code && !room) return <PageShell><ManagementUnavailable /></PageShell>;
