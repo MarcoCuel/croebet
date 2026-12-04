@@ -6,7 +6,7 @@ import { PlayerTargetButton, type PlayerTargetSelection } from "./player-target-
 
 export function GamePlayersPanel({ children, header, footer, className, label = "Jogadores da mesa", role }: { children: ReactNode; header?: ReactNode; footer?: ReactNode; className?: string; label?: string; role?: "group" }) {
   return <section aria-label={label} role={role}
-    className={cn("min-w-0 shrink-0 overflow-y-auto overscroll-contain rounded-panel bg-surface p-2", className)} data-lenis-prevent>
+    className={cn("min-w-0 shrink-0 overflow-y-auto overscroll-contain rounded-panel", className)} data-lenis-prevent>
     {header}
     <ul className="min-w-0 space-y-1">{children}</ul>
     {footer}

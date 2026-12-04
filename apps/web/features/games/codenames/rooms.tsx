@@ -153,7 +153,7 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
       {view && replayCode === view.code ? <GameReplay key={replayCode} game={game} code={replayCode} room={view} onClose={() => setReplayCode(null)} />
         : view?.status === "playing" ? <CodenamesTable key={view.code} game={game} room={view} viewerId={userId}
           busy={busy || !connected} play={play} chooseTeam={chooseTeam} controls={roomControls} exit={exit} audio={audio} resultControl={join} />
-        : <GameTableLayout alwaysShowSidebars leftAside={waitingTeam("brand")} aside={waitingTeam("secondary")}>
+        : <GameTableLayout alwaysShowSidebars centerWidth="66rem" leftAside={waitingTeam("brand")} aside={waitingTeam("secondary")}>
           <div className="grid min-h-[40dvh] content-center justify-items-center gap-4">
             <h1 className="text-3xl font-semibold">{options?.name}</h1>
             {winner && <p role="status" className="font-semibold">{teamLabels[winner]} venceu a rodada</p>}

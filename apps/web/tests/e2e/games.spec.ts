@@ -4426,6 +4426,7 @@ test("Codenames abre uma sala vazia, inicia e reinicia o tabuleiro no mesmo ende
   await expect(page.locator("[data-word-card]")).toHaveCount(0);
   const red = page.locator("[data-game-table-left-aside]").getByRole("region", { name: "Equipe Vermelha" });
   const blue = page.locator("[data-game-table-aside]").getByRole("region", { name: "Equipe Azul" });
+  await expect(page.getByRole("heading", { name: /^Equipe (Azul|Vermelha)$/ })).toHaveCount(0);
   await expect(red.getByRole("button", { name: "Entrar na Equipe Vermelha" })).toBeVisible();
   if (!isMobile) {
     const [left, center, right] = await Promise.all([red.boundingBox(), page.getByLabel("Tempo para palpites").boundingBox(), blue.boundingBox()]);
@@ -4493,16 +4494,17 @@ test("Codenames deixa entrar, trocar de equipe e voltar a assistir com a pista j
   await blue.getByRole("button", { name: "Entrar na Equipe Azul" }).click();
   await expect(blue.getByRole("link", { name: "Admin" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(25);
+  await expect(page.getByRole("status").filter({ hasText: "Selecione as palavras relacionadas à pista" })).toBeVisible();
   await red.getByRole("button", { name: "Trocar de equipe para Equipe Vermelha" }).click();
   await expect(red.getByRole("link", { name: "Admin" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(0);
   await red.getByRole("button", { name: "Sair da equipe e assistir" }).click();
   await expect(blue.getByRole("button", { name: "Entrar na Equipe Azul" })).toBeEnabled();
-  await expect(page.getByText("Cozinha", { exact: true })).toBeVisible();
+  await expect(page.locator("[data-codenames-clue-bar]").getByText("Cozinha", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/partida=123456789ABC$/);
 });
 
-test("Codenames apresenta pista e permissões de mestre, agente e espectador", async ({ page }, testInfo) => {
+test("Codenames apresenta pista e permissões de mestre, agente e espectador", async ({ page, isMobile }, testInfo) => {
   upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Codenames" };
   const people = [
     { userId: id, username: "Admin", displayName: "Mestre", avatarUrl: null, seat: 0 },
@@ -4518,40 +4520,79 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   wordBoard = gameMatchSchema.parse({ ...common, id: crypto.randomUUID(), code: "ABCDEF123456", status: "playing", state: projectBoard(wordState, 0), version: 3 });
   await page.goto("/jogos/codenames?partida=123456789ABC");
   await expect(page.getByRole("status").filter({ hasText: "Envie uma pista para sua equipe" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(0);
-  await expect(page.locator('[data-word-card]:enabled')).toHaveCount(0);
-  const bar = page.locator("[data-codenames-clue-bar]");
-  const before = await bar.boundingBox();
-  await page.getByRole("textbox", { name: "Pista", exact: true }).fill("Cozinha");
-  await page.getByRole("combobox", { name: "Associações" }).selectOption("2");
-  await page.getByRole("button", { name: "Enviar pista" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Sua equipe está escolhendo" })).toBeVisible();
-  await expect(bar.getByText("Cozinha", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Passar a vez" })).toHaveCount(0);
-  expect((await bar.boundingBox())!.height).toBe(before!.height);
   const show = (seat: number | null) => {
     wordBoard = gameMatchSchema.parse({ ...wordBoard, state: projectBoard(wordState!, seat), version: wordBoard!.version + 1 });
     sockets.emit("room", { room: wordRoom, board: wordBoard, frames: [], reset: true });
   };
   show(1);
-  await expect(page.getByRole("status").filter({ hasText: "Escolha as palavras relacionadas" })).toBeVisible();
+  const waitingForClue = page.getByRole("status").filter({ hasText: "deve dar a pista" });
+  await expect(waitingForClue.getByText("Mestre", { exact: true })).toBeVisible();
+  await expect(waitingForClue.locator("[data-slot=avatar]")).toBeVisible();
+  const wordCards = page.locator("[data-word-card]");
+  await expect(page.locator('[data-word-card]:enabled')).toHaveCount(0);
+  show(0);
+  const bar = page.locator("[data-codenames-clue-bar]");
+  const quantity = bar.getByRole("combobox", { name: "Associações" });
+  await expect(quantity).toHaveValue("1");
+  await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(0);
+  const before = await bar.boundingBox();
+  const firstFace = wordCards.first().locator("[data-slot=card]");
+  await expect(firstFace).toHaveCSS("box-shadow", /\b(?:6|8)px inset\b/);
+  if (!isMobile) {
+    const restingShadow = await firstFace.evaluate(element => getComputedStyle(element).boxShadow);
+    await wordCards.first().hover();
+    await expect(firstFace).not.toHaveCSS("box-shadow", restingShadow);
+  }
+  await wordCards.first().click();
+  await wordCards.nth(1).click();
+  await expect(quantity).toHaveValue("2");
+  await expect(wordCards.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(firstFace).toHaveClass(/\binset-ring-tertiary\b/);
+  await wordCards.first().click();
+  await expect(wordCards.first()).toHaveAttribute("aria-pressed", "false");
+  await expect(quantity).toHaveValue("1");
+  await wordCards.nth(1).click();
+  await expect(quantity).toHaveValue("0");
+  await quantity.selectOption("unlimited");
+  await expect(quantity).toHaveValue("unlimited");
+  await wordCards.nth(1).click();
+  await wordCards.nth(2).click();
+  await expect(quantity).toHaveValue("2");
+  await page.getByRole("textbox", { name: "Pista", exact: true }).fill("Cozinha");
+  await page.getByRole("button", { name: "Enviar pista" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Sua equipe está escolhendo" })).toBeVisible();
+  await expect(bar.getByText("Cozinha", { exact: true })).toBeVisible();
+  await expect(bar.getByLabel("Associações")).toHaveText("2");
+  await expect(page.locator('[data-word-card][aria-pressed="true"]')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Passar a vez" })).toHaveCount(0);
+  expect((await bar.boundingBox())!.height).toBe(before!.height);
+  show(1);
+  await expect(page.getByRole("status").filter({ hasText: "Selecione as palavras relacionadas" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(25);
   wordState = playBoard(wordState!, 1, { game: "codenames", type: "word-signal", turn: 1, cell: 0 }, 1);
   show(1);
   await expect(page.getByRole("status").filter({ hasText: "Confirme sua escolha" })).toBeVisible();
   show(3);
-  await expect(page.getByRole("status").filter({ hasText: "Aguardando a equipe adversária" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "A equipe adversária está escolhendo as palavras" })).toBeVisible();
+  const guestSeat = wordState!.players.length;
+  wordState = changeBoardMember(wordState!, guestSeat, "Visitante");
+  wordState = changeBoardMember(wordState, guestSeat, null);
   show(null);
+  await expect(page.getByRole("status").filter({ hasText: "Palpites em andamento" })).toBeVisible();
   await expect(page.locator('[data-word-card][data-identity="hidden"]')).toHaveCount(25);
   await expect(page.locator('[data-word-card]:enabled')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Passar a vez" })).toHaveCount(0);
   await expect(bar.getByText("Cozinha", { exact: true })).toBeVisible();
+  const history = page.getByRole("complementary", { name: "Histórico da partida" });
+  await expect(history.getByRole("listitem")).toHaveCount(1);
+  await expect(history.getByText("Cozinha", { exact: true })).toBeVisible();
   await page.locator("[data-word-board]").evaluate(async element => { await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)); });
   await page.screenshot({ path: testInfo.outputPath("codenames-spectator.png"), fullPage: true });
 });
 
 test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitário", async ({ page, isMobile }) => {
+  if (!isMobile) await page.setViewportSize({ width: 1920, height: 900 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Codenames" };
   const options = { mode: "codenames", name: "Mesa de palavras" };
@@ -4582,8 +4623,17 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   const red = page.locator("[data-game-table-left-aside]").getByRole("region", { name: "Equipe Vermelha" });
   const blue = page.locator("[data-game-table-aside]").getByRole("region", { name: "Equipe Azul" });
   await expect(red).toBeVisible();
-  await expect(red).toHaveClass(/\bbg-brand\b/);
-  await expect(blue).toHaveClass(/\bbg-secondary\b/);
+  for (const [team, color] of [[red, "brand"], [blue, "secondary"]] as const) {
+    const agents = team.getByRole("region", { name: "Agentes" });
+    const count = team.getByRole("img", { name: /^\d+ palavras restantes$/ });
+    const masters = team.getByRole("region", { name: "Mestres-espiões" });
+    for (const piece of [agents, count, masters]) await expect(piece).toHaveClass(new RegExp(`\\bbg-${color}\\b`));
+    await expect(count).toHaveText(/^\d+$/);
+    await expect(team.getByText("Palavras restantes", { exact: true })).toHaveCount(0);
+    const [top, middle, bottom] = await Promise.all([agents.boundingBox(), count.boundingBox(), masters.boundingBox()]);
+    expect(top!.y + top!.height).toBeLessThan(middle!.y);
+    expect(middle!.y + middle!.height).toBeLessThan(bottom!.y);
+  }
   const ambient = page.locator("[data-codenames-ambient]");
   await expect(ambient).toHaveAttribute("data-codenames-ambient", "secondary");
   await expect(blue.getByRole("region", { name: "Agentes" }).getByRole("link", { name: "Agente" })).toBeVisible();
@@ -4591,6 +4641,13 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await expect(blue.getByRole("button", { name: "Sair da equipe e assistir" })).toBeVisible();
   if (!isMobile) {
     const [left, center, right] = await Promise.all([red.boundingBox(), board.boundingBox(), blue.boundingBox()]);
+    expect(center!.width).toBeLessThanOrEqual(1056);
+    expect(Math.abs(center!.x - (left!.x + left!.width) - (right!.x - (center!.x + center!.width)))).toBeLessThanOrEqual(1);
+    const layout = (await page.locator("[data-game-table-layout]").boundingBox())!;
+    const leftGap = center!.x - (left!.x + left!.width);
+    const rightGap = right!.x - (center!.x + center!.width);
+    expect(Math.abs(left!.x - layout.x - leftGap)).toBeLessThanOrEqual(20);
+    expect(Math.abs(layout.x + layout.width - (right!.x + right!.width) - rightGap)).toBeLessThanOrEqual(20);
     expect(left!.x + left!.width).toBeLessThan(center!.x);
     expect(center!.x + center!.width).toBeLessThan(right!.x);
     expect(Math.abs(left!.y - center!.y)).toBeLessThanOrEqual(1);
@@ -4599,6 +4656,7 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
     const bar = await page.locator("[data-codenames-clue-bar]").boundingBox();
     expect(Math.abs(bar!.width - center!.width)).toBeLessThanOrEqual(1);
     expect(bar!.y).toBeGreaterThan(center!.y + center!.height);
+    expect(Math.abs(page.viewportSize()!.height - (bar!.y + bar!.height) - 16)).toBeLessThanOrEqual(1);
     await expect(board.locator("[data-word-card]").first().locator("[data-slot=card]")).toBeVisible();
     await page.getByRole("button", { name: "Opções da partida" }).click();
     await page.getByRole("button", { name: "Esconder barra lateral" }).click();
@@ -4607,6 +4665,7 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
       const [panel, grid] = await Promise.all([red.boundingBox(), board.boundingBox()]);
       return Math.abs(panel!.y - grid!.y);
     }).toBeLessThanOrEqual(1);
+    await expect(board).toHaveCSS("width", "1056px");
     await page.getByRole("button", { name: "Opções da partida" }).click();
     await page.getByRole("button", { name: "Mostrar barra lateral" }).click();
     await page.keyboard.press("Escape");
@@ -4619,7 +4678,12 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   const wordLabel = board.getByRole("button", { name: ownWord, exact: true }).locator("[data-word-label]");
   await expect(wordLabel).toHaveCSS("text-transform", "uppercase");
   await expect(wordLabel).toHaveCSS("color", "rgb(255, 255, 255)");
-  await expect(page.getByText("Cozinha", { exact: true })).toBeVisible();
+  const history = page.getByRole("complementary", { name: "Histórico da partida" });
+  const historyEntries = history.getByRole("listitem");
+  await expect(historyEntries).toHaveCount(1);
+  await expect(historyEntries.first().getByRole("link", { name: "Mestre" })).toBeVisible();
+  await expect(historyEntries.first().getByText("Cozinha", { exact: true })).toBeVisible();
+  await expect(historyEntries.first().getByLabel("Associações")).toHaveText("2");
   await expect(page.getByRole("button", { name: "Passar a vez" })).toBeDisabled();
   const initialCard = await board.getByRole("button", { name: ownWord, exact: true }).locator("..").boundingBox();
   await board.getByRole("button", { name: ownWord, exact: true }).click();
@@ -4637,6 +4701,7 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   expect(confirmBox!.x).toBeGreaterThan(signalBox!.x);
   await confirmation.click();
   await expect(board.locator('[data-revealed="true"]')).toHaveCount(1);
+  await expect(historyEntries).toHaveCount(1);
   const revealed = board.getByRole("button", { name: `${ownWord} · Equipe Azul` });
   await expect(revealed).toBeVisible();
   const revealedBox = await revealed.locator("..").boundingBox();
@@ -4656,7 +4721,9 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   wordBoard = gameMatchSchema.parse({ ...wordBoard, version: wordBoard!.version + 1, state: projectBoard(wordState, 0) });
   sockets.emit("room", { room: wordRoom, board: wordBoard, frames: [], reset: true });
   const assassin = wordState.cards.find(card => card.identity === "assassin")!.word;
-  await expect(page.getByText("Viagem", { exact: true })).toBeVisible();
+  await expect(historyEntries).toHaveCount(2);
+  await expect(historyEntries.first().getByText("Viagem", { exact: true })).toBeVisible();
+  await expect(historyEntries.last().getByText("Cozinha", { exact: true })).toBeVisible();
   await board.getByRole("button", { name: assassin, exact: true }).click();
   await page.getByRole("button", { name: `Confirmar ${assassin}` }).click();
   await expect(page.getByRole("status").filter({ hasText: "Equipe Azul venceu a rodada" })).toBeVisible();

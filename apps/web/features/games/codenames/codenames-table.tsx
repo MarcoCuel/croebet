@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Infinity as InfinityIcon, LogOut } from "lucide-react";
-import { codenamesClueSchema, type CodenamesAction, type CodenamesEvent, type CodenamesTeam, type CodenamesView, type MatchParticipant } from "@croebet/shared";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fingerprint, Infinity as InfinityIcon, LogOut } from "lucide-react";
+import { clueQuantitySchema, codenamesClueSchema, type CodenamesAction, type CodenamesTeam, type CodenamesView, type MatchParticipant } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { Badge } from "@/components/ui/badge";
 import { GamePlayersPanel } from "../game-players-panel";
@@ -11,12 +11,13 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
-import { GameActionBar } from "../game-action-bar";
+import { GameActionBar, GameActionPlayer } from "../game-action-bar";
 import { GameControls } from "../game-controls";
 import type { GameTableProps } from "../game-module";
 import { GameTableLayout } from "../game-table-layout";
 import { playerProfile } from "../player-name";
-import { identityLabels, teamLabels } from "./labels";
+import { GameCard } from "../table-2d/components";
+import { teamLabels } from "./labels";
 import { useLeaving } from "./use-leaving";
 import { WordCard } from "./word-card";
 
@@ -24,20 +25,18 @@ const teamPanelColors = {
   secondary: "bg-secondary",
   brand: "bg-brand",
 };
+const centeredBoard = "mx-auto w-full max-w-(--game-table-center-width)";
+const maxClueQuantity = clueQuantitySchema.options[0].maxValue ?? 9;
 
-function historyMessage(event: CodenamesEvent, view: CodenamesView) {
-  const name = "seat" in event ? view.players[event.seat]?.name ?? "Participante" : "";
-  switch (event.kind) {
-    case "start": return `${teamLabels[event.team]} começa a rodada.`;
-    case "join": return `${name} entrou na sala.`;
-    case "leave": return `${name} saiu da sala.`;
-    case "team": return event.team ? `${name} entrou na ${teamLabels[event.team]}.` : `${name} passou a assistir.`;
-    case "master": return event.claim ? `${name} assumiu uma vaga de mestre.` : `${name} liberou uma vaga de mestre.`;
-    case "clue": return `${name} deu a pista “${event.clue.word}” · ${event.clue.quantity === "unlimited" ? "∞" : event.clue.quantity}.`;
-    case "reveal": return `${name} revelou “${event.word}” · ${event.identity === event.team ? "acerto" : identityLabels[event.identity]}.`;
-    case "turn": return `Vez da ${teamLabels[event.team]}.`;
-    case "win": return `${teamLabels[event.team]} venceu.`;
-  }
+function WaitingForClue({ view, members }: { view: CodenamesView; members: MatchParticipant[] }) {
+  const masters = view.players.flatMap((person, seat) =>
+    person.present && person.team === view.team && person.master ? [{ seat, name: person.name }] : []);
+  if (!masters.length) return "Aguardando a próxima pista";
+
+  return <>
+    {masters.map(({ seat, name }) => <GameActionPlayer key={seat} profile={playerProfile(members, seat, name)} />)}
+    <span>{masters.length === 1 ? "deve dar a pista" : "podem dar a pista"}</span>
+  </>;
 }
 
 type Action = CodenamesAction extends infer T ? T extends CodenamesAction ? Omit<T, "game"> : never : never;
@@ -81,38 +80,38 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
     </ul>
   );
   const actionClass = "w-full bg-white text-black";
-  return <GamePlayersPanel label={teamLabels[team]} className={cn(teamPanelColors[team], "max-h-none [&>ul]:space-y-0")} header={
-    <div className="flex items-center justify-between gap-2 px-2 py-1.5 min-h-11">
-      <h2 className="text-sm font-semibold">{teamLabels[team]}</h2>
-      <div className="flex items-center gap-1.5">
-        {own && selectTeam && <Button variant="flat" size="icon-sm" className="text-inherit hover:bg-black/10 hover:text-inherit"
-          aria-label="Sair da equipe e assistir" title="Sair da equipe e assistir" disabled={busy}
-          onClick={() => selectTeam(null)}>
-          <LogOut className="size-3.5" aria-hidden="true" />
-        </Button>}
-      </div>
-    </div>
-  }>
+  const remaining = view?.remaining[team];
+  const rolePanelClass = cn("grid content-start gap-2 rounded-panel px-2 py-2.5 text-center", teamPanelColors[team]);
+  return <GamePlayersPanel label={teamLabels[team]} className="overflow-visible [&>ul]:grid [&>ul]:gap-3 [&>ul]:space-y-0">
     <li>
-      <section aria-label="Agentes" className="grid min-h-36 content-start gap-2 px-2 py-2.5">
-        <h3 className="text-xs font-semibold">Agentes</h3>
-        <div className="h-20 overflow-y-auto overscroll-contain">{renderMembers(agents) || <p className="text-xs opacity-80">Aguardando agentes</p>}</div>
+      <section aria-label="Agentes" className={rolePanelClass}>
+        <div className="relative grid min-h-8 place-items-center px-8">
+          <h3 className="text-xs font-semibold">Agentes</h3>
+          {own && selectTeam && <Button variant="flat" size="icon-sm" className="absolute right-0 text-inherit hover:bg-black/10 hover:text-inherit"
+            aria-label="Sair da equipe e assistir" title="Sair da equipe e assistir" disabled={busy}
+            onClick={() => selectTeam(null)}>
+            <LogOut className="size-3.5" aria-hidden="true" />
+          </Button>}
+        </div>
+        <div className="grid h-16 content-center-safe overflow-y-auto overscroll-contain" data-lenis-prevent>{renderMembers(agents) || <p className="text-xs opacity-80">Aguardando agentes</p>}</div>
         <div className="min-h-8">{selectTeam && !own && <Button size="sm" className={actionClass} disabled={busy}
           aria-label={viewerTeam ? `Trocar de equipe para ${teamLabels[team]}` : `Entrar na ${teamLabels[team]}`} onClick={() => selectTeam(team)}>
           {viewerTeam ? "Trocar de equipe" : "Entrar"}
         </Button>}</div>
       </section>
     </li>
-    <li className="border-t border-black/15 py-3 text-center">
-      <strong className="block text-5xl leading-none font-extrabold tabular-nums" aria-label={view ? `${view.remaining[team]} palavras restantes` : "Palavras restantes após iniciar"}>
-        {view ? view.remaining[team] : "—"}
-      </strong>
-      <span className="text-xs font-semibold">Palavras restantes</span>
+    <li className="flex justify-center py-1">
+      <GameCard label={remaining === undefined ? "Palavras restantes após iniciar" : `${remaining} palavras restantes`}
+        className={cn("flex h-16 w-28 items-center justify-between rounded-xl px-3 text-white shadow-sm ring-1 ring-inset ring-white/20", teamPanelColors[team])}>
+        <span aria-hidden="true" className="absolute inset-1.5 -z-10 rounded-lg border border-white/25 bg-black/15" />
+        <strong aria-hidden="true" className="text-5xl leading-none font-extrabold tabular-nums">{remaining ?? "—"}</strong>
+        <Fingerprint aria-hidden="true" className="size-9 opacity-50" />
+      </GameCard>
     </li>
-    <li className="border-t border-black/15">
-      <section aria-label="Mestres-espiões" className="grid min-h-36 content-start gap-2 px-2 py-2.5">
-        <h3 className="text-xs font-semibold">Mestres-espiões</h3>
-        <div className="h-20 overflow-y-auto overscroll-contain">{renderMembers(masters) || <p className="text-xs opacity-80">Vaga disponível</p>}</div>
+    <li>
+      <section aria-label="Mestres-espiões" className={rolePanelClass}>
+        <h3 className="grid min-h-8 place-items-center text-xs font-semibold">Mestres-espiões</h3>
+        <div className="grid h-16 content-center-safe overflow-y-auto overscroll-contain" data-lenis-prevent>{renderMembers(masters) || <p className="text-xs opacity-80">Vaga disponível</p>}</div>
         <div className="min-h-8">{selectMaster && own && (isMaster || masters.length < slots) && <Button variant="flat" size="sm" className={actionClass}
           disabled={busy} onClick={() => selectMaster(!isMaster)}>
           {isMaster ? "Liberar vaga" : "Assumir vaga"}
@@ -140,7 +139,6 @@ function CurrentClue({ view, showClock }: { view: CodenamesView; showClock: bool
   const current = view.clue ? JSON.stringify([view.round, view.clue.word, view.clue.quantity]) : null;
   const clues = useLeaving(current ? [current] : []);
   return <div className="relative min-h-14 min-w-0 flex-1 text-center">
-    {!current && <span className="absolute inset-0 flex items-center justify-center text-sm text-muted">Aguardando a pista</span>}
     {clues.map(({ key, leaving }) => {
       const [, word, quantity] = JSON.parse(key) as [number, string, number | "unlimited"];
       return <div className={cn("absolute inset-0 flex min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-1",
@@ -166,10 +164,19 @@ export function CodenamesTable({ game, room, play, controls, exit, busy, resultC
 }
 
 function CodenamesTableView({ game, room, view, play, controls, exit, busy, resultControl, replayControls, audio, chooseTeam }: Omit<CodenamesTableProps, "viewerId"> & { view: CodenamesView }) {
-  const master = view.viewer ? view.players[view.viewer.seat] : null;
-  const active = !!master?.team && view.team === master.team && room.status === "playing";
+  const viewer = view.viewer ? view.players[view.viewer.seat] : null;
+  const active = !!viewer?.team && view.team === viewer.team && room.status === "playing";
   const live = !!view.viewer && room.status === "playing";
-  const clue = active && master.master && view.phase === "clue";
+  const clue = active && viewer.master && view.phase === "clue";
+  const draftKey = clue && !replayControls ? `${room.code}:${view.round}:${view.viewer?.seat}` : null;
+  const [draft, setDraft] = useState<{ key: string | null; cells: number[]; quantity: string }>({ key: draftKey, cells: [], quantity: "1" });
+  if (draft.key !== draftKey) setDraft({ key: draftKey, cells: [], quantity: "1" });
+  const toggleClueCard = (index: number) => setDraft(current => {
+    const cells = current.cells.includes(index)
+      ? current.cells.filter(cell => cell !== index)
+      : [...current.cells, index];
+    return { ...current, cells, quantity: String(cells.length) };
+  });
   const guessing = active && !view.viewer?.exposed && view.phase === "guess";
   const selected = view.viewer ? view.cards.findIndex(card => card.signals.includes(view.viewer!.seat)) : -1;
   const turns = useRef({ revealed: 0, ready: false, code: "" });
@@ -186,18 +193,22 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
     const request = { ...action, game: "codenames" as const };
     void play(request);
   };
-  const missing = (["brand", "secondary"] as const).flatMap(team => {
-    const present = view.players.filter(person => person.present && person.team === team);
-    if (!present.some(person => person.master)) return [`A ${teamLabels[team]} precisa de um mestre-espião`];
-    if (!present.some(person => !person.master)) return [`A ${teamLabels[team]} precisa de um agente`];
-    return [];
-  })[0];
-  const status = view.winner ? `${teamLabels[view.winner]} venceu a rodada`
-    : missing ?? (clue ? "Envie uma pista para sua equipe"
-      : guessing ? selected >= 0 ? "Confirme sua escolha" : "Escolha as palavras relacionadas à pista"
-      : active && master?.master ? "Sua equipe está escolhendo as palavras"
-      : master?.team ? "Aguardando a equipe adversária"
-      : `${teamLabels[view.team]} · ${view.phase === "clue" ? "Preparando a pista" : "Escolhendo palavras"}`);
+  let status: ReactNode;
+  if (view.winner) status = `${teamLabels[view.winner]} venceu a rodada`;
+  else if (clue) status = "Envie uma pista para sua equipe";
+  else if (view.phase === "clue") status = <WaitingForClue view={view} members={room.participants} />;
+  else if (guessing) status = selected >= 0 ? "Confirme sua escolha" : "Selecione as palavras relacionadas à pista";
+  else if (active) status = "Sua equipe está escolhendo as palavras";
+  else if (viewer?.team) status = "A equipe adversária está escolhendo as palavras";
+  else status = "Palpites em andamento";
+
+  const history = view.history.filter(event => event.kind === "clue").map(({ seat, clue }) => ({
+    player: playerProfile(room.participants, seat, view.players[seat]?.name ?? "Participante"),
+    message: <span className="flex items-center gap-1.5 font-semibold">
+      <span className="min-w-0 flex-1 rounded-md bg-contrast/8 px-2 py-0.5 text-center text-foreground uppercase">{clue.word}</span>
+      <span className="rounded-full bg-contrast/8 px-2 py-0.5 tabular-nums" aria-label="Associações">{clue.quantity === "unlimited" ? "∞" : clue.quantity}</span>
+    </span>,
+  }));
   const roster = (team: CodenamesTeam) => <CodenamesTeamPanel team={team} view={view} members={room.participants} chooseTeam={chooseTeam} play={live ? act : undefined} busy={busy} />;
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>{room.development && <Badge>Desenvolvimento</Badge>}</>;
   const headerControls = <GameControls audio={audio} exit={exit}>{controls}</GameControls>;
@@ -210,26 +221,28 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
         displayTeam === "brand" ? "bg-brand" : "bg-secondary",
       )} />
     </div>
-    <GameTableLayout topContent={<div className="grid gap-2">
+    <GameTableLayout centerWidth="66rem" fillViewport={!replayControls} topContent={<div className={cn(centeredBoard, "grid gap-2")}>
       <MatchHeader identity={identity} controls={headerControls}><div className="flex flex-wrap items-center gap-2">{identity}{headerControls}</div></MatchHeader>
-      <p role="status" className={cn("flex min-h-12 items-center justify-center rounded-2xl bg-contrast/6 px-3 py-2 text-center text-sm font-medium",
-        displayTeam === "brand" ? "text-brand" : "text-secondary")}>{status}</p>
-    </div>} leftAside={roster("brand")} aside={roster("secondary")} history={view.history.map(event => ({
-      message: historyMessage(event, view),
-      player: "seat" in event ? playerProfile(room.participants, event.seat, view.players[event.seat]?.name ?? "Participante") : undefined,
-    }))}>
-      <div className="grid min-w-0 gap-2" data-word-board>
+      <div role="status" className={cn("flex min-h-12 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-2xl bg-contrast/6 px-3 py-2 text-center text-sm font-medium",
+        displayTeam === "brand" ? "text-brand" : "text-secondary")}>{status}</div>
+    </div>} leftAside={roster("brand")} aside={roster("secondary")} history={history.length ? history : undefined}>
+      <div className={cn(centeredBoard, "flex min-w-0 flex-1 flex-col gap-3")} data-word-board>
         <div className="@container/codenames grid grid-cols-5 gap-1.5 perspective-[850px] sm:gap-3" key={room.code} aria-label="Tabuleiro">
-          {view.cards.map((card, index) => <WordCard key={index} card={card} index={index} players={view.players} members={room.participants}
-            showSignals={!!view.viewer} enabled={guessing && !busy && !card.revealed} selected={index === selected} onChoose={() => act({ type: "word-signal", turn: view.round, cell: index })}
-            onConfirm={guessing && !card.revealed ? () => act({ type: "word-guess", turn: view.round, guess: view.guesses, cell: index }) : undefined} />)}
+          {view.cards.map((card, index) => {
+            const marked = !!draftKey && draft.cells.includes(index);
+            const canMark = !!draftKey && (marked || draft.cells.length < maxClueQuantity);
+            return <WordCard key={index} card={card} index={index} players={view.players} members={room.participants}
+              showSignals={!!view.viewer} enabled={!busy && !card.revealed && (guessing || canMark)} selected={marked || index === selected}
+              onChoose={() => draftKey ? toggleClueCard(index) : act({ type: "word-signal", turn: view.round, cell: index })}
+              onConfirm={guessing && !card.revealed ? () => act({ type: "word-guess", turn: view.round, guess: view.guesses, cell: index }) : undefined} />;
+          })}
         </div>
-        <div data-codenames-clue-bar className="flex min-h-24 w-full flex-wrap items-center justify-center gap-2 rounded-panel bg-contrast/6 p-2 sm:p-3 [&_[data-game-actions]]:w-full [&_[data-game-action-panel]]:w-full">
+        <div data-codenames-clue-bar className="mt-auto flex min-h-24 w-full flex-wrap items-center justify-center gap-2 rounded-panel bg-contrast/6 p-2 sm:p-3 [&_[data-game-actions]]:w-full [&_[data-game-action-panel]]:w-full">
         {!clue && <CurrentClue view={view} showClock={!replayControls} />}
         {guessing && !replayControls && <Button variant="secondary" disabled={busy || !view.guesses}
           onClick={() => act({ type: "word-pass", turn: view.round, guess: view.guesses })}>Passar a vez</Button>}
         {replayControls}
-        {!replayControls && (clue || resultControl || (live && view.viewer?.exposed && !master?.master)) && <GameActionBar contained status={live && view.viewer?.exposed && !master?.master ? "Você está assistindo e pode voltar a jogar na próxima rodada." : undefined}>
+        {!replayControls && (clue || resultControl || (live && view.viewer?.exposed && !viewer?.master)) && <GameActionBar contained status={live && view.viewer?.exposed && !viewer?.master ? "Você está assistindo e pode voltar a jogar na próxima rodada." : undefined}>
           {resultControl}
           {clue && <form key={view.round} className="flex w-full min-w-0 max-w-full items-center justify-center gap-2" onSubmit={event => {
             event.preventDefault();
@@ -242,9 +255,9 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
           }}>
             <Input aria-label="Pista" name="word" placeholder="Escreva uma pista" className="w-0 min-w-0 flex-1 text-center font-bold sm:text-xl" autoComplete="off" maxLength={24} required disabled={busy}
               onInput={event => event.currentTarget.setCustomValidity("")} />
-            <Select aria-label="Associações" name="quantity" defaultValue="1" disabled={busy} className="w-16 shrink-0">
-              <option value="0">0</option>
-              {Array.from({ length: 9 }, (_, index) => <option key={index + 1}>{index + 1}</option>)}
+            <Select aria-label="Associações" name="quantity" value={draft.quantity} disabled={busy} className="w-16 shrink-0"
+              onChange={event => setDraft({ ...draft, quantity: event.currentTarget.value })}>
+              {Array.from({ length: maxClueQuantity + 1 }, (_, index) => <option key={index}>{index}</option>)}
               <option value="unlimited">∞</option>
             </Select>
             <Button type="submit" disabled={busy}>Enviar pista</Button>

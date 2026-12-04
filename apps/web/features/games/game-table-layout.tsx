@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useId,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 
@@ -70,6 +71,8 @@ export function GameTableLayout({
   leftAside,
   alwaysShowSidebars = false,
   topContent,
+  centerWidth,
+  fillViewport = false,
 }: {
   children: ReactNode;
   history?: GameHistoryEntry[];
@@ -77,11 +80,17 @@ export function GameTableLayout({
   leftAside?: ReactNode;
   alwaysShowSidebars?: boolean;
   topContent?: ReactNode;
+  centerWidth?: string;
+  fillViewport?: boolean;
 }) {
   const id = useId();
   // A visibilidade escolhida continua valendo entre partidas e recarregamentos.
   const [savedPinned, setPinned] = useStoredFlag("croebet:game-sidebar:pinned", true);
   const pinned = alwaysShowSidebars || savedPinned;
+  const centered = !!centerWidth && !!leftAside;
+  const columns = centered
+    ? "@3xl:grid-cols-[minmax(var(--history-width),1fr)_minmax(0,var(--game-table-center-width))_minmax(var(--history-width),1fr)]"
+    : leftAside ? "@3xl:grid-cols-[var(--history-width)_minmax(0,1fr)_var(--history-width)]" : "@3xl:grid-cols-[minmax(0,1fr)_var(--history-width)]";
   return (
     <GameSidebarContext.Provider
       value={{
@@ -90,21 +99,21 @@ export function GameTableLayout({
         toggle: () => setPinned(!pinned),
       }}
     >
-      <div className="@container min-w-0" data-game-table-layout>
+      <div className="@container min-w-0" style={{ "--game-table-center-width": centerWidth } as CSSProperties} data-game-table-layout>
         <div
           className={cn(
             // Estende o recorte até a borda da tela, preservando a largura da mesa.
             "relative -mr-(--page-gap) grid grid-cols-[minmax(0,1fr)] items-start overflow-x-clip pr-(--page-gap)",
             "[--history-width:clamp(8rem,25cqi,14rem)]",
             "@3xl:transition-[grid-template-columns,gap] duration-300 ease-in-out motion-reduce:transition-none",
-            pinned
-              ? cn("gap-4", leftAside ? "@3xl:grid-cols-[var(--history-width)_minmax(0,1fr)_var(--history-width)]" : "@3xl:grid-cols-[minmax(0,1fr)_var(--history-width)]")
-              : "gap-0 @3xl:grid-cols-[minmax(0,1fr)_0px]",
+            fillViewport && "@3xl:min-h-[calc(100dvh-var(--header-height)-1rem)] @3xl:grid-rows-[auto_1fr]",
+            pinned ? cn("gap-4", columns) : "gap-0 @3xl:grid-cols-[minmax(0,1fr)_0px]",
           )}
         >
           {topContent && <div className={cn("min-w-0 px-0.5", pinned && (leftAside ? "@3xl:col-start-2" : "@3xl:col-start-1"))}>{topContent}</div>}
           <div
-            className={cn("min-w-0 px-0.5", topContent && !pinned && "col-start-1 row-start-2", leftAside && pinned && "@3xl:col-start-2", pinned && (leftAside || topContent) && (topContent ? "@3xl:row-start-2" : "@3xl:row-start-1"))}
+            className={cn("min-w-0 px-0.5", topContent && !pinned && "col-start-1 row-start-2", leftAside && pinned && "@3xl:col-start-2", pinned && (leftAside || topContent) && (topContent ? "@3xl:row-start-2" : "@3xl:row-start-1"),
+              fillViewport && "@3xl:flex @3xl:flex-col @3xl:self-stretch")}
             data-game-table-content
           >
             {children}
@@ -113,6 +122,7 @@ export function GameTableLayout({
           {leftAside && <div id={`${id}-left`} data-game-table-left-aside className={cn(
             "min-w-0",
             topContent && !pinned && "row-start-2",
+            pinned && centered && "@3xl:w-(--history-width) @3xl:justify-self-center",
             pinned ? cn("@3xl:sticky @3xl:top-(--header-height) @3xl:col-start-1", topContent ? "@3xl:row-start-2" : "@3xl:row-start-1")
               : "pointer-events-none absolute top-0 left-0 z-10 w-[min(14rem,100%)] [&>*]:pointer-events-auto",
           )}>
@@ -130,7 +140,8 @@ export function GameTableLayout({
               // Em telas estreitas o aside fica abaixo da mesa e precisa
               // reservar a área da barra inferior fixa, como o conteúdo.
               pinned
-                ? cn(topContent ? "pb-0" : "pb-60 sm:pb-64", "@3xl:sticky @3xl:top-(--header-height) @3xl:w-(--history-width) @3xl:justify-self-end @3xl:pb-0 @3xl:max-h-[calc(100dvh-var(--header-height)-1rem)]")
+                ? cn(topContent ? "pb-0" : "pb-60 sm:pb-64", "@3xl:sticky @3xl:top-(--header-height) @3xl:w-(--history-width) @3xl:pb-0 @3xl:max-h-[calc(100dvh-var(--header-height)-1rem)]",
+                  centered ? "@3xl:justify-self-center" : "@3xl:justify-self-end")
                 : "pointer-events-none absolute top-0 right-0 z-10 max-h-[calc(100dvh-var(--header-height)-1rem)] w-full max-w-[calc(14rem+var(--page-gap))] @3xl:w-[calc(var(--history-width)+var(--page-gap))] [&>*]:pointer-events-auto",
             )}
           >

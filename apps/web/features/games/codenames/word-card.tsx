@@ -11,10 +11,10 @@ import { identityLabels } from "./labels";
 import { useLeaving } from "./use-leaving";
 
 const faceColors = {
-  hidden: "bg-flip-card text-foreground",
+  hidden: "bg-[#FFF4D1] text-foreground",
   secondary: "bg-secondary text-secondary-foreground border-transparent",
   brand: "bg-brand text-secondary-foreground",
-  neutral: "bg-contrast/12 text-foreground border-contrast/8",
+  neutral: "bg-[#FFF4D1] text-foreground border-contrast/8",
   assassin: "bg-neutral-950 text-white",
 };
 
@@ -50,24 +50,24 @@ export function WordCard({ card, index, players, members, showSignals, enabled, 
     ? card.identity === "assassin" ? "motion-safe:animate-codenames-assassin" : "motion-safe:animate-codenames-reveal"
     : card.identity && "motion-safe:animate-codenames-finish motion-safe:[animation-delay:calc(var(--cell-index)*17ms)]";
   return <div className="relative min-w-0" data-word-cell>
-    <GameCard disabled={!enabled} label={label} selected={enabled ? selected : undefined}
+    <GameCard disabled={!enabled} label={label} selected={enabled || selected ? selected : undefined}
     data-word-card data-revealed={card.revealed} data-identity={card.identity ?? "hidden"}
     onChoose={onChoose} style={{ "--cell-index": index, "--word-length": card.word.length } as CSSProperties}
     className={cn(
-      "group/word-card relative w-full min-w-0 overflow-visible rounded-panel border-0 focus-visible:z-10 disabled:opacity-100",
-      "min-h-[clamp(3.75rem,16cqi,5.5rem)]! @min-[34rem]/codenames:min-h-[clamp(4.25rem,calc((100dvh-var(--header-height,4rem)-16rem)/5),11rem)]!",
+      "group/word-card relative w-full min-w-0 overflow-visible rounded-panel border-0 focus-visible:z-10 enabled:hover:ring-0! disabled:opacity-100",
+      "min-h-[clamp(3.75rem,min(10cqi,calc((100dvh-var(--header-height,4rem)-13rem)/5)),6rem)]!",
       "motion-safe:animate-codenames-deal motion-safe:[animation-delay:calc(var(--cell-index)*13ms)]",
     )}>
     <Card asChild className={cn(
-      "absolute inset-0 flex items-end rounded-[inherit] p-1.5 sm:p-3",
-      "bg-[linear-gradient(145deg,rgb(255_255_255_/_10%),transparent_56%,rgb(0_0_0_/_18%))]",
-      "group-[&:enabled:hover]/word-card:-translate-y-0.5 motion-safe:[transition:background-color_210ms,color_210ms,border-color_210ms,translate_170ms]",
-      faceColors[card.identity ?? "hidden"], selected && "ring-2 ring-inset ring-secondary", revealMotion,
+      "absolute inset-0 flex items-end rounded-[inherit] p-2 inset-ring-6 sm:inset-ring-8",
+      "motion-safe:[transition:background-color_210ms,color_210ms,box-shadow_170ms]",
+      selected ? "inset-ring-tertiary" : "inset-ring-black/20 group-[&:enabled:hover]/word-card:inset-ring-white/85 group-focus-visible/word-card:inset-ring-white/85",
+      faceColors[card.identity ?? "hidden"], revealMotion,
     )}>
       <span>
         <span data-word-label data-long-word={card.word.length > 12 || undefined} className={cn(
-          "absolute inset-x-1.5 bottom-1.5 block min-w-0 rounded-[0.35rem] sm:inset-x-3 sm:bottom-2 bg-codenames-word-strip px-[0.16em] py-[0.15em]",
-          "text-center text-[length:clamp(0.45rem,calc(21cqi/var(--word-length)),1.5rem)] leading-[1.05] font-extrabold whitespace-nowrap text-white uppercase",
+          "absolute inset-x-2 bottom-2 block min-w-0 rounded-xl sm:inset-x-3 sm:bottom-2 bg-black/30 p-2",
+          "text-center text-[length:clamp(0.75rem,calc(20cqi/var(--word-length)),1.5rem)] leading-[1.05] font-extrabold whitespace-nowrap text-white uppercase",
         )}>{card.word}</span>
         {card.identity === "assassin" && <X aria-hidden="true" className="absolute top-1.5 right-1.5 size-3 text-white drop-shadow-sm" />}
         {card.revealed && card.identity !== "assassin" && <Fingerprint aria-hidden="true" className="absolute top-1.5 right-1.5 hidden size-3 text-white/85 drop-shadow-sm sm:block" />}
