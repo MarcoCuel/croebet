@@ -193,7 +193,7 @@ test('admin seleciona, salva e remove o emblema do card',async({page})=>{
   const url=`/api/v1/media/${user.id}.webp`;
   await page.goto(`/admin/conquistas/${definitions[0].id}`);
   await page.getByRole('button',{name:'Selecionar imagem',exact:true}).first().click();
-  await page.getByRole('button',{name:'Selecionar Emblema.png',exact:true}).click();
+  await page.getByRole('checkbox',{name:'Selecionar Emblema.png',exact:true}).click();
   await page.getByRole('button',{name:'Usar imagem',exact:true}).click();
   await page.getByRole('button',{name:'Salvar conquista',exact:true}).click();
   await expect(page.getByText('Conquista salva.',{exact:true})).toBeVisible();
@@ -218,7 +218,7 @@ test('admin salva imagem, ícone e cor por nível conquistado; remoção restaur
   await page.goto(`/admin/conquistas/${id}`);
   const level = page.getByRole('group', { name: /^Nível 1(?: |$)/ });
   await level.getByRole('button', { name: 'Selecionar imagem', exact: true }).click();
-  await page.getByRole('button', { name: 'Selecionar Emblema.png', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Selecionar Emblema.png', exact: true }).click();
   await page.getByRole('button', { name: 'Usar imagem', exact: true }).click();
   await level.getByRole('button', { name: 'Selecionar ícone' }).click();
   await page.getByRole('searchbox', { name: 'Buscar ícones' }).fill('heart');
