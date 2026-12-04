@@ -108,6 +108,101 @@ test("Coup: recusa uma partida com onze jogadores", () => {
   assert.throws(() => setup("coup", 11), /Quantidade de jogadores inválida/);
 });
 
+test("Coup: o bot usa o Duque e mira quem pode dar Golpe ou ser eliminado", () => {
+  const driver = gameDriver("coup");
+  const state = driver.replace(setup("coup", 6), 0);
+  state.hands[0] = ["Duque", "Condessa"];
+  assert.equal(driver.automatic(state).key, "tax");
+
+  state.coins[0] = 7;
+  state.coins[3] = 7;
+  state.shown[3].push(state.hands[3].pop());
+  assert.equal(driver.automatic(state).key, "coup:3");
+});
+
+test("Coup: o bot dá menos valor a repetir um roubo contra quem bloqueou", () => {
+  const driver = gameDriver("coup");
+  const state = driver.replace(setup("coup", 4), 0);
+  state.hands[0] = ["Capitão", "Condessa"];
+  state.coins[1] = 7;
+  assert.equal(driver.automatic(state).key, "steal:1");
+
+  state.botHistory = [{ round: 1, seat: 1, role: "Embaixador", kind: "block" }];
+  assert.notEqual(driver.automatic(state).key, "steal:1");
+});
+
+test("Coup: o bot junta moedas após um Assassinato bloqueado no duelo final", () => {
+  const driver = gameDriver("coup");
+  const state = driver.replace(setup("coup"), 0);
+  state.hands = [["Assassino"], ["Condessa"]];
+  state.shown = [["Duque"], ["Embaixador"]];
+  state.coins[0] = 4;
+  assert.equal(driver.automatic(state).key, "kill:1");
+
+  state.botHistory = [{ round: 1, seat: 1, role: "Condessa", kind: "block" }];
+  assert.match(driver.automatic(state).key, /^(income|aid|tax)$/);
+});
+
+test("Coup: o bot bloqueia com sua Condessa e duvida quando todas as cópias são conhecidas", () => {
+  const driver = gameDriver("coup");
+  const state = driver.replace(setup("coup", 4), 1);
+  state.hands[0] = ["Assassino", "Capitão"];
+  state.hands[1] = ["Duque", "Condessa"];
+  state.coins[0] = 3;
+  state.shown[2].push("Duque");
+  state.shown[3].push("Duque");
+  state.hands[2] = ["Embaixador"];
+  state.hands[3] = ["Assassino"];
+
+  const assassination = act(state, "coup", "kill:1");
+  const defended = driver.apply(assassination, driver.automatic(assassination));
+  assert.equal(defended.defense, "Condessa");
+  const blocked = act(act(defended, "coup", "pass", 2), "coup", "pass", 3);
+  assert.deepEqual(blocked.botHistory, [{ round: 1, seat: 1, role: "Condessa", kind: "block" }]);
+
+  const tax = act(state, "coup", "tax");
+  const challenged = driver.apply(tax, driver.automatic(tax));
+  assert.deepEqual(challenged.challenge, { challenger: 1, counter: false });
+});
+
+test("Coup: o bot lembra uma concessão recente contra o mesmo jogador", () => {
+  const driver = gameDriver("coup");
+  const state = setup("coup", 3);
+  state.hands = [["Condessa", "Assassino"], ["Duque", "Assassino"], ["Embaixador", "Duque"]];
+  let turn = act(state, "coup", "steal:2");
+  turn = act(turn, "coup", "challenge", 2);
+  turn = act(turn, "coup", "card:0");
+  assert.deepEqual(turn.botHistory, [{ round: 1, seat: 0, role: "Capitão", kind: "concession" }]);
+  turn = act(act(turn, "coup", "income"), "coup", "income");
+  turn = driver.replace(driver.parse(JSON.parse(JSON.stringify(turn))), 1);
+
+  const respond = snapshot => {
+    const claim = act(snapshot, "coup", "steal:1");
+    return driver.apply(claim, driver.automatic(claim));
+  };
+  assert.deepEqual(respond(turn).challenge, { challenger: 1, counter: false });
+  assert.deepEqual(respond({ ...turn, round: 8 }).lastPlay.reactions, [{ seat: 1, kind: "accept" }]);
+  const olderSnapshot = structuredClone(turn);
+  delete olderSnapshot.botHistory;
+  assert.equal(Object.hasOwn(driver.project(turn).coup, "botHistory"), false);
+  assert.deepEqual(respond(olderSnapshot).lastPlay.reactions, [{ seat: 1, kind: "accept" }]);
+});
+
+test("Coup: comprovar ou trocar uma carta limpa as pistas antigas sobre a mão", () => {
+  const state = setup("coup");
+  state.hands[0] = ["Embaixador", "Capitão"];
+  const otherPlayer = { round: 1, seat: 1, role: "Condessa", kind: "block" };
+  state.botHistory = [{ round: 1, seat: 0, role: "Capitão", kind: "concession" }, otherPlayer];
+
+  const declared = act(state, "coup", "exchange");
+  const proof = act(act(declared, "coup", "challenge"), "coup", "prove:0");
+  assert.deepEqual(proof.botHistory, [otherPlayer]);
+
+  const exchanging = act(declared, "coup", "pass");
+  const swapped = act(act(exchanging, "coup", "card:3"), "coup", "card:2");
+  assert.deepEqual(swapped.botHistory, [otherPlayer]);
+});
+
 test("Coup: Assassinar custa três moedas e desafiar por engano pode custar duas influências", () => {
   const driver = gameDriver("coup");
   let s = setup("coup");

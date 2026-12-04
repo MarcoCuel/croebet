@@ -9,9 +9,9 @@ import {
   next,
   finish,
   log,
-  choose,
   type Rules,
 } from "./common.ts";
+import { chooseCoupAction, chooseCoupCard, chooseCoupReaction, type CoupBotEvent } from "./coup-bot.ts";
 const roles = [
   "Duque",
   "Assassino",
@@ -48,12 +48,42 @@ const schema = base.extend({
   cardEvents: z.array(coupCardEventSchema).optional(),
   proofSlot: z.number().int().nonnegative().optional(),
   returnSlot: z.number().int().nonnegative().optional(),
+  botHistory: z.array(z.object({
+    round: z.number().int().positive(),
+    seat: z.number().int().nonnegative(),
+    role: z.string(),
+    kind: z.enum(["block", "concession"]),
+  })).optional(),
   lastPlay: z.object({
     actor: z.number(),
     reactions: z.array(coupReactionSchema),
   }).optional(),
 });
 type S = z.infer<typeof schema>;
+function copiesPerRole(seats: number) {
+  return seats <= 6 ? 3 : seats <= 8 ? 4 : 5;
+}
+function botView(s: S, seat: number) {
+  return {
+    seat,
+    hand: s.hands[seat],
+    coins: s.coins,
+    influences: s.hands.map(hand => hand.length),
+    shown: s.shown,
+    copies: copiesPerRole(s.players.length),
+    round: s.round,
+    history: s.botHistory ?? [],
+  };
+}
+function rememberBotEvent(s: S, seat: number, role: string, kind: CoupBotEvent["kind"]) {
+  const cutoff = s.round - 2 * s.players.length;
+  s.botHistory = (s.botHistory ?? []).filter(event => event.round >= cutoff
+    && (event.seat !== seat || event.role !== role || event.kind !== kind));
+  s.botHistory.push({ round: s.round, seat, role, kind });
+}
+function forgetBotHand(s: S, seat: number) {
+  if (s.botHistory) s.botHistory = s.botHistory.filter(event => event.seat !== seat);
+}
 function reacting(s: S) {
   return s.phase === "claim" || s.phase === "block" || s.phase === "challenge-block";
 }
@@ -173,6 +203,7 @@ function offerBlock(s: S) {
 function declareBlock(s: S, seat: number, role: string) {
   s.blocker = seat;
   s.blockRole = role;
+  rememberBotEvent(s, seat, role, "block");
   if (s.lastPlay) s.lastPlay.reactions = s.lastPlay.reactions.filter(reaction => reaction.seat !== seat);
   log(s, `${s.players[seat].name} bloqueou a ação de ${s.players[s.actor].name} (${names[s.action]}) com ${role}.`);
   wait(s, "challenge-block", others(s, seat));
@@ -245,9 +276,20 @@ function pendingBots(s: S) {
 }
 function reactAsBots(s: S) {
   const phase = s.phase;
+  const counter = phase === "challenge-block";
+  const declaration = phase === "block" ? undefined : {
+    seat: counter ? s.blocker : s.actor,
+    role: counter ? s.blockRole : claim[s.action],
+    counter,
+  };
   const replies = shuffled(pendingBots(s)).map(seat => ({
     seat,
-    key: choose(reactionChoices(s, seat)).key,
+    key: chooseCoupReaction(reactionChoices(s, seat), botView(s, seat), {
+      action: s.action,
+      actor: s.actor,
+      target: s.target,
+      claim: declaration,
+    }),
   }));
   // Register simultaneous accepts before a challenge or block can close the window.
   for (const { seat, key } of replies) {
@@ -305,7 +347,7 @@ export const coup: Rules<S> = {
   schema,
   setup: (people, options) => {
     const { reactionSeconds } = coupOptionsSchema.parse(options);
-    const copies = people.length <= 6 ? 3 : people.length <= 8 ? 4 : 5;
+    const copies = copiesPerRole(people.length);
     const deck = shuffled(roles.flatMap(role => Array<string>(copies).fill(role)));
     const state: S = {
       ...initial(people),
@@ -421,12 +463,14 @@ export const coup: Rules<S> = {
         const role = s.hands[i][slot];
         s.deck = shuffled([...s.deck, role]);
         s.hands[i][slot] = s.deck.pop()!;
+        forgetBotHand(s, i);
         s.cardEvents.push({ kind: "proof", seat: i, role });
         s.proofSlot = slot;
         log(s, `${s.players[i].name} venceu o desafio de ${s.players[challenger].name} e trocou a carta que mostrou: ${role}.`);
         lose(s, challenger, counter ? "blocked" : "block");
         return;
       }
+      rememberBotEvent(s, i, counter ? s.blockRole : claim[s.action], "concession");
       log(s, `${s.players[i].name} cedeu ao desafio de ${s.players[challenger].name}. ${counter ? "O bloqueio caiu." : "A ação foi anulada."}`);
       if (!counter && s.action === "kill") {
         s.coins[i] += 3;
@@ -467,6 +511,7 @@ export const coup: Rules<S> = {
       s.returnSlot = slot;
       if (s.hands[i].length === s.keep) {
         s.deck = shuffled(s.deck);
+        forgetBotHand(s, i);
         log(s, `${s.players[i].name} concluiu a troca de cartas.`);
         end(s);
       }
@@ -499,10 +544,7 @@ export const coup: Rules<S> = {
   },
   concurrentAction: action => action.game === "coup" && action.key.includes("@"),
   decisionKey: s => reacting(s) ? reactionScope(s) : s.round + ":" + s.step,
-  bot: (options) => {
-    const proof = options.find((option) => option.key.startsWith("prove:"));
-    if (proof) return proof;
-    const coups = options.filter((o) => o.key.startsWith("coup:"));
-    return choose(coups.length ? coups : options);
-  },
+  bot: (options, s, seat) => s.phase === "action"
+    ? chooseCoupAction(options, botView(s, seat), claim)
+    : chooseCoupCard(options, botView(s, seat)),
 };
