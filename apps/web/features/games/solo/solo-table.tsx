@@ -122,6 +122,8 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   const labelPrefix = viewerSeat === view.turn ? "Jogar" : "Intervir com";
   const draw = actions.find(action => action.type === "solo-draw");
   const pass = actions.find(action => action.type === "solo-pass");
+  const drawnCardId = view.drawnCardId;
+  const canPlayDrawnCard = pass && !selected && drawnCardId !== undefined && playableCards.has(drawnCardId);
   const call = actions.find(action => action.type === "solo-call");
   const next = actions.find(action => action.type === "solo-next");
   const playerLabel = (seat: number) => <GameActionPlayer profile={playerProfile(participants, seat, view.players[seat].name)} />;
@@ -129,7 +131,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     : view.phase === "summary" ? "Rodada encerrada"
     : colorActions.length ? "Escolha a cor"
     : targets.length ? "Escolha com quem trocar a mão"
-    : viewerSeat === view.turn ? view.penalty ? `Compre ${view.penalty} cartas ou acumule a penalidade` : "Escolha uma carta ou compre"
+    : viewerSeat === view.turn ? view.penalty ? `Compre ${view.penalty} cartas ou acumule a penalidade` : view.drawn ? "Sua vez" : "Escolha uma carta ou compre"
     : <>Vez de {playerLabel(view.turn)}</>;
 
   const actionBarSettings = useGameActionBar("solo", [
@@ -193,6 +195,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
       </div>}
       {selected && <Button size="icon-sm" variant="secondary" aria-label="Cancelar escolha" onClick={() => setSelected(null)}><X className="size-4" /></Button>}
       {pass && <GameShortcutButton label="Passar" shortcut={passShortcut} variant="secondary" onClick={() => submit(pass)} />}
+      {canPlayDrawnCard && <GameShortcutButton label="Jogar carta" onClick={() => choose(drawnCardId)} />}
       {draw && <GameShortcutButton className={view.penalty ? undefined : "min-w-24"} label={view.penalty ? `Comprar ${view.penalty}` : "Comprar"} shortcut={selected ? undefined : drawShortcut} onClick={() => submit(draw)} />}
       {next && <Button size="sm" onClick={() => submit(next)}>Próxima rodada</Button>}
       {call ? <Button size="sm" onClick={() => submit(call)}>Solo!</Button> : hand.length === 2 && plays.length > 0 &&

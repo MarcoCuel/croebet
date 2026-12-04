@@ -1,8 +1,6 @@
 "use client";
 import { PlayingCard } from "./playing-card";
 export { PlayingCard } from "./playing-card";
-import dynamic from "next/dynamic";
-import { TableViewToggle, useTableView } from "../table-view";
 import { rememberStart } from "./api";
 import { flip7OptionsSchema, matchSchema, roomSyncSchema } from "@croebet/shared";
 import { gameUrl } from "../game-url";
@@ -123,7 +121,6 @@ function Flip7Playback({ initial, startPlaying = false }: { initial: InitialMatc
   return <Flip7Table initial={initial} replay={{ epoch: playback.epoch, index: playback.index, frame: playback.frame, paused: playback.animationPaused, delay: playback.delay, onPresented: playback.onPresented, state: playback.state, active: playback.active, finished: initial.replay!.match.status === "finished", metadata: playback.metadata, restart: playback.restart, loading: playback.loading, controls: <Flip7ReplayControls playback={playback} /> }} />;
 }
 
-const FlipScene = dynamic(() => import("./flip-scene"), { ssr: false, loading: () => <p role="status">Carregando mesa 3D…</p> });
 
 function turnCueKey(game: Game | null, ownSeat: number | undefined) {
   if (game?.phase !== "playing" || ownSeat == null) return null;
@@ -138,8 +135,6 @@ function turnCueKey(game: Game | null, ownSeat: number | undefined) {
 
 function Flip7Table({ initial, replay, testControls, exitControl, onRequestReplay, replayPending = false }: { exitControl?:ReactNode;testControls?:ReactNode; initial: InitialMatches; onRequestReplay?: () => Promise<void>; replayPending?: boolean; replay?: { epoch: number; index: number; frame?: MatchFrame; paused: boolean; delay: number; onPresented: (index: number) => void; state?: Game; active: boolean; finished: boolean; metadata: ResultMetadata; controls: ReactNode; restart: () => void; loading: boolean } }) {
   const router = useRouter();
-  const tableView = useTableView("flip7");
-  const [sceneAnimating, setSceneAnimating] = useState(false);
   const audio = useGameAudio("game", initial.match?.game ?? null);
   const { play: playSound, stop: stopSounds } = audio;
   const pathname = usePathname();
@@ -245,7 +240,6 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     setSwapPreview(null);
     setSelectedCards([]);
     setLanded(false);
-    setSceneAnimating(false);
   }, [stopSounds, userId]);
   useEffect(() => {
     if (replay) return;
@@ -254,10 +248,10 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     return () => document.removeEventListener("visibilitychange", sync);
   }, [replay, snapToLatest]);
   useEffect(() => {
-    if (replay || game?.phase !== "over" || resolvingCard || flight || movingCards || sceneAnimating) return;
+    if (replay || game?.phase !== "over" || resolvingCard || flight || movingCards) return;
     const timeout = window.setTimeout(() => setResultReady(true), 1500);
     return () => window.clearTimeout(timeout);
-  }, [game?.phase, resolvingCard, flight, movingCards, replay, sceneAnimating]);
+  }, [game?.phase, resolvingCard, flight, movingCards, replay]);
   const replayActive = replay?.active;
   const replayPot = replay?.metadata.potTotal;
   const present = useCallback((action: Action, next: Game) => {
@@ -266,13 +260,6 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     if (current.players.every(player => !player.cards.length) && next.players.some(player => player.cards.length) && current.round === 1 && initial.match?.entryAmount) playSound("entry");
     setSelectedCards([]);
     setPresentationBefore(current);
-    if (tableView.view === "3d") {
-      setSceneAnimating(true);
-      const held = forcedActionPresentation(next);
-      if (held) setResolvingCard(held);
-      if (action.type === "draw" || action.type === "step" || action.type === "cards" || action.type === "target") playSound("card");
-      gameRef.current = next; setGame(next); return;
-    }
     const captureHand = (target: number) => {
       const hand = boardRef.current?.querySelector<HTMLElement>(`[data-player-hand="${target}"]`);
       if (!hand) return undefined;
@@ -313,7 +300,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     setSwapPreview(null);
     gameRef.current = next;
     setGame(next);
-  }, [swapPreview, playSound, initial.match?.entryAmount, tableView.view]);
+  }, [swapPreview, playSound, initial.match?.entryAmount]);
   const replayReset = replay?.epoch;
   const replayFrame = replay?.frame;
   const replayFrameIndex = replay?.index;
@@ -358,16 +345,16 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     return () => window.clearTimeout(timer);
   }, [replayActive, replayReset, replayLoading, replayFrame, replayFrameIndex, present, stopSounds]);
   useEffect(() => {
-    if (!replayActive || replayLoading || replayFrameIndex == null || replayIndex.current !== replayFrameIndex || replayEpoch.current !== replayReset || flight || movingCards || resolvingCardFinished || sceneAnimating) return;
+    if (!replayActive || replayLoading || replayFrameIndex == null || replayIndex.current !== replayFrameIndex || replayEpoch.current !== replayReset || flight || movingCards || resolvingCardFinished) return;
     if (liveGame?.phase === "over" && !replayPrizePlayed.current) {
       replayPrizePlayed.current = true;
       if (replayPot) playSound("prize");
     }
     onReplayPresented?.(replayFrameIndex);
-  }, [replayActive, replayReset, replayLoading, replayFrameIndex, liveGame, flight, movingCards, resolvingCardFinished, onReplayPresented, replayPot, playSound, sceneAnimating]);
+  }, [replayActive, replayReset, replayLoading, replayFrameIndex, liveGame, flight, movingCards, resolvingCardFinished, onReplayPresented, replayPot, playSound]);
   const send = useCallback(async (action: Action) => {
     const match = serverMatch.current;
-    if (!match || !connected || match.version !== presentedVersion.current || (incoming.current && incoming.current.room.version>receivedVersion.current) || locked.current || busy || sceneAnimating || frames.length || resolvingCardFinished) return;
+    if (!match || !connected || match.version !== presentedVersion.current || (incoming.current && incoming.current.room.version>receivedVersion.current) || locked.current || busy || frames.length || resolvingCardFinished) return;
     if (action.type === "step" || action.type === "next" || action.type === "start" || action.type === "replace") return;
     const current = gameRef.current;
     const seat = current?.bonusChoice ?? current?.pending?.source ?? current?.turn ?? -1;
@@ -383,7 +370,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
       // Confirmed frames arrive through the same Socket.IO event for everyone.
     } catch (error) { setCommandError(error instanceof Error ? error.message : "Não foi possível enviar a jogada."); }
     finally { locked.current = false; setBusy(false); }
-  }, [busy, connected, frames.length, resolvingCardFinished, sceneAnimating, userId]);
+  }, [busy, connected, frames.length, resolvingCardFinished, userId]);
   const leave = async () => {
     if (!serverMatch.current || leavingRef.current || busy) return false;
     leavingRef.current = true;
@@ -514,11 +501,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   }, [movingCards, playSound, stopSounds]);
 
   useLayoutEffect(() => {
-    if (!resolvingCard || !resolvingCardFinished || flight || movingCards || sceneAnimating) return;
-    if (tableView.view === "3d") {
-      const timer = window.setTimeout(() => setResolvingCard(null), window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 500);
-      return () => window.clearTimeout(timer);
-    }
+    if (!resolvingCard || !resolvingCardFinished || flight || movingCards) return;
     const element = boardRef.current?.querySelector<HTMLElement>(`[data-hand-card="${resolvingCard.card.id}"]`);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     locked.current = true;
@@ -532,7 +515,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     timeline.to({}, { duration: reduced ? 0 : 0.5 });
     if (element) timeline.call(() => playSound("discard")).to(element, { y: reduced ? 0 : -128, x: reduced ? 0 : 96, rotation: reduced ? 0 : 18, opacity: 0, scale: reduced ? 1 : 0.8, duration: reduced ? 0 : 0.35, ease: "power2.in" });
     return () => { if (timeline.progress() < 1) stopSounds(); timeline.kill(); timelines.delete(timeline); locked.current = false; };
-  }, [resolvingCard, resolvingCardFinished, flight, movingCards, playSound, stopSounds, sceneAnimating, tableView.view]);
+  }, [resolvingCard, resolvingCardFinished, flight, movingCards, playSound, stopSounds]);
 
   useLayoutEffect(() => {
     if (replay?.paused) stopSounds();
@@ -543,7 +526,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   }, [replay, flight, movingCards, resolvingCardFinished, stopSounds]);
 
   useEffect(() => {
-    if (!game || sceneAnimating || resolvingCardFinished || flight || movingCards || exitOpen || leaving || busy || !frames.length) return;
+    if (!game || resolvingCardFinished || flight || movingCards || exitOpen || leaving || busy || !frames.length) return;
     const frame = frames[0];
     const timer = setTimeout(() => {
       setFrames(previous => previous.slice(1));
@@ -551,11 +534,11 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
       presentedVersion.current = frame.version;
     }, game.phase === "summary" ? 1600 : 0);
     return () => clearTimeout(timer);
-  }, [game, resolvingCardFinished, flight, movingCards, exitOpen, leaving, busy, frames, present, sceneAnimating]);
+  }, [game, resolvingCardFinished, flight, movingCards, exitOpen, leaving, busy, frames, present]);
 
   useEffect(()=>{
     const sync=incoming.current;
-    if(!sync || busy || sceneAnimating || frames.length || flight || movingCards || resolvingCardFinished || locked.current)return;
+    if(!sync || busy || frames.length || flight || movingCards || resolvingCardFinished || locked.current)return;
     incoming.current=null;
     if(sync.room.version<=receivedVersion.current)return;
     if(sync.room.status==="lobby")return;
@@ -584,7 +567,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     receivedVersion.current=sync.room.version;serverMatch.current=sync.room;
     setMatchInfo(sync.room);
     pendingCommand.current=null;setCommandError("");setFrames(fresh);
-  },[liveRevision,busy,frames,flight,movingCards,resolvingCardFinished,router,stopSounds,refreshWallet,gameSlug,sceneAnimating,playSound]);
+  },[liveRevision,busy,frames,flight,movingCards,resolvingCardFinished,router,stopSounds,refreshWallet,gameSlug,playSound]);
 
   const turnKey = !replay && matchInfo?.status === "playing" ? turnCueKey(game, ownSeat) : null;
   const turnSeat = game?.bonusChoice ?? game?.pending?.source ?? game?.turn;
@@ -593,7 +576,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   // and the automatic first draw finish presenting. A hidden tab applies the
   // snapshot directly, so it still hears the cue on arrival. Connection, busy
   // and animation changes of the same turn never repeat the announcement.
-  const turnReady = connected && !busy && !commandError && !frames.length && !sceneAnimating && !resolvingCardFinished && !flight && !movingCards;
+  const turnReady = connected && !busy && !commandError && !frames.length && !resolvingCardFinished && !flight && !movingCards;
   useEffect(() => {
     if (gameRef.current !== game || (incoming.current && incoming.current.room.version > receivedVersion.current)) return;
     if (turnSeat !== ownSeat) notifiedTurn.current = null;
@@ -609,7 +592,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   const human = !replay && connected && turnSeat !== undefined && ownSeat === turnSeat
     && game?.players[turnSeat]?.kind === "human" && !busy && !frames.length && !commandError;
   const automaticZero = game?.mode === "vengeance" && turnPlayer?.cards.some(card => card.type === "zero");
-  const playable = !sceneAnimating && !resolvingCardFinished && !automaticZero && !flight && !movingCards
+  const playable = !resolvingCardFinished && !automaticZero && !flight && !movingCards
     && game?.phase === "playing" && !game.pending && !game.forced && game.bonusChoice == null && human && turnPlayer?.hasDrawn;
   const draw = () => { void send({ type: "draw" }); };
   const stop = () => { void send({ type: "stay" }); };
@@ -631,7 +614,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   const turnLabel = playerLabel(game.turn);
   const spectator = !replay && (ownSeat == null || displayGame.players[ownSeat]?.kind !== "human");
   const playerSeats = displayGame.players.map((_, index) => (index + (spectator ? 0 : ownSeat ?? 0)) % displayGame.players.length);
-  const canTarget = human && !exitOpen && !leaving && !sceneAnimating && !resolvingCardFinished && !flight && !movingCards && game.phase === "playing";
+  const canTarget = human && !exitOpen && !leaving && !resolvingCardFinished && !flight && !movingCards && game.phase === "playing";
   const targetSeats = !canTarget ? [] : game.bonusChoice != null ? game.players.map((_, seat) => seat)
     : game.pending && !game.pending.resolving ? targets(game) : [];
   const decision = targetSeats.length === 0 ? null : `${game.round}:${game.bonusChoice ?? ""}:${game.pending?.card.id ?? ""}`;
@@ -711,9 +694,8 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     </div>
   );
 
-  const actionStatus = flight ? <>{playerLabel(flight.target)} está recebendo uma carta</> : (movingCards || sceneAnimating) ? "Movendo cartas" : status;
-  const actionBar = <GameActionBar wide={replay?.active} contained={tableView.view === "3d"}
-    above={tableView.view === "classic" ? deckPanel : undefined}
+  const actionStatus = flight ? <>{playerLabel(flight.target)} está recebendo uma carta</> : movingCards ? "Movendo cartas" : status;
+  const actionBar = <GameActionBar wide={replay?.active} above={deckPanel}
     settings={replay ? undefined : actionBarSettings}
     status={decision === null ? actionStatus : <TargetPicker key={decision} status={actionStatus} playerCount={game.players.length}
       targets={targetSeats.map(seat => ({ seat, ...playerProfile(tableParticipants, seat, displayGame.players[seat].name) }))}
@@ -729,7 +711,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
         <GameShortcutButton className="min-w-24" label="Parar" shortcut={stopShortcut} variant="secondary" disabled={!canStop} onClick={stop} />
       </>}
       {selectingCards && <div className="flex gap-2">
-        <Button disabled={!validSelection || sceneAnimating} onClick={() => send({ type: "cards", cards: selectedCards })}>Confirmar</Button>
+        <Button disabled={!validSelection} onClick={() => send({ type: "cards", cards: selectedCards })}>Confirmar</Button>
         <Button variant="secondary" onClick={() => swapPreview ? animateSwapPreview(swapPreview, true) : setSelectedCards([])}>Cancelar</Button>
       </div>}
       {!resolvingCardFinished && !flight && !movingCards && game.bonusChoice != null && human && <Button onClick={() => send({ type: "bonus", target: null })}>Ganhar 15 pontos</Button>}
@@ -738,19 +720,16 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
   </GameActionBar>;
 
   const tableHeader = { identity: <>
-            {tableView.view === "3d" && <span data-game-title className="text-sm font-medium">Flip 7</span>}
             <Badge variant="secondary">{modeLabel(game)}</Badge>
             {!!matchInfo?.entryAmount && <Badge className="gap-2 tabular-nums"><CroinIcon className="size-4 text-[0.625rem]" />Pote: {matchInfo.potTotal.toLocaleString("pt-BR")} Croins</Badge>}
             {initial.match?.development && <Badge>Desenvolvimento</Badge>}
             {replay?.active && <><Badge variant="outline">Replay</Badge><Button size="sm" variant="ghost" className="ml-auto" onClick={() => router.push(gameUrl(gameSlug))}>Sair da reprodução</Button></>}
             {spectator && <Badge variant="outline">Espectador</Badge>}
-            </>, controls: <GameControls sidebarDisabled={!!flight || !!movingCards || sceneAnimating} audio={audio} developmentControls={testControls} exit={<>
+            </>, controls: <GameControls sidebarDisabled={!!flight || !!movingCards} audio={audio} developmentControls={testControls} exit={<>
             {exitControl}
             {!exitControl && spectator && <Button size="icon" variant="ghost" title="Sair da visualização" aria-label="Sair da visualização" onClick={()=>router.push(gameUrl(gameSlug,{development:initial.match?.development && permissions.canManageSite}))}><LogOut className="size-4" aria-hidden="true"/></Button>}
             {!exitControl && !replay && !spectator && game.phase !== "over" && <Button size="icon" variant="ghost" title="Abandonar partida" aria-label="Abandonar partida" disabled={leaving} onClick={event => { exitTriggerRef.current = event.currentTarget; setExitOpen(true); }}><LogOut className="size-4" aria-hidden="true" /></Button>}
-            </>}>
-            <TableViewToggle view={tableView.view} disabled={!!flight || !!movingCards || sceneAnimating || busy} onChange={next => { stopSounds(); setPresentationBefore(null); setSelectedCards([]); setSwapPreview(null); tableView.setView(next); }} />
-            </GameControls> };
+            </>} /> };
 
   const resultActions = <GameResultActions leaving={leaving} onPlayAgain={() => matchUrl(null)} replayLoading={replayPending} onReplay={replay || ownSeat != null || (matchInfo?.development && matchInfo.hostId === userId && permissions.canManageSite) ? () => { if (replay) { setResultDismissed(true); replay.restart(); } else void onRequestReplay?.(); } : undefined} />;
 
@@ -823,7 +802,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
 
   return (
     <Surface ref={boardRef} className="relative isolate @container bg-transparent p-0 sm:p-0" role="region" aria-label="Mesa de Flip7">
-      {tableView.view === "classic" && actionBar}
+      {actionBar}
       {!replay && !connected && <p role="status" className="text-sm text-muted">Reconectando à partida…</p>}
           {commandError && <div role="alert" className="mb-4 flex flex-wrap items-center gap-4 text-sm"><p>{commandError}</p><Button variant="secondary" onClick={() => { const action = pendingCommand.current?.action; if (action) void send(action); }}>Tentar novamente</Button><Button variant="secondary" onClick={() => router.refresh()}>Recarregar partida</Button></div>}
       <GameTableLayout aside={playersPanel} history={visibleGame.log.map(entry => ({
@@ -831,15 +810,9 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
         player: entry.player === undefined ? undefined : playerProfile(tableParticipants, entry.player, visibleGame.players[entry.player].name),
         card: entry.card ? <PlayingCard card={entry.card} compact /> : undefined,
       }))}>
-        <div className={cn("min-w-0", tableView.view !== "3d" && "pb-60 sm:pb-64")}>
-          {tableView.view === "classic" && <MatchHeader {...tableHeader}><div className="mb-4 flex flex-wrap items-center gap-3">{tableHeader.identity}{tableHeader.controls}</div></MatchHeader>}
+        <div className="min-w-0 pb-60 sm:pb-64">
+          <MatchHeader {...tableHeader}><div className="mb-4 flex flex-wrap items-center gap-3">{tableHeader.identity}{tableHeader.controls}</div></MatchHeader>
           {!replay && matchInfo && <CancellationNotice match={matchInfo}/>}
-          {tableView.view === "3d" ? <FlipScene header={tableHeader} actions={actionBar} key={replay?.epoch ?? "live"} game={displayGame} summaryGame={sceneAnimating ? presentationBefore ?? game : game} localPlayer={!spectator} participants={tableParticipants} viewer={ownSeat ?? 0}
-            interactive={!sceneAnimating && human} eligible={!resolvingCardFinished && !replay && ownSeat === game.pending?.source && displayGame.players[actorSeat].kind === "human" ? [...new Set(eligibleCards)] : []} targetSeats={targetSeats} selectedTarget={selectedTarget} selected={selectedCards}
-            onCard={id => { if (game.pending?.card.type === "swap") setSelectedCards(ids => ids.includes(id) ? [] : ids.length >= 2 ? [id] : [...ids, id]); else void send({ type: "cards", cards: [id] }); }}
-            onSeat={chooseSeat}
-            canDraw={canDraw} onDraw={draw} status="" onAnimating={setSceneAnimating} animate={!!presentationBefore} held={resolvingCard} paused={replay?.paused} timeScale={replay ? 1000 / replay.delay : 1}>
-          </FlipScene> : <>
           <div className={cn("grid auto-rows-fr items-stretch gap-4", displayGame.players.length === 2 ? "@[40rem]:grid-cols-2" : "@[44rem]:grid-cols-[repeat(auto-fit,minmax(400px,1fr))]")}>
             {playerSeats.map(i => {
               const player = previewPlayers[i];
@@ -918,10 +891,9 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
               </section>;
             })}
           </div>
-          </>}
         </div>
       </GameTableLayout>
-      <Dialog open={game.phase === "over" && resultReady && !flight && !movingCards && !sceneAnimating && !exitOpen && !resultDismissed} onOpenChange={open => setResultDismissed(!open)}>
+      <Dialog open={game.phase === "over" && resultReady && !flight && !movingCards && !exitOpen && !resultDismissed} onOpenChange={open => setResultDismissed(!open)}>
         <DialogContent className="max-h-[85dvh] w-[min(36rem,calc(100%-2rem))] overflow-visible" data-lenis-prevent footer={resultActions} onCloseAutoFocus={event => { event.preventDefault(); resultTriggerRef.current?.focus(); }}>
           <Flip7Result game={displayGame} match={replay?.metadata ?? matchInfo} />
         </DialogContent>

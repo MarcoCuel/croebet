@@ -1,11 +1,11 @@
 import Image from "next/image";
 import { cn } from "@/lib/utils";
-import { soloCardLabel, soloNames, type SoloCard as Card } from "@croebet/shared";
-import { CardFaces } from "../table-2d/components";
+import { soloCardLabel, soloNames, type SoloCardFace } from "@croebet/shared";
+import { CardFaces, GameCard } from "../table-2d/components";
 import { soloSymbols } from "./artwork";
 import { soloCardColors, soloCardFile } from "./solo-card-art";
 
-function SoloFront({ card }: { card: Card }) {
+function SoloFront({ card }: { card: SoloCardFace }) {
   const file = soloCardFile(card);
   const colors = card.color ? soloCardColors[card.color] : "bg-neutral-800 text-white";
   return <span aria-hidden="true" className={cn("absolute inset-0 grid content-center justify-items-center gap-1 text-center font-semibold", colors)}>
@@ -16,12 +16,19 @@ function SoloFront({ card }: { card: Card }) {
   </span>;
 }
 
-export function SoloCardFaces({ card }: { card?: Card }) {
+export function SoloCardPreview({ card }: { card: SoloCardFace }) {
+  const label = soloCardLabel(card);
+  return <GameCard label={label} title={label} className="border border-contrast/6">
+    <SoloFront card={card} />
+  </GameCard>;
+}
+
+export function SoloCardFaces({ card }: { card?: SoloCardFace }) {
   return <CardFaces front={card && <SoloFront card={card} />}
     back={<Image src="/games/solo/card.png" alt="" draggable={false} fill unoptimized loading="eager" className="object-cover" />}
     className="border border-contrast/6" />;
 }
 
-export function soloTableCardLabel(card?: Card) {
+export function soloTableCardLabel(card?: SoloCardFace) {
   return card ? soloCardLabel(card) : "Carta oculta";
 }

@@ -1595,13 +1595,10 @@ async function checkControlsDuringFlight(page: Page) {
   const controls = page.getByLabel("Controles da partida", { exact: true });
   const options = matchOptions(page);
   const history = options.getByRole("button", { name: "Esconder barra lateral", exact: true });
-  const views = options.getByRole("group", { name: "Interface da mesa", exact: true }).getByRole("button");
   await expect(page.locator("[data-flying-card]")).toBeVisible();
   // Layout changes stay locked during the flight without dimming every move.
-  for (const button of [history, ...await views.all()]) {
-    await expect(button).toBeDisabled();
-    await expect(button).toHaveCSS("opacity", "1");
-  }
+  await expect(history).toBeDisabled();
+  await expect(history).toHaveCSS("opacity", "1");
   for (const exit of await controls.getByRole("button", { name: "Abandonar partida", exact: true }).all()) {
     await expect(exit).toBeEnabled();
     await expect(exit).toHaveCSS("opacity", "1");
@@ -1609,11 +1606,11 @@ async function checkControlsDuringFlight(page: Page) {
   await expect(options.getByRole("button", { name: /^(Ativar som|Silenciar som)$/ })).toBeEnabled();
   await expect(page.locator("[data-flying-card]")).toHaveCount(0);
   await expect(history).toBeEnabled();
-  for (const button of await views.all()) await expect(button).toBeEnabled();
 }
 
 test("replay anima e toca cartas, pausa sem avançar e centraliza o reprodutor", async ({ page }, testInfo) => {
   await instrumentAudio(page);
+  await page.addInitScript(() => localStorage.setItem("croebet:table-view:flip7", "3d"));
   const code = "ABCDEF123456";
   const before = createGame(matchUsers.map(user => ({ name: user.username, kind: "human" as const })), 42, { mode: "classic", brutal: false });
   const after = transition(before, { type: "draw" });
@@ -1629,6 +1626,7 @@ test("replay anima e toca cartas, pausa sem avançar e centraliza o reprodutor",
   await page.getByRole("dialog", { name: "Resultado da partida" }).getByRole("button", { name: "Replay", exact: true }).click();
   const controls = page.getByLabel("Controles de reprodução", { exact: true });
   await expect(controls.getByText("Jogada 1 de 3", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("flip-table-scene")).toHaveCount(0);
   await controls.getByRole("button", { name: "Pausar", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { decodedEffects: number }).decodedEffects)).toBeGreaterThanOrEqual(11);
   const effectsBeforeMove = await page.evaluate(() => (window as unknown as { playedEffects: number }).playedEffects);
@@ -1835,189 +1833,64 @@ for (const input of ["deck", "Enter", "Escape"] as const) {
   });
 }
 
-for (const type of ["steal", "swap"] as const) {
-  test(`mesa 3D usa a própria mão para escolher cartas: ${type}`, async ({ page }, testInfo) => {
-    const code = "ABCDEF303030";
-    const options = { mode: "vengeance" as const, brutal: false };
-    const state = createGame(matchUsers.map(user => ({ name: user.username, kind: "human" as const })), 42, options);
-    const deck = createDeck("vengeance");
-    const take = (type: typeof deck[number]["type"], value?: number) => deck.splice(deck.findIndex(card => card.type === type && (value === undefined || card.value === value)), 1)[0];
-    const own = take("number", 2), other = take("number", 3), extra = take("number", 4), actionCard = take(type);
-    state.players[0].cards = [own]; state.players[1].cards = [other, extra];
-    state.players.forEach(player => { player.hasDrawn = true; });
-    state.pending = { source: 0, card: actionCard, resolving: true }; state.turn = 0;
-    const spent = take("number", 10);
-    state.deck = deck; state.discard = [spent]; state.queue = []; state.forced = null;
-    const room = matchSchema.parse({ id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", code, game: "flip7", rulesVersion: 1, version: 1, status: "playing", state: flip7Driver.project(state), hostId: matchUsers[0].id, capacity: 2, options, participants: matchUsers.map((user, seat) => ({ userId: user.id, username: user.username, displayName: user.displayName, avatarUrl: null, seat })) });
-    fixture.states.set(code, { room, privateState: state, frames: [] });
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto(`/jogos/flip7?partida=${code}`);
-    if (type === "swap") {
-      const first = page.getByRole("button", { name: `Selecionar 2 de ${matchUsers[0].displayName}`, exact: true });
-      await expect(first).toBeVisible();
-      const rest = (await first.boundingBox())!;
-      await first.click();
-      await expect(first).toHaveAttribute("aria-pressed", "true");
-      expect(rest.y - (await first.boundingBox())!.y).toBeCloseTo(rest.height / 6, 0);
-      await page.getByRole("button", { name: "Cancelar", exact: true }).click();
-      await expect(first).toHaveAttribute("aria-pressed", "false");
-      expect((await first.boundingBox())!.y).toBeCloseTo(rest.y, 0);
-    }
-    await openMatchOptions(page);
-    await page.getByRole("button", { name: "3D", exact: true }).click();
-    await closeMatchOptions(page);
-    const scene = page.getByTestId("flip-table-scene");
-    await expect(scene.locator("canvas")).toBeVisible();
-    const header = page.getByRole("banner");
-    await expect(header).toContainText("Flip da comunidade");
-    await expect(scene.getByLabel("Controles da partida", { exact: true })).toHaveCount(0);
-    if (testInfo.project.name === "desktop") {
-      const box = await scene.boundingBox();
-      expect(Math.abs(box!.y + box!.height - (page.viewportSize()!.height - 16))).toBeLessThanOrEqual(2);
-    }
-    await expect(scene).toHaveAttribute("data-choice", "true");
-    await expect(scene).toHaveAttribute("data-hand-layout", "spread");
-    await expect(scene).toHaveAttribute("data-discard-count", "0");
-    await expect(scene).toHaveAttribute("data-staging-count", "1");
-    const discardMove = scene.getByRole("button", { name: "Mover descarte", exact: true });
-    await expect(discardMove).toBeVisible();
-    const before = (await discardMove.boundingBox())!;
-    await discardMove.focus(); await discardMove.press("ArrowRight");
-    await expect.poll(async () => (await discardMove.boundingBox())!.x).toBeGreaterThan(before.x);
-    await expect(scene.getByRole("button", { name: "Rotacionar descarte", exact: true })).toBeEnabled();
-    await expect(scene.locator("[data-game-actions]")).toBeVisible();
-    expect(fixture.commands).toHaveLength(0);
-    expect(fixture.states.get(code)!.privateState!.players[1].cards.map(card => card.id)).toContain(other.id);
-    if (type === "swap") {
-      const first = scene.getByRole("button", { name: `Selecionar 2 de ${matchUsers[0].displayName}`, exact: true });
-      await first.focus(); await first.press("Enter");
-    }
-    const candidate = scene.getByRole("button", { name: `Selecionar 3 de ${matchUsers[1].displayName}`, exact: true });
-    await candidate.focus(); await candidate.press("Enter");
-    if (type === "swap") {
-      expect(fixture.commands).toHaveLength(0);
-      await scene.getByRole("button", { name: "Confirmar", exact: true }).click();
-    }
-    await expect.poll(() => fixture.commands.length).toBe(1);
-    expect(fixture.commands[0]).toEqual(expect.objectContaining({ action: { type: "cards", cards: type === "swap" ? [own.id, other.id] : [other.id] } }));
-    await expect(scene).toHaveAttribute("data-choice", "false");
-    await expect(scene).toHaveAttribute("data-staging-count", "0");
-    await expect(scene).toHaveAttribute("data-discard-count", "0");
-    expect(fixture.states.get(code)!.privateState!.discard.some(card => card.id === spent.id)).toBe(true);
-    await expect.poll(() => fixture.states.get(code)!.privateState!.players[0].cards.some(card => card.id === other.id)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath(`table-3d-${type}.png`), fullPage: true });
-    const address = page.url();
-    await openMatchOptions(page);
-    await page.getByRole("button", { name: "Atual", exact: true }).click();
-    await expect(scene).toHaveCount(0); expect(page.url()).toBe(address);
-    await openMatchOptions(page);
-    await page.getByRole("button", { name: "3D", exact: true }).click();
-    await closeMatchOptions(page);
-    await page.reload();
-    await expect(page.getByTestId("flip-table-scene").locator("canvas")).toBeVisible();
-    expect(fixture.commands).toHaveLength(1);
-  });
-}
-
-test("mesa 3D aguarda a revelação e entrega antes de liberar outra ação", async ({ page }) => {
-  const code = "ABCDEF404040";
+test("histórico acompanha a mesa 2D mesmo com uma preferência 3D antiga", async ({ page }) => {
+  const code = "ABCDEF343434";
   const options = { mode: "classic" as const, brutal: false };
   const state = createGame(matchUsers.map(user => ({ name: user.username, kind: "human" as const })), 42, options);
-  const deck = createDeck("classic");
-  const take = (value: number) => deck.splice(deck.findIndex(card => card.type === "number" && card.value === value), 1)[0];
-  state.players[0].cards = [take(2)]; state.players[1].cards = [take(3)];
-  state.players.forEach(player => { player.hasDrawn = true; });
-  const next = take(4);
-  state.deck = [...deck, next]; state.turn = 0;
+  state.log = Array.from({ length: 60 }, (_, index) => ({ message: `Jogada ${index + 1} de Marco.`, player: 0 }));
   const room = matchSchema.parse({ id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", code, game: "flip7", rulesVersion: 1, version: 1, status: "playing", state: flip7Driver.project(state), hostId: matchUsers[0].id, capacity: 2, options, participants: matchUsers.map((user, seat) => ({ userId: user.id, username: user.username, displayName: user.displayName, avatarUrl: null, seat })) });
   fixture.states.set(code, { room, privateState: state, frames: [] });
-  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => localStorage.setItem("croebet:table-view:flip7", "3d"));
   await page.goto(`/jogos/flip7?partida=${code}`);
-  await openMatchOptions(page);
-  const toggle = page.getByRole("button", { name: "3D", exact: true });
-  await toggle.click();
-  await closeMatchOptions(page);
-  const scene = page.getByTestId("flip-table-scene");
-  await expect(scene.locator("canvas")).toBeVisible();
-  const draw = scene.getByRole("button", { name: "Comprar", exact: false });
-  await expect(draw.last()).toBeEnabled();
-  await draw.last().click();
-  await expect.poll(() => fixture.commands.length).toBe(1);
-  await openMatchOptions(page);
-  await expect(toggle).toBeDisabled();
-  await closeMatchOptions(page);
-  await page.waitForTimeout(350);
-  await openMatchOptions(page);
-  await expect(toggle).toBeDisabled();
-  await closeMatchOptions(page);
-  await openMatchOptions(page);
-  await expect(toggle).toBeEnabled({ timeout: 5000 });
-});
-
-for (const view of ["classic", "3d"] as const) {
-  test(`histórico acompanha a mesa e empilha em telas estreitas ${view}`, async ({ page }) => {
-    const code = "ABCDEF343434";
-    const options = { mode: "classic" as const, brutal: false };
-    const state = createGame(matchUsers.map(user => ({ name: user.username, kind: "human" as const })), 42, options);
-    state.log = Array.from({ length: 60 }, (_, index) => ({ message: `Jogada ${index + 1} de Marco.`, player: 0 }));
-    const room = matchSchema.parse({ id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", code, game: "flip7", rulesVersion: 1, version: 1, status: "playing", state: flip7Driver.project(state), hostId: matchUsers[0].id, capacity: 2, options, participants: matchUsers.map((user, seat) => ({ userId: user.id, username: user.username, displayName: user.displayName, avatarUrl: null, seat })) });
-    fixture.states.set(code, { room, privateState: state, frames: [] });
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto(`/jogos/flip7?partida=${code}`);
-    if (view === "3d") {
-      await openMatchOptions(page);
-      await page.getByRole("button", { name: "3D", exact: true }).click();
-      await closeMatchOptions(page);
-    }
-    const layout = page.locator("[data-game-table-layout]");
-    const table = layout.locator("[data-game-table-content]");
-    const aside = layout.locator("[data-game-table-aside]");
-    const users = page.getByLabel("Usuários da partida");
-    const history = page.getByRole("complementary", { name: "Histórico da partida", exact: true });
-    const verify = async () => {
-      await expect(history).toBeVisible();
-      const stacked = (await layout.boundingBox())!.width < 768;
-      await expect.poll(async () => {
-        const left = (await table.boundingBox())!, right = (await aside.boundingBox())!;
-        return stacked
-          ? Math.max(Math.abs(left.x - right.x), Math.abs(left.width - right.width))
-          : Math.abs(left.y - right.y);
-      }).toBeLessThanOrEqual(1);
+  await expect(page.getByTestId("flip-table-scene")).toHaveCount(0);
+  const layout = page.locator("[data-game-table-layout]");
+  const table = layout.locator("[data-game-table-content]");
+  const aside = layout.locator("[data-game-table-aside]");
+  const users = page.getByLabel("Usuários da partida");
+  const history = page.getByRole("complementary", { name: "Histórico da partida", exact: true });
+  const verify = async () => {
+    await expect(history).toBeVisible();
+    const stacked = (await layout.boundingBox())!.width < 768;
+    await expect.poll(async () => {
       const left = (await table.boundingBox())!, right = (await aside.boundingBox())!;
-      if (stacked) {
-        expect(right.y).toBeGreaterThanOrEqual(left.y + left.height);
-      } else {
-        expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
-        expect(right.y + right.height).toBeLessThanOrEqual(page.viewportSize()!.height);
-      }
-      await expect(users.getByRole("listitem")).toHaveCount(state.players.length);
-      const players = (await users.boundingBox())!, panel = (await history.boundingBox())!;
-      expect(players.y + players.height).toBeLessThanOrEqual(panel.y);
-      // O histórico mantém rolagem própria na coluna; a página conserva a
-      // rolagem que a interface do jogo já tinha.
-      expect(await history.evaluate(element => element.scrollHeight)).toBeGreaterThan(await history.evaluate(element => element.clientHeight));
-      await history.evaluate(element => { element.scrollTop = 150; });
-      expect(await history.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-      expect(await table.evaluate(element => element.scrollTop)).toBe(0);
-      expect(await table.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
-      if (view === "classic") {
-        const seat = table.getByRole("region", { name: "Mesa de Marco", exact: true });
-        const viewport = (await table.boundingBox())!, bounds = (await seat.boundingBox())!;
-        // The active seat's 2px outer shadow must fit inside the scroll clip.
-        expect(bounds.x - 2).toBeGreaterThanOrEqual(viewport.x);
-        expect(bounds.x + bounds.width + 2).toBeLessThanOrEqual(viewport.x + viewport.width);
-      }
-    };
-    await verify();
-    for (const width of [320, 600, 900]) {
-      await page.setViewportSize({ width, height: 560 });
-      await verify();
+      return stacked
+        ? Math.max(Math.abs(left.x - right.x), Math.abs(left.width - right.width))
+        : Math.abs(left.y - right.y);
+    }).toBeLessThanOrEqual(1);
+    const left = (await table.boundingBox())!, right = (await aside.boundingBox())!;
+    if (stacked) {
+      expect(right.y).toBeGreaterThanOrEqual(left.y + left.height);
+    } else {
+      expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
+      expect(right.y + right.height).toBeLessThanOrEqual(page.viewportSize()!.height);
     }
-    await openMatchOptions(page);
-    await page.getByRole("button", { name: "Esconder barra lateral", exact: true }).click();
-    await expect(history).toBeInViewport();
-    if (view === "classic") await expect(users).toBeInViewport();
-    await page.getByRole("button", { name: "Mostrar barra lateral", exact: true }).click();
+    await expect(users.getByRole("listitem")).toHaveCount(state.players.length);
+    const players = (await users.boundingBox())!, panel = (await history.boundingBox())!;
+    expect(players.y + players.height).toBeLessThanOrEqual(panel.y);
+    // O histórico mantém rolagem própria na coluna; a página conserva a
+    // rolagem que a interface do jogo já tinha.
+    expect(await history.evaluate(element => element.scrollHeight)).toBeGreaterThan(await history.evaluate(element => element.clientHeight));
+    await history.evaluate(element => { element.scrollTop = 150; });
+    expect(await history.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    expect(await table.evaluate(element => element.scrollTop)).toBe(0);
+    expect(await table.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+    const seat = table.getByRole("region", { name: "Mesa de Marco", exact: true });
+    const viewport = (await table.boundingBox())!, bounds = (await seat.boundingBox())!;
+    // The active seat's 2px outer shadow must fit inside the scroll clip.
+    expect(bounds.x - 2).toBeGreaterThanOrEqual(viewport.x);
+    expect(bounds.x + bounds.width + 2).toBeLessThanOrEqual(viewport.x + viewport.width);
+  };
+  await verify();
+  for (const width of [320, 600, 900]) {
+    await page.setViewportSize({ width, height: 560 });
     await verify();
-  });
-}
+  }
+  await openMatchOptions(page);
+  await expect(matchOptions(page).getByRole("group", { name: "Interface da mesa" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Esconder barra lateral", exact: true }).click();
+  await expect(history).toBeInViewport();
+  await expect(users).toBeInViewport();
+  await page.getByRole("button", { name: "Mostrar barra lateral", exact: true }).click();
+  await verify();
+});

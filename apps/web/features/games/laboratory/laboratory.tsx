@@ -11,7 +11,7 @@ import { Field } from "@/components/ui/field";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
   DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent } from "@/components/ui/dropdown-menu";
 import { tableVisualSettingsSchema } from "@croebet/shared";
-import { tableSettingsKey, readTableVisualPreset, saveTableVisualPreset, notifyTableVisualPreset } from "@/three/table/visual-settings-api";
+import { tableSettingsKey, readTableVisualPreset, saveTableVisualPreset } from "@/three/table/visual-settings-api";
 import { soloLaboratoryArtwork } from "../solo/artwork";
 import { loveArtwork } from "../love-letter/artwork";
 import { TableSceneBoundary } from "@/three/table/scene-boundary";
@@ -110,9 +110,8 @@ export function GameLaboratory() {
       const saved = await saveTableVisualPreset({ version, settings: tableVisualSettingsSchema.parse(snapshot) });
       setVersion(saved.version);
       try { localStorage.setItem(storageKey, JSON.stringify(snapshot)); } catch { /* Test scenario persistence is optional. */ }
-      notifyTableVisualPreset();
-      setMessage("Configuração salva para todos os jogos 3D.");
-      toast.success("Configuração salva para todos os jogos 3D.");
+      setMessage("Configuração salva para o laboratório.");
+      toast.success("Configuração salva para o laboratório.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Não foi possível salvar a configuração.";
       setMessage(message); toast.error(message);
@@ -191,7 +190,7 @@ export function GameLaboratory() {
           <div className="flex flex-wrap gap-2">{[1, 7, 20, 50].map(amount => <Button key={amount} size="sm" variant="secondary" onClick={() => reset({ ...settings, counts: Array.from({ length: 12 }, () => amount) })}>{amount} cartas</Button>)}</div>
           <Button variant="secondary" aria-pressed={settings.reveal} onClick={() => update("reveal", !settings.reveal)}>Revelar adversários: {settings.reveal ? "sim" : "não"}</Button>
         </div></details>
-        <div className="grid gap-2 border-t border-contrast/6 pt-4"><Button variant="secondary" disabled={busy || version === null} onClick={save}><Save className="size-4" />Salvar configuração</Button><Button variant="ghost" disabled={busy} onClick={restore}>Restaurar configuração</Button><Button variant="ghost" disabled={busy} onClick={() => { reset(defaultSettings); setMessage("Prévia reiniciada. Salve para aplicar o padrão inicial a todos os jogos 3D."); toast.info("Prévia reiniciada. Salve para aplicar a todos os jogos 3D."); }}><RotateCcw className="size-4" />Reiniciar</Button><Button asChild variant="ghost"><Link href="/admin/jogos/laboratorio/love-letter">Cartas do Love Letter</Link></Button></div>
+        <div className="grid gap-2 border-t border-contrast/6 pt-4"><Button variant="secondary" disabled={busy || version === null} onClick={save}><Save className="size-4" />Salvar configuração</Button><Button variant="ghost" disabled={busy} onClick={restore}>Restaurar configuração</Button><Button variant="ghost" disabled={busy} onClick={() => { reset(defaultSettings); setMessage("Prévia reiniciada. Salve para restaurar o padrão do laboratório."); toast.info("Prévia reiniciada. Salve para restaurar o padrão do laboratório."); }}><RotateCcw className="size-4" />Reiniciar</Button><Button asChild variant="ghost"><Link href="/admin/jogos/laboratorio/love-letter">Cartas do Love Letter</Link></Button></div>
       </aside>}
       {count > window.length && <div role="group" aria-label="Paginação da mão" className="absolute inset-x-3 bottom-10 flex items-center justify-center gap-2"><Button size="sm" variant="secondary" disabled={window.start === 0} onClick={() => setFocus(Math.max(0, window.start - window.length / 2))}>Anteriores</Button><span className="rounded-lg bg-background/90 px-2 py-1 text-xs text-muted" data-testid="hand-window">{window.start + 1}–{window.start + window.length} de {count}</span><Button size="sm" variant="secondary" disabled={window.start + window.length >= count} onClick={() => setFocus(window.start + window.length * 1.5)}>Próximas</Button></div>}
       <p role="status" aria-label="Mensagens do laboratório" className="sr-only">{message}</p>

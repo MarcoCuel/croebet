@@ -42,7 +42,10 @@ test('compra normal permite jogar apenas a comprada ou passar',()=>{
  let s=fixture([[num(2),num(7)],[num(3)]],num(8));
  const matching=s.deck.findIndex(c=>c.kind==='number' && c.color==='red');s.deck.push(...s.deck.splice(matching,1));
  s=applySolo(s,{type:'solo-draw',seat:0},rng);const choices=legalSolo(s,0);assert.ok(choices.some(a=>a.type==='solo-pass'));
- assert.ok(choices.filter(a=>a.type==='solo-play').every(a=>a.cardId===s.drawnCardId));
+ assert.deepEqual([...new Set(choices.filter(a=>a.type==='solo-play').map(a=>a.cardId))],[s.drawnCardId]);
+ assert.equal(projectSolo(s,0).drawnCardId,s.drawnCardId);
+ assert.equal('drawnCardId' in projectSolo(s,1),false);
+ assert.equal('drawnCardId' in projectSolo(s,null),false);
  assert.equal(applySolo(s,{type:'solo-pass',seat:0},rng).turn,1);
 });
 test('pular, inverter e trocar mão respeitam a versão BGA, inclusive 2 jogadores',()=>{

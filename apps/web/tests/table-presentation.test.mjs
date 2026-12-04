@@ -6,39 +6,17 @@ import { stagingTargets } from '../three/table/areas.ts';
 import { resolveTableLayout, adaptiveHandWindow } from '../three/table/adaptive-layout.ts';
 import { handPlacements } from '../three/table/layout.ts';
 import { poseBounds } from '../three/table/pile-transform.ts';
-import { flipTableState, cardFace } from '../features/games/flip7/table-model.ts';
 import { laboratoryReducer, initialState } from '../features/games/laboratory/model.ts';
 
-const card = (id, value, type = 'number') => ({ id, value, type });
-const player = (cards, status = 'playing') => ({ name: 'Pessoa', kind: 'human', cards, status, total: 0, hasDrawn: true });
-const game = () => ({ mode: 'vengeance', round: 1, turn: 0, phase: 'playing', deckCount: 50, players: [player([card(1, 6)]), player([card(2, 9)])], discard: [], pending: null, queue: [], forced: null });
-
 test('seleção transporta cartas para o observador sem mudar o estado ou duplicar cartas nas mãos', () => {
-  const state = flipTableState(game());
+  const state = initialState(defaultSettings);
   const choice = { ...state, choice: { cards: [...state.hands[1]] } };
   const hands = presentedHands(choice, 0);
   assert.deepEqual(hands[0], state.hands[1]);
   assert.deepEqual(hands[1], []);
-  assert.equal(state.hands[0][0].id, 'card:1');
-  assert.equal(state.hands[1][0].id, 'card:2');
+  assert.ok(state.hands[0].length);
+  assert.ok(state.hands[1].length);
   assert.equal(presentedHands(state, 0), state.hands);
-});
-
-test('compra passa pela revelação, troca preserva identidade e ações pendentes ficam fora do descarte definitivo', () => {
-  const before = game(); const initial = flipTableState(before);
-  const next = structuredClone(before); next.players[1].cards.push(card(3, 13, 'lucky13'));
-  const drawn = flipTableState(next, initial);
-  assert.equal(drawn.motions['card:3'].kind, 'draw');
-  assert.equal(drawn.motions['card:3'].via, 'reveal');
-  next.players[0].cards.push(next.players[1].cards.shift());
-  const moved = flipTableState(next, drawn);
-  assert.equal(moved.motions['card:2'].kind, 'swap');
-  assert.equal(moved.motions['card:2'].via, undefined);
-  next.pending = { source: 0, card: card(4, 0, 'swap') }; next.discard = [next.pending.card];
-  const pending = flipTableState(next, moved);
-  assert.deepEqual(pending.discard, []);
-  assert.equal(pending.staging[0].id, 'card:4');
-  assert.notEqual(cardFace(card(5, 0, 'swap')), cardFace(card(6, 0, 'chance')));
 });
 
 test('linha do tempo mantém pausa de leitura e só conclui depois da entrega', () => {
@@ -62,47 +40,6 @@ test('cartas expostas ficam na área do dono e o cenário misto preserva cartas 
   const collected = laboratoryReducer(exposed, { type: 'collect', players: defaultSettings.players });
   assert.ok(collected.exposed.every(hand => hand.length === 0));
   assert.ok(collected.deck.some(card => card.id === id));
-});
-
-test('efeitos contínuos acompanham o par sem transformar atualização em nova transferência', () => {
-  const state = game();
-  state.players[0].cards = [card(1, 6), card(3, 9)];
-  const initial = flipTableState(state);
-  assert.equal(initial.hands[0][0].idle.phase, 0);
-  assert.equal(initial.hands[0][1].idle.phase, Math.PI);
-  const next = structuredClone(state); next.players[1].cards.push(card(4, 12));
-  const changed = flipTableState(next, initial);
-  assert.deepEqual(changed.hands[0].map(card => card.idle), initial.hands[0].map(card => card.idle));
-  assert.equal(changed.motions['card:1'], undefined);
-  next.players[0].cards.push(card(5, 8));
-  assert.ok(flipTableState(next, changed).hands[0].every(card => !card.idle));
-});
-
-test('centro do Flip 7 só mantém ações pendentes e esvazia após resolver, cancelar ou trocar de rodada', () => {
-  const state = game();
-  state.discard = [card(10, 12), card(11, 0, 'four')];
-  const before = structuredClone(state);
-  let table = flipTableState(state);
-  assert.deepEqual(table.discard, []);
-  assert.deepEqual(table.staging, []);
-  assert.deepEqual(state, before, 'o descarte do motor é preservado');
-  state.pending = { source: 0, card: card(12, 0, 'steal') };
-  state.queue = [{ source: 1, card: card(13, 0, 'swap') }];
-  table = flipTableState(state, table);
-  assert.equal(table.stagingArea, 'discard');
-  assert.deepEqual(table.staging.map(card => card.id), ['card:12', 'card:13']);
-  assert.equal(table.motions['card:12'].kind, 'draw');
-  state.discard.push(state.pending.card);
-  state.pending = state.queue.shift();
-  table = flipTableState(state, table);
-  assert.deepEqual(table.staging.map(card => card.id), ['card:13']);
-  assert.deepEqual(table.discard, []);
-  state.discard.push(state.pending.card); state.pending = null;
-  table = flipTableState(state, table);
-  assert.deepEqual(table.staging, []);
-  state.round++;
-  assert.deepEqual(flipTableState(state).discard, []);
-  assert.equal(state.discard.length, 4);
 });
 
 test('espaçamento compacto preserva curvatura, inclinação e acesso às cartas de todas as mãos', () => {

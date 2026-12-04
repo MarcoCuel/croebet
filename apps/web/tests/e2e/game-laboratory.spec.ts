@@ -8,7 +8,7 @@ let closeApi: (() => Promise<void>) | undefined;
 test.beforeAll(async () => { closeApi = await startPublicApi(() => role ? { id: "93089d02-0b34-4b78-9d3e-f2679c190b5b", username: "Tonho", displayName: "Tonho", role } : null, async (request, response) => {
   const path = new URL(request.url!, "http://fixture").pathname;
   if (path === "/api/v1/auth/csrf") { response.setHeader("Content-Type", "application/json"); response.end(JSON.stringify({ token: "test-csrf" })); return true; }
-  if (path !== "/api/v1/table-visual-settings" && path !== "/api/v1/admin/table-visual-settings") return false;
+  if (path !== "/api/v1/admin/table-visual-settings") return false;
   response.setHeader("Content-Type", "application/json");
   if (request.method === "PATCH") {
     let body = ""; for await (const chunk of request) body += chunk;
@@ -561,7 +561,7 @@ test("padrão global persiste em outro navegador e reiniciar só publica ao salv
   const scale = panel.getByRole("slider", { name: /^Suas cartas/ });
   await scale.focus(); await scale.press("End");
   await panel.getByRole("button", { name: "Salvar configuração", exact: true }).click();
-  await expect(page.locator("[data-sonner-toast]").getByText("Configuração salva para todos os jogos 3D.", { exact: true })).toBeVisible();
+  await expect(page.locator("[data-sonner-toast]").getByText("Configuração salva para o laboratório.", { exact: true })).toBeVisible();
   expect(preset.settings.localCardScale).toBe(1.5);
   expect("players" in preset.settings).toBe(false);
   const other = await browser.newContext();
@@ -576,7 +576,7 @@ test("padrão global persiste em outro navegador e reiniciar só publica ao salv
     await settings.getByRole("button", { name: "Reiniciar", exact: true }).click();
     expect(preset.settings.localCardScale).toBe(1.5);
     await settings.getByRole("button", { name: "Salvar configuração", exact: true }).click();
-    await expect(second.locator("[data-sonner-toast]").getByText("Configuração salva para todos os jogos 3D.", { exact: true })).toBeVisible();
+    await expect(second.locator("[data-sonner-toast]").getByText("Configuração salva para o laboratório.", { exact: true })).toBeVisible();
     expect(preset.settings.localCardScale).toBe(1);
     await panel.getByRole("button", { name: "Restaurar configuração", exact: true }).click();
     await expect(scale).toHaveValue("1");

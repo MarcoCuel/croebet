@@ -1,13 +1,13 @@
-import type { SoloCard } from "@croebet/shared";
+import type { SoloCardFace } from "@croebet/shared";
 
 export const soloCardColors = {
   red: "bg-brand text-neutral-950",
   blue: "bg-secondary text-secondary-foreground",
   green: "bg-tertiary text-tertiary-foreground",
   yellow: "bg-quaternary text-quaternary-foreground",
-} satisfies Record<NonNullable<SoloCard["color"]>, string>;
+} satisfies Record<NonNullable<SoloCardFace["color"]>, string>;
 
-export function soloCardFile(card: SoloCard) {
+export function soloCardFile(card: SoloCardFace) {
   switch (card.kind) {
     case "number": return card.number === null ? undefined : `${card.number}.png`;
     case "skip": return "block.png";

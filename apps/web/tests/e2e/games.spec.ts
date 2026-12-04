@@ -1672,6 +1672,41 @@ test("Solo mostra os indicadores à esquerda do baralho", async ({ page }) => {
  expect(indicatorBox.x + indicatorBox.width).toBeLessThan(deckBox.x);
 });
 
+for (const purchase of ["number", "wild", "invalid"] as const) {
+ test(`Solo oferece a jogada da carta comprada na barra de ações (${purchase})`, async ({ page }) => {
+  prepareSolo();
+  if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw new Error("Solo ausente");
+  const state = loveRoom.state;
+  const drawn: SoloCard = purchase === "wild"
+   ? { id: "drawn", kind: "wild", number: null, color: null }
+   : { id: "drawn", kind: "number", number: 7, color: purchase === "invalid" ? "blue" : "red" };
+  const playDrawn = { type: "solo-play", seat: 0, cardId: drawn.id, solo: false } as const;
+  const commands: SoloAction[] = purchase === "number" ? [playDrawn] : purchase === "wild"
+   ? (["red", "yellow", "green", "blue"] as const).map(color => ({ ...playDrawn, color })) : [];
+  state.turn = 0;
+  state.drawn = true;
+  state.drawnCardId = drawn.id;
+  state.players[0].hand!.push(drawn);
+  state.players[0].handCount++;
+  state.legalActions = [{ type: "solo-pass", seat: 0 }, { type: "solo-play", seat: 0, cardId: "red5", solo: false }, ...commands];
+
+  await page.goto(`/jogos/solo?partida=${loveRoom.code}`);
+  const actions = page.getByTestId("solo-table-scene").locator("[data-game-actions]");
+  const play = actions.getByRole("button", { name: "Jogar carta", exact: true });
+  await expect(actions.getByRole("button", { name: "Passar", exact: true })).toBeVisible();
+  if (purchase === "invalid") {
+   await expect(play).toHaveCount(0);
+   return;
+  }
+  await play.click();
+  if (purchase === "wild") {
+   await expect(actions).toContainText("Escolha a cor");
+   await actions.getByRole("button", { name: "Escolher azul", exact: true }).click();
+  }
+  await expect.poll(() => gameCommands[0]).toEqual(purchase === "wild" ? { ...playDrawn, color: "blue" } : playDrawn);
+ });
+}
+
 test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=>{
  prepareSolo();if(!loveRoom || loveRoom.status==="lobby" || !("game" in loveRoom.state) || loveRoom.state.game!=="solo")throw Error("Solo ausente");
  const state=loveRoom.state;state.turn=0;state.penalty=4;state.penaltyKind="draw4";
@@ -1722,6 +1757,39 @@ test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=
  await table.getByRole("button",{name:"Escolher azul",exact:true}).click();
  await expect.poll(()=>gameCommands[0]).toEqual({type:"solo-play",seat:0,cardId:"wild",color:"blue",solo:false});
 });
+test("Solo exibe miniaturas das cartas jogadas no histórico", async ({ page }) => {
+ prepareSolo();
+ if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw Error("Solo ausente");
+ loveRoom.state.log = [
+  "Bot 1 jogou 6 vermelho.",
+  "Bot 1 jogou Trocar mãos verde em Ana.",
+  "Ana jogou Comprar quatro (azul).",
+  "Bot 1 jogou Rodízio.",
+  "Ana comprou 4 cartas de penalidade.",
+ ];
+ await page.goto("/jogos/solo?partida=ABCDEF654321");
+
+ const history = page.getByRole("complementary", { name: "Histórico da partida" });
+ const rows = history.getByRole("listitem");
+ await expect(rows).toHaveCount(5);
+ const purchase = rows.first();
+ await expect(purchase).toContainText("Ana comprou 4 cartas de penalidade.");
+ await expect(purchase.getByRole("img")).toHaveCount(0);
+ for (const [index, [message, label, art]] of [
+  ["Bot 1 jogou", "Rodízio", "rotate.png"],
+  ["Ana jogou", "Comprar quatro", "more4.png"],
+  ["Bot 1 jogou", "Trocar mãos verde", "change.png"],
+  ["Bot 1 jogou", "6 vermelho", "6.png"],
+ ].entries()) {
+  const row = rows.nth(index + 1);
+  await expect(row.locator(":scope > span")).toHaveText(message);
+  const thumbnail = row.getByRole("img", { name: label, exact: true });
+  await expect(thumbnail.locator(`[data-solo-art="${art}"]`)).toBeAttached();
+  await expect(thumbnail).toHaveCSS("width", "36px");
+  await expect(thumbnail).toHaveCSS("height", "56px");
+ }
+});
+
 test("Solo mantém a mesa em pílula, as ações abaixo da mão e os jogadores acima do histórico", async ({ page }) => {
  prepareSolo();
  await page.goto("/jogos/solo?partida=ABCDEF654321");

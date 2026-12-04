@@ -1,5 +1,4 @@
 "use client";
-import { playerProfile } from "../player-name";
 import { useMemo } from "react";
 import { soloViewSchema, soloActionSchema, soloCardPoints } from "@croebet/shared";
 import { CircleMinus } from "lucide-react";
@@ -8,9 +7,10 @@ import { Badge } from "@/components/ui/badge";
 import { GameControls } from "../game-controls";
 import { CancellationNotice } from "../match-cancellation";
 import { SoloTable } from "./solo-table";
+import { soloHistory } from "./solo-history";
 function Table({game,room,controls,exit,viewerId,busy,play,onAnimating,replayControls,resultControl,replayDelay,tableMotion,audio}:GameTableProps){
  const state=useMemo(()=>soloViewSchema.parse(room.state),[room.state]);
- const history=[...state.log].reverse().map(message=>{const seat=state.players.findIndex(p=>message.startsWith(`${p.name} `));const player=state.players[seat];return {message,player:player?playerProfile(room.participants, seat, player.name):undefined};});
+ const history=useMemo(()=>soloHistory(state,room.participants),[state,room.participants]);
  return <SoloTable history={history} notice={<CancellationNotice match={room}/>} key={room.code} version={room.version} isReplay={!!replayControls} motion={{ timeScale: replayDelay ? 1000 / replayDelay : undefined, ...tableMotion }} state={room.status==="playing"?state:{...state,legalActions:[]}} busy={busy} play={action=>play(soloActionSchema.parse(action))} viewerSeat={room.participants.find(p=>p.userId===viewerId)?.seat} participants={room.participants} onAnimating={onAnimating} replayControls={replayControls} resultControl={resultControl} header={{identity:<><span data-game-title className="text-sm font-medium">{game.name}</span><Badge>Desenvolvimento</Badge></>,controls:<GameControls audio={audio} developmentControls={controls} exit={exit}/>}}/>;
 }
 export const presentation: GamePresentation = {

@@ -105,7 +105,8 @@ export function applySolo(initial:SoloState,input:SoloAction,rng:RandomIndex=ran
  return s;
 }
 export function projectSolo(s:SoloState,seat:number|null){
- return soloViewSchema.parse({move:s.move,game:s.game,mode:s.mode,round:s.round,turn:s.turn,direction:s.direction,phase:s.phase,activeColor:s.activeColor,deckCount:s.deck.length,discard:s.discard,penalty:s.penalty,penaltyKind:s.penaltyKind,pendingCall:s.pendingCalls[0] ?? null,drawn:s.drawn,winners:s.winners,log:s.log,
+ const drawnCard = seat===s.turn && s.drawn && s.drawnCardId ? {drawnCardId:s.drawnCardId} : {};
+ return soloViewSchema.parse({move:s.move,game:s.game,mode:s.mode,round:s.round,turn:s.turn,direction:s.direction,phase:s.phase,activeColor:s.activeColor,deckCount:s.deck.length,discard:s.discard,penalty:s.penalty,penaltyKind:s.penaltyKind,pendingCall:s.pendingCalls[0] ?? null,drawn:s.drawn,...drawnCard,winners:s.winners,log:s.log,
   players:s.players.map((p,i)=>({name:p.name,kind:p.kind,points:p.points,hand:seat===i || s.phase!=="playing"?p.hand:null,handCount:p.hand.length})),legalActions:seat===null?[]:legalSolo(s,seat)});
 }
 /** Chooses from the same private projection as a player; never reads deck/opponent hands. */

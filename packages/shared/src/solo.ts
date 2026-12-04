@@ -17,7 +17,7 @@ export const soloActionSchema=z.discriminatedUnion("type",[
 export const soloMoveSchema=z.object({kind:z.enum(["deal","draw","play","swap","rotate","pass","call"]),seat:z.number().int().min(0).max(9),target:z.number().int().min(0).max(9).optional()}).strict();
 export const soloViewSchema=z.object({game:z.literal("solo"),mode:soloOptionsSchema.shape.mode,round:z.number().int().positive(),turn:seat,direction:z.union([z.literal(1),z.literal(-1)]),phase:z.enum(["playing","summary","over"]),
  move:soloMoveSchema.nullable().default(null),activeColor:soloColorSchema.nullable(),deckCount:z.number().int().nonnegative(),discard:z.array(soloCardSchema),penalty:z.number().int().nonnegative(),penaltyKind:z.enum(["draw2","draw4"]).nullable(),pendingCall:seat.nullable(),drawn:z.boolean(),winners:z.array(seat),log:z.array(z.string()),
- players:z.array(z.object({name:z.string(),kind:z.enum(["human","normal"]),hand:z.array(soloCardSchema).nullable(),handCount:z.number().int().nonnegative(),points:z.number().int().nonnegative()})).min(2).max(10),legalActions:z.array(soloActionSchema)
+ players:z.array(z.object({name:z.string(),kind:z.enum(["human","normal"]),hand:z.array(soloCardSchema).nullable(),handCount:z.number().int().nonnegative(),points:z.number().int().nonnegative()})).min(2).max(10),legalActions:z.array(soloActionSchema),drawnCardId:z.string().optional()
 }).strict();
 export type SoloCard=z.infer<typeof soloCardSchema>;
 export type SoloAction=z.infer<typeof soloActionSchema>;
@@ -25,6 +25,7 @@ export type SoloView=z.infer<typeof soloViewSchema>;
 export type SoloOptions=z.infer<typeof soloOptionsSchema>;
 export const soloNames:Record<SoloCard["kind"],string>={number:"Número",skip:"Pular",reverse:"Inverter",draw2:"Comprar duas",swap:"Trocar mãos",wild:"Escolher cor",draw4:"Comprar quatro",rotate:"Rodízio"};
 export const soloColorNames:Record<typeof soloColors[number],string>={red:"Vermelho",yellow:"Roxo",green:"Verde",blue:"Azul"};
-export function soloCardLabel(card:SoloCard):string{return `${card.number ?? soloNames[card.kind]}${card.color?` ${soloColorNames[card.color].toLowerCase()}`:""}`;}
+export type SoloCardFace = Pick<SoloCard, "kind" | "color" | "number">;
+export function soloCardLabel(card:SoloCardFace):string{return `${card.number ?? soloNames[card.kind]}${card.color?` ${soloColorNames[card.color].toLowerCase()}`:""}`;}
 export function soloCardFace(card:SoloCard):string{return `solo:${card.color ?? "black"}:${card.kind}:${card.number ?? ""}`;}
 export function soloCardPoints(card:SoloCard):number{return card.number ?? ({skip:20,reverse:10,draw2:30,swap:30,wild:40,draw4:50,rotate:40,number:0})[card.kind];}
