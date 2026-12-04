@@ -8,14 +8,15 @@ import { cn } from "@/lib/utils";
 import { playerProfile } from "../player-name";
 import { GameCard } from "../table-2d/components";
 import { identityLabels } from "./labels";
+import { bebasNeue } from "./typography";
 import { useLeaving } from "./use-leaving";
 
 const faceColors = {
-  hidden: "bg-[#FFF4D1] text-foreground",
-  secondary: "bg-secondary text-secondary-foreground border-transparent",
-  brand: "bg-brand text-secondary-foreground",
-  neutral: "bg-[#FFF4D1] text-foreground border-contrast/8",
-  assassin: "bg-neutral-950 text-white",
+  hidden: "bg-[#FFF4D1]",
+  secondary: "bg-secondary",
+  brand: "bg-brand",
+  neutral: "bg-[#FFF4D1]",
+  assassin: "bg-neutral-800",
 };
 
 function CardSignals({ seats, players, members }: {
@@ -54,20 +55,21 @@ export function WordCard({ card, index, players, members, showSignals, enabled, 
     data-word-card data-revealed={card.revealed} data-identity={card.identity ?? "hidden"}
     onChoose={onChoose} style={{ "--cell-index": index, "--word-length": card.word.length } as CSSProperties}
     className={cn(
-      "group/word-card relative w-full min-w-0 overflow-visible rounded-panel border-0 focus-visible:z-10 enabled:hover:ring-0! disabled:opacity-100",
-      "min-h-[clamp(3.75rem,min(10cqi,calc((100dvh-var(--header-height,4rem)-13rem)/5)),6rem)]!",
+      "group/word-card relative h-full! min-h-15! w-full min-w-0 overflow-visible rounded-panel border-0 focus-visible:z-10 enabled:hover:ring-0! disabled:opacity-100",
       "motion-safe:animate-codenames-deal motion-safe:[animation-delay:calc(var(--cell-index)*13ms)]",
     )}>
     <Card asChild className={cn(
       "absolute inset-0 flex items-end rounded-[inherit] p-2 inset-ring-6 sm:inset-ring-8",
       "motion-safe:[transition:background-color_210ms,color_210ms,box-shadow_170ms]",
-      selected ? "inset-ring-tertiary" : "inset-ring-black/20 group-[&:enabled:hover]/word-card:inset-ring-white/85 group-focus-visible/word-card:inset-ring-white/85",
+      selected ? "inset-ring-tertiary" : "inset-ring-transparent group-[&:enabled:hover]/word-card:inset-ring-white/85 group-focus-visible/word-card:inset-ring-white/85",
       faceColors[card.identity ?? "hidden"], revealMotion,
     )}>
       <span>
+        <span aria-hidden="true" className="pointer-events-none absolute inset-1.5 rounded-[calc(var(--radius-panel)-0.375rem)] bg-black/12 sm:inset-2 sm:rounded-[calc(var(--radius-panel)-0.5rem)]" />
         <span data-word-label data-long-word={card.word.length > 12 || undefined} className={cn(
-          "absolute inset-x-2 bottom-2 block min-w-0 rounded-xl sm:inset-x-3 sm:bottom-2 bg-black/30 p-2",
-          "text-center text-[length:clamp(0.75rem,calc(20cqi/var(--word-length)),1.5rem)] leading-[1.05] font-extrabold whitespace-nowrap text-white uppercase",
+          bebasNeue.className,
+          "absolute inset-x-2 bottom-2 block min-w-0 rounded-sm bg-white px-0.5 py-1.5 sm:inset-x-3 sm:bottom-3 sm:py-2",
+          "text-center text-[length:clamp(0.5625rem,calc(20cqi/var(--word-length)),1.5rem)] leading-[1.05] font-normal whitespace-nowrap text-black uppercase",
         )}>{card.word}</span>
         {card.identity === "assassin" && <X aria-hidden="true" className="absolute top-1.5 right-1.5 size-3 text-white drop-shadow-sm" />}
         {card.revealed && card.identity !== "assassin" && <Fingerprint aria-hidden="true" className="absolute top-1.5 right-1.5 hidden size-3 text-white/85 drop-shadow-sm sm:block" />}

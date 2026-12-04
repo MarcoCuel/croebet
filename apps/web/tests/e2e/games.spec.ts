@@ -4534,6 +4534,10 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   const bar = page.locator("[data-codenames-clue-bar]");
   const quantity = bar.getByRole("combobox", { name: "Associações" });
   await expect(quantity).toHaveValue("1");
+  const status = page.getByRole("status").filter({ hasText: "Envie uma pista para sua equipe" });
+  await expect(status).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(status).not.toHaveCSS("font-family", /bebas.?neue/i);
+  expect((await status.boundingBox())!.width).toBeLessThan((await page.getByLabel("Tabuleiro", { exact: true }).boundingBox())!.width);
   await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(0);
   const before = await bar.boundingBox();
   const firstFace = wordCards.first().locator("[data-slot=card]");
@@ -4563,6 +4567,10 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   await expect(page.getByRole("status").filter({ hasText: "Sua equipe está escolhendo" })).toBeVisible();
   await expect(bar.getByText("Cozinha", { exact: true })).toBeVisible();
   await expect(bar.getByLabel("Associações")).toHaveText("2");
+  await expect(bar.getByText("Cozinha", { exact: true })).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(bar.getByText("Cozinha", { exact: true })).toHaveCSS("font-family", /bebas.?neue/i);
+  await expect(bar.getByLabel("Associações")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(bar.getByText(/\brestantes\b/i)).toHaveCount(0);
   await expect(page.locator('[data-word-card][aria-pressed="true"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Passar a vez" })).toHaveCount(0);
   expect((await bar.boundingBox())!.height).toBe(before!.height);
@@ -4661,7 +4669,12 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
     expect(Math.abs(left!.height - right!.height)).toBeLessThanOrEqual(1);
     const bar = await page.locator("[data-codenames-clue-bar]").boundingBox();
     expect(Math.abs(bar!.width - center!.width)).toBeLessThanOrEqual(1);
-    expect(bar!.y).toBeGreaterThan(center!.y + center!.height);
+    expect(Math.abs(bar!.y - (center!.y + center!.height) - 12)).toBeLessThanOrEqual(1);
+    const [firstRow, lastRow] = await Promise.all([
+      board.locator("[data-word-cell]").first().boundingBox(), board.locator("[data-word-cell]").last().boundingBox(),
+    ]);
+    expect(firstRow!.height).toBeGreaterThan(96);
+    expect(Math.abs(firstRow!.height - lastRow!.height)).toBeLessThanOrEqual(1);
     expect(Math.abs(page.viewportSize()!.height - (bar!.y + bar!.height) - 16)).toBeLessThanOrEqual(1);
     await expect(board.locator("[data-word-card]").first().locator("[data-slot=card]")).toBeVisible();
     await page.getByRole("button", { name: "Opções da partida" }).click();
@@ -4683,7 +4696,9 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await expect(board.locator('[data-identity="hidden"]')).toHaveCount(25);
   const wordLabel = board.getByRole("button", { name: ownWord, exact: true }).locator("[data-word-label]");
   await expect(wordLabel).toHaveCSS("text-transform", "uppercase");
-  await expect(wordLabel).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(wordLabel).toHaveCSS("font-family", /bebas.?neue/i);
+  await expect(wordLabel).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(wordLabel).toHaveCSS("color", "rgb(0, 0, 0)");
   const history = page.getByRole("complementary", { name: "Histórico da partida" });
   const historyEntries = history.getByRole("listitem");
   await expect(historyEntries).toHaveCount(1);
@@ -4718,7 +4733,7 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(revealedFace).toHaveCSS("animation-name", "none");
   await expect(cards.nth(1)).toHaveCSS("animation-name", "none");
-  await expect(revealed.locator("[data-word-label]")).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(revealed.locator("[data-word-label]")).toHaveCSS("color", "rgb(0, 0, 0)");
   await expect(page.getByRole("button", { name: "Passar a vez" })).toBeEnabled();
   await page.getByRole("button", { name: "Passar a vez" }).click();
   await expect(ambient).toHaveAttribute("data-codenames-ambient", "brand");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Fingerprint, Infinity as InfinityIcon, LogOut } from "lucide-react";
+import { Infinity as InfinityIcon, LogOut } from "lucide-react";
 import { clueQuantitySchema, codenamesClueSchema, type CodenamesAction, type CodenamesTeam, type CodenamesView, type MatchParticipant } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,7 @@ import { GameTableLayout } from "../game-table-layout";
 import { playerProfile } from "../player-name";
 import { GameCard } from "../table-2d/components";
 import { teamLabels } from "./labels";
+import { bebasNeue } from "./typography";
 import { useLeaving } from "./use-leaving";
 import { WordCard } from "./word-card";
 
@@ -27,6 +28,7 @@ const teamPanelColors = {
 };
 const centeredBoard = "mx-auto w-full max-w-(--game-table-center-width)";
 const maxClueQuantity = clueQuantitySchema.options[0].maxValue ?? 9;
+const clueLabel = "rounded-md bg-white text-neutral-950 shadow-sm";
 
 function WaitingForClue({ view, members }: { view: CodenamesView; members: MatchParticipant[] }) {
   const masters = view.players.flatMap((person, seat) =>
@@ -101,12 +103,11 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
         </Button>}
       </section>
     </li>
-    <li className="flex justify-center py-1">
+    <li className="flex justify-center">
       <GameCard label={remaining === undefined ? "Palavras restantes após iniciar" : `${remaining} palavras restantes`}
-        className={cn("flex h-16 w-28 items-center justify-between rounded-xl px-3 text-white shadow-sm ring-1 ring-inset ring-white/20", teamPanelColors[team])}>
-        <span aria-hidden="true" className="absolute inset-1.5 -z-10 rounded-lg border border-white/25 bg-black/15" />
+        className={cn("flex h-20 w-36 items-center justify-center rounded-xl px-2 text-white shadow-sm", teamPanelColors[team])}>
+        <span aria-hidden="true" className="absolute inset-2 -z-10 rounded-lg bg-black/16" />
         <strong aria-hidden="true" className="text-5xl leading-none font-extrabold tabular-nums">{remaining ?? "—"}</strong>
-        <Fingerprint aria-hidden="true" className="size-9 opacity-50" />
       </GameCard>
     </li>
     <li>
@@ -139,16 +140,19 @@ function GuessClock({ deadline }: { deadline: number }) {
 function CurrentClue({ view, showClock }: { view: CodenamesView; showClock: boolean }) {
   const current = view.clue ? JSON.stringify([view.round, view.clue.word, view.clue.quantity]) : null;
   const clues = useLeaving(current ? [current] : []);
-  return <div className="relative min-h-14 min-w-0 flex-1 text-center">
+  return <div className="relative grid min-h-14 w-full min-w-0 place-items-center text-center">
     {clues.map(({ key, leaving }) => {
       const [, word, quantity] = JSON.parse(key) as [number, string, number | "unlimited"];
-      return <div className={cn("absolute inset-0 flex min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-1",
-        leaving ? "motion-safe:animate-codenames-depart motion-reduce:hidden" : "motion-safe:animate-codenames-arrive")}
+      return <div className={cn("grid w-full min-w-0 justify-items-center gap-1",
+        leaving ? "pointer-events-none absolute inset-0 content-center motion-safe:animate-codenames-depart motion-reduce:hidden" : "motion-safe:animate-codenames-arrive")}
         key={key} aria-hidden={leaving}>
-        <span className="max-w-full truncate text-2xl font-extrabold uppercase sm:text-3xl">{word}</span>
-        <span className="rounded-lg bg-contrast/8 px-3 py-1 text-2xl font-extrabold tabular-nums sm:text-3xl" aria-label="Associações">{quantity === "unlimited" ? <InfinityIcon aria-label="Ilimitada" className="size-7" /> : quantity}</span>
-        {!leaving && showClock && view.guessDeadline !== null && <GuessClock key={view.guessDeadline} deadline={view.guessDeadline} />}
-        {!leaving && view.phase === "guess" && view.limit !== null && <span className="text-xs text-muted" title="Palpites restantes">{view.limit - view.guesses} restantes</span>}
+        <div className={cn(bebasNeue.className, "flex max-w-full gap-1.5 text-xl leading-tight font-normal sm:text-2xl")}>
+          <span className={cn(clueLabel, "grid min-w-0 place-items-center px-3 py-1.5 wrap-anywhere uppercase")}>{word}</span>
+          <span className={cn(clueLabel, "grid min-w-10 shrink-0 place-items-center px-2 py-1.5 tabular-nums sm:min-w-11")} aria-label="Associações">{quantity === "unlimited" ? <InfinityIcon aria-label="Ilimitada" className="size-5" /> : quantity}</span>
+        </div>
+        {!leaving && showClock && view.guessDeadline !== null && (
+          <div className="text-muted"><GuessClock key={view.guessDeadline} deadline={view.guessDeadline} /></div>
+        )}
       </div>;
     })}
   </div>;
@@ -205,7 +209,7 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
 
   const history = view.history.filter(event => event.kind === "clue").map(({ seat, clue }) => ({
     player: playerProfile(room.participants, seat, view.players[seat]?.name ?? "Participante"),
-    message: <span className="flex items-center gap-1.5 font-semibold">
+    message: <span className={cn(bebasNeue.className, "flex items-center gap-1.5 font-normal")}>
       <span className="min-w-0 flex-1 rounded-md bg-contrast/8 px-2 py-0.5 text-center text-foreground uppercase">{clue.word}</span>
       <span className="rounded-full bg-contrast/8 px-2 py-0.5 tabular-nums" aria-label="Associações">{clue.quantity === "unlimited" ? "∞" : clue.quantity}</span>
     </span>,
@@ -214,6 +218,7 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>{room.development && <Badge>Desenvolvimento</Badge>}</>;
   const headerControls = <GameControls audio={audio} exit={exit}>{controls}</GameControls>;
   const displayTeam = view.winner ?? view.team;
+  const showPass = guessing && !replayControls;
   return <div className="relative isolate">
     <div className="pointer-events-none absolute inset-0 -z-10 overflow-clip mask-[linear-gradient(to_bottom,transparent,black_15%_75%,transparent)]" aria-hidden="true">
       <div data-codenames-ambient={displayTeam} className={cn(
@@ -224,11 +229,10 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
     </div>
     <GameTableLayout centerWidth="66rem" fillViewport={!replayControls} topContent={<div className={cn(centeredBoard, "grid gap-2")}>
       <MatchHeader identity={identity} controls={headerControls}><div className="flex flex-wrap items-center gap-2">{identity}{headerControls}</div></MatchHeader>
-      <div role="status" className={cn("flex min-h-12 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-2xl bg-contrast/6 px-3 py-2 text-center text-sm font-medium",
-        displayTeam === "brand" ? "text-brand" : "text-secondary")}>{status}</div>
+      <div role="status" className={cn(clueLabel, "mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-3 py-1.5 text-center text-sm leading-tight font-bold")}>{status}</div>
     </div>} leftAside={roster("brand")} aside={roster("secondary")} history={history.length ? history : undefined}>
-      <div className={cn(centeredBoard, "flex min-w-0 flex-1 flex-col gap-3")} data-word-board>
-        <div className="@container/codenames grid grid-cols-5 gap-1.5 perspective-[850px] sm:gap-3" key={room.code} aria-label="Tabuleiro">
+      <div className={cn(centeredBoard, "@container/clue-bar flex min-w-0 flex-1 flex-col gap-3")} data-word-board>
+        <div className="@container/codenames grid shrink-0 grow grid-cols-5 grid-rows-[repeat(5,minmax(clamp(3.75rem,7cqi,5rem),1fr))] gap-1.5 perspective-[850px] sm:gap-3" key={room.code} aria-label="Tabuleiro">
           {view.cards.map((card, index) => {
             const marked = !!draftKey && draft.cells.includes(index);
             const canMark = !!draftKey && (marked || draft.cells.length < maxClueQuantity);
@@ -238,14 +242,16 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
               onConfirm={guessing && !card.revealed ? () => act({ type: "word-guess", turn: view.round, guess: view.guesses, cell: index }) : undefined} />;
           })}
         </div>
-        <div data-codenames-clue-bar className="mt-auto flex min-h-24 w-full flex-wrap items-center justify-center gap-2 rounded-panel bg-contrast/6 p-2 sm:p-3 [&_[data-game-actions]]:w-full [&_[data-game-action-panel]]:w-full">
+        <div data-codenames-clue-bar className={cn("relative mt-auto flex min-h-24 w-full flex-wrap items-center justify-center gap-2 py-2 [&_[data-game-actions]]:w-full [&_[data-game-action-panel]]:w-full",
+          showPass && "@min-[32rem]/clue-bar:px-32")}>
         {!clue && <CurrentClue view={view} showClock={!replayControls} />}
-        {guessing && !replayControls && <Button variant="secondary" disabled={busy || !view.guesses}
+        {showPass && <Button variant="secondary" disabled={busy || !view.guesses}
+          className="@min-[32rem]/clue-bar:absolute @min-[32rem]/clue-bar:top-1/2 @min-[32rem]/clue-bar:right-0 @min-[32rem]/clue-bar:-translate-y-1/2"
           onClick={() => act({ type: "word-pass", turn: view.round, guess: view.guesses })}>Passar a vez</Button>}
         {replayControls}
         {!replayControls && (clue || resultControl || (live && view.viewer?.exposed && !viewer?.master)) && <GameActionBar contained status={live && view.viewer?.exposed && !viewer?.master ? "Você está assistindo e pode voltar a jogar na próxima rodada." : undefined}>
           {resultControl}
-          {clue && <form key={view.round} className="flex w-full min-w-0 max-w-full items-center justify-center gap-2" onSubmit={event => {
+          {clue && <form key={view.round} className="mx-auto flex w-full min-w-0 max-w-xl items-center justify-center gap-2" onSubmit={event => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
             const quantity = data.get("quantity");
