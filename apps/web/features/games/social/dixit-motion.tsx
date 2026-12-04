@@ -2,10 +2,13 @@
 
 import { Component, createRef, type ComponentPropsWithoutRef } from "react";
 import { gsap } from "gsap";
-import { floatingCard, tableTiming, travelCard, type Rect } from "../table-2d/motion";
+import { floatingPiece, tableTiming, travelCard, type Rect } from "../table-2d/motion";
 
 const reducedMotion = "(prefers-reduced-motion: reduce)";
 export const dixitCardBack = "/games/dixit/card.png";
+const placementDuration = 0.4;
+const placementStagger = 0.08;
+const galleryDuration = 0.64;
 
 type Pose = Rect & { rotation: number };
 type Card = { pose: Pose; art: HTMLImageElement; element: HTMLElement };
@@ -23,6 +26,30 @@ function onScreen(pose: Pose, scroll?: DOMRect) {
 
 function below(pose: Pose): Pose {
   return { ...pose, top: Math.max(window.innerHeight + 12, pose.top + 32) };
+}
+
+function abovePile(pose: Pose, index: number): Pose {
+  const side = index % 2 ? 1 : -1;
+  return {
+    ...pose,
+    left: pose.left + side * Math.min(pose.width * 0.4, 32),
+    top: pose.top - Math.min(pose.height * 0.65, 88),
+    rotation: pose.rotation + side * 12,
+  };
+}
+
+function flightFace(art: HTMLImageElement) {
+  const face = art.cloneNode() as HTMLImageElement;
+  face.classList.add("absolute", "inset-0", "rounded-xl");
+  face.classList.remove("rounded-[inherit]");
+  face.loading = "eager";
+  return face;
+}
+
+function takePileCard(pile: Card[], art: HTMLImageElement) {
+  const exact = pile.findIndex(card => card.art.src === art.src);
+  const index = exact >= 0 ? exact : pile.findIndex(card => card.art.getAttribute("src") === dixitCardBack);
+  return index >= 0 ? pile.splice(index, 1)[0] : undefined;
 }
 
 function readCards(form: HTMLFormElement) {
@@ -80,43 +107,59 @@ export class DixitMotionForm extends Component<Props, object, Map<string, Card> 
     const submitted = Array.from(before.keys()).filter(id => id.startsWith("hand:") && !hands.has(Number(id.slice(5))));
     const pileIds = Array.from(current.keys()).filter(id => id.startsWith("pile:"));
     const pileOrigins = Array.from(before.entries()).filter(([id]) => id.startsWith("pile:")).map(([, card]) => card);
-    const anonymousPile = pileOrigins.filter(card => card.art.getAttribute("src") === dixitCardBack);
+    const remainingPile = [...pileOrigins];
+    const pileEnd = pileOrigins.at(-1)?.pose;
     const galleryArea = form.querySelector("[data-dixit-gallery]")?.getBoundingClientRect();
     const dealing = Array.from(current.keys()).some(id => id.startsWith("gallery:") && !before.has(id));
+    const galleryCount = form.querySelectorAll('[data-dixit-card^="gallery:"]').length;
+    const incomingCount = dealing && pileEnd ? Math.max(0, galleryCount - pileOrigins.length - submitted.length) : 0;
+    const dealStart = incomingCount > 0 ? placementDuration + (incomingCount - 1) * placementStagger : 0;
     const clearingGallery = Array.from(before.keys()).some(id => id.startsWith("gallery:") && !current.has(id));
     const consumed = new Set<string>();
     const context = gsap.context(() => {}, form);
     const timeline = context.add(() => {
       const movement = gsap.timeline({ paused: true });
-      const fly = (id: string, art: HTMLImageElement, from: Pose, to: Pose, delay: number, duration: number, target?: Card) => {
-        const piece = floatingCard(form, art, from);
+      const fly = (id: string, art: HTMLImageElement, from: Pose, to: Pose, delay: number, duration: number, target?: Card,
+        placement?: { from: Pose; at: number }, reveal = false) => {
+        const front = flightFace(art);
+        const piece = floatingPiece(form, front, placement?.from ?? from, "invisible [perspective:700px]");
         if (!piece) return;
         piece.dataset.dixitFlight = id;
         this.flights.set(id, { piece, destination: target });
         const start = { x: from.left, y: from.top, rotation: from.rotation };
-        gsap.set(piece, { ...start, visibility: "visible" });
-        travelCard(movement, piece, start,
-          { x: to.left, y: to.top, width: to.width, height: to.height, rotation: to.rotation }, delay, duration);
+        if (placement) {
+          const { from: entry, at } = placement;
+          gsap.set(piece, { x: entry.left, y: entry.top, rotation: entry.rotation, opacity: 0, zIndex: 1 });
+          movement.set(piece, { visibility: "visible" }, at)
+            .to(piece, { opacity: 1, duration: 0.15 }, at);
+          travelCard(movement, piece, { x: entry.left, y: entry.top, rotation: entry.rotation }, start, at, placementDuration, "power3.out");
+        } else {
+          gsap.set(piece, { ...start, visibility: "visible" });
+        }
+        if (duration > 0) {
+          travelCard(movement, piece, start,
+            { x: to.left, y: to.top, width: to.width, height: to.height, rotation: to.rotation }, delay, duration);
+        }
         if (target) {
           gsap.set(target.element, { opacity: 0 });
           movement.set(target.element, { clearProps: "opacity" }, delay + duration);
           if (art.src !== target.art.src) {
-            const front = piece.querySelector("img")!;
-            const back = target.art.cloneNode() as HTMLImageElement;
-            back.classList.add("absolute", "inset-0");
+            const back = flightFace(target.art);
             piece.append(back);
-            const half = duration / 2;
+            const half = Math.min(duration, tableTiming.flip) / 2;
+            const turnAt = delay + (reveal ? duration - half * 2 : (duration - half * 2) / 2);
             gsap.set(back, { visibility: "hidden", rotationY: -90 });
-            movement.to(front, { rotationY: 90, duration: half, ease: "power1.in" }, delay)
-              .set(front, { visibility: "hidden" }, delay + half)
-              .set(back, { visibility: "visible" }, delay + half)
-              .to(back, { rotationY: 0, duration: half, ease: "power1.out" }, delay + half);
+            movement.to(front, { rotationY: 90, duration: half, ease: "power1.in" }, turnAt)
+              .set(front, { visibility: "hidden" }, turnAt + half)
+              .set(back, { visibility: "visible" }, turnAt + half)
+              .to(back, { rotationY: 0, duration: half, ease: "power1.out" }, turnAt + half);
           }
         }
-        movement.set(piece, { visibility: "hidden" }, delay + duration);
+        movement.set(piece, { visibility: "hidden", opacity: 0 }, delay + duration);
       };
 
       let dealingIndex = 0;
+      let incomingIndex = 0;
       for (const [id, destination] of current) {
         const isGallery = id.startsWith("gallery:");
         const pileIndex = pileIds.indexOf(id);
@@ -126,18 +169,29 @@ export class DixitMotionForm extends Component<Props, object, Map<string, Card> 
         const { pose: to } = destination;
         if (previousCard && !sent && Math.abs(previousCard.pose.left - to.left) < 1 &&
             Math.abs(previousCard.pose.top - to.top) < 1 && Math.abs(previousCard.pose.width - to.width) < 1 &&
-            previousCard.pose.rotation === to.rotation) continue;
+            Math.abs(previousCard.pose.height - to.height) < 1 && previousCard.pose.rotation === to.rotation &&
+            previousCard.art.src === destination.art.src) continue;
         if (sent && submittedId) consumed.add(submittedId);
         const deal = isGallery && !previousCard;
-        const fromPile = deal ? pileOrigins.find(card => card.art.src === destination.art.src)
-          ?? (anonymousPile.length ? anonymousPile[dealingIndex % anonymousPile.length] : undefined) : undefined;
-        const from = previousCard?.pose ?? fromPile?.pose ?? (deal && galleryArea ? {
+        const fromPile = deal ? takePileCard(remainingPile, destination.art) : undefined;
+        const newEntry = pileIndex >= 0 && !previousCard;
+        if (newEntry) {
+          const at = incomingIndex++ * placementStagger;
+          fly(id, destination.art, to, to, at + placementDuration, 0, destination, { from: abovePile(to, pileIndex), at });
+          continue;
+        }
+        const lateEntry = deal && !fromPile && pileEnd && incomingIndex < incomingCount;
+        const from = previousCard?.pose ?? fromPile?.pose ?? (lateEntry ? pileEnd : deal && galleryArea ? {
           left: galleryArea.left + galleryArea.width / 2 - to.width * 0.35,
           top: galleryArea.top + galleryArea.height / 2 - to.height * 0.35,
           width: to.width * 0.7, height: to.height * 0.7, rotation: -4,
-        } : pileIndex >= 0 ? { ...to, top: to.top - Math.min(to.height, 80) } : below(to));
-        const delay = deal ? Math.min(dealingIndex++ * 0.055, 0.24) : clearingGallery && id.startsWith("hand:") ? 0.15 : 0;
-        fly(id, previousCard?.art ?? fromPile?.art ?? destination.art, from, to, delay, sent || deal ? tableTiming.travel : 0.38, destination);
+        } : below(to));
+        const art = previousCard?.art ?? fromPile?.art ?? (deal ? flightFace(destination.art) : destination.art);
+        if (deal && !fromPile) art.src = dixitCardBack;
+        const placement = lateEntry ? { from: abovePile(from, pileOrigins.length + incomingIndex), at: incomingIndex++ * placementStagger } : undefined;
+        const delay = deal ? dealStart + Math.min(dealingIndex++ * 0.075, 0.38)
+          : clearingGallery && id.startsWith("hand:") ? 0.15 : 0;
+        fly(id, art, from, to, delay, deal ? galleryDuration : sent ? tableTiming.travel : 0.38, destination, placement, deal);
       }
       for (const [id, card] of before) {
         if (current.has(id) || consumed.has(id) || (dealing && id.startsWith("pile:"))) continue;

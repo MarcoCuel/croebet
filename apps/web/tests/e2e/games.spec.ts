@@ -4017,7 +4017,11 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   update(4);
   sendUpdate();
   await expect(board.locator('[data-dixit-flight^="hand:"]').first()).toBeAttached();
-  await expect(board.locator('[data-dixit-flight^="gallery:"]').first()).toBeAttached();
+  const turningCard = board.locator('[data-dixit-flight^="gallery:"]', {
+    has: page.locator('img[src="/games/dixit/card.png"]'),
+  }).first();
+  await expect(turningCard).toHaveCSS("overflow", "visible");
+  await expect(turningCard.locator("img")).toHaveCount(2);
   await expect(flights).toHaveCount(0);
   await expect(hand).toHaveCount(0);
 
