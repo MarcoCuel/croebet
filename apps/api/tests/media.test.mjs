@@ -45,6 +45,7 @@ test('rotas da biblioteca exigem admin/CSRF e revalidam mídia antes de responde
     if(sql.includes('application_environment'))return {rows:[{environment:'test'}]};
     if(sql.startsWith('update sessions'))return {rows:[{id,role,status:'active'}]};
     if(sql.includes('auth_rate_limits'))return {rows:[{attempts:1}]};
+    if(sql.includes('from media_folders order by'))return {rows:[{id,parentId:null,name:'Cartas'}]};
     if(sql.includes('select 1 from media_assets'))return {rows:sql.includes(`'${state}'`)?[{}]:[]};
     if(sql.includes("where state='ready'"))return {rows:[]};
     throw Error(sql);
@@ -52,8 +53,12 @@ test('rotas da biblioteca exigem admin/CSRF e revalidam mídia antes de responde
   await app.register(authRoutes,{pool:{query},config,mediaStorage:{get:async()=>Buffer.from('webp')}});
   const headers={cookie:`croebet-session=${token}; croebet-csrf=${nonce}`,origin:config.WEB_ORIGIN,'x-csrf-token':csrfToken(config.CSRF_SECRET,nonce,token)};
   assert.equal((await app.inject({url:'/api/v1/admin/media',headers})).statusCode,404);
+  assert.equal((await app.inject({url:'/api/v1/admin/media/folders',headers})).statusCode,404);
   assert.equal((await app.inject({url:'/api/v1/admin/media',method:'POST',headers:{...headers,'content-type':'image/png'},payload:await image()})).statusCode,404);
   role='admin'; assert.equal((await app.inject({url:'/api/v1/admin/media',headers})).statusCode,200);
+  assert.deepEqual((await app.inject({url:'/api/v1/admin/media/folders',headers})).json(),[{id,parentId:null,name:'Cartas'}]);
+  assert.equal((await app.inject({url:'/api/v1/admin/media?folder=unfiled',headers})).statusCode,200);
+  assert.equal((await app.inject({url:'/api/v1/admin/media/location',method:'PATCH',headers:{cookie:headers.cookie},payload:{ids:[id],folderId:null}})).statusCode,403);
   assert.equal((await app.inject({url:'/api/v1/admin/media',method:'POST',headers:{cookie:headers.cookie,'content-type':'image/png'},payload:await image()})).statusCode,403);
   const key=`${id}.webp`, url=`/api/v1/media/${key}`;
   assert.equal((await app.inject({url,headers:{'if-none-match':`"${key}"`}})).statusCode,304);

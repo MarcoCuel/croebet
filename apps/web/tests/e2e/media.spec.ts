@@ -1,5 +1,6 @@
 import { createServer, type Server } from "node:http";
-import { defaultSeoSettings, type MediaItem } from "@croebet/shared";
+import { randomUUID } from "node:crypto";
+import { defaultSeoSettings, type MediaFolder, type MediaItem } from "@croebet/shared";
 import { expect, test } from "@playwright/test";
 const user = { id: "93089d02-0b34-4b78-9d3e-f2679c190b5b", username: "Admin", displayName: "Admin", role: "admin" };
 const item: MediaItem = { id: "93089d02-0b34-4b78-9d3e-f2679c190b5c", url: "/api/v1/media/93089d02-0b34-4b78-9d3e-f2679c190b5c.webp", name: "capa.png", title: "", description: "", width: 600, height: 300, bytes: 1024, createdAt: "2026-11-20T12:00:00Z" };
@@ -10,6 +11,7 @@ const fullGallery = [item, ...Array.from({ length: 23 }, (_, index) => ({
 }))];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 let items: MediaItem[] = [];
+let folders: MediaFolder[] = [];
 let settings = structuredClone(defaultSeoSettings);
 let savedGame: Record<string, unknown> | null = null;
 let api: Server;
@@ -22,12 +24,40 @@ function respond(path: string, method = "GET", body: Record<string, unknown> = {
   if (path === "/api/v1/economy") return { status: 200, data: { initialBalance: 30, dailyReward: 10, dailyResetTimeZone: "America/Sao_Paulo", suggestedBets: [1,5,10,50], defaultBet: 5 } };
   if (path === "/api/v1/rewards/daily") return { status: 200, data: { balance: 30, eligible: true, lastClaimAt: null, nextClaimAt: null, serverNow: new Date().toISOString() } };
   if (path === "/api/v1/admin/media") {
-    if (method === "POST") { items = [item]; return { status: 200, data: item }; }
-    return { status: 200, data: { items: items.filter(i => i.name.includes(url.searchParams.get("q") ?? "")), hasMore: false } };
+    if (method === "POST") {
+      const id = randomUUID();
+      const uploaded = { ...item, id, url: `/api/v1/media/${id}.webp`, name: url.searchParams.get("name") ?? item.name, folderId: url.searchParams.get("folderId") };
+      items = [uploaded, ...items];
+      return { status: 200, data: uploaded };
+    }
+    const folder = url.searchParams.get("folder");
+    return { status: 200, data: { items: items.filter(i => i.name.includes(url.searchParams.get("q") ?? "") &&
+      (folder === null || (i.folderId ?? "unfiled") === folder)), hasMore: false } };
   }
-  if (path.startsWith("/api/v1/admin/media/") && method === "PATCH") { items = items.map(value => ({ ...value, ...body })); return { status: 200, data: items[0] }; }
+  if (path === "/api/v1/admin/media/folders") {
+    if (method === "POST") {
+      const folder = { id: randomUUID(), name: String(body.name), parentId: body.parentId as string | null };
+      folders = [...folders, folder];
+      return { status: 200, data: folder };
+    }
+    return { status: 200, data: folders };
+  }
+  if (path === "/api/v1/admin/media/location" && method === "PATCH") {
+    const ids = body.ids as string[];
+    items = items.map(item => ids.includes(item.id) ? { ...item, folderId: body.folderId as string | null } : item);
+    return { status: 200, data: { ids } };
+  }
+  if (path === "/api/v1/admin/media/usages") {
+    return { status: 200, data: (url.searchParams.get("ids") ?? "").split(",").map(id => ({ id, labels: ["Capa · Teste"], preservedForDixit: false })) };
+  }
+  if (path.startsWith("/api/v1/admin/media/") && method === "PATCH") {
+    const id = path.split("/").at(-1);
+    items = items.map(value => value.id === id ? { ...value, ...body } : value);
+    return { status: 200, data: items.find(value => value.id === id) };
+  }
   if (path.startsWith("/api/v1/admin/media/") && method === "DELETE") {
-    items = []; return { status: 200, data: { ok: true } };
+    items = items.filter(item => item.id !== path.split("/").at(-1));
+    return { status: 200, data: { ok: true } };
   }
   if (path === "/api/v1/admin/seo") { if (method === "PATCH") settings = { ...settings, ...body, version: settings.version + 1 }; return { status: 200, data: settings }; }
   if (path === "/api/v1/admin/games" && method === "POST") { savedGame = body; return { status: 200, data: { ...body, id: item.id, version: 1 } }; }
@@ -44,7 +74,7 @@ test.afterAll(async () => {
   await new Promise<void>((resolve, reject) => api.close(error => error ? reject(error) : resolve()));
 });
 test.beforeEach(async ({ page, context }) => {
-  items = []; savedGame = null; settings = structuredClone(defaultSeoSettings);
+  items = []; folders = []; savedGame = null; settings = structuredClone(defaultSeoSettings);
   await context.addCookies([{ name: "croebet-session", value: "media-test", url: "http://127.0.0.1:3100" }]);
   await page.route("**/api/v1/**", async route => {
     const request = route.request(), url = new URL(request.url());
@@ -72,11 +102,80 @@ test("biblioteca envia, edita e informa a desvinculação antes de excluir image
   await page.getByPlaceholder("Buscar imagens").fill("");
   await page.getByRole("button", { name: "Excluir imagem", exact: true }).click();
   await expect(page.getByText("A imagem será removida dos locais em que está configurada.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Capa · Teste", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cancelar", exact: true }).click();
   await expect(page.getByRole("button", { name: "Selecionar capa.png" })).toBeVisible();
   await page.getByRole("button", { name: "Excluir imagem", exact: true }).click();
   await page.getByRole("button", { name: "Confirmar exclusão" }).click();
   await expect(page.getByText("Nenhuma imagem enviada.")).toBeVisible();
+});
+
+test("cria subpasta, seleciona por arraste, move imagens e envia ao destino aberto", async ({ page, context }, testInfo) => {
+  items = fullGallery.slice(0, 2);
+  const paths = items.map(item => item.url);
+  await page.goto("/admin/midia");
+  const gallery = page.getByRole("region", { name: "Grade de imagens" });
+  async function createFolder(name: string) {
+    await page.getByRole("button", { name: "Nova pasta", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Nova pasta" });
+    await dialog.getByLabel("Nome da pasta").fill(name);
+    await dialog.getByRole("button", { name: "Criar pasta" }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await createFolder("Dixit");
+  await createFolder("Cartas");
+  const breadcrumbs = page.getByRole("navigation", { name: "Localização na biblioteca" });
+  await expect(breadcrumbs).toContainText("Dixit");
+  await expect(breadcrumbs).toContainText("Cartas");
+  await breadcrumbs.getByRole("button", { name: "Biblioteca" }).click();
+
+  const first = gallery.getByRole("button", { name: "Selecionar capa.png" });
+  const second = gallery.getByRole("button", { name: "Selecionar imagem-1.png" });
+  await first.scrollIntoViewIfNeeded();
+  const a = (await first.boundingBox())!;
+  const b = (await second.boundingBox())!;
+  const start = { x: a.x + a.width / 2, y: a.y + 30 };
+  const end = { x: b.x + b.width / 2, y: b.y + 30 };
+  if (testInfo.project.name === "mobile") {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+    await expect(first).toHaveAttribute("aria-pressed", "true");
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+  } else {
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 8 });
+    await page.mouse.up();
+  }
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("2 imagens selecionadas", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Mover para…" }).click();
+  const move = page.getByRole("dialog", { name: "Mover 2 imagens" });
+  await move.getByRole("button", { name: "Dixit", exact: true }).click();
+  await move.getByRole("button", { name: "Cartas", exact: true }).click();
+  await move.getByRole("button", { name: "Mover", exact: true }).click();
+  await expect(move).toBeHidden();
+  expect(items.map(item => item.url)).toEqual(paths);
+  await gallery.getByRole("button", { name: "Dixit", exact: true }).click();
+  await gallery.getByRole("button", { name: "Cartas", exact: true }).click();
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
+  await page.getByLabel("Enviar imagens", { exact: true }).setInputFiles({ name: "carta-nova.png", mimeType: "image/png", buffer: png });
+  await expect(gallery.getByRole("button", { name: "Selecionar carta-nova.png" })).toBeVisible();
+  expect(items.find(item => item.name === "carta-nova.png")?.folderId).toBe(folders.find(folder => folder.name === "Cartas")?.id);
+
+  await page.goto("/admin/jogos/novo");
+  await page.getByRole("button", { name: "Selecionar imagem", exact: true }).first().click();
+  const picker = page.getByRole("dialog", { name: "Selecionar imagem" });
+  await picker.getByRole("button", { name: "Pastas", exact: true }).click();
+  const tree = page.getByRole("dialog", { name: "Pastas" });
+  await tree.getByRole("button", { name: "Expandir Dixit" }).click();
+  await tree.getByRole("button", { name: "Cartas", exact: true }).click();
+  await expect(picker.getByRole("button", { name: "Selecionar carta-nova.png" })).toBeVisible();
 });
 test("capa de jogo reutiliza imagem e permite remover a seleção", async ({ page }) => {
   items = [item];

@@ -1,4 +1,4 @@
-import { pgTable, bigint, bigserial, date, integer, boolean, jsonb, text, check, uuid, timestamp, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, bigint, bigserial, date, integer, boolean, jsonb, text, check, uuid, timestamp, index, uniqueIndex, primaryKey, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 export const tableVisualSettings = pgTable("table_visual_settings", {
   id: integer("id").primaryKey(), data: jsonb("data").notNull(), version: integer("version").notNull().default(1),
@@ -262,16 +262,28 @@ export const gameTestArchiveFrames = pgTable("game_test_archive_frames", {
   version: integer("version").notNull(), event: jsonb("event").notNull(),
 }, table => [uniqueIndex("game_test_archive_frames_match_id_version_key").on(table.matchId, table.version)]);
 
+export const mediaFolders = pgTable("media_folders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  parentId: uuid("parent_id").references((): AnyPgColumn => mediaFolders.id),
+  name: text("name").notNull(),
+}, table => [
+  check("media_folder_name", sql`char_length(btrim(${table.name})) between 1 and 80`),
+  uniqueIndex("media_folder_root_name").on(sql`lower(${table.name})`).where(sql`${table.parentId} is null`),
+  uniqueIndex("media_folder_child_name").on(table.parentId, sql`lower(${table.name})`).where(sql`${table.parentId} is not null`),
+]);
+
 export const mediaAssets = pgTable("media_assets", {
   id: uuid("id").primaryKey(), name: text("name").notNull(),
   title: text("title").notNull().default(""), description: text("description").notNull().default(""),
   width: integer("width").notNull(), height: integer("height").notNull(), bytes: integer("bytes").notNull(),
   state: text("state").notNull().default("uploading"),
+  folderId: uuid("folder_id").references(() => mediaFolders.id),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, table => [check("media_state", sql`${table.state} in ('uploading','ready','deleted','archived')`),
   check("media_dimensions", sql`${table.width}>0 and ${table.height}>0 and ${table.bytes}>0`),
-  index("media_listing").on(table.state, table.createdAt, table.id)]);
+  index("media_listing").on(table.state, table.createdAt, table.id),
+  index("media_folder_listing").on(table.folderId, table.state, table.createdAt, table.id)]);
 
 export const dixitDecks = pgTable("dixit_decks", {
   version: integer("version").primaryKey(),

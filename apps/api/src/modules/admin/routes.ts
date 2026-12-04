@@ -5,10 +5,11 @@ import { tableVisualPresetSchema } from "@croebet/shared";
 import { readTableVisualSettings, saveTableVisualSettings } from "./table-visual-settings.ts";
 import { achievementWriteSchema, emblemWriteSchema, distributeEmblemSchema, showcaseSchema } from "@croebet/shared";
 import { readAchievementDefinitions, readAchievementDefinition, saveAchievement, changeAchievementStatus, readOwnAchievements } from "../achievements/service.ts";
-import { mediaQuerySchema, mediaMaxBytes, mediaContentTypes, mediaUpdateSchema } from "@croebet/shared";
+import { mediaQuerySchema, mediaMaxBytes, mediaContentTypes, mediaUpdateSchema, mediaFolderIdSchema, mediaFolderWriteSchema, mediaMoveSchema } from "@croebet/shared";
 import type { ImageStorage } from "../storage/images.ts";
 import { validImageKey } from "../storage/images.ts";
-import { readMedia, uploadMedia, deleteMedia, updateMedia } from "../media/service.ts";
+import { readMedia, uploadMedia, deleteMedia, updateMedia, readMediaUsages } from "../media/service.ts";
+import { readMediaFolders, saveMediaFolder, deleteMediaFolder, moveMedia } from "../media/folders.ts";
 import { adminUserPasswordSchema, adminUserIdentitySchema } from "@croebet/shared";
 import { scheduleUserDeletion, changeUserPassword, changeUserIdentity } from "./service.ts";
 import { matchHistoryQuerySchema, matchValiditySchema } from "@croebet/shared";
@@ -57,20 +58,32 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
     const storage = options.mediaStorage;
     app.get("/api/v1/admin/media", (request, reply) => run(request, reply, true, async () => {
       const query = mediaQuerySchema.parse(request.query);
-      return readMedia(pool, query.q, query.offset);
+      return readMedia(pool, query.q, query.offset, query.folder);
+    }));
+    app.get("/api/v1/admin/media/folders", (request, reply) => run(request, reply, true, () => readMediaFolders(pool)));
+    app.post("/api/v1/admin/media/folders", (request, reply) => run(request, reply, true, (actor, hash) => saveMediaFolder(pool, actor.id, hash, null, mediaFolderWriteSchema.parse(request.body))));
+    app.patch("/api/v1/admin/media/folders/:id", (request, reply) => run(request, reply, true, (actor, hash) => saveMediaFolder(pool, actor.id, hash, id(request), mediaFolderWriteSchema.parse(request.body))));
+    app.delete("/api/v1/admin/media/folders/:id", (request, reply) => run(request, reply, true, (actor, hash) => deleteMediaFolder(pool, actor.id, hash, id(request))));
+    app.patch("/api/v1/admin/media/location", (request, reply) => run(request, reply, true, (actor, hash) => {
+      const input = mediaMoveSchema.parse(request.body);
+      return moveMedia(pool, actor.id, hash, input.ids, input.folderId);
+    }));
+    app.get("/api/v1/admin/media/usages", (request, reply) => run(request, reply, true, () => {
+      const ids = z.string().max(3700).transform(value => value.split(",")).pipe(z.array(mediaFolderIdSchema).min(1).max(100)).parse((request.query as { ids?: unknown }).ids);
+      return readMediaUsages(pool, ids);
     }));
     app.post("/api/v1/admin/media", {
       bodyLimit: mediaMaxBytes,
       onRequest: async (request, reply) => {
         const actor = await current(request.cookies[sessionName]);
         if (!actor || actor.role !== "admin") return reply.code(404).send({ error: { code: "NOT_FOUND", message: "Recurso não encontrado." } });
-        if (!await limit(`media-upload:${actor.id}`, 30)) return reply.code(429).send({ error: { code: "RATE_LIMIT", message: "Muitos envios. Tente novamente mais tarde." } });
+        if (!await limit(`media-upload:${actor.id}`, 60)) return reply.code(429).send({ error: { code: "RATE_LIMIT", message: "Muitos envios. Tente novamente mais tarde." } });
       },
     }, (request, reply) => run(request, reply, true, async (actor, hash) => {
       const type = request.headers["content-type"]?.split(";")[0] ?? "";
       if (!(mediaContentTypes as readonly string[]).includes(type) || !Buffer.isBuffer(request.body)) throw new ManagementError(400, "INVALID_IMAGE", "Escolha um JPG, PNG ou WebP.");
-      const name = z.string().max(1000).parse((request.query as {name?: string}).name ?? "Imagem");
-      return uploadMedia(pool, storage, actor.id, hash, request.body, type, name);
+      const { name, folderId } = z.object({ name: z.string().max(1000).default("Imagem"), folderId: mediaFolderIdSchema.optional() }).parse(request.query);
+      return uploadMedia(pool, storage, actor.id, hash, request.body, type, name, folderId);
     }));
     app.patch("/api/v1/admin/media/:id", (request, reply) => run(request, reply, true, async (actor, hash) => updateMedia(pool, actor.id, hash, id(request), mediaUpdateSchema.parse(request.body))));
     app.delete("/api/v1/admin/media/:id", (request, reply) => run(request, reply, true, async (actor, hash) => deleteMedia(pool, actor.id, hash, id(request))));

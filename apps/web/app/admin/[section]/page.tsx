@@ -1,7 +1,6 @@
 import { achievementDefinitionsSchema, achievementMetrics, emblemCatalogSchema } from "@croebet/shared";
 import { lucideIconNodes } from "@croebet/shared/lucide-icon-nodes";
 import { AdminAchievements, type AdminAchievementEntry } from "@/features/admin/admin-achievements";
-import { AdminMedia } from "@/features/admin/admin-media";
 import { catalogMarketsSchema } from "@croebet/shared";
 import { AdminMarkets } from "@/features/admin/admin-markets";
 import { gamesSchema } from "@croebet/shared";
@@ -62,7 +61,7 @@ export default async function AdminSectionPage({
   );
   if (section === "seo") redirect(adminRoutes.seo);
   if (!entry) notFound();
-  if (section === "midia") return <AdminAccess section="media" content={<AdminMedia />} />;
+  if (section === "midia") return <AdminAccess section="media" />;
   if (section === "configuracoes") {
     const data = await getManagement("/admin/seo", seoSettingsSchema);
     return <AdminAccess section="seo" content={data ? <AdminSeo initial={data} /> : <ManagementUnavailable />} />;

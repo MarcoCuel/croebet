@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { createDatabase } from '../../dist/db/client.js';
-import { uploadMedia, readMedia, deleteMedia, cleanupMedia, updateMedia } from '../../dist/modules/media/service.js';
+import { uploadMedia, readMedia, deleteMedia, cleanupMedia, updateMedia, readMediaUsages } from '../../dist/modules/media/service.js';
+import { saveMediaFolder, readMediaFolders, deleteMediaFolder, moveMedia } from '../../dist/modules/media/folders.js';
 import { createGame, readGame, saveGame } from '../../dist/modules/games/service.js';
 import { readAchievementDefinition, saveAchievement } from '../../dist/modules/achievements/service.js';
 import { readSeo, saveSeo } from '../../dist/modules/admin/seo.js';
@@ -56,6 +57,12 @@ test('PostgreSQL: upload, exclusão com desvinculação e limpeza com retentativ
   const keep={id:randomUUID(),type:'custom',label:'Outro destino',newTab:false,url:`https://example.com/?img=${item.url}`};
   const remove={...keep,id:randomUUID(),url:item.url};
   const menu=await saveMenu(pool,admin.id,admin.hash,'main',{version:previousMenu.version,items:[...previousMenu.items,remove,keep]});
+  const [usage] = await readMediaUsages(pool, [item.id]);
+  assert.deepEqual(new Set(usage.labels), new Set([
+    'Capa · Mídia', 'Compartilhamento · Mídia', 'Conquista · Emblema', 'Conquista · Emblema (nível de 1)',
+    'Página · Página', 'SEO padrão do site', 'SEO da Home', 'Menu · Remover',
+  ]));
+  assert.equal(usage.preservedForDixit, false);
 
   await assert.rejects(deleteMedia(pool,user.id,user.hash,item.id),{code:'NOT_FOUND'});
   await deleteMedia(pool,admin.id,admin.hash,item.id.toUpperCase());
@@ -83,4 +90,58 @@ test('PostgreSQL: upload, exclusão com desvinculação e limpeza com retentativ
   assert.equal((await pool.query('select 1 from media_assets where id=$1',[item.id])).rows.length,0);
   const audit=await pool.query('select action from admin_audit where target_id=$1 order by created_at',[item.id]);
   assert.deepEqual(audit.rows.map(r=>r.action),['media.created','media.updated','media.deleted']);
+});
+
+test('PostgreSQL: pastas preservam imagens, destinos e URLs ao organizar a biblioteca', async t => {
+  if (!process.env.TEST_DATABASE_URL) throw Error('Configure TEST_DATABASE_URL com banco exclusivo test migrado.');
+  const { pool } = createDatabase(process.env.TEST_DATABASE_URL);
+  let actor;
+  const folders = [];
+  const ids = [];
+  t.after(async () => {
+    try {
+      if (!actor) return;
+      await pool.query('delete from media_assets where id=any($1::uuid[])', [ids]);
+      await pool.query('delete from media_folders where id=any($1::uuid[])', [folders]);
+      await pool.query('delete from sessions where user_id=$1', [actor]);
+      await pool.query('delete from users where id=$1', [actor]);
+    } finally { await pool.end(); }
+  });
+  assert.equal((await pool.query('select environment from application_environment where id=1')).rows[0]?.environment, 'test');
+  const token = randomUUID().slice(0, 8);
+  const username = `Pastas_${token}`;
+  actor = (await pool.query("insert into users(username,display_name,password_hash,role) values($1,$1,$1,'admin') returning id", [username])).rows[0].id;
+  const hash = tokenHash(randomUUID());
+  await pool.query("insert into sessions(token_hash,user_id,expires_at,idle_expires_at) values($1,$2,now()+interval '1 day',now()+interval '1 day')", [hash, actor]);
+  async function folder(name, parentId = null) {
+    const item = await saveMediaFolder(pool, actor, hash, null, { name, parentId });
+    folders.push(item.id);
+    return item;
+  }
+  const root = await folder(`Dixit-${token}`);
+  const child = await folder(root.name, root.id);
+  const collision = await folder(`Cartas-${token}`);
+  const draft = await folder(collision.name, root.id);
+  await assert.rejects(saveMediaFolder(pool, actor, hash, null, { name: root.name.toUpperCase(), parentId: null }), { code: 'MEDIA_FOLDER_DUPLICATE' });
+  await assert.rejects(saveMediaFolder(pool, actor, hash, root.id, { name: root.name, parentId: child.id }), { code: 'MEDIA_FOLDER_CYCLE' });
+  await assert.rejects(deleteMediaFolder(pool, actor, hash, root.id), { code: 'MEDIA_FOLDER_DUPLICATE' });
+  await saveMediaFolder(pool, actor, hash, draft.id, { name: `Cartas antigas-${token}`, parentId: root.id });
+  const bytes = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'blue' } }).png().toBuffer();
+  const storage = { put: async () => {} };
+  const image = await uploadMedia(pool, storage, actor, hash, bytes, 'image/png', `imagem-${token}.png`, root.id);
+  ids.push(image.id);
+  const unfiled = await uploadMedia(pool, storage, actor, hash, bytes, 'image/png', `outra-${token}.png`);
+  ids.push(unfiled.id);
+  assert.deepEqual((await readMedia(pool, token, 0, root.id)).items.map(item => item.id), [image.id]);
+  await assert.rejects(moveMedia(pool, actor, hash, [unfiled.id, randomUUID()], child.id), { code: 'MEDIA_UNAVAILABLE' });
+  assert.deepEqual((await readMedia(pool, token, 0, null)).items.map(item => item.id), [unfiled.id]);
+  await moveMedia(pool, actor, hash, [image.id, unfiled.id, unfiled.id], child.id);
+  assert.equal((await readMedia(pool, token, 0, child.id)).items.length, 2);
+  await moveMedia(pool, actor, hash, [image.id], root.id);
+  await deleteMediaFolder(pool, actor, hash, root.id);
+  assert.equal((await readMediaFolders(pool)).find(item => item.id === child.id)?.parentId, null);
+  const [promoted] = (await readMedia(pool, token, 0, null)).items;
+  assert.equal(promoted.id, image.id);
+  assert.equal(promoted.url, image.url);
+  assert.equal((await readMedia(pool, token, 0, child.id)).items[0].url, unfiled.url);
 });

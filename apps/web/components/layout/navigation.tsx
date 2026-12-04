@@ -49,10 +49,12 @@ function NavigationLayout({ children }: { children: ReactNode }) {
   const searchParams = useSearchParams();
   const matchCode = searchParams.get("partida");
 
-  const sidebarScope =
+  const matchScope =
     pathname.startsWith("/jogos/") && matchCode
       ? `${pathname}?partida=${matchCode}`
       : null;
+  const adminPage = pathname === "/admin" || pathname.startsWith("/admin/");
+  const sidebarScope = adminPage ? "/admin" : matchScope;
 
   const chatPage = pathname === "/chat";
   const defaultSidebar = sidebarScope ? "collapsed" : "expanded";
@@ -110,7 +112,7 @@ function NavigationLayout({ children }: { children: ReactNode }) {
 
   return (
     <PageBackProvider>
-      <MatchNavbarProvider active={!!sidebarScope}>
+      <MatchNavbarProvider active={!!matchScope}>
         <div
           className="group/navigation [--sidebar-width:0rem] md:data-[sidebar=expanded]:[--sidebar-width:var(--sidebar-expanded)]"
           data-sidebar={sidebar}
@@ -246,7 +248,7 @@ function NavigationLayout({ children }: { children: ReactNode }) {
                   ? "flex min-h-0 flex-1 flex-col"
                   : "contents"
               }
-              data-match-content={sidebarScope ? "" : undefined}
+              data-match-content={matchScope ? "" : undefined}
             >
               {children}
             </div>

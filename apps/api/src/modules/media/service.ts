@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import type { Pool, PoolClient } from "pg";
-import { mediaItemSchema, mediaListSchema, type mediaUpdateSchema } from "@croebet/shared";
+import { mediaItemSchema, mediaListSchema, mediaUsagesSchema, type mediaUpdateSchema } from "@croebet/shared";
 import { adminTransaction, audit, ManagementError } from "../admin/service.ts";
 import { unlinkDixitMedia } from "../games/dixit-deck.ts";
 import type { ImageStorage } from "../storage/images.ts";
 import { processMedia } from "./image.ts";
+import { requireMediaFolder } from "./folders.ts";
 export const mediaUrl = (id: string) => `/api/v1/media/${id}.webp`;
 function urlPath(value: string) {
   try { return new URL(value, "https://media.invalid").pathname; }
@@ -13,10 +14,14 @@ function urlPath(value: string) {
 }
 
 function project(row: Record<string, unknown>) {
-  return mediaItemSchema.parse({ ...row, url: mediaUrl(String(row.id)), createdAt: (row.created_at as Date).toISOString() });
+  return mediaItemSchema.parse({ ...row, folderId: row.folder_id, url: mediaUrl(String(row.id)), createdAt: (row.created_at as Date).toISOString() });
 }
-export async function readMedia(pool: Pool, q: string, offset: number) {
-  const result = await pool.query("select * from media_assets where state='ready' and (name ilike $1 or title ilike $1 or description ilike $1) order by created_at desc,id desc limit 25 offset $2", [`%${q.replace(/[\\%_]/g, "\\$&")}%`, offset]);
+export async function readMedia(pool: Pool, q: string, offset: number, folder?: string | null) {
+  const params: unknown[] = [`%${q.replace(/[\\%_]/g, "\\$&")}%`, offset];
+  if (folder) params.push(folder);
+  const location = folder ? "and folder_id=$3" : folder === null ? "and folder_id is null" : "";
+  const result = await pool.query(`select * from media_assets where state='ready' ${location}
+    and (name ilike $1 or title ilike $1 or description ilike $1) order by created_at desc,id desc limit 25 offset $2`, params);
   return mediaListSchema.parse({ items: result.rows.slice(0, 24).map(project), hasMore: result.rows.length > 24 });
 }
 // All writers already share adminTransaction's governance lock, including deletion.
@@ -29,12 +34,13 @@ export async function validateMediaReferences(client: PoolClient, values: (strin
       throw new ManagementError(409, "MEDIA_UNAVAILABLE", "Esta imagem foi excluída ou está indisponível. Selecione outra na biblioteca.");
   }
 }
-export async function uploadMedia(pool: Pool, storage: ImageStorage, actorId: string, hash: string, input: Buffer, contentType: string, filename: string) {
+export async function uploadMedia(pool: Pool, storage: ImageStorage, actorId: string, hash: string, input: Buffer, contentType: string, filename: string, folderId: string | null = null) {
   const image = await processMedia(input, contentType);
   const id = randomUUID();
   const name = filename.replace(/[\u0000-\u001f\u007f/\\]/g, "").trim().slice(0, 160) || "Imagem";
   await adminTransaction(pool, actorId, hash, null, async client => {
-    await client.query("insert into media_assets(id,name,width,height,bytes,created_by) values($1,$2,$3,$4,$5,$6)", [id, name, image.width, image.height, image.data.length, actorId]);
+    await requireMediaFolder(client, folderId);
+    await client.query("insert into media_assets(id,name,width,height,bytes,created_by,folder_id) values($1,$2,$3,$4,$5,$6,$7)", [id, name, image.width, image.height, image.data.length, actorId, folderId]);
   });
   // A durable uploading row makes a failed upload/finalization eligible for cleanup.
   await storage.put(`${id}.webp`, image.data);
@@ -57,22 +63,50 @@ export async function updateMedia(pool: Pool, actorId: string, hash: string, id:
   });
 }
 
-async function unlinkMedia(client: PoolClient, id: string) {
+async function findMediaReferences(db: Pool | PoolClient, ids: string[]) {
   // Resolve URLs as reference validation does, including absolute URLs and normalized paths.
-  const { rows } = await client.query<{ url: string }>(`
-    with candidates(url) as (
-      select image_url from games
-      union all select seo->>'image' from games
-      union all select image_url from emblems
-      union all select image_url from achievement_definitions
-      union all select image_url from achievement_levels
-      union all select seo->>'image' from pages
-      union all select data->>'image' from seo_settings
-      union all select data#>>'{home,image}' from seo_settings
-      union all select data#>>'{games,image}' from seo_settings
-      union all select item->>'url' from navigation_menus cross join lateral jsonb_array_elements(items) as entries(item)
-    ) select distinct url from candidates where url like $1`, [`%${id}.webp%`]);
-  const urls = rows.map(row => row.url).filter(url => urlPath(url) === mediaUrl(id));
+  const { rows } = await db.query<{ url: string; label: string }>(`
+    with candidates(url,label) as (
+      select image_url, 'Capa · ' || name from games
+      union all select seo->>'image', 'Compartilhamento · ' || name from games
+      union all select image_url, 'Emblema · ' || name from emblems
+      union all select image_url, 'Conquista · ' || name from achievement_definitions
+      union all select l.image_url, 'Conquista · ' || a.name || ' (nível de ' || l.target || ')' from achievement_levels l join achievement_definitions a on a.id=l.achievement_id
+      union all select seo->>'image', 'Página · ' || title from pages
+      union all select data->>'image', 'SEO padrão do site' from seo_settings
+      union all select data#>>'{home,image}', 'SEO da Home' from seo_settings
+      union all select data#>>'{games,image}', 'SEO da página de jogos' from seo_settings
+      union all select item->>'url', 'Menu · ' || coalesce(nullif(item->>'label',''), location)
+        from navigation_menus cross join lateral jsonb_array_elements(items) as entries(item)
+    ) select distinct url,label from candidates where url like any($1::text[]) order by label,url`, [ids.map(id => `%${id}.webp%`)]);
+  const mediaIds = new Map(ids.map(id => [mediaUrl(id), id]));
+  return rows.flatMap(row => {
+    const id = mediaIds.get(urlPath(row.url));
+    return id ? [{ ...row, id }] : [];
+  });
+}
+
+export async function readMediaUsages(pool: Pool, ids: string[]) {
+  const mediaIds = [...new Set(ids)];
+  const [references, decks] = await Promise.all([
+    findMediaReferences(pool, mediaIds),
+    pool.query<{ id: string; draft: boolean; published: boolean; preserved: boolean }>(`
+      select media_id as id, bool_or(version=0) as draft, bool_or(version>0 and version=(select max(version) from dixit_decks)) as published,
+        bool_or(version>0) as preserved from dixit_deck_cards where media_id=any($1::uuid[]) group by media_id`, [mediaIds]),
+  ]);
+  const usages = new Map(mediaIds.map(id => [id, { id, labels: new Set<string>(), preservedForDixit: false }]));
+  for (const reference of references) usages.get(reference.id)?.labels.add(reference.label);
+  for (const deck of decks.rows) {
+    const usage = usages.get(deck.id)!;
+    if (deck.draft) usage.labels.add("Dixit · Baralho em rascunho");
+    if (deck.published) usage.labels.add("Dixit · Baralho publicado");
+    usage.preservedForDixit = deck.preserved;
+  }
+  return mediaUsagesSchema.parse(Array.from(usages.values(), usage => ({ ...usage, labels: [...usage.labels] })));
+}
+
+async function unlinkMedia(client: PoolClient, id: string) {
+  const urls = [...new Set((await findMediaReferences(client, [id])).map(reference => reference.url))];
   if (!urls.length) return null;
 
   const { rows: [references] } = await client.query(`

@@ -80,6 +80,31 @@ test("períodos consultam a API e preservam o saldo atual após reload", async (
   await expect(panel.getByText("37", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+test("sidebar do site recolhe ao entrar no admin e mantém a escolha entre seções", async ({ page, isMobile }) => {
+  test.skip(isMobile, "O recolhimento automático é usado no desktop.");
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Ocultar menu lateral" })).toBeVisible();
+  await page.locator("header").getByRole("button", { name: "Conta de Marco" }).click();
+  await page.getByRole("menuitem", { name: "Admin" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+
+  const showSidebar = page.getByRole("button", { name: "Mostrar menu lateral" });
+  await expect(showSidebar).toHaveAttribute("aria-expanded", "false");
+  const adminNavigation = page.getByRole("navigation", { name: "Seções do admin" });
+  await expect(adminNavigation).toBeVisible();
+
+  await showSidebar.click();
+  await adminNavigation.getByRole("link", { name: "Usuários", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/usuarios$/);
+  await expect(page.getByRole("button", { name: "Ocultar menu lateral" })).toHaveAttribute("aria-expanded", "true");
+
+  await page.reload();
+  await expect(showSidebar).toBeVisible();
+  await showSidebar.click();
+  await page.getByRole("complementary", { name: "Menu lateral" }).getByRole("link", { name: "Croebet, início" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("button", { name: "Ocultar menu lateral" })).toBeVisible();
+});
 test("menu administrativo mantém o alinhamento em páginas curtas e longas", async ({ page, isMobile }) => {
   test.skip(isMobile, "Sidebar sticky é usada apenas no desktop.");
   let initialTop: number | undefined;
