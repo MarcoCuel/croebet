@@ -46,6 +46,14 @@ test("Laboratório 2D alterna a visão e configura as mesas dos três jogos", as
   await page.getByRole("link", { name: "Laboratório 2D" }).click();
   await expect(page).toHaveURL("/admin/jogos/laboratorio-2d");
 
+  const config = page.getByRole("button", { name: "Configuração da mesa" });
+  const panel = page.getByRole("complementary", { name: "Configuração da mesa" });
+  const gameAside = page.locator("[data-game-table-aside], [data-game-actions]");
+  await expect(config).toHaveAttribute("aria-expanded", "false");
+  await expect(panel).toHaveCount(0);
+  await expect(gameAside).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Ações do turno" })).toHaveCount(0);
+
   const playfield = page.locator("[data-table-playfield]");
   const coupSeats = playfield.locator("[data-table-seat]");
   await expect(coupSeats).toHaveCount(4);
@@ -55,7 +63,9 @@ test("Laboratório 2D alterna a visão e configura as mesas dos três jogos", as
   }))).toEqual([["2", "1"], ["1", "5"], ["2", "9"], ["3", "5"]]);
   await expect(page.getByRole("region", { name: "Sua mão" })).toHaveCount(0);
 
-  await page.getByLabel("Visão").selectOption("player");
+  await config.click();
+  await expect(panel).toBeVisible();
+  await panel.getByLabel("Visão").selectOption("player");
   await page.getByLabel("Sua vaga").selectOption("2");
   await page.getByLabel("Vez de jogar").selectOption("2");
   await page.getByLabel("Cartas na sua mão").selectOption("3");
@@ -70,6 +80,8 @@ test("Laboratório 2D alterna a visão e configura as mesas dos três jogos", as
   await page.getByLabel("Cartas no baralho").fill("42");
   await page.getByLabel("Mostrar carta no descarte").check();
   await expect(page.getByTestId("solo-table-scene")).toHaveAttribute("data-discard-count", "1");
+  await expect(gameAside).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Cartas da sua vaga" })).toBeVisible();
   await expect(playfield.locator("[data-table-seat]")).toHaveCount(9);
   await expect(playfield.locator('[data-table-anchor="hand:0"] [data-table-hidden]')).toHaveCount(5);
   await expect(playfield.locator("[data-table-deck-count]")).toHaveText("42");
@@ -77,6 +89,14 @@ test("Laboratório 2D alterna a visão e configura as mesas dos três jogos", as
   await page.getByLabel("Jogo", { exact: true }).selectOption("love-letter");
   await expect(page.getByLabel("Jogadores", { exact: true })).toHaveValue("6");
   await expect(page.getByTestId("love-table-scene")).toBeVisible();
+  await expect(gameAside).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Cartas da sua vaga" })).toBeVisible();
+  await panel.getByRole("button", { name: "Reiniciar cenário" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(config).toBeFocused();
+  await expect(page.getByTestId("love-table-scene")).toBeVisible();
+  await config.click();
   await page.getByRole("button", { name: "Reiniciar cenário" }).click();
   await expect(page.getByLabel("Visão")).toHaveValue("spectator");
   await expect(playfield.locator("[data-table-seat]")).toHaveCount(4);
@@ -86,7 +106,7 @@ test("Laboratório 2D exige acesso administrativo", async ({ page }) => {
   role = "user";
   await page.goto("/admin/jogos/laboratorio-2d");
   await expect(page.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Cenário da mesa 2D" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Laboratório 2D" })).toHaveCount(0);
 });
 
 test("hover dos oponentes recalcula a curvatura junto com a ampliação", async ({ page }) => {

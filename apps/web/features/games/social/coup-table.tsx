@@ -15,7 +15,7 @@ import { shortcutLabel, useGameActionBar } from "../use-game-action-bar";
 import { useStoredFlag } from "../use-stored-flag";
 import { playerProfile } from "../player-name";
 import { CardDeck, CardFaces, CardHand, GameCard, LocalPlayerSeat, PlayerSeat, SeatSpeech, TableCoin, tableCoinPileOffsets, TokenPile } from "../table-2d/components";
-import { GameTable, TableMotionLayer } from "../table-2d/layout";
+import { GameTable, TableLocalHand, TableMotionLayer } from "../table-2d/layout";
 import { OvalTable, tableCardWidths } from "../table-2d/oval-table";
 import type { TableMotionOptions } from "../table-2d/motion";
 import { useCoupTableMotion } from "./coup-table-motion";
@@ -300,7 +300,7 @@ function CoupSeat({ state, participants, seat, coins, playing, play, targeting, 
 }
 
 export function CoupTable({ state, court, name, participants, ownSeat, playing, replaying, busy, play, replayControls,
-  reactionClock, history, header, renderPlayers, onAnimating, motion, resultControl }: {
+  reactionClock, history, header, renderPlayers, onAnimating, motion, resultControl, tableOnly = false }: {
   state: SocialView;
   court: Court;
   name: string;
@@ -308,6 +308,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   ownSeat?: number;
   playing: boolean;
   replaying: boolean;
+  tableOnly?: boolean;
   busy: boolean;
   play?: GameTableProps["play"];
   replayControls?: GameTableProps["replayControls"];
@@ -342,7 +343,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
     }, completedPlayBubbleMs);
     return () => window.clearTimeout(timer);
   }, [bubbleStep]);
-  const choices = playing && play && ownSeat !== undefined ? state.choices : [];
+  const choices = !tableOnly && playing && play && ownSeat !== undefined ? state.choices : [];
   const onTurn = state.phase === "action" && choices.length > 0;
   const action = onTurn && targetPrompt?.step === state.step ? turnActions.find(entry => entry.id === targetPrompt.action) : undefined;
   const targets = new Map<number, Choice>();
@@ -482,16 +483,19 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
 
   const table = (
     <GameTable ref={boardRef} aria-label="Mesa de influências" className="@container [container-name:coup_table-oval] relative min-w-0 [--coup-card-overlap:1.5]">
-      <div className={cn("grid min-w-0 gap-4", tableCardWidths,
-        liveLayout && "pb-56 sm:pb-60 @[47rem]/coup:pb-0")}>
+      <div className={cn("grid min-w-0", tableCardWidths, !tableOnly && "gap-4",
+        liveLayout && !tableOnly && "pb-56 sm:pb-60 @[47rem]/coup:pb-0")}>
         <div className={cn(
-          "grid min-w-0 items-start gap-4 [--coup-guide-width:clamp(15rem,25cqi,20rem)]",
-          "@[47rem]/coup:transition-[grid-template-columns] duration-300 ease-in-out motion-reduce:transition-none",
-          guideReduced ? "@[47rem]/coup:grid-cols-[4.125rem_minmax(0,1fr)]"
-            : "@[47rem]/coup:grid-cols-[var(--coup-guide-width)_minmax(0,1fr)]",
+          "grid min-w-0 items-start",
+          !tableOnly && [
+            "gap-4 [--coup-guide-width:clamp(15rem,25cqi,20rem)]",
+            "@[47rem]/coup:transition-[grid-template-columns] duration-300 ease-in-out motion-reduce:transition-none",
+            guideReduced ? "@[47rem]/coup:grid-cols-[4.125rem_minmax(0,1fr)]"
+              : "@[47rem]/coup:grid-cols-[var(--coup-guide-width)_minmax(0,1fr)]",
+          ],
         )}>
           <OvalTable ref={playAreaRef} data-coup-play-area
-            className="@container/coup-board @[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1"
+            className={cn("@container/coup-board", tableOnly ? "min-h-0" : "@[47rem]/coup:col-start-2 @[47rem]/coup:row-start-1")}
             count={court.seats.length} localSeat={ownSeat} live={liveLayout}
             surfaceData={{ "data-coup-surface": true }}
             centerSpace={<><span className={cardShape} /><span className="h-10 w-10 shrink-0 max-sm:h-8 max-sm:w-7 sm:h-20 sm:w-16" /></>}
@@ -521,7 +525,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
               );
             }}
           />
-          <div>
+          {!tableOnly && <div>
             <section id={guideId} aria-labelledby={`${guideId}-title`} data-lenis-prevent
               className={liveLayout && !guideReduced ? "@[47rem]/coup:max-h-[calc(100dvh-var(--header-height)-1.5rem)] @[47rem]/coup:overflow-y-auto" : undefined}>
               <div className="relative z-20 mb-4 flex w-max items-center gap-2">
@@ -571,13 +575,13 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                 })}
               </ul>
             </section>
-          </div>
+          </div>}
         </div>
         <TableMotionLayer data-coup-motion-layer />
         {proof && <GameCard aria-hidden="true" data-coup-proof className={cn(cardShape, "pointer-events-none invisible absolute top-0 left-0 z-40")}>
           <InfluenceArt role={proof.role} />
         </GameCard>}
-        <GameActionBar contained={!liveLayout} anchor={playAreaRef} above={hand} inlineStatus={!replayControls} wide={Boolean(replayControls) || canConfigure}
+        {tableOnly ? <TableLocalHand>{hand}</TableLocalHand> : <GameActionBar contained={!liveLayout} anchor={playAreaRef} above={hand} inlineStatus={!replayControls} wide={Boolean(replayControls) || canConfigure}
           settings={canConfigure ? settings : undefined}
           status={targeting ? <TargetPicker key={`${state.step}:${action?.id}`} status={targetStatus} playerCount={state.players.length}
             targets={targeting.seats.map(seat => ({ seat, ...playerProfile(participants, seat, state.players[seat].name) }))}
@@ -612,11 +616,12 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
               <a href={`#${guideId}`}>Ver ações</a>
             </Button>
           )}
-        </GameActionBar>
+        </GameActionBar>}
       </div>
     </GameTable>
   );
 
+  if (tableOnly) return table;
   return (
     <GameTableLayout aside={renderPlayers(targeting)} history={history}>
       <section aria-label={`Mesa de ${name}`} className="grid min-w-0 gap-4" data-testid="coup-table">

@@ -17,7 +17,7 @@ import { useTableState } from "../table-2d/use-table-state";
 import { classic, modern, LoveCard } from "./love-card";
 import { loveTableState } from "./table-model";
 
-type Props = Pick<ComponentProps<typeof CardTable>, "header" | "actionBar" | "isReplay"> & {
+type Props = Pick<ComponentProps<typeof CardTable>, "header" | "actionBar" | "isReplay" | "tableOnly"> & {
   view: LoveView;
   viewer?: number;
   participants: MatchParticipant[];
@@ -44,7 +44,7 @@ export function LoveTokenCount({ tokens, goal }: { tokens: number; goal: number 
 }
 
 export function LoveScene({ view, viewer, participants, selected, labels, chosen, onCard, nextRound,
-  targeting, guesses, onGuess, actionBar, header, onAnimating, version, motion, isReplay, disabled }: Props) {
+  targeting, guesses, onGuess, actionBar, header, onAnimating, version, motion, isReplay, tableOnly, disabled }: Props) {
   const scope = `${motion.scope ?? ""}:${viewer ?? "public"}`;
   const model = useTableState(view, version, scope, loveTableState);
   const board = useRef<HTMLElement>(null);
@@ -131,7 +131,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
     </Seat>;
   }
 
-  return <CardTable board={board} header={header} isReplay={isReplay} actionBar={actionBar}
+  return <CardTable board={board} header={header} isReplay={isReplay} tableOnly={tableOnly} actionBar={actionBar}
     hand={viewer === undefined ? undefined : renderSeat(viewer, true)}
     onClickCapture={event => captureCardOrigin(event.target)} aria-label="Mesa do Love Letter" data-testid="love-table-scene"
     data-choice={String(guesses.length > 0)} data-staging-count={model.staging.length}

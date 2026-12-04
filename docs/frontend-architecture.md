@@ -180,7 +180,7 @@ Durante partidas de desenvolvimento, o cabeçalho de entrada e o switch não sã
 
 ### Laboratório de jogos
 
-Em **Admin → Jogos**, o [Laboratório 2D](/admin/jogos/laboratorio-2d) reutiliza as mesas de partida de Coup, Solo e Love Letter com dados simulados no navegador. A prévia começa com quatro jogadores no Coup, na visão de espectador. O cenário permite trocar a visão e a vaga local, ajustar a quantidade de jogadores e de cartas nas mãos e no baralho, controlar de quem é a vez e mostrar descartes ou influências reveladas. Reiniciar volta ao cenário inicial. Os ajustes são locais e não criam partidas nem alteram dados do jogo.
+Em **Admin → Jogos**, o [Laboratório 2D](/admin/jogos/laboratorio-2d) reutiliza a mesa de Coup, Solo e Love Letter com seus assentos, cartas e fichas. A prévia omite o histórico, a lista lateral de jogadores, o guia de ações e a barra inferior. A engrenagem no canto superior direito abre um painel recolhível sobre a mesa. O cenário começa com quatro jogadores no Coup, na visão de espectador. O painel ajusta a visão e a vaga local, as quantidades de jogadores e cartas, a vez atual e a exibição de descartes ou influências reveladas. Reiniciar volta ao cenário inicial. Os ajustes usam dados simulados no navegador.
 
 O [Laboratório 3D](/admin/jogos/laboratorio) fica em **Admin → Jogos** e exige acesso administrativo. É a prévia da cena de cartas em `three/table/table-scene.tsx`. Partidas e replays usam a interface 2D. `features/games/laboratory` simula cenários de 2–12 jogadores, mãos de 0–1000 cartas e ações de compra, descarte e revelação com dados locais, sem partidas ou Croins. O cenário de teste pode ser guardado no navegador.
 

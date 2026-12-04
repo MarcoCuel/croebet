@@ -16,3 +16,8 @@ export function TableCenter({ className, ...props }: ComponentProps<"div">) {
 export function TableMotionLayer(props: ComponentProps<"div">) {
   return <div {...props} aria-hidden="true" data-table-motion-layer className="pointer-events-none absolute inset-0 z-40" />;
 }
+
+export function TableLocalHand({ children }: ComponentProps<"div">) {
+  if (!children) return null;
+  return <div className="relative z-10 mx-auto -mt-4 grid w-full max-w-[56rem] justify-items-center">{children}</div>;
+}

@@ -19,6 +19,7 @@ type Props = {
   version: number;
   motion?: TableMotionOptions;
   isReplay?: boolean;
+  tableOnly?: boolean;
   replayControls?: ReactNode;
   resultControl?: ReactNode;
   notice?: ReactNode;
@@ -32,7 +33,7 @@ type Props = {
 type Play = Extract<LoveAction, { type: "play" }>;
 
 export function LoveTable({ state, busy, play, viewerSeat, participants, onAnimating, header, notice,
-  replayControls, resultControl, version, motion = {}, isReplay = false }: Props) {
+  replayControls, resultControl, version, motion = {}, isReplay = false, tableOnly = false }: Props) {
   const [moving, setMoving] = useState(false);
   const [cardIndex, setCardIndex] = useState<number | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
@@ -46,7 +47,7 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
   }
   const names = state.mode === "classic" ? classic : modern;
   const me = viewerSeat === undefined ? undefined : state.players[viewerSeat];
-  const legal = viewerSeat === undefined || isReplay ? [] : state.legalActions;
+  const legal = viewerSeat === undefined || isReplay || tableOnly ? [] : state.legalActions;
   const plays = legal.filter((action): action is Play => action.type === "play");
   const keeps = legal.filter(action => action.type === "keep");
   const myTurn = state.phase === "playing" && viewerSeat === state.turn && legal.length > 0;
@@ -167,12 +168,11 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
     };
   }), [participants, state.log, state.mode, state.players]);
 
-  return <GameTableLayout history={history} aside={players}>
-    {notice}
-    <LoveScene header={header} actionBar={actionBar} version={version} motion={motion} isReplay={isReplay}
+  const table = <LoveScene header={header} actionBar={actionBar} version={version} motion={motion} isReplay={isReplay} tableOnly={tableOnly}
       chosen={chosen} disabled={blocked} view={state} viewer={viewerSeat} participants={participants} selected={cardIndex} labels={labels}
       onAnimating={value => { setMoving(value); onAnimating?.(value); }} targeting={targeting}
       onCard={state.pending ? chooseKeep : chooseCard} nextRound={next}
-      guesses={guesses.map(value => ({ value, label: `Adivinhar ${value} · ${names[value]}` }))} onGuess={submitGuess} />
-  </GameTableLayout>;
+      guesses={guesses.map(value => ({ value, label: `Adivinhar ${value} · ${names[value]}` }))} onGuess={submitGuess} />;
+  if (tableOnly) return table;
+  return <GameTableLayout history={history} aside={players}>{notice}{table}</GameTableLayout>;
 }

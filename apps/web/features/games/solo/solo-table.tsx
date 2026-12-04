@@ -35,6 +35,7 @@ type Props = {
   version: number;
   motion?: TableMotionOptions;
   isReplay?: boolean;
+  tableOnly?: boolean;
 };
 
 function SoloPlayerSummary({ mode, player, className }: {
@@ -55,7 +56,7 @@ function SoloPlayerSummary({ mode, player, className }: {
 }
 
 export function SoloTable({ state: view, busy, play, viewerSeat, participants, header, history, notice,
-  replayControls, resultControl, onAnimating, version, motion = {}, isReplay = false }: Props) {
+  replayControls, resultControl, onAnimating, version, motion = {}, isReplay = false, tableOnly = false }: Props) {
   const scope = `${motion.scope ?? ""}:${viewerSeat ?? "public"}`;
   const state = useTableState(view, version, scope, soloTableState);
   const board = useRef<HTMLElement>(null);
@@ -72,7 +73,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     setAnnounce(false);
   }
 
-  const legal = isReplay || viewerSeat === undefined ? [] : view.legalActions;
+  const legal = isReplay || tableOnly || viewerSeat === undefined ? [] : view.legalActions;
   const actions = busy ? [] : legal;
   const plays = legal.filter((action): action is Extract<SoloAction, { type: "solo-play" }> =>
     action.type === "solo-play" && action.solo === announce);
@@ -172,7 +173,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
           const playable = local && card && playableCards.has(card.id);
           const label = playable ? `${labelPrefix} ${soloCardLabel(card)}` : soloTableCardLabel(card);
           return <GameCard key={item.id} label={label}
-            inHand={local} stableHitbox={local} onChoose={local && !isReplay && card ? () => choose(card.id) : undefined} selected={local && card?.id === selected}
+            inHand={local} stableHitbox={local} onChoose={local && !isReplay && !tableOnly && card ? () => choose(card.id) : undefined} selected={local && card?.id === selected}
             data-table-card={item.id} data-table-stacked={!local || undefined} data-table-hidden={item.hidden || undefined} className={cardShape}>
             <SoloCardFaces card={card} />
           </GameCard>;
@@ -212,7 +213,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   } : pointsLimit ? {
     icon: Target, label: `Limite da partida: ${pointsLimit} pontos`, value: pointsLimit,
   } : null;
-  const table = <CardTable board={board} header={header} isReplay={isReplay} hand={localHand} actionBar={actionBar}
+  const table = <CardTable board={board} header={header} isReplay={isReplay} tableOnly={tableOnly} hand={localHand} actionBar={actionBar}
     onClickCapture={event => rememberCardOrigin(event.target)} aria-label="Mesa do Solo" data-testid="solo-table-scene" data-discard-count={view.discard.length}
     table={{
       count: view.players.length, localSeat: viewerSeat,
@@ -242,7 +243,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
       seat: seat => renderSeat(seat, false),
     }} />;
 
-  if (!history) return table;
+  if (tableOnly || !history) return table;
   const targeting = !busy && targets.length ? { seats: targets, selected: null, choose: chooseSeat } : undefined;
   const players = <GamePlayersPanel>
     {view.players.map((player, seat) => <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
