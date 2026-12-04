@@ -10,12 +10,24 @@ test('mesa de 2 a 10 vagas mantém ordem circular e reserva a mão local', () =>
       const { seats, lastRow } = tableSeats(count, local);
       assert.equal(seats.length, count - Number(local !== undefined));
       assert.equal(new Set(seats.map(({ row, column }) => `${row}:${column}`)).size, seats.length);
+      if (local === undefined) {
+        assert.ok(seats.some(({ row }) => row === 1));
+        assert.ok(seats.some(({ row }) => row === lastRow));
+        const upper = seats.filter(({ row }) => row === 1).map(({ column }) => column).sort();
+        const lower = seats.filter(({ row }) => row === lastRow).map(({ column }) => column).sort();
+        if (count % 2 === 0) assert.deepEqual(upper, lower);
+      }
       for (const [index, { seat, row, column }] of seats.entries()) {
         assert.equal(seat, (index + (local === undefined ? 0 : local + 1)) % count);
         assert.ok(row >= 1 && row <= lastRow && column >= 1 && column <= 9);
       }
     }
   }
+});
+
+test('mesa de quatro vagas sem mão local usa os quatro lados da mesa', () => {
+  assert.deepEqual(tableSeats(4).seats.map(({ row, column }) => [row, column]),
+    [[2, 1], [1, 5], [2, 9], [3, 5]]);
 });
 
 test('cartas do Solo apontam para PNGs e usam os quatro tokens da Croebet', async () => {

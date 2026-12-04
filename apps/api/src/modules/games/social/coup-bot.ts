@@ -42,6 +42,21 @@ function mayBlock(view: CoupBotView, seat: number, role: string) {
     && !remembers(view, "concession", seat, role);
 }
 
+const stealBlockers = ["Capitão", "Embaixador"];
+
+function facingDecisiveCoup(view: CoupBotView, rival: number, rivalCoins: number) {
+  return view.hand.length === 1 && rivalCoins >= 7
+    && view.influences.filter(count => count > 0).length === 2 && view.influences[rival] > 0;
+}
+
+function canStopNextCoup(view: CoupBotView, rival: number, rivalCoins: number, coins: number) {
+  const lastRivalInfluence = view.influences[rival] === 1;
+  return (lastRivalInfluence && coins >= 7)
+    || (lastRivalInfluence && coins >= 3 && view.hand.includes("Assassino") && unseen(view, "Condessa") <= 0)
+    || (rivalCoins < 9 && coins < 10 && view.hand.includes("Capitão")
+      && stealBlockers.every(role => unseen(view, role) <= 0));
+}
+
 export function chooseCoupReaction(options: Choice[], view: CoupBotView, play: CoupBotPlay) {
   const blocks = options.filter(option => option.key.startsWith("block:"));
   const honestBlock = blocks.find(option => view.hand.includes(option.key.slice("block:".length)));
@@ -54,6 +69,23 @@ export function chooseCoupReaction(options: Choice[], view: CoupBotView, play: C
   const targeted = play.target === view.seat;
   const directlyAffected = claim?.counter ? play.actor === view.seat : targeted;
   const lethalAssassination = targeted && play.action === "kill" && view.hand.length === 1;
+  const heldCoins = view.coins[view.seat];
+  const actorCoins = view.coins[play.actor];
+  const stolen = play.action === "steal" && targeted ? Math.min(2, heldCoins) : 0;
+  const gain = play.action === "tax" ? 3 : play.action === "aid" ? 2 : stolen;
+  const passingEnablesCoup = !claim?.counter && gain > 0
+    && (actorCoins < 7 || (stolen > 0 && canStopNextCoup(view, play.actor, actorCoins, heldCoins)))
+    && facingDecisiveCoup(view, play.actor, actorCoins + gain)
+    && !canStopNextCoup(view, play.actor, actorCoins + gain, heldCoins - stolen);
+  if (passingEnablesCoup) {
+    const bluff = blocks.find(option => unseen(view, option.key.slice("block:".length)) > 0);
+    if (bluff) return bluff.key;
+    if (claim) return "challenge";
+  }
+  if (claim?.counter && directlyAffected && play.action === "steal"
+      && facingDecisiveCoup(view, claim.seat, view.coins[claim.seat])
+      && (view.coins[claim.seat] < 9 || view.influences[claim.seat] === 1)) return "challenge";
+
   if (claim && directlyAffected && remembers(view, "concession", claim.seat, claim.role)
       && (view.hand.length > 1 || lethalAssassination)) return "challenge";
 
@@ -63,7 +95,12 @@ export function chooseCoupReaction(options: Choice[], view: CoupBotView, play: C
     return bluff?.key ?? (claim ? "challenge" : "pass");
   }
 
-  if (claim && directlyAffected && view.hand.length > 1 && remaining === 1 && randomInt(100) < 20) return "challenge";
+  const consequential = directlyAffected || (play.action === "tax" && actorCoins >= 4);
+  if (claim && consequential && view.hand.length > 1) {
+    const suspicious = remembers(view, "concession", claim.seat, claim.role);
+    const chance = suspicious ? 25 : remaining === 1 ? 20 : 0;
+    if (chance && randomInt(100) < chance) return "challenge";
+  }
   return "pass";
 }
 
@@ -97,7 +134,7 @@ function actionScore(view: CoupBotView, action: string, target: number) {
     case "steal": {
       const amount = Math.min(2, view.coins[target]);
       const stopsCoup = view.coins[target] >= 7 && view.coins[target] - amount < 7;
-      const hasBlocked = ["Capitão", "Embaixador"].some(role => mayBlock(view, target, role));
+      const hasBlocked = stealBlockers.some(role => mayBlock(view, target, role));
       return 5 + amount + reachesCoup(amount) + (stopsCoup ? 4 : 0) - (hasBlocked ? 6 : 0);
     }
     case "kill": return mayBlock(view, target, "Condessa") ? 2
@@ -108,16 +145,25 @@ function actionScore(view: CoupBotView, action: string, target: number) {
 }
 
 export function chooseCoupAction(options: Choice[], view: CoupBotView, roles: Readonly<Record<string, string>>) {
-  const allowsBluff = randomInt(100) < (view.hand.length > 1 ? 18 : 6);
+  const ownCoins = view.coins[view.seat];
+  const taxWinsRace = ownCoins >= 4 && ownCoins < 6 && view.influences.some(
+    (count, seat) => seat !== view.seat && count > 0 && view.coins[seat] >= 4 && view.coins[seat] < 7,
+  );
+  const bluffRoll = randomInt(100);
   const actions = new Map<string, { score: number; options: Choice[] }>();
   for (const option of options) {
-    const [action, target] = option.key.split(":");
+    const [action, targetKey] = option.key.split(":");
+    const target = Number(targetKey);
+    const rivalCoins = view.coins[target];
+    const mustStopCoup = action === "steal" && rivalCoins < 9 && facingDecisiveCoup(view, target, rivalCoins);
+    if (action === "steal" && !mustStopCoup && stealBlockers.some(role => mayBlock(view, target, role))) continue;
     const role = roles[action];
     if (role && !view.hand.includes(role)) {
-      const usefulBluff = action === "tax" || (action === "steal" && view.coins[Number(target)] >= 7);
-      if (!allowsBluff || !usefulBluff || unseen(view, role) <= 0) continue;
+      const usefulBluff = action === "tax" || (action === "steal" && rivalCoins >= 7 && rivalCoins < 9);
+      const bluffChance = mustStopCoup ? 100 : action === "tax" && taxWinsRace ? 25 : view.hand.length > 1 ? 18 : 6;
+      if (!usefulBluff || bluffRoll >= bluffChance || unseen(view, role) <= 0) continue;
     }
-    const score = actionScore(view, action, Number(target));
+    const score = actionScore(view, action, target) + (mustStopCoup ? 8 : 0);
     const best = actions.get(action);
     if (!best || score > best.score) actions.set(action, { score, options: [option] });
     else if (score === best.score) best.options.push(option);

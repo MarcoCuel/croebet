@@ -17,6 +17,7 @@ type Props = ComponentProps<"div"> & {
 
 export function OvalTable({ count, localSeat, live, center, centerSpace, seat, surfaceData, className, ...props }: Props) {
   const { seats, expanded, lastRow } = tableSeats(count, localSeat);
+  const spectator = localSeat === undefined;
   return <div {...props} data-table-playfield className={cn(
     "min-w-0",
     live && "min-h-[calc(100dvh-var(--header-height))] max-sm:min-h-0 @[47rem]/table-oval:min-h-0",
@@ -32,25 +33,29 @@ export function OvalTable({ count, localSeat, live, center, centerSpace, seat, s
         lastRow === 4 && "@[47rem]/table-oval:grid-rows-[repeat(4,minmax(0,1fr))]",
       ],
       "max-sm:gap-y-3 max-sm:pt-6 max-sm:pb-12",
+      spectator && "max-sm:pt-12",
       live ? "max-sm:min-h-[calc(100dvh-var(--header-height)-7.5rem)]" : "max-sm:min-h-[calc(3.5rem+85cqi)]",
     )}>
       <TableCenter {...surfaceData} data-table-surface className={cn(
-        "pointer-events-none bottom-0",
+        "pointer-events-none",
         expanded ? "inset-x-[10%]" : "inset-x-[15%]",
-        "top-[8%] my-auto max-h-[min(74cqi,18rem)] @[47rem]/table-oval:top-[22%] @[47rem]/table-oval:max-h-none",
-        "max-sm:top-14 max-sm:my-0 max-sm:max-h-none max-sm:[--table-card-width:clamp(2rem,10cqi,2.75rem)]",
+        spectator ? "inset-y-[12%]"
+          : "bottom-0 top-[8%] my-auto max-h-[min(74cqi,18rem)] @[47rem]/table-oval:top-[22%] @[47rem]/table-oval:max-h-none max-sm:top-14 max-sm:my-0 max-sm:max-h-none",
+        "max-sm:[--table-card-width:clamp(2rem,10cqi,2.75rem)]",
       )}>{center}</TableCenter>
       <TableSeats>
         {seats.map(({ seat: id, row, column, style }) => {
-          const insetTopSeat = !expanded && seats.length === 5 && row === 1;
+          const insetSeat = !expanded && (
+            (row === 1 && seats.length === 5) || (spectator && seats.length === 6)
+          );
           return <li key={id} style={style} className={cn(
             "relative z-10 grid w-full min-w-0 justify-items-center",
             expanded && "[grid-column:var(--table-seat-column)/span_4] sm:[grid-column:var(--table-desktop-column)/span_6]",
             expanded && "sm:[--table-card-width:clamp(2.25rem,min(8cqi,calc((100dvh-28rem)/6)),4.75rem)]",
-            !expanded && row === 1 && "sm:translate-y-5 @[47rem]/table-oval:translate-y-0",
-            count === 4 && row === 2 && "sm:-translate-y-3 @[47rem]/table-oval:-translate-y-8",
-            insetTopSeat && column === 1 && "translate-x-0.5 @[30rem]/table-oval:translate-x-3 @[47rem]/table-oval:translate-x-[15%]",
-            insetTopSeat && column === 9 && "-translate-x-0.5 @[30rem]/table-oval:-translate-x-3 @[47rem]/table-oval:-translate-x-[15%]",
+            !spectator && !expanded && row === 1 && "sm:translate-y-5 @[47rem]/table-oval:translate-y-0",
+            !spectator && count === 4 && row === 2 && "sm:-translate-y-3 @[47rem]/table-oval:-translate-y-8",
+            insetSeat && column === 1 && "translate-x-0.5 @[30rem]/table-oval:translate-x-3 @[47rem]/table-oval:translate-x-[15%]",
+            insetSeat && column === 9 && "-translate-x-0.5 @[30rem]/table-oval:-translate-x-3 @[47rem]/table-oval:-translate-x-[15%]",
           )}>{seat(id, expanded)}</li>;
         })}
       </TableSeats>

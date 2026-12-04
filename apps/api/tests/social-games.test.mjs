@@ -143,6 +143,55 @@ test("Coup: o bot junta moedas após um Assassinato bloqueado no duelo final", (
   assert.match(driver.automatic(state).key, /^(income|aid|tax)$/);
 });
 
+test("Coup: o bot blefa Duque para travar a Ajuda externa que habilita o Golpe decisivo", () => {
+  const driver = gameDriver("coup");
+  const state = driver.replace(setup("coup", 3), 1);
+  state.players[2].active = false;
+  state.hands = [["Capitão", "Embaixador"], ["Assassino"], []];
+  state.shown = [[], ["Duque"], ["Duque", "Condessa"]];
+  state.coins = [5, 2, 0];
+  const aid = snapshot => {
+    const pending = act(snapshot, "coup", "aid");
+    return driver.apply(pending, driver.automatic(pending));
+  };
+
+  assert.equal(aid(state).blockRole, "Duque");
+  assert.equal(aid({ ...state, coins: [4, 2, 0] }).coins[0], 6);
+  assert.equal(aid({ ...state, shown: [[], ["Duque"], ["Duque", "Duque"]] }).coins[0], 7);
+});
+
+test("Coup: o bot contesta o Imposto decisivo se não puder vencer com seu próprio Golpe", () => {
+  const driver = gameDriver("coup");
+  const state = driver.replace(setup("coup"), 1);
+  state.hands = [["Duque"], ["Assassino"]];
+  state.shown = [["Embaixador"], ["Capitão"]];
+  state.coins = [4, 2];
+  const tax = snapshot => {
+    const pending = act(snapshot, "coup", "tax");
+    return driver.apply(pending, driver.automatic(pending));
+  };
+
+  assert.deepEqual(tax(state).challenge, { challenger: 1, counter: false });
+  assert.equal(tax({ ...state, coins: [4, 7] }).coins[0], 7);
+  assert.equal(tax({ ...state, coins: [3, 2] }).coins[0], 6);
+});
+
+test("Coup: o bot só repete o Roubo bloqueado se for preciso impedir o Golpe no duelo", () => {
+  const driver = gameDriver("coup");
+  const state = setup("coup");
+  state.hands = [["Capitão"], ["Embaixador", "Duque"]];
+  state.shown = [["Assassino"], []];
+  state.coins = [5, 6];
+  state.botHistory = [{ round: 1, seat: 1, role: "Embaixador", kind: "block" }];
+  assert.notEqual(driver.automatic(driver.replace(state, 0)).key, "steal:1");
+
+  state.coins[1] = 7;
+  assert.equal(driver.automatic(driver.replace(state, 0)).key, "steal:1");
+  const pending = act(act(state, "coup", "steal:1"), "coup", "block:Embaixador");
+  const blocked = driver.replace(pending, 0);
+  assert.deepEqual(driver.apply(blocked, driver.automatic(blocked)).challenge, { challenger: 0, counter: true });
+});
+
 test("Coup: o bot bloqueia com sua Condessa e duvida quando todas as cópias são conhecidas", () => {
   const driver = gameDriver("coup");
   const state = driver.replace(setup("coup", 4), 1);

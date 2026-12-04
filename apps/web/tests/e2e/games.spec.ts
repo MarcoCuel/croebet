@@ -3109,6 +3109,49 @@ test("Coup: um avanço do teste resolve a janela de reação dos bots", async ({
   expect(steps).toBe(1);
 });
 
+test("Coup: quem assiste vê um jogador em cada lado da mesa de quatro vagas", async ({ page }) => {
+  const gameId = "coup";
+  const driver = gameDriver(gameId);
+  const options = gameDefinitions[gameId].defaults;
+  const code = "ABCDEF654321";
+  upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
+
+  for (const onlyBots of [true, false]) {
+    const setup = Array.from({ length: 4 }, (_, seat) => ({
+      name: `Jogador ${seat + 1}`, kind: onlyBots || seat !== 0 ? "normal" as const : "human" as const,
+    }));
+    const hostId = onlyBots ? id : matchId;
+    loveRoom = gameRoomSchema.parse({
+      id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 2,
+      capacity: setup.length, options, hostId, development: onlyBots, status: "playing",
+      bots: onlyBots ? 4 : 3, onlyBots,
+      participants: onlyBots ? [] : [{ userId: hostId, username: "Jogador", displayName: setup[0].name, avatarUrl: null, seat: 0 }],
+      state: driver.project(driver.create({ setup, options }, setup[0].name)),
+    });
+
+    await page.goto(`/jogos/${gameId}?partida=${code}${onlyBots ? "&teste=1" : ""}`);
+    const table = page.getByRole("region", { name: "Mesa de influências" });
+    const seats = table.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem");
+    await expect(seats).toHaveCount(4);
+    await expect(table.getByRole("region", { name: "Sua mão" })).toHaveCount(0);
+    const surface = (await table.locator("[data-coup-surface]").boundingBox())!;
+    const centerX = surface.x + surface.width / 2;
+    const centerY = surface.y + surface.height / 2;
+    const [left, top, right, bottom] = await Promise.all(
+      (await seats.all()).map(seat => seat.locator("[data-coup-seat]").boundingBox().then(box => box!)),
+    );
+    expect(left.x + left.width).toBeLessThan(centerX);
+    expect(right.x).toBeGreaterThan(centerX);
+    for (const hand of [left, right]) {
+      expect(hand.y).toBeLessThan(centerY);
+      expect(hand.y + hand.height).toBeGreaterThan(centerY);
+    }
+    expect(top.y + top.height).toBeLessThan(centerY);
+    expect(bottom.y).toBeGreaterThan(centerY);
+    expect(top.x).toBeCloseTo(bottom.x, 0);
+  }
+});
+
 test("Coup: assentos contornam o tesouro e a mão fica acima das ações", async ({ page }) => {
   const gameId = "coup";
   const driver = gameDriver(gameId);
