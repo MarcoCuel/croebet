@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { lucideIconNodes } from "@croebet/shared/lucide-icon-nodes";
 import { createDatabase } from "../../dist/db/client.js";
 import { grantInitialBalance } from "../../dist/modules/economy/service.js";
-import { saveCoupon, removeCoupon, readAudit } from "../../dist/modules/admin/service.js";
+import { saveCoupon, removeCoupon, readAudit, readCoupon } from "../../dist/modules/admin/service.js";
 import { redeemCoupon } from "../../dist/modules/admin/redeem.js";
 import { readOwnAchievements, saveAchievement, changeAchievementStatus, readAchievementDefinition } from "../../dist/modules/achievements/service.js";
 import { readAchievementRecipients, readEmblemCollection, readEmblemRecipients, readEmblemShowcase, readPublicEmblemGallery, saveEmblem, readEmblem, changeEmblemStatus, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../../dist/modules/achievements/emblems.js";
@@ -16,7 +16,12 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
   const ids = [];
   let confirmedTest = false;
   t.after(async () => {
-    try { if (confirmedTest) await pool.query("delete from users where id=any($1::uuid[])", [ids]); }
+    try {
+      if (confirmedTest) {
+        await pool.query("delete from sessions where user_id=any($1::uuid[])", [ids]);
+        await pool.query("delete from users where id=any($1::uuid[])", [ids]);
+      }
+    }
     finally { await pool.end(); }
   });
   assert.equal((await pool.query("select environment from application_environment where id=1")).rows[0]?.environment, "test");
@@ -67,7 +72,9 @@ test("PostgreSQL: emblemas por cupom, presença, níveis e distribuição manual
 
   assert.equal((await distributeEmblem(pool, admin.id, admin.hash, beta.id, { type: "manual", ids: [manual.id, earlier.id], reason: "Campeonato" })).granted, 1);
   const renamed = `NEW_${randomUUID().slice(0, 8).toUpperCase()}`;
-  await saveCoupon(pool, admin.id, admin.hash, couponId, { ...coupon, code: renamed, version: 1 });
+  const { version } = await readCoupon(pool, couponId);
+  await saveCoupon(pool, admin.id, admin.hash, couponId, { ...coupon, code: renamed, version });
+  await assert.rejects(saveCoupon(pool, admin.id, admin.hash, couponId, { ...coupon, version }), { code: "VERSION_CONFLICT" });
   const request = { code: renamed, requestId: randomUUID() };
   const receipt = await redeemCoupon(pool, later.id, later.hash, request);
   assert.equal(receipt.balance, 34);
