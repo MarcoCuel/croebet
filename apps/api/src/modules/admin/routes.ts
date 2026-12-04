@@ -39,12 +39,14 @@ import { seoSettingsSchema } from "@croebet/shared";
 import { readOverview } from "./overview.ts";
 
 type Options = { mediaStorage?: ImageStorage; pool: Pool; sessionName: string; current: (token: string | undefined) => Promise<{ id: string; role: string } | null>; limit: (key: string, maximum: number) => Promise<boolean> };
+const mediaUploadsPerHour = 240;
+
 export async function managementRoutes(app: FastifyInstance, options: Options) {
   const { pool, current, sessionName, limit } = options;
-  async function run(request: FastifyRequest, reply: FastifyReply, admin: boolean, action: (actor: { id: string; role: string }, hash: string) => Promise<unknown>) {
+  async function run(request: FastifyRequest, reply: FastifyReply, admin: boolean, action: (actor: { id: string; role: string }, hash: string) => Promise<unknown>, { rateLimitChecked = false } = {}) {
     const actor = await current(request.cookies[sessionName]);
     if (!actor || (admin && actor.role !== "admin")) return reply.code(admin ? 404 : 401).send({ error: { code: admin ? "NOT_FOUND" : "UNAUTHENTICATED", message: admin ? "Recurso não encontrado." : "Entre novamente." } });
-    if (request.method !== "GET" && !await limit(`management:${actor.id}`, 120)) return reply.code(429).send({ error: { code: "RATE_LIMIT", message: "Muitas tentativas. Tente novamente mais tarde." } });
+    if (request.method !== "GET" && !rateLimitChecked && !await limit(`management:${actor.id}`, 120)) return reply.code(429).send({ error: { code: "RATE_LIMIT", message: "Muitas tentativas. Tente novamente mais tarde." } });
     try { return await action(actor, tokenHash(request.cookies[sessionName]!)); }
     catch (error) {
       if (error instanceof ManagementError) return reply.code(error.status).send({ error: { code: error.code, message: error.message } });
@@ -77,14 +79,14 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
       onRequest: async (request, reply) => {
         const actor = await current(request.cookies[sessionName]);
         if (!actor || actor.role !== "admin") return reply.code(404).send({ error: { code: "NOT_FOUND", message: "Recurso não encontrado." } });
-        if (!await limit(`media-upload:${actor.id}`, 60)) return reply.code(429).send({ error: { code: "RATE_LIMIT", message: "Muitos envios. Tente novamente mais tarde." } });
+        if (!await limit(`media-upload:${actor.id}`, mediaUploadsPerHour)) return reply.code(429).send({ error: { code: "RATE_LIMIT", message: "Muitos envios. Tente novamente na próxima hora." } });
       },
     }, (request, reply) => run(request, reply, true, async (actor, hash) => {
       const type = request.headers["content-type"]?.split(";")[0] ?? "";
       if (!(mediaContentTypes as readonly string[]).includes(type) || !Buffer.isBuffer(request.body)) throw new ManagementError(400, "INVALID_IMAGE", "Escolha um JPG, PNG ou WebP.");
       const { name, folderId } = z.object({ name: z.string().max(1000).default("Imagem"), folderId: mediaFolderIdSchema.optional() }).parse(request.query);
       return uploadMedia(pool, storage, actor.id, hash, request.body, type, name, folderId);
-    }));
+    }, { rateLimitChecked: true }));
     app.patch("/api/v1/admin/media/:id", (request, reply) => run(request, reply, true, async (actor, hash) => updateMedia(pool, actor.id, hash, id(request), mediaUpdateSchema.parse(request.body))));
     app.delete("/api/v1/admin/media/:id", (request, reply) => run(request, reply, true, async (actor, hash) => deleteMedia(pool, actor.id, hash, id(request))));
     app.post("/api/v1/admin/media/bulk-delete", (request, reply) => run(request, reply, true, (actor, hash) => {

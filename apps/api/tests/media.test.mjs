@@ -11,7 +11,7 @@ import { createImageStorage } from '../dist/modules/storage/images.js';
 import { readConfig } from '../dist/config.js';
 import { createApp } from '../dist/app.js';
 import { authRoutes } from '../dist/modules/auth/routes.js';
-import { csrfToken } from '../dist/modules/auth/security.js';
+import { csrfToken, tokenHash } from '../dist/modules/auth/security.js';
 import { validateMediaReferences } from '../dist/modules/media/service.js';
 const config = readConfig({ APP_ENV: 'test', DATABASE_URL: 'postgresql://localhost/test', CSRF_SECRET: 'test-secret-with-at-least-32-characters' });
 const image = () => sharp({create:{width:600,height:300,channels:4,background:{r:255,g:0,b:0,alpha:.5}}}).png().withMetadata().toBuffer();
@@ -64,6 +64,44 @@ test('rotas da biblioteca exigem admin/CSRF e revalidam mídia antes de responde
   assert.equal((await app.inject({url,headers:{'if-none-match':`"${key}"`}})).statusCode,304);
   state='archived'; assert.equal((await app.inject({url})).statusCode,200);
   state='deleted'; assert.equal((await app.inject({url,headers:{'if-none-match':`"${key}"`}})).statusCode,404);
+});
+
+test('uploads têm cota própria suficiente para um baralho completo', async t => {
+  const app = createApp(async () => {});
+  t.after(() => app.close());
+  const id = randomUUID(), token = 'a'.repeat(43), nonce = 'b'.repeat(43);
+  const managementKey = tokenHash(`management:${id}`);
+  const counts = new Map([[managementKey, 120]]);
+  const query = async (sql, params) => {
+    if (sql.includes('application_environment')) return { rows: [{ environment: 'test' }] };
+    if (sql.startsWith('update sessions')) return { rows: [{ id, role: 'admin', status: 'active' }] };
+    if (sql.includes('auth_rate_limits')) {
+      const [key] = params;
+      const attempts = (counts.get(key) ?? 0) + 1;
+      counts.set(key, attempts);
+      return { rows: [{ attempts }] };
+    }
+    throw Error(sql);
+  };
+  await app.register(authRoutes, { pool: { query }, config, mediaStorage: {} });
+  const headers = {
+    cookie: `croebet-session=${token}; croebet-csrf=${nonce}`,
+    origin: config.WEB_ORIGIN,
+    'x-csrf-token': csrfToken(config.CSRF_SECRET, nonce, token),
+  };
+  const upload = () => app.inject({
+    url: '/api/v1/admin/media', method: 'POST', headers: { ...headers, 'content-type': 'image/png' },
+    payload: Buffer.from('imagem inválida'),
+  });
+  for (let sent = 0; sent < 240; sent++) {
+    const response = await upload();
+    assert.equal(response.statusCode, 400);
+    assert.equal(response.json().error.code, 'INVALID_IMAGE');
+  }
+  assert.equal((await upload()).statusCode, 429);
+  assert.equal(counts.get(managementKey), 120);
+  const deletion = await app.inject({ url: `/api/v1/admin/media/${id}`, method: 'DELETE', headers });
+  assert.equal(deletion.statusCode, 429);
 });
 
 test('adaptador S3 usa bucket privado com prefixos independentes para mídia e avatares', async t => {

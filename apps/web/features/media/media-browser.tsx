@@ -495,7 +495,7 @@ export function MediaBrowser({ onSelect, onSelectMany, folderNavigation }: {
                 <span className="min-w-0 truncate text-sm font-medium">{folder.name}</span>
               </Button>
               {!selecting && <Checkbox checked={picked} disabled={busy || confirm}
-                className="absolute top-3.5 left-3.5 z-10" aria-label={`Selecionar pasta ${folder.name}`}
+                className="absolute top-4 left-4 z-10" aria-label={`Selecionar pasta ${folder.name}`}
                 onChange={event => {
                   clearSelection();
                   if (event.target.checked) setSelectedFolderId(folder.id);
@@ -507,7 +507,7 @@ export function MediaBrowser({ onSelect, onSelectMany, folderNavigation }: {
             const itemPath = q.trim() && (location === undefined || searchAll) ? mediaFolderPath(folders ?? [], item.folderId).map(folder => folder.name).join(" / ") : "";
             return <div key={item.id} className="group relative min-w-0">
               <Checkbox data-media-id={item.id} checked={picked} disabled={busy || confirm}
-                className="absolute inset-0 z-10 size-full" indicatorClassName="top-3.5 left-3.5"
+                className="absolute inset-0 z-10 size-full" indicatorClassName="top-4 left-4"
                 aria-label={`Selecionar ${item.name}`} onChange={event => {
                   const shift = event.nativeEvent instanceof MouseEvent && event.nativeEvent.shiftKey;
                   toggleImage(item, event.target.checked, shift);
