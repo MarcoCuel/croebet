@@ -3983,8 +3983,12 @@ test("Dixit: admin seleciona mídia em lote, salva o rascunho e publica o baralh
   await expect(publish).toBeDisabled();
   await page.getByRole("button", { name: "Adicionar cartas", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Selecionar cartas" });
-  for (const media of dixitMedia) await dialog.getByRole("button", { name: `Selecionar ${media.name}`, exact: true }).click();
-  await dialog.getByRole("button", { name: "Adicionar ao baralho", exact: true }).click();
+  for (const media of dixitMedia) await dialog.getByRole("checkbox", { name: `Selecionar ${media.name}`, exact: true }).click();
+  const selection = dialog.getByRole("group", { name: "Seleção de mídia" });
+  await expect(selection).toContainText("2 imagens selecionadas");
+  await expect(dialog.getByRole("complementary", { name: "Detalhes da mídia" })).toBeHidden();
+  await selection.getByRole("button", { name: "Ações da seleção" }).click();
+  await page.getByRole("menuitem", { name: "Adicionar ao baralho", exact: true }).click();
   await page.getByRole("textbox", { name: "Descrição da carta Nova carta 1.png" }).fill("Uma rua pintada de azul");
   await page.getByRole("button", { name: "Salvar rascunho", exact: true }).click();
   await expect(page.getByText("Rascunho salvo.", { exact: true })).toBeVisible();

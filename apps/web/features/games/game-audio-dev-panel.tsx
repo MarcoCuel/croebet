@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FlaskConical, Play, Check, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { SearchInput } from "@/components/ui/search-input";
@@ -47,7 +48,7 @@ export function GameAudioDevPanel({ audio }: { audio: ReturnType<typeof useGameA
         <Button size="sm" variant="outline" onClick={stop}><Square className="size-4" aria-hidden="true" />Parar</Button>
         <Button size="sm" variant="ghost" onClick={() => { stop(); audio.setCardSound(defaultCardSound); }}>Restaurar padrão</Button>
       </div>
-      <label className="flex items-center gap-2 text-sm"><Input type="checkbox" checked={original} onChange={event => { stop(); setOriginal(event.target.checked); }} className="size-4 min-h-4 w-4 accent-brand" />Ouvir arquivo original (com silêncios)</label>
+      <label className="flex items-center gap-2 text-sm"><Checkbox checked={original} onChange={event => { stop(); setOriginal(event.target.checked); }} />Ouvir arquivo original (com silêncios)</label>
       <SearchInput aria-label="Buscar áudio" placeholder="Buscar áudio…" value={query} onChange={event => setQuery(event.target.value)} />
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {lastPlayed && <p role="status" className="text-xs text-muted">Último teste: {lastPlayed}</p>}
