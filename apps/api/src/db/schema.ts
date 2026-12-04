@@ -300,6 +300,13 @@ export const dixitDeckCards = pgTable("dixit_deck_cards", {
   index("dixit_deck_media").on(table.mediaId),
   check("dixit_deck_card_position_and_alt", sql`${table.position} >= 0 and char_length(${table.alt}) <= 240`),
 ]);
+export const dixitArtworkReplacements = pgTable("dixit_artwork_replacements", {
+  previousId: uuid("previous_id").primaryKey().references(() => mediaAssets.id),
+  mediaId: uuid("media_id").notNull().references(() => mediaAssets.id),
+}, table => [
+  index("dixit_artwork_replacement_target").on(table.mediaId),
+  check("dixit_artwork_replacement_distinct", sql`${table.previousId} <> ${table.mediaId}`),
+]);
 
 // Independent of operational rooms/users so settlement audit survives deletion.
 export const gameMatchStakes = pgTable("game_match_stakes", {

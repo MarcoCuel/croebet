@@ -95,12 +95,17 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
     }));
     app.get<{Params: {key: string}}>("/api/v1/media/:key", async (request, reply) => {
       const { key } = request.params;
-      if (!validImageKey(key) || !(await pool.query("select 1 from media_assets where id::text=$1 and state in ('ready','archived')", [key.slice(0,-5)])).rows.length) return reply.code(404).send();
-      // Archived Dixit art still serves existing games and replays at the original URL.
-      const etag = `"${key}"`;
+      if (!validImageKey(key)) return reply.code(404).send();
+      const { rows: [art] } = await pool.query<{ id: string }>(`
+        select media.id from media_assets media
+        where media.id=coalesce((select media_id from dixit_artwork_replacements where previous_id=$1), $1)
+          and media.state in ('ready','archived')`, [key.slice(0,-5)]);
+      if (!art) return reply.code(404).send();
+      const resolvedKey = `${art.id}.webp`;
+      const etag = `"${resolvedKey}"`;
       reply.header("Cache-Control", "public, no-cache").header("ETag", etag).header("X-Content-Type-Options", "nosniff");
       if (request.headers["if-none-match"] === etag) return reply.code(304).send();
-      try { return reply.type("image/webp").send(await storage.get(key)); }
+      try { return reply.type("image/webp").send(await storage.get(resolvedKey)); }
       catch { return reply.code(503).header("Cache-Control", "no-store").send(); }
     });
   }

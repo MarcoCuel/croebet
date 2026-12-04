@@ -133,7 +133,7 @@
   );
   --text-shadow-cover: 0 0.125rem 0.5rem var(--cover);
 
-  --radius-panel: 0.875rem;
+  --radius-panel: 1rem;
 }
 
 :root {

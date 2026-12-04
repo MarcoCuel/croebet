@@ -40,17 +40,17 @@ test('validação rejeita referência excluída inclusive URL absoluta, preserva
 });
 test('rotas da biblioteca exigem admin/CSRF e revalidam mídia antes de responder 304', async t => {
   const app=createApp(async()=>{}); t.after(()=>app.close());
-  const id=randomUUID(), token='a'.repeat(43), nonce='b'.repeat(43); let role='user', state='ready';
+  const id=randomUUID(), token='a'.repeat(43), nonce='b'.repeat(43); let role='user', state='ready', replacementId;
   const query=async(sql)=>{
     if(sql.includes('application_environment'))return {rows:[{environment:'test'}]};
     if(sql.startsWith('update sessions'))return {rows:[{id,role,status:'active'}]};
     if(sql.includes('auth_rate_limits'))return {rows:[{attempts:1}]};
     if(sql.includes('from media_folders order by'))return {rows:[{id,parentId:null,name:'Cartas'}]};
-    if(sql.includes('select 1 from media_assets'))return {rows:sql.includes(`'${state}'`)?[{}]:[]};
+    if(sql.includes('dixit_artwork_replacements'))return {rows:sql.includes(`'${state}'`)?[{id:replacementId??id}]:[]};
     if(sql.includes("where state='ready'"))return {rows:[]};
     throw Error(sql);
   };
-  await app.register(authRoutes,{pool:{query},config,mediaStorage:{get:async()=>Buffer.from('webp')}});
+  await app.register(authRoutes,{pool:{query},config,mediaStorage:{get:async key=>Buffer.from(key)}});
   const headers={cookie:`croebet-session=${token}; croebet-csrf=${nonce}`,origin:config.WEB_ORIGIN,'x-csrf-token':csrfToken(config.CSRF_SECRET,nonce,token)};
   assert.equal((await app.inject({url:'/api/v1/admin/media',headers})).statusCode,404);
   assert.equal((await app.inject({url:'/api/v1/admin/media/folders',headers})).statusCode,404);
@@ -63,6 +63,12 @@ test('rotas da biblioteca exigem admin/CSRF e revalidam mídia antes de responde
   const key=`${id}.webp`, url=`/api/v1/media/${key}`;
   assert.equal((await app.inject({url,headers:{'if-none-match':`"${key}"`}})).statusCode,304);
   state='archived'; assert.equal((await app.inject({url})).statusCode,200);
+  replacementId=randomUUID();
+  const updated=await app.inject({url,headers:{'if-none-match':`"${key}"`}});
+  assert.equal(updated.statusCode,200);
+  assert.equal(updated.body,`${replacementId}.webp`);
+  assert.equal(updated.headers.etag,`"${replacementId}.webp"`);
+  replacementId=undefined;
   state='deleted'; assert.equal((await app.inject({url,headers:{'if-none-match':`"${key}"`}})).statusCode,404);
 });
 

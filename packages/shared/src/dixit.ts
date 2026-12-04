@@ -15,7 +15,10 @@ const cards = z.array(deckCard).max(dixitMaxCards).refine(
   "Cada imagem pode aparecer apenas uma vez no baralho.",
 );
 export const dixitDeckSnapshotSchema = z.object({ version: index.positive(), cards }).strict();
-export const dixitDeckWriteSchema = z.object({ revision: index, cards, publish: z.boolean() }).strict();
+export const dixitDeckWriteSchema = z.object({
+  revision: index, cards, publish: z.boolean(),
+  replacements: z.array(z.object({ previousId: z.uuid(), mediaId: z.uuid() }).strict()).max(dixitMaxCards).optional(),
+}).strict();
 export const dixitDeckEditorSchema = z.object({
   revision: index,
   publishedVersion: index,

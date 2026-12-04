@@ -98,7 +98,7 @@ function DixitCardPreview({ preview, onClose }: { preview: CardPreview; onClose:
           preview.trigger.focus({ preventScroll: true });
         }}>
         <Dialog.Title className="sr-only">{preview.label}</Dialog.Title>
-        <div className="w-[min(100%,calc((100dvh-7rem)*2/3))] rounded-lg [&>img]:origin-top-left">
+        <div className="w-[min(100%,calc((100dvh-7rem)*2/3))] rounded-xl [&>img]:origin-top-left">
           <Artwork card={preview.card} alt={preview.card.alt || preview.label} imageRef={mountImage} />
         </div>
         <Dialog.Close asChild>
@@ -301,7 +301,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
       if (source) setPreview({ card, label, cardKey, trigger, source });
     };
 
-    return <div data-dixit-card={cardKey} className={cn("group relative rounded-lg motion-safe:transition-transform",
+    return <div data-dixit-card={cardKey} className={cn("group relative rounded-xl motion-safe:transition-transform",
       pending && (editingClue ? "-translate-y-10" : "-translate-y-5"))}>
       <Button type="button" variant="flat" disabled={canSelect && busy} onClick={canSelect ? () => inGallery ? setVote(vote === index ? null : index) : selectCard(card.slot) : zoom}
         aria-label={canSelect ? `${inGallery ? "Selecionar voto" : "Selecionar"}: ${label}${card.alt ? `, ${card.alt}` : ""}` : `Ampliar ${label.toLowerCase()}`}

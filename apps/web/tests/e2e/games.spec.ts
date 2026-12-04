@@ -4260,6 +4260,7 @@ test("Dixit: admin corrige imagens excluídas, adiciona mídia em lote e salva o
       alt: `Cena ${index + 1}`, name: `Imagem ${index + 1}.png`, width: 533, height: 800, available: index >= 2,
     })),
   };
+  const originalId = dixitDraft.cards[0].mediaId;
   dixitMedia = Array.from({ length: 3 }, (_, index) => {
     const mediaId = `00000000-0000-4000-8000-00000000010${index}`;
     return { id: mediaId, name: `Nova carta ${index + 1}.png`, width: 1024, height: 1536, title: "", description: "",
@@ -4281,6 +4282,7 @@ test("Dixit: admin corrige imagens excluídas, adiciona mídia em lote e salva o
   const replacement = page.getByRole("dialog", { name: "Substituir imagem da carta" });
   await replacement.getByRole("checkbox", { name: "Selecionar Nova carta 3.png", exact: true }).click();
   await replacement.getByRole("button", { name: "Usar imagem", exact: true }).click();
+  await expect(deck.getByText(/serão corrigidas em partidas em andamento e replays/)).toBeVisible();
   await expect(cards.nth(0).getByRole("img", { name: "Nova carta 3.png" })).toBeVisible();
   await expect(save).toBeDisabled();
   await cards.nth(1).getByRole("button", { name: "Remover carta" }).click();
@@ -4300,7 +4302,9 @@ test("Dixit: admin corrige imagens excluídas, adiciona mídia em lote e salva o
   await expect(page.getByText("Jogo salvo.", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(`/admin/jogos/${matchId}`);
   await expect(addedCard).toBeVisible();
+  const saving = page.waitForRequest(request => request.method() === "PUT" && request.url().endsWith("/dixit-deck"));
   await save.click();
+  expect((await saving).postDataJSON()).toMatchObject({ replacements: [{ previousId: originalId, mediaId: dixitMedia[2].id }] });
   await expect(page.getByText("Baralho salvo.", { exact: true })).toBeVisible();
   await page.reload();
   await expect(addedCard).toBeVisible();

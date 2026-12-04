@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import Fastify from "fastify";
 import { dixitMinimumCards, gameDefinitions, socialIds } from "@croebet/shared";
 import { createDatabase } from "../../dist/db/client.js";
 import { readMatchReplay, readOwnMatchReplay } from "../../dist/modules/admin/match-history.js";
+import { managementRoutes } from "../../dist/modules/admin/routes.js";
 import { tokenHash } from "../../dist/modules/auth/security.js";
 import { gameDriver } from "../../dist/modules/games/registry.js";
 import { validateDeploymentMatches } from "../../dist/modules/matches/deployment.js";
@@ -86,8 +88,9 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
     const editor = await readDixitDeck(pool, gameId);
     const nextId = randomUUID();
     const draftOnlyId = randomUUID();
+    const finalId = randomUUID();
     await pool.query(`insert into media_assets(id, name, width, height, bytes, state)
-      select id, 'Nova carta', 1024, 1536, 1, 'ready' from unnest($1::uuid[]) as id`, [[nextId, draftOnlyId]]);
+      select id, 'Nova carta', 1024, 1536, 1, 'ready' from unnest($1::uuid[]) as id`, [[nextId, draftOnlyId, finalId]]);
     const replacement = { mediaId: nextId, alt: "Nova arte" };
     const draft = await saveDixitDeck(pool, ...host, gameId, {
       revision: editor.revision, cards: [...dixitCards, replacement, { mediaId: draftOnlyId, alt: "" }], publish: false,
@@ -103,6 +106,16 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
     assert.equal(after.revision, draft.revision);
     assert.deepEqual(after.cards.map(card => card.mediaId), draft.cards.map(card => card.mediaId));
     assert.deepEqual(after.cards.filter(card => !card.available).map(card => card.mediaId), [removed, draftOnlyId]);
+    const api = Fastify();
+    t.after(() => api.close());
+    await api.register(managementRoutes, {
+      pool, mediaStorage: { get: async key => Buffer.from(key) },
+      current: async () => null, sessionName: "test", limit: async () => true,
+    });
+    const originalUrl = `/api/v1/media/${removed}.webp`;
+    const original = await api.inject(originalUrl);
+    assert.equal(original.statusCode, 200);
+    assert.equal(original.body, `${removed}.webp`);
     assert.equal((await pool.query("select state from media_assets where id=$1", [removed])).rows[0].state, "archived");
     assert.equal((await readMedia(pool, "Carta sintética", 0)).items.some(item => item.id === removed), false);
     assert.equal((await listLobbies(pool, host[0])).dixitPlayerLimit, 3);
@@ -111,6 +124,7 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
     }), { code: "MEDIA_UNAVAILABLE" });
     const published = await saveDixitDeck(pool, ...host, gameId, {
       revision: after.revision, cards: [replacement, ...dixitCards.slice(1)], publish: true,
+      replacements: [{ previousId: removed, mediaId: nextId }],
     });
     assert.equal(published.publishedVersion, dixitVersion + 1);
     assert.equal(published.cards[0].mediaId, nextId);
@@ -119,6 +133,20 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
     const { rows: [match] } = await pool.query("select state from game_matches where id=$1", [lobby.id]);
     assert.equal(match.state.manifest.version, dixitVersion);
     assert.deepEqual(match.state.manifest.cards, dixitCards);
+    const corrected = await api.inject({ url: originalUrl, headers: { "if-none-match": original.headers.etag } });
+    assert.equal(corrected.statusCode, 200);
+    assert.equal(corrected.body, `${nextId}.webp`);
+    assert.equal((await api.inject({ url: originalUrl, headers: { "if-none-match": corrected.headers.etag } })).statusCode, 304);
+    await deleteMediaBatch(pool, ...host, [nextId]);
+    await saveDixitDeck(pool, ...host, gameId, {
+      revision: published.revision, cards: [{ mediaId: finalId, alt: "Arte corrigida novamente" }, ...dixitCards.slice(1)], publish: true,
+      replacements: [{ previousId: nextId, mediaId: finalId }],
+    });
+    for (const id of [removed, nextId]) {
+      const art = await api.inject(`/api/v1/media/${id}.webp`);
+      assert.equal(art.statusCode, 200);
+      assert.equal(art.body, `${finalId}.webp`);
+    }
   }
   const driver = gameDriver(game);
   if (game === "spyfall") {

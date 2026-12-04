@@ -25,6 +25,7 @@ function maxPlayers(count: number) {
 export function AdminDixitDeck({ gameId, initial }: { gameId: string; initial: DixitDeckEditor }) {
   const [deck, setDeck] = useState(initial);
   const [cards, setCards] = useState(initial.cards);
+  const [replacements, setReplacements] = useState<{ previousId: string; mediaId: string }[]>([]);
   const [picker, setPicker] = useState<{ type: "add" } | { type: "replace"; mediaId: string } | null>(null);
   const [pending, setPending] = useState(false);
   const changed = JSON.stringify(cards) !== JSON.stringify(deck.cards);
@@ -52,11 +53,18 @@ export function AdminDixitDeck({ gameId, initial }: { gameId: string; initial: D
       return;
     }
     setCards(cards.map(card => card.mediaId === mediaId ? cardFromMedia(item) : card));
+    setReplacements(current => {
+      const previous = current.find(replacement => replacement.mediaId === mediaId);
+      if (previous) return current.map(replacement => replacement === previous ? { ...replacement, mediaId: item.id } : replacement);
+      if (!deck.cards.some(card => card.mediaId === mediaId)) return current;
+      return [...current, { previousId: mediaId, mediaId: item.id }];
+    });
     setPicker(null);
   }
 
   function remove(mediaId: string) {
     setCards(current => current.filter(card => card.mediaId !== mediaId));
+    setReplacements(current => current.filter(replacement => replacement.mediaId !== mediaId));
   }
 
   function markImagesDeleted(ids: string[]) {
@@ -68,10 +76,11 @@ export function AdminDixitDeck({ gameId, initial }: { gameId: string; initial: D
     setPending(true);
     try {
       const result = await managementRequest(`/admin/games/${gameId}/dixit-deck`, dixitDeckEditorSchema, "PUT", {
-        revision: deck.revision, publish: true, cards: cards.map(({ mediaId, alt }) => ({ mediaId, alt })),
+        revision: deck.revision, publish: true, cards: cards.map(({ mediaId, alt }) => ({ mediaId, alt })), replacements,
       });
       setDeck(result);
       setCards(result.cards);
+      setReplacements([]);
       toast.success("Baralho salvo.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível salvar o baralho.");
@@ -100,6 +109,7 @@ export function AdminDixitDeck({ gameId, initial }: { gameId: string; initial: D
       {!changed && savedDraft && <p>Edição pendente · {available} cartas disponíveis</p>}
       {missing > 0 && <p>Substitua ou remova {missing === 1 ? "a carta com imagem excluída" : `as ${missing} cartas com imagens excluídas`} para salvar o baralho.</p>}
       {missing === 0 && !nextMax && <p>Adicione mais {needed} {needed === 1 ? "carta" : "cartas"} para salvar.</p>}
+      {replacements.length > 0 && <p>Ao salvar, as imagens substituídas também serão corrigidas em partidas em andamento e replays.</p>}
       {canSave && nextMax !== activeMax && <p>Após salvar, novas mesas terão {nextMax === 3 ? "3 pessoas" : `de 3 a ${nextMax} pessoas`}.</p>}
     </div>
     {cards.length > 0 && <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-3">

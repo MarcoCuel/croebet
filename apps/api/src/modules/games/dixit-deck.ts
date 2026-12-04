@@ -33,6 +33,50 @@ async function publishVersion(client: PoolClient, version: number, revision: num
   await client.query("select pg_notify('croebet_matches', $1)", [JSON.stringify({ kind: "catalog" })]);
 }
 
+async function replaceArtwork(client: PoolClient, before: Awaited<ReturnType<typeof editor>>, input: z.infer<typeof dixitDeckWriteSchema>) {
+  const replacements = input.replacements ?? [];
+  if (!replacements.length) return;
+  const previousIds = new Set(replacements.map(({ previousId }) => previousId));
+  const mediaIds = new Set(replacements.map(({ mediaId }) => mediaId));
+  const current = new Map(before.cards.map(card => [card.mediaId, card]));
+  const next = new Set(input.cards.map(card => card.mediaId));
+  if (!input.publish || previousIds.size !== replacements.length || mediaIds.size !== replacements.length ||
+    replacements.some(({ previousId, mediaId }) => current.get(previousId)?.available !== false ||
+      next.has(previousId) || current.has(mediaId) || !next.has(mediaId))) {
+    throw new ManagementError(409, "INVALID_DIXIT_REPLACEMENT", "Confira quais imagens excluídas serão substituídas e salve novamente.");
+  }
+  const { rows: [{ conflict }] } = await client.query<{ conflict: boolean }>(`
+    with corrections as (
+      select * from unnest($1::uuid[], $2::uuid[]) as mapping(previous_id, media_id)
+    ), affected_versions as (
+      select distinct card.version from dixit_deck_cards card
+      left join dixit_artwork_replacements art on art.previous_id=card.media_id
+      join corrections on corrections.previous_id=coalesce(art.media_id, card.media_id)
+      where card.version>0
+    )
+    select exists (
+      select 1 from affected_versions
+      join dixit_deck_cards card using (version)
+      left join dixit_artwork_replacements art on art.previous_id=card.media_id
+      left join corrections on corrections.previous_id=coalesce(art.media_id, card.media_id)
+      group by card.version, coalesce(corrections.media_id, art.media_id, card.media_id)
+      having count(*)>1
+    ) as conflict`, [[...previousIds], [...mediaIds]]);
+  if (conflict) {
+    throw new ManagementError(409, "DIXIT_REPLACEMENT_DUPLICATE", "A substituição repetiria uma imagem em um baralho antigo. Escolha outra imagem.");
+  }
+  await client.query(`
+    with corrections as (
+      select * from unnest($1::uuid[], $2::uuid[]) as mapping(previous_id, media_id)
+    )
+    insert into dixit_artwork_replacements(previous_id, media_id)
+    select previous_id, media_id from corrections
+    union all
+    select art.previous_id, corrections.media_id from dixit_artwork_replacements art
+    join corrections on corrections.previous_id=art.media_id
+    on conflict (previous_id) do update set media_id=excluded.media_id`, [[...previousIds], [...mediaIds]]);
+}
+
 export function saveDixitDeck(pool: Pool, actorId: string, hash: string, gameId: string, input: z.infer<typeof dixitDeckWriteSchema>) {
   return adminTransaction(pool, actorId, hash, null, async client => {
     await verifyGame(client, gameId);
@@ -48,6 +92,7 @@ export function saveDixitDeck(pool: Pool, actorId: string, hash: string, gameId:
     if (media.rowCount !== ids.length) {
       throw new ManagementError(409, "MEDIA_UNAVAILABLE", "Uma das imagens está indisponível. Remova ou substitua a carta e tente novamente.");
     }
+    await replaceArtwork(client, before, input);
     await client.query("update dixit_decks set revision=revision+1 where version=0");
     await client.query("delete from dixit_deck_cards where version=0");
     await client.query(`insert into dixit_deck_cards(version, position, media_id, alt)
@@ -56,7 +101,7 @@ export function saveDixitDeck(pool: Pool, actorId: string, hash: string, gameId:
     if (input.publish) await publishVersion(client, before.publishedVersion + 1, before.revision + 1);
     const after = await editor(client);
     await audit(client, actorId, gameId, input.publish ? "dixit.deck.published" : "dixit.deck.saved",
-      input.publish ? "Publicação do baralho" : "Edição do baralho", { before, after });
+      input.publish ? "Publicação do baralho" : "Edição do baralho", { before, after, replacements: input.replacements ?? [] });
     return after;
   });
 }
