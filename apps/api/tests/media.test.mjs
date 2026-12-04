@@ -40,12 +40,12 @@ test('validação rejeita referência excluída inclusive URL absoluta, preserva
 });
 test('rotas da biblioteca exigem admin/CSRF e revalidam mídia antes de responder 304', async t => {
   const app=createApp(async()=>{}); t.after(()=>app.close());
-  const id=randomUUID(), token='a'.repeat(43), nonce='b'.repeat(43); let role='user', ready=true;
+  const id=randomUUID(), token='a'.repeat(43), nonce='b'.repeat(43); let role='user', state='ready';
   const query=async(sql)=>{
     if(sql.includes('application_environment'))return {rows:[{environment:'test'}]};
     if(sql.startsWith('update sessions'))return {rows:[{id,role,status:'active'}]};
     if(sql.includes('auth_rate_limits'))return {rows:[{attempts:1}]};
-    if(sql.includes('select 1 from media_assets'))return {rows:ready?[{}]:[]};
+    if(sql.includes('select 1 from media_assets'))return {rows:sql.includes(`'${state}'`)?[{}]:[]};
     if(sql.includes("where state='ready'"))return {rows:[]};
     throw Error(sql);
   };
@@ -57,7 +57,8 @@ test('rotas da biblioteca exigem admin/CSRF e revalidam mídia antes de responde
   assert.equal((await app.inject({url:'/api/v1/admin/media',method:'POST',headers:{cookie:headers.cookie,'content-type':'image/png'},payload:await image()})).statusCode,403);
   const key=`${id}.webp`, url=`/api/v1/media/${key}`;
   assert.equal((await app.inject({url,headers:{'if-none-match':`"${key}"`}})).statusCode,304);
-  ready=false; assert.equal((await app.inject({url,headers:{'if-none-match':`"${key}"`}})).statusCode,404);
+  state='archived'; assert.equal((await app.inject({url})).statusCode,200);
+  state='deleted'; assert.equal((await app.inject({url,headers:{'if-none-match':`"${key}"`}})).statusCode,404);
 });
 
 test('adaptador S3 usa bucket privado com prefixos independentes para mídia e avatares', async t => {

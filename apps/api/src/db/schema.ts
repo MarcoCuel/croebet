@@ -269,7 +269,7 @@ export const mediaAssets = pgTable("media_assets", {
   state: text("state").notNull().default("uploading"),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, table => [check("media_state", sql`${table.state} in ('uploading','ready','deleted')`),
+}, table => [check("media_state", sql`${table.state} in ('uploading','ready','deleted','archived')`),
   check("media_dimensions", sql`${table.width}>0 and ${table.height}>0 and ${table.bytes}>0`),
   index("media_listing").on(table.state, table.createdAt, table.id)]);
 

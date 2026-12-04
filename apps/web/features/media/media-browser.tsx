@@ -118,7 +118,9 @@ export function MediaBrowser({ onSelect, onSelectMany }: {
               <div><Button type="button" variant="outline" disabled={pending || (title === activeItem.title && description === activeItem.description)} onClick={async () => { setPending(true); try { const item = await managementRequest(`/admin/media/${activeItem.id}`, mediaItemSchema, "PATCH", { title, description }); selectItems([item]); setRefresh(value => value + 1); toast.success("Imagem atualizada."); } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível salvar."); } finally { setPending(false); } }}>Salvar alterações</Button></div></>}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2 border-t border-contrast/6 p-3">
-            {confirm && <p className="w-full text-sm">Excluir {selected.length === 1 ? "esta imagem" : "as imagens selecionadas"} permanentemente?</p>}
+            {confirm && <p className="w-full text-sm">
+              {selected.length === 1 ? "A imagem será removida dos locais em que está configurada." : "As imagens serão removidas dos locais em que estão configuradas."} Artes publicadas do Dixit ficam guardadas para partidas anteriores.
+            </p>}
             {onSelect && activeItem && <Button type="button" disabled={pending || uploading} onClick={() => onSelect(activeItem)}>Usar imagem</Button>}
             {onSelectMany && <Button type="button" disabled={pending || uploading} onClick={() => onSelectMany(selected)}>Adicionar ao baralho</Button>}
             <Button type="button" variant="outline" loading={pending} onClick={() => void removeSelected()}>{confirm ? "Confirmar exclusão" : selected.length === 1 ? "Excluir imagem" : "Excluir imagens"}</Button>

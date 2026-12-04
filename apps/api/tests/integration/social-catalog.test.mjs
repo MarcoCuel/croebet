@@ -9,7 +9,7 @@ import { gameDriver } from "../../dist/modules/games/registry.js";
 import { validateDeploymentMatches } from "../../dist/modules/matches/deployment.js";
 import { advanceDeferredMatches, commandMatch, createMatch, getRoomSync, inviteLobbyPlayer, listLobbies, lobbyAction, stepTest } from "../../dist/modules/matches/service.js";
 import { readDixitDeck, saveDixitDeck } from "../../dist/modules/games/dixit-deck.js";
-import { deleteMedia } from "../../dist/modules/media/service.js";
+import { deleteMedia, readMedia } from "../../dist/modules/media/service.js";
 import { readRanking } from "../../dist/modules/rankings/service.js";
 
 async function participant(pool, role) {
@@ -86,11 +86,31 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
     const editor = await readDixitDeck(pool, gameId);
     const nextId = randomUUID();
     await pool.query("insert into media_assets(id, name, width, height, bytes, state) values ($1, 'Nova carta', 1024, 1536, 1, 'ready')", [nextId]);
-    const published = await saveDixitDeck(pool, ...host, gameId, {
-      revision: editor.revision, cards: [{ mediaId: nextId, alt: "Nova arte" }, ...dixitCards.slice(1)], publish: true,
+    const replacement = { mediaId: nextId, alt: "Nova arte" };
+    await saveDixitDeck(pool, ...host, gameId, {
+      revision: editor.revision, cards: [...dixitCards, replacement], publish: false,
     });
-    assert.equal(published.publishedVersion, dixitVersion + 1);
-    await assert.rejects(deleteMedia(pool, {}, ...host, dixitCards[0].mediaId), { code: "MEDIA_IN_USE" });
+    const removed = dixitCards[0].mediaId;
+    await deleteMedia(pool, ...host, removed);
+    const after = await readDixitDeck(pool, gameId);
+    assert.equal(after.publishedVersion, dixitVersion + 1);
+    assert.equal(after.publishedCount, dixitCards.length - 1);
+    assert.equal(after.cards.length, dixitCards.length);
+    assert.equal(after.cards.some(card => card.mediaId === removed), false);
+    assert.equal(after.cards.at(-1).mediaId, nextId);
+    assert.notEqual(after.revision, after.publishedRevision);
+    assert.equal((await pool.query("select state from media_assets where id=$1", [removed])).rows[0].state, "archived");
+    assert.equal((await readMedia(pool, "Carta sintética", 0)).items.some(item => item.id === removed), false);
+    assert.equal((await listLobbies(pool, host[0])).dixitPlayerLimit, 0);
+    await assert.rejects(createMatch(pool, ...host, { ...input, requestId: randomUUID() }), { code: "DIXIT_DECK_TOO_SMALL" });
+    await assert.rejects(saveDixitDeck(pool, ...host, gameId, {
+      revision: after.revision, cards: dixitCards, publish: true,
+    }), { code: "MEDIA_UNAVAILABLE" });
+    const published = await saveDixitDeck(pool, ...host, gameId, {
+      revision: after.revision, cards: [...dixitCards.slice(1), replacement], publish: true,
+    });
+    assert.equal(published.publishedVersion, dixitVersion + 2);
+    assert.equal((await listLobbies(pool, host[0])).dixitPlayerLimit, 3);
     const { rows: [match] } = await pool.query("select state from game_matches where id=$1", [lobby.id]);
     assert.equal(match.state.manifest.version, dixitVersion);
     assert.deepEqual(match.state.manifest.cards, dixitCards);

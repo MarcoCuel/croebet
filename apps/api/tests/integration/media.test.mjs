@@ -5,14 +5,21 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { createDatabase } from '../../dist/db/client.js';
 import { uploadMedia, readMedia, deleteMedia, cleanupMedia, updateMedia } from '../../dist/modules/media/service.js';
-import { createGame, saveGame } from '../../dist/modules/games/service.js';
-import { saveAchievement } from '../../dist/modules/achievements/service.js';
+import { createGame, readGame, saveGame } from '../../dist/modules/games/service.js';
+import { readAchievementDefinition, saveAchievement } from '../../dist/modules/achievements/service.js';
+import { readSeo, saveSeo } from '../../dist/modules/admin/seo.js';
+import { readMenus, saveMenu } from '../../dist/modules/menus/service.js';
 import { gameCreateSchema } from '@croebet/shared';
-test('PostgreSQL: upload, reutilização, exclusão protegida e limpeza com retentativa', async t => {
+test('PostgreSQL: upload, exclusão com desvinculação e limpeza com retentativa', async t => {
   if(!process.env.TEST_DATABASE_URL)throw Error('Configure TEST_DATABASE_URL com banco exclusivo test migrado.');
   const {pool}=createDatabase(process.env.TEST_DATABASE_URL); let verified=false;
-  const users=[],games=[],media=[],achievements=[];
+  const users=[],games=[],media=[],achievements=[],pages=[];
+  let previousSeo, previousMenu;
   t.after(async()=>{try{if(verified){
+    if(previousSeo) await pool.query('update seo_settings set data=$1,version=$2 where id=1',[previousSeo.data,previousSeo.version]);
+    else if(previousMenu) await pool.query('delete from seo_settings where id=1');
+    if(previousMenu) await pool.query('update navigation_menus set items=$1,version=$2 where location=$3',[JSON.stringify(previousMenu.items),previousMenu.version,previousMenu.location]);
+    await pool.query('delete from pages where id=any($1::uuid[])',[pages]);
     await pool.query('delete from achievement_levels where achievement_id=any($1::uuid[])',[achievements]);
     await pool.query('delete from achievement_definitions where id=any($1::uuid[])',[achievements]);
     await pool.query('delete from games where id=any($1::uuid[])',[games]);
@@ -33,19 +40,42 @@ test('PostgreSQL: upload, reutilização, exclusão protegida e limpeza com rete
   const updated=await updateMedia(pool,admin.id,admin.hash,item.id,{title:'Título único',description:'Descrição de teste'});
   assert.equal(updated.title,'Título único');
   assert.equal((await readMedia(pool,'Título único',0)).items.some(i=>i.id===item.id),true);
-  const input=gameCreateSchema.parse({slug:`media-${randomUUID()}`,name:'Mídia',enabled:false,imageUrl:item.url});
+  const imageSeo={image:`https://example.com${item.url}?v=1#hero`,imageAlt:'Capa antiga'};
+  const input=gameCreateSchema.parse({slug:`media-${randomUUID()}`,name:'Mídia',enabled:false,imageUrl:item.url,seo:{...imageSeo,title:'Título preservado'}});
   const game=await createGame(pool,admin.id,admin.hash,input);games.push(game.id);
-  await assert.rejects(deleteMedia(pool,admin.id,admin.hash,item.id),{code:'MEDIA_IN_USE'});
-  await saveGame(pool,admin.id,admin.hash,game.id,{...input,version:game.version,imageUrl:null});
-  const badgeInput={name:'Emblema',icon:'award',imageUrl:item.url,metric:'games',active:false,order:0,version:0,levels:[{id:randomUUID(),target:1,description:'Uma partida.'}]};
+  const badgeInput={name:'Emblema',icon:'award',imageUrl:item.url,metric:'games',active:false,order:0,version:0,
+    levels:[{id:randomUUID(),target:1,description:'Uma partida.',imageUrl:item.url}]};
   const badge=await saveAchievement(pool,admin.id,admin.hash,null,badgeInput);achievements.push(badge.id);
-  assert.equal(badge.imageUrl,item.url);
-  await assert.rejects(deleteMedia(pool,admin.id,admin.hash,item.id),{code:'MEDIA_IN_USE'});
-  const levelBadge=await saveAchievement(pool,admin.id,admin.hash,badge.id,{...badgeInput,version:badge.version,imageUrl:'',levels:badgeInput.levels.map(l=>({...l,imageUrl:item.url}))});
-  assert.equal(levelBadge.levels[0].imageUrl,item.url);
-  await assert.rejects(deleteMedia(pool,admin.id,admin.hash,item.id),{code:'MEDIA_IN_USE'});
-  await saveAchievement(pool,admin.id,admin.hash,badge.id,{...badgeInput,version:levelBadge.version,imageUrl:''});
-  await deleteMedia(pool,admin.id,admin.hash,item.id);
+  const { rows: [page] } = await pool.query(`insert into pages(slug,title,document,status,seo) values ($1,'Página','[]','trash',$2) returning id`,
+    [`midia-${randomUUID()}`, { ...imageSeo, description: 'Descrição preservada' }]);
+  pages.push(page.id);
+  previousMenu=(await readMenus(pool)).menus.find(menu=>menu.location==='main');
+  previousSeo=(await pool.query('select data,version from seo_settings where id=1')).rows[0];
+  const globalSeo=await readSeo(pool);
+  const seo=await saveSeo(pool,admin.id,admin.hash,{...globalSeo,...imageSeo,home:{...globalSeo.home,...imageSeo}});
+  const keep={id:randomUUID(),type:'custom',label:'Outro destino',newTab:false,url:`https://example.com/?img=${item.url}`};
+  const remove={...keep,id:randomUUID(),url:item.url};
+  const menu=await saveMenu(pool,admin.id,admin.hash,'main',{version:previousMenu.version,items:[...previousMenu.items,remove,keep]});
+
+  await assert.rejects(deleteMedia(pool,user.id,user.hash,item.id),{code:'NOT_FOUND'});
+  await deleteMedia(pool,admin.id,admin.hash,item.id.toUpperCase());
+  const gameWithoutImage=await readGame(pool,game.id,true);
+  assert.equal(gameWithoutImage.imageUrl,null);
+  assert.deepEqual(gameWithoutImage.seo,{title:'Título preservado',description:'',image:'',imageAlt:'',index:true});
+  assert.equal(gameWithoutImage.version,game.version+1);
+  await assert.rejects(saveGame(pool,admin.id,admin.hash,game.id,{...input,imageUrl:null,seo:{},version:game.version}),{code:'VERSION_CONFLICT'});
+  const badgeWithoutImage=await readAchievementDefinition(pool,badge.id);
+  assert.equal(badgeWithoutImage.imageUrl,'');
+  assert.equal(badgeWithoutImage.levels[0].imageUrl,'');
+  assert.equal(badgeWithoutImage.icon,badge.icon);
+  assert.equal(badgeWithoutImage.version,badge.version+1);
+  assert.deepEqual((await pool.query('select status,seo,version from pages where id=$1',[page.id])).rows[0],
+    {status:'trash',seo:{description:'Descrição preservada'},version:2});
+  const nextSeo=await readSeo(pool);
+  assert.deepEqual(nextSeo,{...seo,image:'',imageAlt:'',home:{...seo.home,image:'',imageAlt:''},version:seo.version+1});
+  assert.deepEqual((await readMenus(pool)).menus.find(entry=>entry.location==='main'),
+    {...menu,items:[...previousMenu.items,keep],version:menu.version+1});
+  assert.equal((await readMedia(pool,'capa',0)).items.some(i=>i.id===item.id),false);
   await assert.rejects(saveAchievement(pool,admin.id,admin.hash,null,badgeInput),{code:'MEDIA_UNAVAILABLE'});
   await assert.rejects(createGame(pool,admin.id,admin.hash,{...input,slug:`media-${randomUUID()}`}),{code:'MEDIA_UNAVAILABLE'});
   fail=true;await assert.rejects(cleanupMedia(pool,storage,'test'));assert.equal(files.size,1);

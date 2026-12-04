@@ -9,7 +9,7 @@ const fullGallery = [item, ...Array.from({ length: 23 }, (_, index) => ({
   name: `imagem-${index + 1}.png`,
 }))];
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
-let items: MediaItem[] = [], inUse = false;
+let items: MediaItem[] = [];
 let settings = structuredClone(defaultSeoSettings);
 let savedGame: Record<string, unknown> | null = null;
 let api: Server;
@@ -27,7 +27,6 @@ function respond(path: string, method = "GET", body: Record<string, unknown> = {
   }
   if (path.startsWith("/api/v1/admin/media/") && method === "PATCH") { items = items.map(value => ({ ...value, ...body })); return { status: 200, data: items[0] }; }
   if (path.startsWith("/api/v1/admin/media/") && method === "DELETE") {
-    if (inUse) return { status: 409, data: { error: { message: "Esta imagem está em uso." } } };
     items = []; return { status: 200, data: { ok: true } };
   }
   if (path === "/api/v1/admin/seo") { if (method === "PATCH") settings = { ...settings, ...body, version: settings.version + 1 }; return { status: 200, data: settings }; }
@@ -45,7 +44,7 @@ test.afterAll(async () => {
   await new Promise<void>((resolve, reject) => api.close(error => error ? reject(error) : resolve()));
 });
 test.beforeEach(async ({ page, context }) => {
-  items = []; inUse = false; savedGame = null; settings = structuredClone(defaultSeoSettings);
+  items = []; savedGame = null; settings = structuredClone(defaultSeoSettings);
   await context.addCookies([{ name: "croebet-session", value: "media-test", url: "http://127.0.0.1:3100" }]);
   await page.route("**/api/v1/**", async route => {
     const request = route.request(), url = new URL(request.url());
@@ -59,7 +58,7 @@ test.beforeEach(async ({ page, context }) => {
     await route.fulfill({ status: result.status, json: result.data });
   });
 });
-test("biblioteca envia, edita e exclui imagens preservando as que estão em uso", async ({ page }) => {
+test("biblioteca envia, edita e informa a desvinculação antes de excluir imagens", async ({ page }) => {
   await page.goto("/admin/midia");
   await expect(page.getByText("Nenhuma imagem enviada.")).toBeVisible();
   await page.getByLabel("Enviar imagens", { exact: true }).setInputFiles({ name: "capa.png", mimeType: "image/png", buffer: png });
@@ -71,11 +70,10 @@ test("biblioteca envia, edita e exclui imagens preservando as que estão em uso"
   await page.getByPlaceholder("Buscar imagens").fill("ausente");
   await expect(page.getByText("Nenhuma imagem encontrada.")).toBeVisible();
   await page.getByPlaceholder("Buscar imagens").fill("");
-  inUse = true;
   await page.getByRole("button", { name: "Excluir imagem", exact: true }).click();
-  await page.getByRole("button", { name: "Confirmar exclusão" }).click();
-  await expect(page.getByText(/Esta imagem está em uso/)).toBeVisible();
-  inUse = false;
+  await expect(page.getByText("A imagem será removida dos locais em que está configurada.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Selecionar capa.png" })).toBeVisible();
   await page.getByRole("button", { name: "Excluir imagem", exact: true }).click();
   await page.getByRole("button", { name: "Confirmar exclusão" }).click();
   await expect(page.getByText("Nenhuma imagem enviada.")).toBeVisible();

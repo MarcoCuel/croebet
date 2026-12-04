@@ -79,7 +79,7 @@ export async function facts(connection) {
 }
 export async function verifyImages(connection, imageRoot) {
   const avatarKeys=(await connection.query('select avatar_key as key from users where avatar_key is not null')).rows;
-  const mediaKeys=(await connection.query("select id::text || '.webp' as key from media_assets where state='ready'")).rows;
+  const mediaKeys=(await connection.query("select id::text || '.webp' as key from media_assets where state in ('ready','archived')")).rows;
   for(const [namespace,rows]of [['avatars',avatarKeys],['media',mediaKeys]])for(const row of rows) {
     if(!/^[0-9a-f-]+\.webp$/.test(row.key)||!existsSync(join(imageRoot,namespace,row.key)))throw new Error(`Imagem referenciada ausente em ${namespace}; importação/publicação interrompida.`);
   }

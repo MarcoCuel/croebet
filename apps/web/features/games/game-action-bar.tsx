@@ -69,7 +69,7 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
           "pointer-events-auto w-fit max-w-full",
           settings
             ? cn(
-                "grid min-h-[5.25rem] grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] items-center gap-x-2 gap-y-2 p-2 pl-4",
+                "grid min-h-14 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] items-center gap-x-2 gap-y-2",
                 "@[40rem]/game-actions:min-h-14",
                 "@[40rem]/game-actions:grid-cols-[minmax(0,max-content)_minmax(0,max-content)_auto]",
                 "@[40rem]/game-actions:grid-rows-1"
@@ -355,7 +355,7 @@ export function GameShortcutButton({ shortcut, label, children, ...props }: Omit
         {children}
 
         {shortcut && (
-          <kbd aria-hidden="true" className="hidden sm:inline whitespace-nowrap bg-contrast/20 py-1 px-2 rounded-xl font-sans text-xs z-1 backdrop-blur-xl">
+          <kbd aria-hidden="true" className="hidden sm:inline whitespace-nowrap bg-contrast/12 py-1 px-2 rounded-xl font-sans text-xs z-1 backdrop-blur-xl">
             {shortcutLabel(shortcut)}
           </kbd>
         )}

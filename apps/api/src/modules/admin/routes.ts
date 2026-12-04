@@ -76,8 +76,8 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
     app.delete("/api/v1/admin/media/:id", (request, reply) => run(request, reply, true, async (actor, hash) => deleteMedia(pool, actor.id, hash, id(request))));
     app.get<{Params: {key: string}}>("/api/v1/media/:key", async (request, reply) => {
       const { key } = request.params;
-      if (!validImageKey(key) || !(await pool.query("select 1 from media_assets where id::text=$1 and state='ready'", [key.slice(0,-5)])).rows.length) return reply.code(404).send();
-      // Recheck the live metadata even for conditional requests; deleted files must return 404.
+      if (!validImageKey(key) || !(await pool.query("select 1 from media_assets where id::text=$1 and state in ('ready','archived')", [key.slice(0,-5)])).rows.length) return reply.code(404).send();
+      // Archived Dixit art still serves existing games and replays at the original URL.
       const etag = `"${key}"`;
       reply.header("Cache-Control", "public, no-cache").header("ETag", etag).header("X-Content-Type-Options", "nosniff");
       if (request.headers["if-none-match"] === etag) return reply.code(304).send();

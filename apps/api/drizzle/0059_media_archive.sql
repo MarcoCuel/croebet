@@ -1,0 +1,2 @@
+ALTER TABLE "media_assets" DROP CONSTRAINT "media_state";--> statement-breakpoint
+ALTER TABLE "media_assets" ADD CONSTRAINT "media_state" CHECK ("media_assets"."state" in ('uploading','ready','deleted','archived'));
