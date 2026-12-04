@@ -18,6 +18,7 @@ export type GameSetup = {
   options: unknown;
   onlyBots?: boolean;
   content?: unknown;
+  previous?: { state: unknown; seats: (number | null)[] };
 };
 export type GameOutcome = { winners:number[]; humanSeats:number[] };
 export type GamePlayerSummary = {name:string;score:number;bot:boolean;winner:boolean;placement?:number};
@@ -29,6 +30,9 @@ export class SetupUnavailable extends Error {
 
 /** Unknown values cross the registry boundary only through the module's parsers. */
 export type MatchDriver<View, Action> = GameDriver<unknown,View,GameSetup,Action> & {
+  membership?: (state: unknown, seat: number, name: string | null) => unknown;
+  prepareCommand?: (client: PoolClient, roomId: string, state: unknown, seat: number, action: Action) => Promise<Action>;
+  transient?: (action: Action) => boolean;
   prepareSetup?: (client: PoolClient, setup: GameSetup) => Promise<GameSetup>;
   /** authorize must bind stale commands to their phase and reject repeated submissions. */
   concurrentActions?: true | ((action: Action) => boolean);

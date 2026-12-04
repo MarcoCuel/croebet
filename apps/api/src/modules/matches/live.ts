@@ -78,7 +78,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
     }).catch(error => close(socket, error));
   }
   async function syncPresence(c: Connection) {
-    const joined=c.actor ? await pool.query<{id:string}>(`select m.id from game_matches m join game_match_players p on p.match_id=m.id where p.controller_id=$1 and m.status in ('lobby','playing') union select id from game_matches where owner_id=$1 and development and status='lobby'`,[c.actor]) : {rows:[]};
+    const joined=c.actor ? await pool.query<{id:string}>(`select m.id from game_matches m join game_match_players p on p.match_id=m.id where p.controller_id=$1 and m.continuous_room_id is null and m.status in ('lobby','playing') union select id from game_matches where owner_id=$1 and development and status='lobby'`,[c.actor]) : {rows:[]};
     const wanted=new Set(joined.rows.map(row=>row.id));
     for(const [room,id] of c.presence)if(!wanted.has(room)){
       await pool.query("delete from match_presence where id=$1",[id]);c.presence.delete(room);
@@ -102,7 +102,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
     if (flags.room && c.watching && c.code) {
       try {
         const sync = await getRoomSync(pool, c.actor, c.code, c.version);
-        const signature = JSON.stringify(sync.room);
+        const signature = JSON.stringify([sync.room, sync.board]);
         if (signature !== c.signature || sync.room.version !== c.version) {
           socket.emit("room", sync);
           c.version = sync.room.version; c.signature = signature;

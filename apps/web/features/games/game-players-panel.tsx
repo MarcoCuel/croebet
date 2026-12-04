@@ -4,10 +4,12 @@ import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
 import { PlayerTargetButton, type PlayerTargetSelection } from "./player-target-picker";
 
-export function GamePlayersPanel({ children, label = "Jogadores da mesa", role }: { children: ReactNode; label?: string; role?: "group" }) {
+export function GamePlayersPanel({ children, header, footer, className, label = "Jogadores da mesa", role }: { children: ReactNode; header?: ReactNode; footer?: ReactNode; className?: string; label?: string; role?: "group" }) {
   return <section aria-label={label} role={role}
-    className="max-h-[min(45dvh,23rem)] min-w-0 shrink-0 overflow-y-auto overscroll-contain rounded-panel bg-surface p-2" data-lenis-prevent>
+    className={cn("max-h-[min(45dvh,23rem)] min-w-0 shrink-0 overflow-y-auto overscroll-contain rounded-panel bg-surface p-2", className)} data-lenis-prevent>
+    {header}
     <ul className="min-w-0 space-y-1">{children}</ul>
+    {footer}
   </section>;
 }
 

@@ -5,10 +5,11 @@ import {presentation as flip7} from "./flip7/module";
 import {presentation as solo} from "./solo/module";
 import {presentation as loveLetter} from "./love-letter/module";
 import {presentation as legacySpyfall} from "./spyfall/module";
+import {presentation as codenames} from "./codenames/module";
 import {presentation as social} from "./social/module";
 
 export const gamePresentations:Record<GameId,GamePresentation>={
-  flip7, "love-letter":loveLetter, solo,
+  flip7, codenames, "love-letter":loveLetter, solo,
   spyfall: {
     ...social,
     Table: props => props.room.rulesVersion === 1 ? <legacySpyfall.Table {...props} /> : <social.Table {...props} />,

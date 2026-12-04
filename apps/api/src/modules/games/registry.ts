@@ -12,8 +12,11 @@ import { dixit } from "./social/dixit.ts";
 import { prepareDixitSetup } from "./dixit-deck.ts";
 import { government } from "./social/government.ts";
 
+import { codenamesDriver } from "./codenames/driver.ts";
+
 const drivers: Record<GameId,MatchDriver<GameView,GameEngineAction>> = {
   flip7,
+  codenames: codenamesDriver,
   solo:soloDriver,
   "love-letter":loveDriver,
   spyfall:socialDriver(spyfall, 4),

@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { gameReplaySchema, matchValiditySchema, socialSettings } from "@croebet/shared";
+import { gameReplaySchema, gameSchema, matchValiditySchema, socialSettings } from "@croebet/shared";
+import { GameReplay } from "@/features/games/game-replay";
 import { SoloTable } from "@/features/games/solo/solo-table";
 import { LoveTable } from "@/features/games/love-letter/love-table";
 import { SocialBoard } from "@/features/games/social/module";
@@ -63,6 +64,7 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
   function step() {setPlaying(false);motion.step();setIndex(value => value + 1);}
   const match = { ...initial.match, validForStats: savedValidity ?? initial.match.validForStats };
   const participants = match.players.flatMap(player => player.userId ? [{ userId: player.userId, seat: player.seat, username: player.username ?? "", displayName: player.name, avatarUrl: player.avatarUrl }] : []);
+  const flipState = frame && "brutal" in frame.state ? frame.state : null;
   const loveState = frame && !("choices" in frame.state) && !("game" in frame.state) && !("brutal" in frame.state) ? frame.state : undefined;
   const replayControls = <ReplayControls index={index} count={match.frameCount}
     playing={playing && (index < match.frameCount - 1 || (table2D && presenting))}
@@ -83,6 +85,9 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
       setSavingValidity(false);
     }
   }
+  if (match.game === "codenames") return <GameReplay code={match.code} initialReplay={initial} endpoint={replayPath}
+    game={gameSchema.parse({ id: match.gameId, slug: match.game, moduleId: match.game, name: "Codenames", version: 1, enabled: true, imageUrl: null })}
+    onClose={() => router.push(`/admin/jogos/${match.gameId}`)} />;
   return <div className="grid min-w-0 gap-4">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="grid gap-2"><h1 className="text-xl font-semibold">Partida <span className="font-mono">{match.code}</span></h1><MatchBadges match={match} /><p className="text-xs text-muted">{replayDate(match.startedAt)} · {match.players.length} participantes · Regras v{match.rulesVersion}</p></div>
@@ -97,9 +102,9 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
         {error ? <Card role="alert" className="grid justify-items-start gap-4 text-sm">{error}<Button variant="secondary" size="sm" onClick={() => { setError(""); setRetry(value => value + 1); }}>Tentar novamente</Button></Card> : loading || !frame ? <Card role="status" className="text-sm text-muted">Carregando jogadas…</Card> : loveState ? <LoveTable isReplay version={frame.version} motion={motion.options} onAnimating={setPresenting}
           state={loveState} busy play={async () => {}} participants={participants} replayControls={replayControls} />
           : "choices" in frame.state ? <SocialBoard state={frame.state} name={socialSettings[frame.state.game].title} participants={match.players} replaying replayDelay={delay} tableMotion={table2D ? motion.options : undefined} onAnimating={setPresenting}/> : <>
-          {"game" in frame.state && frame.state.game==="spyfall" ? <><SpyfallBoard state={frame.state} participants={match.players} /><SpyfallPlayers state={frame.state} participants={match.players} /></> : "game" in frame.state && frame.state.game==="solo" ? <SoloTable isReplay version={frame.version} motion={motion.options} onAnimating={setPresenting} state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={participants}/> : "brutal" in frame.state ? <Card className="min-w-0">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Rodada {frame.state.round}</h2><Badge variant="secondary">{frame.state.phase === "over" ? "Fim da partida" : frame.state.phase === "summary" ? "Fim da rodada" : `Vez de ${match.players.find(player => player.seat === frame.state.turn)?.name ?? frame.state.players[frame.state.turn].name}`}</Badge></div>
-            <div className="divide-y divide-contrast/6">{frame.state.players.map((player, seat) => {
+          {"game" in frame.state && frame.state.game==="spyfall" ? <><SpyfallBoard state={frame.state} participants={match.players} /><SpyfallPlayers state={frame.state} participants={match.players} /></> : "game" in frame.state && frame.state.game==="solo" ? <SoloTable isReplay version={frame.version} motion={motion.options} onAnimating={setPresenting} state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={participants}/> : flipState ? <Card className="min-w-0">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Rodada {frame.state.round}</h2><Badge variant="secondary">{frame.state.phase === "over" ? "Fim da partida" : frame.state.phase === "summary" ? "Fim da rodada" : `Vez de ${match.players.find(player => player.seat === flipState.turn)?.name ?? flipState.players[flipState.turn].name}`}</Badge></div>
+            <div className="divide-y divide-contrast/6">{flipState.players.map((player, seat) => {
               const identity = match.players.find(person => person.seat === seat) ?? { name: player.name, avatarUrl: null };
               return <div key={seat} className="grid gap-4 py-4 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -110,7 +115,7 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
               </div>;
             })}</div>
           </Card> : null}
-          <Card><h2 className="font-semibold">Histórico da jogada</h2><ul className="mt-3 divide-y divide-contrast/6 text-sm text-muted">{frame.state.log.slice(0, 8).map((entry, index) => <li className="py-2 first:pt-0 last:pb-0" key={index}>{typeof entry === "string" ? entry : entry.message}</li>)}</ul></Card>
+          {"log" in frame.state && <Card><h2 className="font-semibold">Histórico da jogada</h2><ul className="mt-3 divide-y divide-contrast/6 text-sm text-muted">{frame.state.log.slice(0, 8).map((entry, index) => <li className="py-2 first:pt-0 last:pb-0" key={index}>{typeof entry === "string" ? entry : entry.message}</li>)}</ul></Card>}
         </>}
       </div>
       <aside className="grid min-w-0 gap-4 xl:sticky xl:top-[var(--header-height)]" aria-label="Resumo da partida">

@@ -46,6 +46,8 @@ Cada conta pode criar um lobby oficial aberto por jogo e entrar nos lobbies de o
 
 No Flip 7 normal, salas têm limite de 2 a 12 pessoas e podem iniciar com apenas duas. O host pode alterar versão, modo e capacidade antes do início e expulsar participantes no lobby ou durante o jogo. Abandono ou expulsão durante a partida transfere a vaga para um bot. O host pode ativar entrada em Croins com aceites do valor, cobrança conjunta no início e prêmio sem taxa aos vencedores. Prêmios de vagas assumidas por bots vão para a casa. Regras, apresentação e detalhes econômicos estão em [docs/flip7.md](docs/flip7.md).
 
+O **Codenames** está em Desenvolvimento. Administradores criam salas contínuas e contas autenticadas podem entrar, trocar de equipe ou assistir durante um tabuleiro. O host configura as vagas de mestre a cada partida. A comunidade sugere palavras e remoções na aba Palavras. Os critérios de aprovação e a moderação ficam em Admin → Jogos → Codenames. A apuração é por equipe. [Salas, permissões e banco de palavras](docs/backend-architecture.md#codenames).
+
 Haverá outros jogos funcionais, com identidade visual e referências próprias da comunidade. Exemplos previstos:
 
 - Caça-níqueis;

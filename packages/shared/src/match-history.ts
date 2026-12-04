@@ -16,7 +16,7 @@ export const matchHistoryItemSchema = z.object({ ...matchEconomyFields,
   durationSeconds: z.number().int().nonnegative().nullable().default(null),
   activeDurationSeconds: z.number().int().nonnegative().nullable().default(null),
   startedAt: z.iso.datetime(), endedAt: z.iso.datetime().nullable(),
-  players: z.array(z.object({ seat: z.number().int().min(0).max(11), userId: z.uuid().nullable(), username: z.string().optional(), name: z.string(), avatarUrl: z.string().nullable().default(null), score: z.number().int(), placement: z.number().int().positive().optional(), winner: z.boolean(), bot: z.boolean() }).strict()).max(12),
+  players: z.array(z.object({ seat: z.number().int().min(0), userId: z.uuid().nullable(), username: z.string().optional(), name: z.string(), avatarUrl: z.string().nullable().default(null), score: z.number().int(), placement: z.number().int().positive().optional(), winner: z.boolean(), bot: z.boolean() }).strict()),
   frameCount: z.number().int().nonnegative(),
 }).strict();
 export const matchValiditySchema = z.object({ validForStats: z.boolean() }).strict();

@@ -1,4 +1,5 @@
 "use client";
+import { WordBank } from "@/features/games/codenames/word-bank";
 import { AdminDixitDeck, type DixitDeckEditor } from "./admin-dixit-deck";
 import { ImagePicker } from "@/features/media/image-picker";
 import { AdminGameHistory } from "./admin-game-history";
@@ -62,7 +63,8 @@ export function AdminGameEditor({ game: initialGame, dixitDeck }: { game?: GameR
       </form>
       {game && dixitDeck && <AdminDixitDeck gameId={game.id} initial={dixitDeck} />}
       {dixitDeck === null && <Card role="alert">Não foi possível carregar o baralho. Atualize a página para tentar novamente.</Card>}
-      {game && <AdminGameHistory gameId={game.id} />}
+      {game?.moduleId === "codenames" && <Card><WordBank admin /></Card>}
+      {game && <AdminGameHistory gameId={game.id} development={game.moduleId === "codenames"} />}
     </div>
     <aside className="grid min-w-0 gap-4 xl:sticky xl:top-[var(--header-height)]" aria-label="Configurações do jogo">
       <Button type="submit" form="game-editor" loading={pending} disabled={pending}>{game ? "Salvar jogo" : "Criar jogo"}</Button>

@@ -88,7 +88,10 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
    playback.receive({room:next,frames:"frames" in result?result.frames:[],reset:!("frames" in result)});
   });
  }
- const canAbandon=room?.status==="playing" && !room.onlyBots && room.participants.some(p=>p.userId===userId && room.state.players[p.seat]?.kind==="human");
+ const canAbandon=room?.status==="playing" && !room.onlyBots && room.participants.some(p=>{
+   const player = room.state.players[p.seat];
+   return p.userId===userId && player && "kind" in player && player.kind==="human";
+ });;
  const canEnd=room?.status==="playing" && room.development && admin && room.hostId===userId;
  const backToLobby=()=>router.push(gameUrl(game.slug),{scroll:false});
  const exit=room?.status==="playing" && (canAbandon || canEnd)?<MatchExitControl match={room} onOpen={()=>setRunning(false)} onLeave={development?undefined:backToLobby} onIndividual={canAbandon?async()=>{await abandonGame(code,randomUUID(),playback.confirmed.current!.version);if(development)await refresh();else backToLobby();}:undefined} onEndTest={canEnd?async()=>{await managementRequest(`/matches/${code}/end-test`,commandResultSchema,"POST",{commandId:randomUUID(),expectedVersion:playback.confirmed.current!.version});setRoom(null);window.history.replaceState(null,"",gameUrl(game.slug,{development:admin}));}:undefined}/>:null;

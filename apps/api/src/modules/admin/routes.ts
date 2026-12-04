@@ -1,3 +1,5 @@
+import { wordAdminInputSchema, wordBankQuerySchema } from "@croebet/shared";
+import { manageWordBank, readWordBank, readWordVotes } from "../games/codenames/word-bank.ts";
 import { dixitDeckWriteSchema } from "@croebet/shared";
 import { readDixitDeck, saveDixitDeck } from "../games/dixit-deck.ts";
 import { readEmblem, readEmblemCatalog, readEmblemCollection, readEmblemRecipients, readAchievementRecipients, saveEmblem, changeEmblemStatus, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../achievements/emblems.ts";
@@ -56,6 +58,12 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
       throw error;
     }
   }
+  app.get("/api/v1/admin/codenames/words", (request, reply) => run(request, reply, true, actor =>
+    readWordBank(pool, actor.id, wordBankQuerySchema.parse(request.query), true)));
+  app.put("/api/v1/admin/codenames/words", (request, reply) => run(request, reply, true, (actor, hash) =>
+    manageWordBank(pool, actor.id, hash, wordAdminInputSchema.parse(request.body))));
+  app.get("/api/v1/admin/codenames/suggestions/:id/votes", (request, reply) => run(request, reply, true, () =>
+    readWordVotes(pool, id(request))));
   if (options.mediaStorage) {
     const storage = options.mediaStorage;
     app.get("/api/v1/admin/media", (request, reply) => run(request, reply, true, async () => {

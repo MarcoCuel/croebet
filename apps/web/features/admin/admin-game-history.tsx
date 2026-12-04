@@ -14,9 +14,9 @@ import { MatchBadges, MatchPlayerIdentity } from "./admin-match-summary";
 import { adminDate } from "./management-shared";
 import { managementRequest } from "./management-api";
 
-export function AdminGameHistory({ gameId }: { gameId: string }) {
+export function AdminGameHistory({ gameId, development = false }: { gameId: string; development?: boolean }) {
   const [query, setQuery] = useState("");
-  const [source,setSource]=useState("official");
+  const [source,setSource]=useState(development ? "development" : "official");
   const [status, setStatus] = useState("all");
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState<ReturnType<typeof matchHistoryListSchema.parse> | null>(null);

@@ -180,3 +180,5 @@ export * from "./game-registry.js";
 export * from "./chat.js";
 
 export * from "./table-visual-settings.js";
+
+export * from "./codenames.js";

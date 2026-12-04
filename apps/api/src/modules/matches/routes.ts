@@ -1,11 +1,13 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { localPlayerInputSchema, localIdentityInputSchema, cancellationVoteSchema, gameCommandSchema, confirmEntrySchema, invitePlayerSchema, lobbyPlayersQuerySchema, createMatchSchema, matchAbandonSchema, matchCodeSchema, lobbyCommandSchema, updateLobbySchema, kickMatchSchema, pushSubscriptionSchema, pushUnsubscribeSchema } from "@croebet/shared";
+import { wordBankQuerySchema, wordSuggestionInputSchema, wordVoteSchema, continuousStartSchema, localPlayerInputSchema, localIdentityInputSchema, cancellationVoteSchema, gameCommandSchema, confirmEntrySchema, invitePlayerSchema, lobbyPlayersQuerySchema, createMatchSchema, matchAbandonSchema, matchCodeSchema, lobbyCommandSchema, updateLobbySchema, kickMatchSchema, pushSubscriptionSchema, pushUnsubscribeSchema } from "@croebet/shared";
 import { matchLive } from "./live.ts";
 import { tokenHash } from "../auth/security.ts";
 import { PushError, type PushService } from "../push/service.ts";
 import { addLocalSpyfallPlayer, revealLocalSpyfallIdentity, trackTestPlayback, abandonLove, collectiveCancellation, endTest, stepTest, commandLove, declineInvitation, refreshPresence, listLobbyPlayers, inviteLobbyPlayer, MatchError, listMatches, getMatch, createMatch, commandMatch, listLobbies, lobbyAction, kickMatch } from "./service.ts";
+
+import { readWordBank, submitWordSuggestion, voteOnWord } from "../games/codenames/word-bank.ts";
 
 type Options = { pool: Pool; sessionName: string; maxConnections?: number; trustCloudflareProxy?: boolean; origins?: readonly string[]; current: (token: string | undefined) => Promise<{ id: string } | null>; csrfName: string; csrfSecret: string; environment: string; limit: (key: string, maximum: number) => Promise<boolean>; push: PushService };
 export async function matchRoutes(app: FastifyInstance, options: Options) {
@@ -32,6 +34,13 @@ export async function matchRoutes(app: FastifyInstance, options: Options) {
     }
   }
   matchLive(app,pool,options);
+  app.get("/api/v1/games/codenames/words",(req,reply)=>run(req,reply,id=>readWordBank(pool,id,wordBankQuerySchema.parse(req.query))));
+  app.post("/api/v1/games/codenames/suggestions",(req,reply)=>run(req,reply,async(id,hash)=>{
+    if (!await limit(`codenames-suggestions:${id}`, 25)) return reply.code(429).send({ error: { code: "RATE_LIMIT", message: "Aguarde para enviar outra sugestão." } });
+    return submitWordSuggestion(pool,id,hash,wordSuggestionInputSchema.parse(req.body));
+  }));
+  app.put<{Params:{id:string}}>("/api/v1/games/codenames/suggestions/:id/vote",(req,reply)=>run(req,reply,(id,hash)=>
+    voteOnWord(pool,id,hash,z.uuid().parse(req.params.id),z.object({vote:wordVoteSchema}).strict().parse(req.body).vote)));
   app.get("/api/v1/me/push",(req,reply)=>run(req,reply,async()=>push.status()));
   app.post("/api/v1/me/push/subscriptions",(req,reply)=>run(req,reply,(id)=>push.subscribe(id,pushSubscriptionSchema.parse(req.body),req.headers["user-agent"])));
   app.delete("/api/v1/me/push/subscriptions",(req,reply)=>run(req,reply,(id)=>push.unsubscribe(id,pushUnsubscribeSchema.parse(req.body).endpoint)));
@@ -59,9 +68,11 @@ export async function matchRoutes(app: FastifyInstance, options: Options) {
   app.post<{Params:{code:string}}>("/api/v1/matches/:code/update",(req,reply)=>run(req,reply,(id,hash)=>lobbyAction(pool,id,hash,matchCodeSchema.parse(req.params.code),"update",updateLobbySchema.parse(req.body))));
   app.post<{Params:{code:string}}>("/api/v1/matches/:code/kick",(req,reply)=>run(req,reply,(id,hash)=>kickMatch(pool,id,hash,matchCodeSchema.parse(req.params.code),kickMatchSchema.parse(req.body))));
   app.post<{Params:{code:string}}>("/api/v1/matches/:code/confirm-entry",(req,reply)=>run(req,reply,(id,hash)=>lobbyAction(pool,id,hash,matchCodeSchema.parse(req.params.code),"confirm-entry",confirmEntrySchema.parse(req.body))));
+  app.post<{Params:{code:string}}>("/api/v1/matches/:code/board",(req,reply)=>run(req,reply,(id,hash)=>
+    lobbyAction(pool,id,hash,matchCodeSchema.parse(req.params.code),"start",continuousStartSchema.parse(req.body))));
   for (const kind of ["join","leave","close","start","keep-open"] as const) app.post<{Params:{code:string}}>(`/api/v1/matches/:code/${kind}`,(req,reply)=>run(req,reply,(id,hash)=>lobbyAction(pool,id,hash,matchCodeSchema.parse(req.params.code),kind,kind==="start"||kind==="close"?matchAbandonSchema.parse(req.body):lobbyCommandSchema.parse(req.body))));
   app.get("/api/v1/matches", (req, reply) => view(req,reply,id => listMatches(pool,id)));
-  app.get<{ Params: { code: string } }>("/api/v1/matches/:code", (req, reply) => view(req,reply,id => getMatch(pool,id,matchCodeSchema.parse(req.params.code))));
+  app.get<{ Params: { code: string } }>("/api/v1/matches/:code", (req, reply) => { reply.header("Cache-Control","private, no-store"); return view(req,reply,id => getMatch(pool,id,matchCodeSchema.parse(req.params.code))); });
   app.post("/api/v1/matches", (req, reply) => run(req,reply,(id,hash) => createMatch(pool,id,hash,createMatchSchema.parse(req.body))));
   app.post<{ Params: { code: string } }>("/api/v1/matches/:code/commands", (req, reply) => run(req,reply,(id,hash) => commandMatch(pool,id,hash,matchCodeSchema.parse(req.params.code),gameCommandSchema.parse(req.body))));
   app.post<{ Params: { code: string } }>("/api/v1/matches/:code/abandon", (req, reply) => run(req,reply,(id,hash) => commandMatch(pool,id,hash,matchCodeSchema.parse(req.params.code),matchAbandonSchema.parse(req.body),true)));

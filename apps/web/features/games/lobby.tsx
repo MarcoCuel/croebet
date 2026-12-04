@@ -22,6 +22,8 @@ import {
   gameSettingBadges,
   commandResultSchema,
   dixitMinimumCards,
+  lobbyActionResultSchema,
+  continuousStartSchema,
 } from "@croebet/shared";
 import type {
   GameRecord,
@@ -50,6 +52,7 @@ import { useRoomLive } from "./use-room-live";
 import { InvitePlayers } from "./invite-players";
 import { KickPlayer } from "./kick-player";
 import { LobbyAside } from "./lobby-aside";
+import { ContinuousBoardStart } from "./continuous-board-start";
 import { LobbyCreateDialog } from "./lobby-create";
 import { playerName, playerProfile } from "./player-name";
 import {
@@ -200,7 +203,7 @@ export function LobbyScreen({
   development = false,
   onTestOpen,
   onTestStarted,
-  rankings,
+  rankings, navigation, secondaryContent,
 }: {
   development?: boolean;
   onTestOpen?: (lobby: Lobby) => void;
@@ -210,12 +213,15 @@ export function LobbyScreen({
   onStarted?: (sync: GameRoomSync) => void;
   rules?: (options: Lobby["options"]) => ReactNode;
   rankings?: GameRankings;
+  navigation?: ReactNode;
+  secondaryContent?: ReactNode;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
   const {
     permissions,
+    sessionReady,
     userId,
     username,
     displayName,
@@ -224,6 +230,7 @@ export function LobbyScreen({
   } = useSession();
 
   const gameId = game.moduleId ?? game.slug;
+  const continuous = getGameDefinition(gameId)?.continuous === true;
 
   const scopeDirectory = (next: LobbyList): LobbyList => ({
     ...next,
@@ -282,6 +289,7 @@ export function LobbyScreen({
   const [editCode, setEditCode] = useState<string | null>(null);
   const [inviteProfiles,setInviteProfiles] = useState(true);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [startCode, setStartCode] = useState<string | null>(null);
   const [closeCode, setCloseCode] = useState<string | null>(null);
   const [error, setError] = useState(initial.error);
 
@@ -306,7 +314,7 @@ export function LobbyScreen({
       "",
       gameUrl(game.slug, {
         code,
-        development: development && permissions.canManageSite,
+        development: !continuous && development && permissions.canManageSite,
       })
     );
   };
@@ -323,7 +331,7 @@ export function LobbyScreen({
       router.push(
         gameUrl(game.slug, {
           code,
-          development: development && permissions.canManageSite,
+          development: !continuous && development && permissions.canManageSite,
         }),
         { scroll: false }
       );
@@ -352,6 +360,8 @@ export function LobbyScreen({
         ? current.items.map((lobby) => lobby.code === code && lobby.version < remaining.version ? remaining : lobby)
         : current.items.filter(keep),
       testLobbies: current.testLobbies?.filter(keep),
+      continuousRooms: current.continuousRooms?.flatMap(item =>
+        item.room.code !== code ? [item] : remaining ? [{ ...item, room: remaining }] : []),
     }));
     if (room?.code === code) visit(null);
   }
@@ -370,6 +380,8 @@ export function LobbyScreen({
       }
 
       acceptLobby(next.room);
+      if (continuous && next.board?.status === "playing" &&
+          next.room.participants.some(person => person.userId === userId)) openMatch(next.room.code);
       return;
     }
 
@@ -412,7 +424,7 @@ export function LobbyScreen({
   const connected = useRoomLive(
     room?.code,
     room?.version ?? 0,
-    true,
+    !secondaryContent,
     accept,
     acceptDirectory,
     (message, roomClosed) => {
@@ -441,7 +453,10 @@ export function LobbyScreen({
   );
 
   const lobbiesByCode = new Map<string, Lobby>();
-  const lobbyCandidates = development
+  const continuousRooms = new Map(directory.continuousRooms?.map(item => [item.room.code, item]));
+  const lobbyCandidates = continuous
+    ? [...continuousRooms.values()].map(item => item.room)
+    : development
     ? [...(directory.testLobbies ?? [])]
     : [...directory.items, ...directory.joined, ...(directory.owned ? [directory.owned] : [])];
 
@@ -688,7 +703,8 @@ export function LobbyScreen({
         acceptLobby(response);
 
         if (action === "join") {
-          visit(response.code);
+          if (!continuous) visit(response.code);
+          else if (continuousRooms.get(response.code)?.boardStatus === "playing") openMatch(response.code);
         }
       }
 
@@ -803,7 +819,7 @@ export function LobbyScreen({
     setSetup("edit");
   }
 
-  async function create() {
+  async function create(name?: string) {
     if (busy || !connected || creationBlocked || dixitLimit === 0) return;
 
     if (!userId) {
@@ -811,8 +827,13 @@ export function LobbyScreen({
       return;
     }
 
-    leaving.current = false;
+    const parsed = definition.options.safeParse(continuous ? { ...options, name } : options);
+    if (!parsed.success) {
+      setError(parsed.error.issues[0].message);
+      return;
+    }
 
+    leaving.current = false;
     setBusy(true);
     setError("");
 
@@ -821,8 +842,8 @@ export function LobbyScreen({
       bots: configuredBots,
       onlyBots,
       game: gameIdSchema.parse(gameId),
-      capacity,
-      options,
+      capacity: continuous ? definition.maxPlayers(options) : capacity,
+      options: continuous ? gameOptionsSchema.parse(parsed.data) : options,
       entryAmount: development ? 0 : entryAmount,
     };
 
@@ -846,7 +867,7 @@ export function LobbyScreen({
 
       setSetup(null);
       acceptLobby(lobby);
-      visit(lobby.code);
+      if (!continuous) visit(lobby.code);
 
       return lobby;
     } catch (e) {
@@ -863,7 +884,7 @@ export function LobbyScreen({
   const cards = [
     ...listedRooms.map((lobby) => {
       const own = lobby.hostId === userId;
-      const joined = (development && own) || lobby.participants.some((person) => person.userId === userId);
+      const joined = (development && own && !continuous) || lobby.participants.some((person) => person.userId === userId);
       const pending = lobby.status === "lobby" ? lobby.pendingInvitations : [];
       const reserved = pending.some((person) => person.userId === userId);
       const seatLimit = Math.min(lobby.capacity, dixitLimit ?? Infinity);
@@ -891,8 +912,10 @@ export function LobbyScreen({
         </p>
       )}
 
+      {continuous && sessionReady && !userId && <Button onClick={openLogin}>Entrar na Croebet</Button>}
+
       <ul className="grid min-w-0 auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(30rem,100%),1fr))] gap-4">
-        {!hasLobby && (
+        {!hasLobby && (!continuous || permissions.canManageSite) && (
           <li key="create-room" className="min-w-0">
             <Button
               variant="flat"
@@ -918,6 +941,8 @@ export function LobbyScreen({
           if (card.kind === "lobby") {
           const { lobby, joined, pending, reserved, full, seatLimit } = card;
           const active = lobby.status !== "lobby";
+          const continuousStatus = continuousRooms.get(lobby.code)?.boardStatus;
+          const continuousPlaying = continuousStatus === "playing";
 
           const people = [
             ...lobby.participants,
@@ -987,7 +1012,7 @@ export function LobbyScreen({
           const nextSeat = filled;
           const join = lobby.status === "lobby" ? () => void act(lobby, "join") : undefined;
 
-          const status: RoomCardStatus = active
+          const status: RoomCardStatus = active || continuousPlaying
             ? "active"
             : cardHost
               ? "own"
@@ -1002,7 +1027,8 @@ export function LobbyScreen({
               ? `O baralho publicado permite até ${dixitLimit} jogadores.`
               : "Publique um baralho para iniciar."
             : undefined;
-          const description = active
+          const title = continuous && "name" in lobby.options ? lobby.options.name : null;
+          const description = continuous ? (continuousStatus === "finished" ? "Último tabuleiro concluído" : continuousPlaying ? undefined : "Aguardando tabuleiro") : active
             ? undefined
             : joined && cardHost
               ? deckWarning ?? (!enoughPlayers
@@ -1021,10 +1047,10 @@ export function LobbyScreen({
           return (
             <li key={lobby.code} className="min-w-0">
               <RoomCard
-                title={<>Sala de <ProfileLink profile={hostProfile}>{hostName}</ProfileLink></>}
-                titleText={`Sala de ${hostName}`}
+                title={title ?? <>Sala de <ProfileLink profile={hostProfile}>{hostName}</ProfileLink></>}
+                titleText={title ?? `Sala de ${hostName}`}
                 status={status}
-                edit={!active && joined && cardHost && (
+                edit={!continuous && !active && joined && cardHost && (
                   <Button
                     variant="ghost"
                     size="icon"
@@ -1115,7 +1141,7 @@ export function LobbyScreen({
                               </span>
                             )}
 
-                            {cardHost &&
+                            {!continuous && cardHost &&
                               member &&
                               !active &&
                               person.userId !== userId &&
@@ -1139,7 +1165,7 @@ export function LobbyScreen({
                                 />
                               )}
                           </span>
-                        ) : !active && joined && (cardHost || game.slug === "spyfall") && i === nextSeat ? (
+                        ) : !continuous && !active && joined && (cardHost || game.slug === "spyfall") && i === nextSeat ? (
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1263,10 +1289,14 @@ export function LobbyScreen({
 
                         <Button
                           className="min-w-24 bg-tertiary text-white"
-                          disabled={busy || !connected || !enoughPlayers || !allOnline || !allConfirmed || deckTooSmall}
-                          onClick={() => void act(lobby, "start")}
+                          disabled={busy || !connected || (!continuous && (!enoughPlayers || !allOnline || !allConfirmed || deckTooSmall))}
+                          onClick={() => {
+                            if (!continuous) void act(lobby, "start");
+                            else if (continuousPlaying || continuousStatus === "finished") openMatch(lobby.code);
+                            else { setError(""); setStartCode(lobby.code); }
+                          }}
                         >
-                          Iniciar
+                          {continuousPlaying || continuousStatus === "finished" ? "Continuar" : "Iniciar"}
                         </Button>
                       </>
                     )}
@@ -1281,6 +1311,7 @@ export function LobbyScreen({
                           Sair
                         </Button>
 
+                        {continuous && <Button className="bg-tertiary text-white" onClick={() => openMatch(lobby.code)}>Continuar</Button>}
                         {lobby.entryAmount > 0 && !confirmed ? (
                           <Button
                             className="bg-tertiary text-white"
@@ -1390,11 +1421,11 @@ export function LobbyScreen({
           definition={definition}
           development={development}
           settings={settings}
-          rules={rules}
+          rules={navigation ? options => <>{rules?.(options)}{navigation}</> : rules}
         />
 
         <div className="@container min-w-0">
-          {rooms}
+          {secondaryContent ?? rooms}
         </div>
 
         {definition.ranked !== false && <GameRanking
@@ -1434,8 +1465,28 @@ export function LobbyScreen({
         }
         onBots={setBots}
         onOnlyBots={setOnlyBots}
-        onCreate={() => void create()}
+        onCreate={name => void create(name)}
       />
+
+      {startCode && <Dialog open onOpenChange={open => { if (!open && !busy) { setStartCode(null); setError(""); } }}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Iniciar tabuleiro</DialogTitle>
+          <ContinuousBoardStart disabled={busy || !connected} error={error} onStart={async masterSlots => {
+            const lobby = lobbiesByCode.get(startCode);
+            if (!lobby) return;
+            setBusy(true);
+            setError("");
+            try {
+              await managementRequest(`/matches/${lobby.code}/board`, lobbyActionResultSchema, "POST",
+                continuousStartSchema.parse({ commandId: randomUUID(), expectedVersion: lobby.version, masterSlots }));
+              setStartCode(null);
+              if (!navigating.current) openMatch(lobby.code);
+            } catch (reason) {
+              setError(reason instanceof Error ? reason.message : "Não foi possível iniciar o tabuleiro.");
+            } finally { setBusy(false); }
+          }} />
+        </DialogContent>
+      </Dialog>}
 
       {inviteCode && (
         <InvitePlayers
@@ -1469,7 +1520,7 @@ export function LobbyScreen({
         </DialogContent>
       </Dialog>
 
-      {setup === null && !closingRoom && error && (
+      {setup === null && !closingRoom && !startCode && error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>

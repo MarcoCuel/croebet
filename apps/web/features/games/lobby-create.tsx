@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { BetInput } from "@/components/ui/bet-input";
 import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 
@@ -50,14 +51,17 @@ export function LobbyCreateDialog({
   onChange: (settings: Lobby["options"], capacity: number, entry: number, choice: Choice) => void;
   onBots: Dispatch<SetStateAction<number>>;
   onOnlyBots: Dispatch<SetStateAction<boolean>>;
-  onCreate: () => void;
+  onCreate: (name?: string) => void;
 }) {
   const limit = Math.min(maxGamePlayers(definition, settings), playerLimit ?? Infinity);
   const canCreate = limit >= definition.minPlayers && capacity <= limit;
   return <Dialog open={open} onOpenChange={next => { if (!busy) onOpenChange(next); }}>
     <DialogContent aria-describedby={undefined} className="w-[min(30rem,calc(100%-2rem))]">
       <DialogTitle>{editing ? "Editar partida" : "Configurar sala"}</DialogTitle>
-      <form className="mt-5 grid gap-4" onSubmit={event => { event.preventDefault(); if (editing) onOpenChange(false); else if (canCreate) onCreate(); }}>
+      <form className="mt-5 grid gap-4" onSubmit={event => { event.preventDefault(); if (editing) onOpenChange(false); else if (canCreate) {
+        const name = new FormData(event.currentTarget).get("name");
+        onCreate(typeof name === "string" ? name : undefined);
+      } }}>
         <fieldset disabled={busy} className="grid min-w-0 gap-4">
           {visibleSettings(definition, settings).map(field => {
             const value = settingValue(settings, field.key);
@@ -71,11 +75,12 @@ export function LobbyCreateDialog({
               ? <Select className="max-w-full" aria-label={field.ariaLabel ?? field.label} value={String(value)} onChange={event => change(event.target.value)}>{field.choices?.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}</Select>
               : <Switch aria-label={field.label} checked={value === true} onCheckedChange={change} />}</Field>;
           })}
-          <Field className="grid-cols-[1fr_auto] items-center gap-4">Número de jogadores<Select className="w-20" aria-label="Número de jogadores" disabled={limit < definition.minPlayers} value={capacity} onChange={event => {
+          {definition.continuous ? <Field>Nome da sala<Input name="name" defaultValue={"name" in settings ? settings.name : undefined}
+            required maxLength={50} pattern=".*\S.*" /></Field> : <Field className="grid-cols-[1fr_auto] items-center gap-4">Número de jogadores<Select className="w-20" aria-label="Número de jogadores" disabled={limit < definition.minPlayers} value={capacity} onChange={event => {
             const count = Number(event.target.value);
             const options = gameOptionsForPlayers(definition, settings, count);
             onChange(options, count, entry, { ...options, count });
-          }}>{capacity > limit && <option value={capacity} disabled>{capacity}</option>}{Array.from({ length: limit - definition.minPlayers + 1 }, (_, index) => index + definition.minPlayers).map(count => <option key={count} value={count}>{count}</option>)}</Select></Field>
+          }}>{capacity > limit && <option value={capacity} disabled>{capacity}</option>}{Array.from({ length: limit - definition.minPlayers + 1 }, (_, index) => index + definition.minPlayers).map(count => <option key={count} value={count}>{count}</option>)}</Select></Field>}
           {!development && definition.croins && <div className="min-w-0 space-y-4 rounded-xl bg-contrast/6 p-4" role="group" aria-label="Aposta da partida">
             <Field className="grid-cols-[1fr_auto] items-center gap-3">Jogar apostando<Switch aria-label="Jogar apostando" checked={entry > 0} disabled={!economy && !entry} onCheckedChange={enabled => { if (!enabled || economy) onChange(settings, capacity, enabled ? economy!.defaultBet : 0, {}); }} /></Field>
             {entry > 0 && <BetInput label="Entrada por jogador" value={entry} presets={economy?.suggestedBets ?? []} disabled={busy} onValueChange={amount => onChange(settings, capacity, amount, {})} />}

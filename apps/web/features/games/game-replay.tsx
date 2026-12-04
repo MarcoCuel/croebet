@@ -11,7 +11,7 @@ import { gamePresentations } from "./registry";
 
 type Replay = ReturnType<typeof gameReplaySchema.parse>;
 /** Replay consumes spectator frames only and never connects to the game executor. */
-export function GameReplay({ game, code, room, initialReplay, onClose }: { game: GameRecord; code:string; room?:Exclude<GameRoom,{status:"lobby"}>; initialReplay?:Replay; onClose:()=>void }) {
+export function GameReplay({ game, code, room, initialReplay, onClose, endpoint }: { game: GameRecord; code:string; room?:Exclude<GameRoom,{status:"lobby"}>; initialReplay?:Replay; onClose:()=>void; endpoint?:string }) {
  const [initial,setInitial]=useState<Replay|null>(initialReplay ?? null),[page,setPage]=useState<Replay|null>(null);
  const [index,setIndex]=useState(0),[playing,setPlaying]=useState(false),[delay,setDelay]=useState(1000),[error,setError]=useState("");
  const [presenting,setPresenting]=useState(false);
@@ -24,9 +24,9 @@ export function GameReplay({ game, code, room, initialReplay, onClose }: { game:
  useEffect(()=>{
   if(!offset && initialReplay)return;
   let active=true;
-  managementRequest(`/me/matches/${code}?offset=${offset}&limit=100`,gameReplaySchema).then(value=>{if(active){if(!offset)setInitial(value);else setPage(value);setError("");}}).catch(e=>{if(active){setError(e.message);setPlaying(false);}});
+  managementRequest(`${endpoint ?? `/me/matches/${code}`}?offset=${offset}&limit=100`,gameReplaySchema).then(value=>{if(active){if(!offset)setInitial(value);else setPage(value);setError("");}}).catch(e=>{if(active){setError(e.message);setPlaying(false);}});
   return()=>{active=false;};
- },[code,initialReplay,offset,retry]);
+ },[code,endpoint,initialReplay,offset,retry]);
  useEffect(()=>{
   if(!playing || presenting || loading || error || !initial || index>=initial.match.frameCount-1)return;
   const timer=setTimeout(()=>setIndex(i=>i+1),delay);

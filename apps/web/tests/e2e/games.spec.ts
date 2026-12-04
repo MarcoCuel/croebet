@@ -1,10 +1,11 @@
+import { createBoard, playBoard, projectBoard, type State as WordState } from "../../../api/src/modules/games/codenames/engine";
 import { applyLove, createLove, projectLove } from "../../../api/src/modules/games/love-letter/engine";
 import { gameDriver, gameDriverForVersion } from "../../../api/src/modules/games/registry";
 import { flip7Driver } from "../../../api/src/modules/games/flip7/driver";
 import { applySolo, createSolo, projectSolo, soloDeck } from "../../../api/src/modules/games/solo/engine";
 import { applySpyfall, createSpyfall, legalSignals, projectSpyfall } from "../../../api/src/modules/games/spyfall/engine";
 import { Server as SocketServer } from "socket.io";
-import { dixitDeckEditorSchema, dixitDeckWriteSchema, gameDefinitions, socialIds, socialSettings, socialViewSchema, gameReplaySchema, gameRoomSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
+import { dixitDeckEditorSchema, dixitDeckWriteSchema, gameDefinitions, socialIds, socialSettings, socialViewSchema, gameReplaySchema, gameRoomSchema, gameMatchSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
 import { createServer, type Server } from "node:http";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import type { GameRecord, LoveView, SoloAction, SoloCard } from "@croebet/shared";
@@ -77,6 +78,9 @@ let createRequest:((input:Record<string,unknown>)=>unknown)|undefined;
 let dixitPlayerLimit: number | undefined;
 let dixitDraft: ReturnType<typeof dixitDeckEditorSchema.parse> | null = null;
 let dixitMedia: { id: string; name: string; width: number; height: number; title: string; description: string; url: string; bytes: number; createdAt: string }[] = [];
+let wordRoom: ReturnType<typeof lobbySchema.parse> | null = null;
+let wordBoard: ReturnType<typeof gameMatchSchema.parse> | null = null;
+let wordState: WordState | null = null;
 let roomWatches: { code: string; afterVersion: number }[] = [];
 function respond(path: string, method: string, body: Record<string, unknown> = {}): { status: number; data: unknown } {
   const url=new URL(path,"http://fixture");
@@ -85,7 +89,15 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
     if (method === "PATCH") playtestInterest = body.interested === true;
     return { status: 200, data: { interested: playtestInterest } };
   }
+  if (path === "/api/v1/games/codenames/words") return { status: 200, data: {
+    words: [{ id: matchId, word: "Girassol", active: true }], suggestions: [], more: false, moreSuggestions: false,
+    settings: { minimumVotes: 5, approvalPercent: 70 },
+  } };
   if(loveRoom && path===`/api/v1/matches/${loveRoom.code}`)return {status:200,data:loveRoom};
+  if (upcoming?.moduleId === "codenames" && path === "/api/v1/matches") return { status: 200, data: { items: [] } };
+  if (upcoming?.moduleId === "codenames" && path === "/api/v1/matches/lobbies") return { status: 200, data: {
+    items: [], joined: [], owned: null, active: null, continuousRooms: wordRoom ? [{ room: wordRoom, boardStatus: wordBoard?.status ?? null }] : [],
+  } };
   if(upcoming?.moduleId==="coup" && path==="/api/v1/matches")return {status:200,data:{items:[]}};
   if(upcoming?.moduleId==="coup" && path==="/api/v1/matches/lobbies"){
     const lobby=loveRoom?.status==="lobby" && !loveRoom.development ? loveRoom : null;
@@ -216,6 +228,13 @@ test.beforeAll(async () => {
         ack?.({ok:true,data:loveRoom});
         socket.emit("room",{room:loveRoom,frames:[],reset:true});
       }
+      else if (wordRoom && wordBoard && wordState && request.type === "command" && "game" in request.input.action && request.input.action.game === "codenames") {
+        wordState = playBoard(wordState, 0, request.input.action, 1);
+        wordBoard = gameMatchSchema.parse({ ...wordBoard, state: projectBoard(wordState, 0), version: wordBoard.version + 1,
+          status: wordState.phase === "finished" ? "finished" : "playing" });
+        ack?.({ ok: true, data: { ok: true } });
+        socket.emit("room", { room: wordRoom, board: wordBoard, frames: [], reset: true });
+      }
       else if(request.type==="command"){gameCommands.push(request.input.action);ack?.({ok:true,data:{ok:true}});}
       else if(request.type==="abandon")ack?.({ok:true,data:{ok:true}});
       else ack?.({ok:false,error:{code:"UNSUPPORTED",message:"Operação não configurada na fixture."}});
@@ -225,6 +244,11 @@ test.beforeAll(async () => {
         socket.emit("lobbies", { items: [], joined: [], owned: null, active: null, dixitPlayerLimit });
       }
       ack?.({ok:true,data:{}});
+      if (upcoming?.moduleId === "codenames" && request.active !== false && request.directory) socket.emit("lobbies", {
+        items: [], joined: [], owned: null, active: null, continuousRooms: wordRoom ? [{ room: wordRoom, boardStatus: wordBoard?.status ?? null }] : [],
+      });
+      if (wordRoom && request.active !== false && request.code === wordRoom.code)
+        socket.emit("room", { room: wordRoom, board: wordBoard, frames: [], reset: true });
       if(loveRoom && request.active!==false && request.code===loveRoom.code){
         roomWatches.push({code:request.code,afterVersion:request.afterVersion});
         // Bound a regression loop so the test fails without flooding its server.
@@ -262,6 +286,7 @@ test.beforeEach(async ({ page, context }) => {
   dixitPlayerLimit = undefined;
   dixitMedia = [];
   archivedReplay = null;
+  wordRoom = null; wordBoard = null; wordState = null;
   loveRoom = null;createRequest=undefined;roomWatches=[];gameCommands=[];personalMatches={items:[]};
   game = { id, seo: seoFieldsSchema.parse({}), slug: "flip7", name: "Flip 7", description: "", enabled: true, imageUrl: null, version: 1 }; failure = false; upcoming = null; sessionRole = "admin";
   await context.addCookies([{ name: "croebet-session", value: "games-test", url: "http://127.0.0.1:3100" }]);
@@ -4315,4 +4340,76 @@ test("Dixit: admin corrige imagens excluídas, adiciona mídia em lote e salva o
   await expect(page.getByText("27 cartas em uso · Mesas de 3 pessoas", { exact: true })).toBeVisible();
   await expect(page.getByText("Imagem excluída", { exact: true })).toHaveCount(0);
   await expect(save).toBeDisabled();
+});
+
+
+test("Codenames usa o card e o diálogo compartilhados para criar uma sala", async ({ page }) => {
+  upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Codenames" };
+  await page.goto("/jogos/codenames");
+  const lobby = page.getByRole("region", { name: "Salas e partidas" });
+  await lobby.getByRole("button", { name: "Criar sala", exact: true }).click();
+  const createDialog = page.getByRole("dialog", { name: "Configurar sala" });
+  await expect(createDialog.getByLabel("Nome da sala")).toBeVisible();
+  await expect(createDialog.getByRole("button", { name: "Criar sala", exact: true })).toBeEnabled();
+});
+
+test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitário", async ({ page, isMobile }) => {
+  upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Codenames" };
+  const options = { mode: "codenames", name: "Mesa de palavras" };
+  const people = [{ userId: id, username: "Admin", displayName: "Agente", avatarUrl: null, seat: 0 },
+    { userId: matchId, username: "Beto", displayName: "Mestre", avatarUrl: null, seat: 1 }];
+  const words = "Abajur Abelheira Abóbora Abraço Abrigo Açafrão Açaí Açude Adesivo Adulto Agulha Aipim Albatroz Alcachofra Alcaparra Aldeia Alecrim Alfazema Alfeneiro Algodão Aliança Almanaque Almofada Alpendre Alpinista".split(" ");
+  wordState = createBoard(words, people.map(person => ({ name: person.displayName, team: "secondary" })), 1, () => 0);
+  wordState = playBoard(wordState, 1, { game: "codenames", type: "word-master", claim: true }, 1);
+  wordState = playBoard(wordState, 1, { game: "codenames", type: "word-clue", turn: 1, clue: { word: "Cozinha", quantity: 2 } }, 1);
+  const ownWord = wordState.cards.find(card => card.identity === "secondary")!.word;
+  const common = { game: "codenames", rulesVersion: 1, capacity: 12, options, hostId: id, participants: people, development: true };
+  wordRoom = lobbySchema.parse({ ...common, id: matchId, code: "123456789ABC", status: "lobby", state: null, version: 2 });
+  wordBoard = gameMatchSchema.parse({ ...common, id: crypto.randomUUID(), code: "ABCDEF123456", status: "playing", state: projectBoard(wordState, 0), version: 3 });
+  await page.goto("/jogos/codenames");
+  const rooms = page.getByRole("region", { name: "Salas e partidas" });
+  await expect(rooms.getByText("Mesa de palavras")).toBeVisible();
+  await expect(rooms.getByRole("button", { name: "Encerrar sala", exact: true })).toBeVisible();
+  await expect(page.getByText("Em andamento", { exact: true })).toBeVisible();
+  await rooms.getByRole("button", { name: "Continuar", exact: true }).click();
+  const board = page.getByLabel("Tabuleiro", { exact: true });
+  await expect(board.locator("[data-word-card]")).toHaveCount(25);
+  const red = page.locator("[data-game-table-left-aside]").getByRole("region", { name: "Equipe Vermelha" });
+  const blue = page.locator("[data-game-table-aside]").getByRole("region", { name: "Equipe Azul" });
+  await expect(red).toBeVisible();
+  await expect(red).toHaveClass(/\bbg-brand\b/);
+  await expect(blue).toHaveClass(/\bbg-secondary\b/);
+  const ambient = page.locator("[data-codenames-ambient]");
+  await expect(ambient).toHaveAttribute("data-codenames-ambient", "secondary");
+  await expect(blue.getByRole("region", { name: "Agentes" }).getByRole("link", { name: "Agente" })).toBeVisible();
+  await expect(blue.getByRole("region", { name: "Mestres-espiões" }).getByRole("link", { name: "Mestre" })).toBeVisible();
+  await expect(blue.getByRole("button", { name: "Sair da equipe e assistir" })).toBeVisible();
+  if (!isMobile) {
+    const [left, center, right] = await Promise.all([red.boundingBox(), board.boundingBox(), blue.boundingBox()]);
+    expect(left!.x + left!.width).toBeLessThan(center!.x);
+    expect(center!.x + center!.width).toBeLessThan(right!.x);
+    await expect(board.locator("[data-word-card]").first().locator("[data-slot=card]")).toBeVisible();
+  }
+  await expect(board.locator('[data-identity="hidden"]')).toHaveCount(25);
+  const wordLabel = board.getByRole("button", { name: ownWord, exact: true }).locator("[data-word-label]");
+  await expect(wordLabel).toHaveCSS("text-transform", "uppercase");
+  await expect(wordLabel).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(page.getByText("Cozinha", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Encerrar turno" })).toBeDisabled();
+  await board.getByRole("button", { name: ownWord, exact: true }).click();
+  const marked = board.getByRole("button", { name: ownWord, exact: true });
+  await expect(marked).toHaveAttribute("aria-pressed", "true");
+  await expect(marked.locator("[data-slot=card] [data-slot=avatar]")).toBeVisible();
+  await page.getByRole("button", { name: `Confirmar ${ownWord}` }).click();
+  await expect(board.locator('[data-revealed="true"]')).toHaveCount(1);
+  const revealed = board.getByRole("button", { name: `${ownWord} · Equipe Azul` });
+  await expect(revealed).toBeVisible();
+  await expect(revealed.locator("[data-word-label]")).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(page.getByRole("button", { name: "Encerrar turno" })).toBeEnabled();
+  await page.getByRole("button", { name: "Encerrar turno" }).click();
+  await expect(ambient).toHaveAttribute("data-codenames-ambient", "brand");
+  if (isMobile) expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
+  await page.goto("/jogos/codenames?aba=palavras");
+  await expect(page.getByRole("link", { name: "Palavras" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("Girassol", { exact: true })).toBeVisible();
 });

@@ -5,6 +5,8 @@ import { soloOptionsSchema, soloActionSchema, soloViewSchema } from "./solo.js";
 import { loveOptionsSchema, loveActionSchema, loveViewSchema } from "./love-letter.js";
 import { spyfallOptionsSchema, spyfallActionSchema, spyfallViewSchema } from "./spyfall.js";
 
+import { codenamesActionSchema, codenamesOptionsSchema, codenamesViewSchema, type CodenamesAction } from "./codenames.js";
+
 export type SettingField = {
   key: string; label: string; ariaLabel?: string; badgeLabel?:string; badgeVariant?:"default"|"secondary";
   type: "select" | "switch";
@@ -26,6 +28,7 @@ export type GameDefinition = {
   developmentOnly: boolean; croins: boolean; replay: boolean; kickDuringPlay:boolean; media:GameMedia;
   ranked?: boolean;
   bots?: boolean;
+  continuous?: boolean;
   minPlayers: number; maxPlayers: (options:unknown)=>number;
   settings: SettingField[];
 };
@@ -113,17 +116,23 @@ export const gameDefinitions = {
       choices: coupReactionSecondsSchema.unwrap().options.map(value => ({ value, label: `${value} s` })),
     }],
   },
+  codenames: {
+    options: codenamesOptionsSchema, action: codenamesActionSchema, view: codenamesViewSchema,
+    defaults: { mode: "codenames", name: "Codenames" },
+    developmentOnly: true, continuous: true, croins: false, ranked: false, replay: true, kickDuringPlay: false, bots: false,
+    media: { card: true, turn: true }, minPlayers: 2, maxPlayers: () => 12, settings: [],
+  },
   dixit: socialDefinition("dixit"),
   "secret-hitler": socialDefinition("secret-hitler"),
 } satisfies Record<string,GameDefinition>;
 export const gameIdSchema=z.enum(Object.keys(gameDefinitions) as [keyof typeof gameDefinitions,...(keyof typeof gameDefinitions)[]]);
 export type GameId=z.infer<typeof gameIdSchema>;
-export const gameOptionsSchema=z.union([flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,spyfallOptionsSchema,socialOptionsSchema,coupOptionsSchema,investigationOptionsSchema]);
-export const gameActionSchema=z.union([flip7ActionSchema,loveActionSchema,soloActionSchema,spyfallActionSchema,socialActionSchema]);
+export const gameOptionsSchema=z.union([flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,spyfallOptionsSchema,socialOptionsSchema,coupOptionsSchema,investigationOptionsSchema,codenamesOptionsSchema]);
+export const gameActionSchema=z.union([flip7ActionSchema,loveActionSchema,soloActionSchema,spyfallActionSchema,socialActionSchema,codenamesActionSchema]);
 export type GameOptions=z.infer<typeof gameOptionsSchema>;
 export type GameAction=z.infer<typeof gameActionSchema>;
-export type GameEngineAction=GameAction|{type:"step"|"draw"|"stay"|"next"}|{type:"signal-expire"};
-export const gameViewSchema=z.union([flip7ViewSchema,loveViewSchema,soloViewSchema,spyfallViewSchema,socialViewSchema]);
+export type GameEngineAction=GameAction|{type:"step"|"draw"|"stay"|"next"}|{type:"signal-expire"}|{ type: "word-resolved"; seat: number; action: CodenamesAction; at: number; reclaim: number[] };
+export const gameViewSchema=z.union([flip7ViewSchema,loveViewSchema,soloViewSchema,spyfallViewSchema,socialViewSchema,codenamesViewSchema]);
 export const gameEventActionSchema=z.union([flip7EventActionSchema,loveActionSchema,soloActionSchema]);
 export type GameView=z.infer<typeof gameViewSchema>;
 export function gameDefinitionForVersion(game: GameId, rulesVersion: number): GameDefinition {

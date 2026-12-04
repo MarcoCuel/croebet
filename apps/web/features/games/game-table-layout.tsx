@@ -34,18 +34,21 @@ function SidebarPanel({
   label,
   pinned,
   className,
+  left = false,
 }: {
   children: ReactNode;
   label: string;
   pinned: boolean;
   className?: string;
+  left?: boolean;
 }) {
   return (
     <div
       className={cn(
         "group/panel transition-transform duration-300 ease-in-out motion-reduce:transition-none",
         // A faixa continua sob o ponteiro quando o painel volta para dentro da margem.
-        !pinned && "pr-(--page-gap) transform-[translateX(calc(100%-1.5rem))] hover:transform-none focus-within:transform-none",
+        !pinned && (left ? "transform-[translateX(calc(-100%+1.5rem))]" : "pr-(--page-gap) transform-[translateX(calc(100%-1.5rem))]"),
+        !pinned && "hover:transform-none focus-within:transform-none",
         className,
       )}
       tabIndex={pinned ? undefined : 0}
@@ -64,10 +67,12 @@ export function GameTableLayout({
   children,
   history,
   aside,
+  leftAside,
 }: {
   children: ReactNode;
   history: GameHistoryEntry[];
   aside: ReactNode;
+  leftAside?: ReactNode;
 }) {
   const id = useId();
   // A visibilidade escolhida continua valendo entre partidas e recarregamentos.
@@ -75,7 +80,7 @@ export function GameTableLayout({
   return (
     <GameSidebarContext.Provider
       value={{
-        id,
+        id: leftAside ? `${id} ${id}-left` : id,
         pinned,
         toggle: () => setPinned(!pinned),
       }}
@@ -88,16 +93,26 @@ export function GameTableLayout({
             "[--history-width:clamp(8rem,25cqi,14rem)]",
             "@3xl:transition-[grid-template-columns,gap] duration-300 ease-in-out motion-reduce:transition-none",
             pinned
-              ? "gap-4 @3xl:grid-cols-[minmax(0,1fr)_var(--history-width)]"
+              ? cn("gap-4", leftAside ? "@3xl:grid-cols-[var(--history-width)_minmax(0,1fr)_var(--history-width)]" : "@3xl:grid-cols-[minmax(0,1fr)_var(--history-width)]")
               : "gap-0 @3xl:grid-cols-[minmax(0,1fr)_0px]",
           )}
         >
           <div
-            className="min-w-0 px-0.5"
+            className={cn("min-w-0 px-0.5", leftAside && pinned && "@3xl:col-start-2 @3xl:row-start-1")}
             data-game-table-content
           >
             {children}
           </div>
+
+          {leftAside && <div id={`${id}-left`} data-game-table-left-aside className={cn(
+            "min-w-0",
+            pinned ? "@3xl:sticky @3xl:top-(--header-height) @3xl:col-start-1 @3xl:row-start-1"
+              : "pointer-events-none absolute top-0 left-0 z-10 w-[min(14rem,100%)] [&>*]:pointer-events-auto",
+          )}>
+            <SidebarPanel pinned={pinned} left label="Espiar equipe à esquerda">
+              <div className={cn(!pinned && panelInteraction)}>{leftAside}</div>
+            </SidebarPanel>
+          </div>}
 
           <div
             id={id}
@@ -111,14 +126,14 @@ export function GameTableLayout({
                 : "pointer-events-none absolute top-0 right-0 z-10 max-h-[calc(100dvh-var(--header-height)-1rem)] w-full max-w-[calc(14rem+var(--page-gap))] @3xl:w-[calc(var(--history-width)+var(--page-gap))] [&>*]:pointer-events-auto",
             )}
           >
-            <SidebarPanel pinned={pinned} label="Espiar jogadores" className="shrink-0">
+            {aside && <SidebarPanel pinned={pinned} label="Espiar jogadores" className="shrink-0">
               <div
                 className={cn(!pinned && "max-h-[calc((100dvh-var(--header-height)-1rem)*0.6)] overflow-y-auto overscroll-contain rounded-panel", !pinned && panelInteraction)}
                 data-lenis-prevent
               >
                 {aside}
               </div>
-            </SidebarPanel>
+            </SidebarPanel>}
 
             <SidebarPanel pinned={pinned} label="Espiar histórico" className="flex min-h-0">
               <div

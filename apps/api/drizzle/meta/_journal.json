@@ -435,6 +435,13 @@
       "when": 1796406095307,
       "tag": "0061_dixit_artwork_replacements",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796411839079,
+      "tag": "0062_codenames",
+      "breakpoints": true
     }
   ]
 }

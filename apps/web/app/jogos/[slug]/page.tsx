@@ -1,3 +1,7 @@
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { LobbyScreen } from "@/features/games/lobby";
+import { CodenamesRoom, CodenamesWords } from "@/features/games/codenames/rooms";
 import { getInitialSession } from "@/features/auth/server-session";
 import { GameSession } from "@/features/games/game-session";
 import { gameUrl } from "@/features/games/game-url";
@@ -15,7 +19,7 @@ import { getPublicGames } from "@/features/games/server-games";
 import { getGameRankings } from "@/features/rankings/server-rankings";
 import { ManagementUnavailable } from "@/features/admin/management-shared";
 
-type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ partida?: string; teste?: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ partida?: string; teste?: string; aba?: string }> };
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { slug } = await params;
   const data = await getPublicGames(slug);
@@ -40,6 +44,21 @@ export default async function Game({ params, searchParams }: Props) {
   }
   const data = await getPublicGames(slug);
   const moduleId = data?.items[0]?.moduleId ?? slug;
+  if (moduleId === "codenames" && data?.items[0]) {
+    const game = data.items[0];
+    const words = query.aba === "palavras";
+    if (query.partida && !words) return <PageShell><CodenamesRoom key={query.partida} game={game} code={query.partida} /></PageShell>;
+    const base = gameUrl(game.slug);
+    const initial = await getInitialMatches(undefined, "codenames");
+    return <PageShell>
+      <LobbyScreen key={words ? "words" : "rooms"} game={game} initial={initial} development
+        navigation={<nav className="flex gap-1" aria-label="Codenames">
+          <Button size="sm" variant={words ? "ghost" : "secondary"} asChild><Link href={base} aria-current={words ? undefined : "page"}>Salas</Link></Button>
+          <Button size="sm" variant={words ? "secondary" : "ghost"} asChild><Link href={`${base}?aba=palavras`} aria-current={words ? "page" : undefined}>Palavras</Link></Button>
+        </nav>}
+        secondaryContent={words ? <CodenamesWords /> : undefined} />
+    </PageShell>;
+  }
   const definition=getGameDefinition(moduleId);
   const registered=gameIdSchema.safeParse(moduleId);
   const loadInitial=registered.success?gameServerLoaders[registered.data]:undefined;
