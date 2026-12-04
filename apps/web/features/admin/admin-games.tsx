@@ -41,8 +41,13 @@ export function AdminGames({ games }: { games: GameRecord[] }) {
         </li>)}
       </ul> : <EmptyState title="Nenhum jogo encontrado." />}
     </Card>
-    <Button asChild variant="secondary" className="p-6 pt-16 justify-start">
-      <Link href="/admin/jogos/laboratorio">Laboratório 3D</Link>
-    </Button>
+    <div className="grid grid-cols-2 gap-2 sm:gap-4">
+      <Button asChild variant="secondary" className="justify-start px-3 pt-12 pb-4 sm:px-6 sm:pt-16 sm:pb-6">
+        <Link href="/admin/jogos/laboratorio">Laboratório 3D</Link>
+      </Button>
+      <Button asChild variant="secondary" className="justify-start px-3 pt-12 pb-4 sm:px-6 sm:pt-16 sm:pb-6">
+        <Link href="/admin/jogos/laboratorio-2d">Laboratório 2D</Link>
+      </Button>
+    </div>
   </div>;
 }

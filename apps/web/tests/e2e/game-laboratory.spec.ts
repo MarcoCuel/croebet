@@ -8,6 +8,11 @@ let closeApi: (() => Promise<void>) | undefined;
 test.beforeAll(async () => { closeApi = await startPublicApi(() => role ? { id: "93089d02-0b34-4b78-9d3e-f2679c190b5b", username: "Tonho", displayName: "Tonho", role } : null, async (request, response) => {
   const path = new URL(request.url!, "http://fixture").pathname;
   if (path === "/api/v1/auth/csrf") { response.setHeader("Content-Type", "application/json"); response.end(JSON.stringify({ token: "test-csrf" })); return true; }
+  if (path === "/api/v1/admin/games") {
+    response.setHeader("Content-Type", "application/json");
+    response.end(JSON.stringify({ items: [] }));
+    return true;
+  }
   if (path !== "/api/v1/admin/table-visual-settings") return false;
   response.setHeader("Content-Type", "application/json");
   if (request.method === "PATCH") {
@@ -34,6 +39,55 @@ async function openDeckMenu(page: import("@playwright/test").Page) {
   const count = page.getByTestId("laboratory-scene").getByRole("button", { name: "Comprar carta", exact: true });
   await count.focus(); await count.press("Shift+F10");
 }
+
+test("Laboratório 2D alterna a visão e configura as mesas dos três jogos", async ({ page }) => {
+  await page.goto("/admin/jogos");
+  await expect(page.getByRole("link", { name: "Laboratório 3D" })).toBeVisible();
+  await page.getByRole("link", { name: "Laboratório 2D" }).click();
+  await expect(page).toHaveURL("/admin/jogos/laboratorio-2d");
+
+  const playfield = page.locator("[data-table-playfield]");
+  const coupSeats = playfield.locator("[data-table-seat]");
+  await expect(coupSeats).toHaveCount(4);
+  expect(await coupSeats.evaluateAll(seats => seats.map(seat => {
+    const style = seat.closest("li")!.style;
+    return [style.gridRowStart, style.gridColumnStart];
+  }))).toEqual([["2", "1"], ["1", "5"], ["2", "9"], ["3", "5"]]);
+  await expect(page.getByRole("region", { name: "Sua mão" })).toHaveCount(0);
+
+  await page.getByLabel("Visão").selectOption("player");
+  await page.getByLabel("Sua vaga").selectOption("2");
+  await page.getByLabel("Vez de jogar").selectOption("2");
+  await page.getByLabel("Cartas na sua mão").selectOption("3");
+  await expect(coupSeats).toHaveCount(3);
+  const own = page.getByRole("region", { name: "Sua mão" });
+  await expect(own.getByRole("group", { name: "Jogador Jogador 3" })).toHaveAttribute("aria-current", "true");
+  await expect(own.locator("[data-coup-hidden]")).toHaveCount(3);
+
+  await page.getByLabel("Jogo", { exact: true }).selectOption("solo");
+  await page.getByLabel("Jogadores", { exact: true }).selectOption("10");
+  await page.getByLabel("Cartas por adversário").selectOption("5");
+  await page.getByLabel("Cartas no baralho").fill("42");
+  await page.getByLabel("Mostrar carta no descarte").check();
+  await expect(page.getByTestId("solo-table-scene")).toHaveAttribute("data-discard-count", "1");
+  await expect(playfield.locator("[data-table-seat]")).toHaveCount(9);
+  await expect(playfield.locator('[data-table-anchor="hand:0"] [data-table-hidden]')).toHaveCount(5);
+  await expect(playfield.locator("[data-table-deck-count]")).toHaveText("42");
+
+  await page.getByLabel("Jogo", { exact: true }).selectOption("love-letter");
+  await expect(page.getByLabel("Jogadores", { exact: true })).toHaveValue("6");
+  await expect(page.getByTestId("love-table-scene")).toBeVisible();
+  await page.getByRole("button", { name: "Reiniciar cenário" }).click();
+  await expect(page.getByLabel("Visão")).toHaveValue("spectator");
+  await expect(playfield.locator("[data-table-seat]")).toHaveCount(4);
+});
+
+test("Laboratório 2D exige acesso administrativo", async ({ page }) => {
+  role = "user";
+  await page.goto("/admin/jogos/laboratorio-2d");
+  await expect(page.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cenário da mesa 2D" })).toHaveCount(0);
+});
 
 test("hover dos oponentes recalcula a curvatura junto com a ampliação", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });

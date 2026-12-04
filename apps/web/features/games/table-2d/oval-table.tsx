@@ -33,15 +33,14 @@ export function OvalTable({ count, localSeat, live, center, centerSpace, seat, s
         lastRow === 4 && "@[47rem]/table-oval:grid-rows-[repeat(4,minmax(0,1fr))]",
       ],
       "max-sm:gap-y-3 max-sm:pt-6 max-sm:pb-12",
-      spectator && "max-sm:pt-12",
+      spectator && "max-sm:pb-6",
+      live && spectator && !expanded && "@[47rem]/table-oval:pb-0",
       live ? "max-sm:min-h-[calc(100dvh-var(--header-height)-7.5rem)]" : "max-sm:min-h-[calc(3.5rem+85cqi)]",
     )}>
       <TableCenter {...surfaceData} data-table-surface className={cn(
-        "pointer-events-none",
+        "pointer-events-none bottom-0 top-[8%] my-auto max-h-[min(74cqi,18rem)] @[47rem]/table-oval:top-[22%] @[47rem]/table-oval:max-h-none",
         expanded ? "inset-x-[10%]" : "inset-x-[15%]",
-        spectator ? "inset-y-[12%]"
-          : "bottom-0 top-[8%] my-auto max-h-[min(74cqi,18rem)] @[47rem]/table-oval:top-[22%] @[47rem]/table-oval:max-h-none max-sm:top-14 max-sm:my-0 max-sm:max-h-none",
-        "max-sm:[--table-card-width:clamp(2rem,10cqi,2.75rem)]",
+        "max-sm:top-14 max-sm:my-0 max-sm:max-h-none max-sm:[--table-card-width:clamp(2rem,10cqi,2.75rem)]",
       )}>{center}</TableCenter>
       <TableSeats>
         {seats.map(({ seat: id, row, column, style }) => {
@@ -54,6 +53,8 @@ export function OvalTable({ count, localSeat, live, center, centerSpace, seat, s
             expanded && "sm:[--table-card-width:clamp(2.25rem,min(8cqi,calc((100dvh-28rem)/6)),4.75rem)]",
             !spectator && !expanded && row === 1 && "sm:translate-y-5 @[47rem]/table-oval:translate-y-0",
             !spectator && count === 4 && row === 2 && "sm:-translate-y-3 @[47rem]/table-oval:-translate-y-8",
+            // Usa a margem sob a mesa que abriga a mão local na visão de jogador.
+            live && spectator && !expanded && row === lastRow && "@[47rem]/table-oval:-mb-16",
             insetSeat && column === 1 && "translate-x-0.5 @[30rem]/table-oval:translate-x-3 @[47rem]/table-oval:translate-x-[15%]",
             insetSeat && column === 9 && "-translate-x-0.5 @[30rem]/table-oval:-translate-x-3 @[47rem]/table-oval:-translate-x-[15%]",
           )}>{seat(id, expanded)}</li>;

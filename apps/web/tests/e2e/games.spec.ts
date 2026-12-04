@@ -3116,25 +3116,33 @@ test("Coup: quem assiste vê um jogador em cada lado da mesa de quatro vagas", a
   const code = "ABCDEF654321";
   upcoming = { ...game, moduleId: gameId, slug: gameId, name: "Coup" };
 
+  if (!test.info().project.use.isMobile) await page.setViewportSize({ width: 1900, height: 840 });
+  const table = page.getByRole("region", { name: "Mesa de influências" });
+  const deck = table.locator("[data-coup-deck]");
+  const felt = table.locator("[data-coup-surface]");
+  const seats = table.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem");
+
   for (const onlyBots of [true, false]) {
     const setup = Array.from({ length: 4 }, (_, seat) => ({
       name: `Jogador ${seat + 1}`, kind: onlyBots || seat !== 0 ? "normal" as const : "human" as const,
     }));
     const hostId = onlyBots ? id : matchId;
+    const state = driver.create({ setup, options }, setup[0].name);
+    const projection = socialViewSchema.parse(driver.project(state));
+    projection.coup!.pending = { action: "Golpe", actor: 3, target: 1 };
     loveRoom = gameRoomSchema.parse({
       id: matchId, code, game: gameId, rulesVersion: driver.rulesVersion, version: 2,
       capacity: setup.length, options, hostId, development: onlyBots, status: "playing",
       bots: onlyBots ? 4 : 3, onlyBots,
       participants: onlyBots ? [] : [{ userId: hostId, username: "Jogador", displayName: setup[0].name, avatarUrl: null, seat: 0 }],
-      state: driver.project(driver.create({ setup, options }, setup[0].name)),
+      state: projection,
     });
 
     await page.goto(`/jogos/${gameId}?partida=${code}${onlyBots ? "&teste=1" : ""}`);
-    const table = page.getByRole("region", { name: "Mesa de influências" });
-    const seats = table.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem");
     await expect(seats).toHaveCount(4);
     await expect(table.getByRole("region", { name: "Sua mão" })).toHaveCount(0);
-    const surface = (await table.locator("[data-coup-surface]").boundingBox())!;
+    const surface = (await felt.boundingBox())!;
+    const deckBox = (await deck.boundingBox())!;
     const centerX = surface.x + surface.width / 2;
     const centerY = surface.y + surface.height / 2;
     const [left, top, right, bottom] = await Promise.all(
@@ -3149,6 +3157,26 @@ test("Coup: quem assiste vê um jogador em cada lado da mesa de quatro vagas", a
     expect(top.y + top.height).toBeLessThan(centerY);
     expect(bottom.y).toBeGreaterThan(centerY);
     expect(top.x).toBeCloseTo(bottom.x, 0);
+    if (!test.info().project.use.isMobile) {
+      const speech = seats.nth(3).locator('[aria-live="polite"] > div');
+      await expect(speech).toContainText("Eu dou um golpe");
+      expect((await speech.boundingBox())!.y).toBeGreaterThan(deckBox.y + deckBox.height);
+    }
+
+    const playerSetup = [{ ...setup[0], kind: "human" as const }, ...setup.slice(1)];
+    const playerState = driver.create({ setup: playerSetup, options }, setup[0].name);
+    loveRoom = gameRoomSchema.parse({
+      ...loveRoom, hostId: id, development: false, bots: 3, onlyBots: false,
+      participants: [{ userId: id, username: "Admin", displayName: setup[0].name, avatarUrl: null, seat: 0 }],
+      state: driver.projectFor(playerState, 0),
+    });
+    await page.goto(`/jogos/${gameId}?partida=${code}`);
+    await expect(table.getByRole("region", { name: "Sua mão" })).toBeVisible();
+    const playerSurface = (await felt.boundingBox())!;
+    const playerDeck = (await deck.boundingBox())!;
+    expect(playerSurface.y).toBeCloseTo(surface.y, 0);
+    expect(playerSurface.height).toBeCloseTo(surface.height, 0);
+    expect(playerDeck.y).toBeCloseTo(deckBox.y, 0);
   }
 });
 

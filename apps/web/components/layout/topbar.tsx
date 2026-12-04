@@ -97,6 +97,8 @@ export function Topbar({
           ? pathname.endsWith("/nova") ? "Nova página" : "Editar página"
         : pathname === "/admin/jogos/laboratorio"
           ? "Laboratório de jogos"
+        : pathname === "/admin/jogos/laboratorio-2d"
+          ? "Laboratório 2D"
         : pathname === "/admin/jogos/laboratorio/love-letter"
           ? "Cartas do Love Letter"
         : pathname.startsWith("/admin/jogos/")
