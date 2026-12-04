@@ -3906,6 +3906,13 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   await expect(cards).toHaveCount(0);
   await expect(waiting).toContainText("Ana");
   await expect(waiting).toContainText("está preparando a pista");
+  await expect(expandHand).toHaveAttribute("aria-expanded", "false");
+  await expect(expandHand).toBeInViewport();
+  await expect(hand).toHaveCount(0);
+  await expandHand.click();
+  await expect(hand.getByRole("listitem")).toHaveCount(6);
+  await expect(hand).toBeInViewport();
+  await collapseHand.click();
   await expect(hand).toHaveCount(0);
   await expect.poll(() => gameCommands.length).toBe(3);
 

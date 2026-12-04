@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, ChevronDown, ChevronUp, Expand, Maximize2, Trophy, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Maximize2, Trophy, X } from "lucide-react";
 import { useCallback, useId, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode, type Ref } from "react";
 import { dixitTargetScore, type DixitTable as TableView, type SocialView } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
@@ -185,7 +185,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   const hasHand = table.hand.length > 0;
   const choosingHand = hasChoices && !gallery && hasHand;
   const storytellerWaiting = state.phase === "submit" && ownSeat === table.storyteller;
-  const showHandDock = hasHand && !choosingHand && !gallery && !preparingNext && !storytellerWaiting;
+  const showHandDock = hasHand && !choosingHand && !gallery && !storytellerWaiting;
   const waitingForClue = preparing && !choosingHand;
   const largeHand = choosingHand || waitingForClue;
   const required = state.phase === "submit" && state.players.length === 3 ? 2 : 1;
@@ -220,6 +220,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   function openNextRound() {
     setSelected([]);
     setClue("");
+    setHandOpen(false);
     setNextRoundOpen(true);
   }
 
