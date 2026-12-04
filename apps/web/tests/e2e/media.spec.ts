@@ -45,6 +45,11 @@ function respond(path: string, method = "GET", body: Record<string, unknown> = {
     }
     return { status: 200, data: folders };
   }
+  if (path.startsWith("/api/v1/admin/media/folders/") && method === "PATCH") {
+    const id = path.split("/").at(-1);
+    folders = folders.map(folder => folder.id === id ? { ...folder, name: String(body.name), parentId: body.parentId as string | null } : folder);
+    return { status: 200, data: folders.find(folder => folder.id === id) };
+  }
   if (path === "/api/v1/admin/media/location" && method === "PATCH") {
     const ids = body.ids as string[];
     items = items.map(item => ids.includes(item.id) ? { ...item, folderId: body.folderId as string | null } : item);
@@ -93,7 +98,7 @@ test.beforeEach(async ({ page, context }) => {
 });
 test("biblioteca envia, edita e informa a desvinculação antes de excluir imagens", async ({ page }) => {
   await page.goto("/admin/midia");
-  await expect(page.getByText("Nenhuma imagem enviada.")).toBeVisible();
+  await expect(page.getByText("Nenhuma mídia enviada.")).toBeVisible();
   await page.getByLabel("Enviar imagens", { exact: true }).setInputFiles({ name: "capa.png", mimeType: "image/png", buffer: png });
   await expect(page.getByLabel("Título")).toBeVisible();
   await page.getByLabel("Título").fill("Capa do jogo");
@@ -110,13 +115,13 @@ test("biblioteca envia, edita e informa a desvinculação antes de excluir image
   await expect(page.getByRole("checkbox", { name: "Selecionar capa.png" })).toBeVisible();
   await page.getByRole("button", { name: "Excluir imagem", exact: true }).click();
   await page.getByRole("button", { name: "Confirmar exclusão" }).click();
-  await expect(page.getByText("Nenhuma imagem enviada.")).toBeVisible();
+  await expect(page.getByText("Nenhuma mídia enviada.")).toBeVisible();
 });
 
 test("biblioteca carrega mais imagens ao se aproximar do fim e mantém a seleção", async ({ page }) => {
   items = [...fullGallery, extraImage];
   await page.goto("/admin/midia");
-  const gallery = page.getByRole("region", { name: "Grade de imagens" });
+  const gallery = page.getByRole("region", { name: "Grade de mídia" });
   const choices = gallery.getByRole("checkbox");
   await expect(choices).toHaveCount(24);
   await choices.first().check();
@@ -151,7 +156,7 @@ test("seletor carrega pela rolagem interna e permite repetir um lote que falhou"
   await page.goto("/admin/jogos/novo");
   await page.getByRole("button", { name: "Selecionar imagem", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "Selecionar imagem", exact: true });
-  const gallery = dialog.getByRole("region", { name: "Grade de imagens" });
+  const gallery = dialog.getByRole("region", { name: "Grade de mídia" });
   const choices = gallery.getByRole("checkbox");
   await expect(choices).toHaveCount(24);
   expect(nextRequests).toBe(0);
@@ -170,7 +175,7 @@ test("busca ocupa a linha e o aviso de envio acompanha a área visível da bibli
   await page.goto("/admin/midia");
   const search = page.getByRole("searchbox", { name: "Buscar imagens" });
   const upload = page.getByRole("button", { name: "Enviar imagens" });
-  const gallery = page.getByRole("region", { name: "Grade de imagens" });
+  const gallery = page.getByRole("region", { name: "Grade de mídia" });
   await expect(gallery.getByRole("checkbox").last()).toBeAttached();
   const searchBounds = (await search.boundingBox())!;
   const uploadBounds = (await upload.boundingBox())!;
@@ -202,8 +207,7 @@ test("cria subpasta, seleciona por arraste, move imagens e envia ao destino aber
   items = fullGallery.slice(0, 2);
   const paths = items.map(item => item.url);
   await page.goto("/admin/midia");
-  const gallery = page.getByRole("region", { name: "Grade de imagens" });
-  const folderRow = page.getByRole("navigation", { name: "Pastas neste local" });
+  const gallery = page.getByRole("region", { name: "Grade de mídia" });
   const sidebar = page.getByRole("navigation", { name: "Seções do admin" });
   await expect(sidebar.getByRole("link", { name: "Mídia", exact: true })).toBeVisible();
   await expect(sidebar.getByRole("button")).toHaveCount(0);
@@ -211,7 +215,7 @@ test("cria subpasta, seleciona por arraste, move imagens e envia ao destino aber
   await expect(search).toBeVisible();
   const rootSearch = (await search.boundingBox())!;
   async function createFolder(name: string) {
-    await folderRow.getByRole("button", { name: "Nova pasta", exact: true }).click();
+    await page.getByRole("button", { name: "Nova pasta", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Nova pasta" });
     await dialog.getByLabel("Nome da pasta").fill(name);
     await dialog.getByRole("button", { name: "Criar pasta" }).click();
@@ -282,10 +286,48 @@ test("cria subpasta, seleciona por arraste, move imagens e envia ao destino aber
   await expect(picker.getByRole("checkbox", { name: "Selecionar carta-nova.png" })).toBeVisible();
 });
 
+test("abre subpastas na grade e move a pasta pelo checkbox sem abri-la", async ({ page }) => {
+  const cards = { id: randomUUID(), name: "Cards", parentId: null };
+  const dixit = { id: randomUUID(), name: "Dixit", parentId: cards.id };
+  const archive = { id: randomUUID(), name: "Arquivo", parentId: null };
+  folders = [archive, cards, dixit];
+  items = [{ ...item, folderId: cards.id }, { ...extraImage, folderId: dixit.id }];
+
+  await page.goto("/admin/midia");
+  const gallery = page.getByRole("region", { name: "Grade de mídia" });
+  const breadcrumbs = page.getByRole("navigation", { name: "Localização na biblioteca" });
+  await gallery.getByRole("button", { name: "Cards", exact: true }).click();
+  const subfolder = gallery.getByRole("button", { name: "Dixit", exact: true });
+  await expect(subfolder).toBeVisible();
+  await expect(gallery.getByRole("checkbox", { name: "Selecionar capa.png" })).toBeVisible();
+  await expect(gallery.getByRole("checkbox", { name: "Selecionar segunda-pagina.png" })).toBeHidden();
+  await subfolder.click();
+  await expect(breadcrumbs.getByText("Dixit", { exact: true })).toHaveAttribute("aria-current", "location");
+  await expect(gallery.getByRole("checkbox", { name: "Selecionar segunda-pagina.png" })).toBeVisible();
+  await breadcrumbs.getByRole("button", { name: "Cards", exact: true }).click();
+
+  const checkbox = gallery.getByRole("checkbox", { name: "Selecionar pasta Dixit" });
+  await checkbox.check();
+  await expect(checkbox).toBeChecked();
+  await expect(breadcrumbs.getByText("Cards", { exact: true })).toHaveAttribute("aria-current", "location");
+  const selection = page.getByRole("group", { name: "Seleção de mídia" });
+  await selection.getByRole("button", { name: "Ações da seleção" }).click();
+  await page.getByRole("menuitem", { name: "Mover para…" }).click();
+  const move = page.getByRole("dialog", { name: "Mover pasta" });
+  await move.getByRole("button", { name: "Arquivo", exact: true }).click();
+  await move.getByRole("button", { name: "Mover", exact: true }).click();
+  await expect(move).toBeHidden();
+  await expect(subfolder).toBeHidden();
+  await breadcrumbs.getByRole("button", { name: "Todas as imagens" }).click();
+  await gallery.getByRole("button", { name: "Arquivo", exact: true }).click();
+  await subfolder.click();
+  await expect(gallery.getByRole("checkbox", { name: "Selecionar segunda-pagina.png" })).toBeVisible();
+});
+
 test("usa a barra inferior para limpar e excluir uma seleção feita com Shift", async ({ page }) => {
   items = fullGallery.slice(0, 5);
   await page.goto("/admin/midia");
-  const gallery = page.getByRole("region", { name: "Grade de imagens" });
+  const gallery = page.getByRole("region", { name: "Grade de mídia" });
   const choices = gallery.getByRole("checkbox");
   await expect(choices).toHaveCount(5);
 
@@ -371,7 +413,7 @@ test("mantém os detalhes acessíveis enquanto a grade do seletor rola", async (
   await page.goto("/admin/jogos/novo");
   await page.getByRole("button", { name: "Selecionar imagem", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "Selecionar imagem", exact: true });
-  const gallery = dialog.getByRole("region", { name: "Grade de imagens" });
+  const gallery = dialog.getByRole("region", { name: "Grade de mídia" });
   const details = dialog.getByRole("complementary", { name: "Detalhes da mídia" });
   const useImage = details.getByRole("button", { name: "Usar imagem" });
 
@@ -403,7 +445,7 @@ test("mantém os detalhes acessíveis enquanto a grade do seletor rola", async (
 test("biblioteca mantém os detalhes ao alcance durante a rolagem da página", async ({ page }, testInfo) => {
   items = fullGallery;
   await page.goto("/admin/midia");
-  const gallery = page.getByRole("region", { name: "Grade de imagens" });
+  const gallery = page.getByRole("region", { name: "Grade de mídia" });
   const details = page.getByRole("complementary", { name: "Detalhes da mídia" });
   await gallery.getByRole("checkbox", { name: "Selecionar capa.png" }).click();
   if (testInfo.project.name === "desktop") {
