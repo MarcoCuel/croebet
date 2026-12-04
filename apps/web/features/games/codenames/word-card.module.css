@@ -1,0 +1,88 @@
+.card {
+  min-height: clamp(3.75rem, 16cqi, 5.5rem);
+  animation: deal 320ms both;
+  animation-delay: calc(var(--cell-index) * 13ms);
+}
+
+@container (min-width: 34rem) {
+  .card {
+    min-height: clamp(4.25rem, calc((100dvh - var(--header-height, 4rem) - 12rem) / 5), 11rem);
+  }
+}
+
+.face {
+  background-image: linear-gradient(145deg, rgb(255 255 255 / 10%), transparent 56%, rgb(0 0 0 / 18%));
+  box-shadow: var(--inset-shadow-flip-card);
+  transition: background-color 210ms, color 210ms, border-color 210ms, translate 170ms;
+}
+
+.face::before {
+  position: absolute;
+  inset: clamp(.16rem, .65cqi, .45rem);
+  border: 1px solid rgb(255 255 255 / 28%);
+  border-radius: calc(var(--radius-panel) - .15rem);
+  content: "";
+  pointer-events: none;
+}
+
+.word {
+  position: relative;
+  grid-row: 2;
+  width: 100%;
+  min-width: 0;
+  padding: .23em .16em;
+  border-radius: .35rem;
+  background: rgb(10 12 18 / 80%);
+  color: #fff;
+  font-size: clamp(.68rem, 2.95cqi, 1.75rem);
+  font-weight: 800;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.word[data-long-word] {
+  font-size: clamp(.63rem, 2.3cqi, 1.35rem);
+}
+
+.card:enabled:hover .face {
+  translate: 0 -2px;
+}
+
+.card[data-revealed="true"] .face {
+  animation: flip 420ms both;
+}
+
+.card[data-revealed="false"][data-identity]:not([data-identity="hidden"]) .face {
+  animation: finish 340ms both;
+  animation-delay: calc(var(--cell-index) * 17ms);
+}
+
+.card[data-revealed="true"][data-identity="assassin"] .face {
+  animation: flip 420ms both, alarm 520ms 310ms ease-out;
+}
+
+@keyframes deal {
+  from { opacity: 0; translate: 0 .7rem; scale: .95; }
+}
+
+@keyframes flip {
+  from { transform: rotateY(-78deg); }
+  to { transform: rotateY(0); }
+}
+
+@keyframes finish {
+  from { filter: saturate(0); }
+}
+
+@keyframes alarm {
+  45% { scale: 1.07; filter: brightness(1.25); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card, .card .face {
+    animation: none !important;
+    transition: none;
+  }
+}

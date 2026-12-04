@@ -10,7 +10,7 @@ import { managementRequest } from "@/features/admin/management-api";
 import { ProfileAvatar } from "@/features/profile/profile-link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ContinuousBoardStart } from "../continuous-board-start";
+import { ContinuousBoardStart } from "./continuous-board-start";
 import { GameOverview } from "../lobby-aside";
 import { GameReplay } from "../game-replay";
 import { MatchResult } from "../match-result";

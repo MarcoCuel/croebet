@@ -52,7 +52,7 @@ import { useRoomLive } from "./use-room-live";
 import { InvitePlayers } from "./invite-players";
 import { KickPlayer } from "./kick-player";
 import { LobbyAside } from "./lobby-aside";
-import { ContinuousBoardStart } from "./continuous-board-start";
+import { ContinuousBoardStart } from "./codenames/continuous-board-start";
 import { LobbyCreateDialog } from "./lobby-create";
 import { playerName, playerProfile } from "./player-name";
 import {
