@@ -10,16 +10,17 @@ const setupContent = z.object({
 });
 const contentSchema = setupContent.extend({
   words: z.array(communityWordSchema).min(25),
+  masters: z.array(z.boolean()).default([]),
   teams: z.array(z.enum(["brand", "secondary"]).nullable()).default([]),
 });
-const leaseGraceMs = 45_000;
 
 export const codenamesDriver: MatchDriver<GameView, GameEngineAction> = {
   rulesVersion: 1,
   snapshotOnly: true,
   deferredAutomaticMs: 100,
   async prepareSetup(client, setup) {
-    const { selectedTeams, ...settings } = setupContent.extend({
+    const { selectedTeams, selectedMasters, ...settings } = setupContent.extend({
+      selectedMasters: z.array(z.boolean()).optional(),
       selectedTeams: z.array(codenamesTeamSchema.nullable().optional()).optional(),
     }).parse(setup.content ?? {});
     const previous = setup.previous ? parseBoard(setup.previous.state) : null;
@@ -28,16 +29,21 @@ export const codenamesDriver: MatchDriver<GameView, GameEngineAction> = {
       const seat = setup.previous?.seats[index];
       return selected !== undefined ? selected : seat == null ? null : previous?.players[seat]?.team ?? null;
     });
+    const masters = teams.map((team, index) => !!team && (selectedMasters?.[index] ?? false));
+    for (const team of codenamesTeamSchema.options) {
+      if (teams.filter((selected, index) => selected === team && masters[index]).length > settings.masterSlots)
+        throw new SetupUnavailable("MASTER_SLOTS_OCCUPIED", "O limite precisa acomodar os mestres-espiões já escolhidos.");
+    }
     const { rows } = await client.query<{ word: string }>(
       "select word from codenames_words where active order by (normalized=any($1::text[])), random() limit 25",
       [previous?.cards.map(card => normalizeWord(card.word)) ?? []],
     );
     if (rows.length < 25) throw new SetupUnavailable("NOT_ENOUGH_WORDS", "São necessárias 25 palavras aprovadas para abrir um tabuleiro.");
-    return { ...setup, content: { ...settings, teams, words: rows.map(row => row.word) } };
+    return { ...setup, content: { ...settings, teams, masters, words: rows.map(row => row.word) } };
   },
   create(setup) {
-    const { words, masterSlots, guessSeconds, teams } = contentSchema.parse(setup.content);
-    return createBoard(words, setup.setup.map((person, seat) => ({ name: person.name, team: teams[seat] ?? null })), masterSlots, undefined, guessSeconds);
+    const { words, masterSlots, guessSeconds, teams, masters } = contentSchema.parse(setup.content);
+    return createBoard(words, setup.setup.map((person, seat) => ({ name: person.name, team: teams[seat] ?? null, master: masters[seat] })), masterSlots, undefined, guessSeconds);
   },
   parse: parseBoard,
   project: state => projectBoard(state as State, null),
@@ -60,31 +66,14 @@ export const codenamesDriver: MatchDriver<GameView, GameEngineAction> = {
   concurrentActions: action => "game" in action && action.game === "codenames" &&
     ["word-clue", "word-signal", "word-guess", "word-pass"].includes(action.type),
   authorize: (state, seat, action) => "game" in action && action.game === "codenames" && authorizeBoard(state as State, seat, action),
-  async prepareCommand(client, roomId, state, seat, action) {
+  async prepareCommand(client, _roomId, _state, seat, action) {
     if (!("game" in action) || action.game !== "codenames") throw Error("ILLEGAL_ACTION");
     const { rows: [clock] } = await client.query<{ now: string }>("select floor(extract(epoch from clock_timestamp()) * 1000)::bigint as now");
-    const at = Number(clock.now);
-    let reclaim: number[] = [];
-    if (action.type === "word-master" && action.claim) {
-      const board = state as State;
-      const team = board.players[seat].team;
-      if (board.players.filter(person => person.master && person.team === team).length >= board.masterSlots) {
-        const offline = await client.query<{ seat: number }>(`select p.seat from game_match_players p
-          join game_matches board on board.id=p.match_id
-          where p.match_id=$1 and not exists(select 1 from match_presence live
-            where live.match_id=board.continuous_room_id and live.user_id=p.user_id and live.expires_at>clock_timestamp())
-          order by p.seat`, [roomId]);
-        reclaim = offline.rows.flatMap(({ seat: candidate }) => {
-          const person = board.players[candidate];
-          return person?.master && person.team === team && person.grantedAt !== null && person.grantedAt + leaseGraceMs <= at ? [candidate] : [];
-        }).slice(0, 1);
-      }
-    }
-    return { type: "word-resolved", seat, action, at, reclaim };
+    return { type: "word-resolved", seat, action, at: Number(clock.now) };
   },
   apply(state, action) {
     if (action.type === "word-timeout") return expireGuesses(state as State, action.at);
-    if (action.type === "word-resolved") return playBoard(state as State, action.seat, action.action, action.at, action.reclaim);
+    if (action.type === "word-resolved") return playBoard(state as State, action.seat, action.action, action.at);
     return state;
   },
   transient: action => action.type === "word-resolved" && action.action.type === "word-signal",

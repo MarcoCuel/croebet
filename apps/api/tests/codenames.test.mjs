@@ -44,12 +44,12 @@ test("a próxima rodada usa as equipes escolhidas na sala e preserva as demais",
   const prepared = await codenamesDriver.prepareSetup(client, {
     options,
     setup: roster.map(person => ({ kind: "human", name: person.name })),
-    content: { selectedTeams: ["brand", null, undefined] },
+    content: { selectedTeams: ["brand", null, undefined], selectedMasters: [true, false, false] },
     previous: { state: previous, seats: [0, 1, 2] },
   });
   const next = codenamesDriver.create(prepared);
   assert.deepEqual(next.players.map(person => person.team), ["brand", null, "brand"]);
-  assert.ok(next.players.every(person => !person.master && !person.exposed));
+  assert.deepEqual(next.players.map(({ master, exposed }) => [master, exposed]), [[true, true], [false, false], [false, false]]);
   assert.equal(createMatchSchema.safeParse({
     requestId: "a64001ad-cca7-4597-b9ab-01f76022b1c6", game, capacity: 12, development: true,
     options: { ...options, teamChoices: { "a64001ad-cca7-4597-b9ab-01f76022b1c6": "brand" } },
@@ -136,7 +136,7 @@ test("vitória por equipe e derrota instantânea com a carta assassina", () => {
   assert.equal(guess(opponentNearlyWon, indexOf(opponentNearlyWon, "brand")).winner, "brand");
 });
 
-test("apenas mestres ativos veem o mapa; entrar, sair e trocar de equipe não apagam exposição", () => {
+test("mestres ficam fixos até saírem e não voltam como agentes no mesmo tabuleiro", () => {
   const state = claim(setup());
   const full = play(state, 1, { type: "word-master", claim: true });
   assert.equal(full, state);
@@ -147,20 +147,19 @@ test("apenas mestres ativos veem o mapa; entrar, sair e trocar de equipe não ap
     assert.ok(view.cards.every(card => card.signals.length === 0));
   }
   const clueSent = play(state, 0, { type: "word-clue", turn: 1, clue: { word: "Horizontes", quantity: 1 } });
-  const switched = play(clueSent, 0, { type: "word-team", team: "brand" });
-  const returned = play(switched, 0, { type: "word-team", team: "secondary" });
-  const left = changeBoardMember(returned, 0, null);
-  const rejoined = changeBoardMember(left, 0, "Mestre");
-  const active = play(rejoined, 0, { type: "word-team", team: "secondary" });
-  assert.equal(projectBoard(active, 0).viewer.exposed, true);
-  assert.ok(projectBoard(active, 0).cards.every(card => card.identity === null));
-  assert.equal(guess(active, indexOf(active, active.team), 0), active);
-  const newcomer = changeBoardMember(active, 3, "Novata");
-  assert.equal(projectBoard(newcomer, 3).viewer.exposed, false);
-  const replacement = playBoard(clueSent, 1, { game, type: "word-master", claim: true }, 60000, [0]);
-  assert.equal(projectBoard(replacement, 0).viewer.exposed, true);
-  assert.ok(projectBoard(replacement, 0).cards.every(card => card.identity === null));
+  assert.equal(play(clueSent, 0, { type: "word-team", team: "brand" }), clueSent);
+  assert.equal(play(clueSent, 0, { type: "word-team", team: null }), clueSent);
+  assert.equal(play(clueSent, 0, { type: "word-master", claim: false }), clueSent);
+  const left = changeBoardMember(clueSent, 0, null);
+  const replacement = play(left, 1, { type: "word-master", claim: true });
   assert.ok(projectBoard(replacement, 1).cards.every(card => card.identity));
+  const rejoined = changeBoardMember(replacement, 0, "Mestre");
+  assert.equal(play(rejoined, 0, { type: "word-team", team: "secondary" }), rejoined);
+  assert.equal(projectBoard(rejoined, 0).viewer.exposed, true);
+  assert.ok(projectBoard(rejoined, 0).cards.every(card => card.identity === null));
+  assert.equal(guess(rejoined, indexOf(rejoined, rejoined.team), 0), rejoined);
+  const newcomer = changeBoardMember(rejoined, 3, "Novata");
+  assert.equal(projectBoard(newcomer, 3).viewer.exposed, false);
 });
 
 test("sinal transitório só aparece na equipe ativa e o cliente não pode forjar vaga/identidade", () => {

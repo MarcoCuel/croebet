@@ -7,6 +7,8 @@ export const codenamesGuessSecondsSchema = z.number().int().min(15).max(600).nul
 export const codenamesOptionsSchema = z.object({
   mode: z.literal("codenames"),
   name: z.string().trim().min(1).max(50),
+  masterSlots: codenamesMasterSlotsSchema.optional(),
+  masterChoices: z.array(z.uuid()).max(12).optional(),
   teamChoices: z.record(z.uuid(), codenamesTeamSchema.nullable()).optional(),
 }).strict();
 const seat = z.number().int().nonnegative();

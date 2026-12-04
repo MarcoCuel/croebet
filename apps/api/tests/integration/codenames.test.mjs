@@ -24,7 +24,7 @@ async function connection(t) {
 
 export async function checkContinuousRoom(pool) {
   const host = await account(pool, "admin");
-  const [a, b, c, d] = await Promise.all(Array.from({ length: 4 }, () => account(pool)));
+  const [a, b, c, d, preselected] = await Promise.all(Array.from({ length: 5 }, () => account(pool)));
   const input = { requestId: randomUUID(), development: true, game: "codenames", capacity: 12, options: { mode: "codenames", name: "Mesa contínua" } };
   await assert.rejects(createMatch(pool, ...host, { ...input, development: false }), { code: "DEVELOPMENT_ONLY" });
   await assert.rejects(createMatch(pool, ...a, input), { code: "ADMIN_ONLY" });
@@ -33,9 +33,22 @@ export async function checkContinuousRoom(pool) {
   const operation = (actor, kind, values = {}) => lobbyAction(pool, ...actor, root.code, kind, { commandId: randomUUID(), ...values });
   const start = async (masterSlots = 1, guessSeconds = null) => operation(host, "start", { expectedVersion: (await sync(host)).room.version, masterSlots, guessSeconds });
   assert.equal((await sync(a)).board, null);
-  await assert.rejects(operation(a, "choose-team", { team: "brand" }), { code: "NOT_A_PARTICIPANT" });
+  await assert.rejects(operation(a, "choose-team", { team: null }), { code: "NOT_A_PARTICIPANT" });
   await operation(host, "choose-team", { team: "secondary" });
+  await operation(a, "choose-team", { team: "brand" });
   assert.equal((await sync(a)).room.options.teamChoices[host[0]], "secondary");
+  assert.equal((await sync(a)).room.options.teamChoices[a[0]], "brand");
+  await operation(preselected, "choose-team", { team: "brand" });
+  await operation(preselected, "choose-master", { claim: true });
+  await assert.rejects(operation(a, "choose-master", { claim: true }), { code: "MASTER_SLOTS_OCCUPIED" });
+  const setSlots = async masterSlots => operation(host, "set-master-slots", { expectedVersion: (await sync(host)).room.version, masterSlots });
+  await setSlots(2);
+  await operation(a, "choose-master", { claim: true });
+  await assert.rejects(setSlots(1), { code: "MASTER_SLOTS_OCCUPIED" });
+  await assert.rejects(start(1), { code: "MASTER_SLOTS_OCCUPIED" });
+  assert.equal((await sync(a)).board, null);
+  await operation(a, "choose-master", { claim: false });
+  await setSlots(1);
   await start();
   const fresh = (await sync(host)).board;
   const play = (actor, board, fields) => commandMatch(pool, ...actor, board.code, {
@@ -43,15 +56,23 @@ export async function checkContinuousRoom(pool) {
   });
   assert.equal(fresh.state.players[fresh.state.viewer.seat].team, "secondary");
   assert.equal((await sync(host)).room.options.teamChoices, undefined);
+  const initialMaster = (await sync(preselected)).board.state;
+  assert.equal(initialMaster.players[initialMaster.viewer.seat].master, true);
+  assert.ok(initialMaster.cards.every(card => card.identity !== null));
+  await assert.rejects(operation(a, "choose-master", { claim: true }), { code: "BOARD_PLAYING" });
   await play(host, fresh, { type: "word-team", team: null });
+  await operation(preselected, "leave");
   assert.equal(fresh.status, "playing");
   assert.equal((await listLobbies(pool, c[0])).continuousRooms.find(item => item.room.id === root.id)?.boardStatus, "playing");
   assert.ok(fresh.state.cards.every(card => card.identity === null));
   assert.equal((await sync(c)).board.state.viewer, null);
   await assert.rejects(getRoomSync(pool, null, root.code), { code: "NOT_FOUND" });
   await assert.rejects(getRoomSync(pool, c[0], fresh.code), { code: "NOT_FOUND" });
-  await Promise.all([operation(a, "join"), operation(b, "join"), operation(c, "join"), operation(d, "join")]);
-  for (const actor of [a, b, c, d]) await play(actor, (await sync(actor)).board, { type: "word-team", team: fresh.state.team });
+  await Promise.all([a, b, c, d].map(actor => operation(actor, "choose-team", { team: fresh.state.team })));
+  const joined = await sync(c);
+  assert.equal(joined.board.state.players[joined.board.state.viewer.seat].team, fresh.state.team);
+  assert.equal(joined.board.id, fresh.id);
+  assert.equal(joined.board.state.round, fresh.state.round);
   const beforeMaster = (await sync(a)).board;
   const attempts = await Promise.allSettled([a, b].map(actor => play(actor, beforeMaster, { type: "word-master", claim: true })));
   assert.equal(attempts.filter(item => item.status === "fulfilled").length, 1);
@@ -65,12 +86,19 @@ export async function checkContinuousRoom(pool) {
   assert.ok(running.frames.every(frame => frame.state.viewer === null && frame.state.cards.every(card => card.identity === null)));
   await assert.rejects(readOwnMatchReplay(pool, master[0], visible.code, 0, 100), { code: "NOT_FOUND" });
 
-  await operation(master, "leave");
-  await operation(master, "join");
-  assert.equal((await sync(master)).board.state.viewer.exposed, true);
   const team = fresh.state.team;
-  await play(master, (await sync(master)).board, { type: "word-team", team: team === "brand" ? "secondary" : "brand" });
-  await play(master, (await sync(master)).board, { type: "word-team", team });
+  await assert.rejects(operation(master, "choose-team", { team: team === "brand" ? "secondary" : "brand" }), { code: "MASTER_ROLE_LOCKED" });
+  await assert.rejects(play(master, visible, { type: "word-team", team: null }), { code: "NOT_YOUR_TURN" });
+  await assert.rejects(play(master, visible, { type: "word-master", claim: false }), { code: "NOT_YOUR_TURN" });
+  await assert.rejects(play(other, visible, { type: "word-master", claim: true }), { code: "NOT_YOUR_TURN" });
+  await operation(master, "leave");
+  await assert.rejects(operation(master, "choose-team", { team }), { code: "MASTER_ROLE_LOCKED" });
+  await operation(master, "join");
+  const rejoined = (await sync(master)).board.state;
+  assert.equal(rejoined.viewer.exposed, true);
+  assert.equal(rejoined.players[rejoined.viewer.seat].team, null);
+  assert.ok(rejoined.cards.every(card => card.identity === null));
+  await assert.rejects(play(master, (await sync(master)).board, { type: "word-team", team }), { code: "NOT_YOUR_TURN" });
   await play(other, (await sync(other)).board, { type: "word-master", claim: true });
   const clueBoard = (await sync(other)).board;
   const clue = { type: "word-clue", turn: 1, clue: { word: "Cartografia", quantity: "unlimited" } };
@@ -120,13 +148,9 @@ export async function checkContinuousRoom(pool) {
   const simultaneousClues = await Promise.allSettled([master, other].map((actor, index) =>
     play(actor, twoMasters, { type: "word-clue", turn: 1, clue: { word: index ? "Afinidade" : "Conexões", quantity: 2 } })));
   assert.equal(simultaneousClues.filter(result => result.status === "fulfilled").length, 1);
-  const oldSeat = twoMasters.state.viewer.seat;
-  await pool.query("update game_matches set state=jsonb_set(state,array['players',$2::text,'grantedAt'],to_jsonb(1)) where id=$1", [next.id, oldSeat]);
-  const replacement = await sync(c);
-  await play(c, replacement.board, { type: "word-master", claim: true });
-  const former = (await sync(master)).board.state;
-  assert.equal(former.viewer.exposed, true);
-  assert.ok(former.cards.every(card => card.identity === null));
+  await assert.rejects(play(c, (await sync(c)).board, { type: "word-master", claim: true }), { code: "NOT_YOUR_TURN" });
+  await operation(master, "leave");
+  await play(c, (await sync(c)).board, { type: "word-master", claim: true });
   assert.ok((await sync(c)).board.state.cards.every(card => card.identity !== null));
   await pool.query("update game_matches set state=jsonb_set(state,'{guessDeadline}','1'),updated_at=now()-interval '1 second' where id=$1", [next.id]);
   await advanceDeferredMatches(pool);

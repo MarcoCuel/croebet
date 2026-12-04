@@ -1,5 +1,5 @@
 import { codenamesOptionsSchema } from "@croebet/shared";
-import { createBoard, playBoard, projectBoard, type State as WordState } from "../../../api/src/modules/games/codenames/engine";
+import { changeBoardMember, createBoard, playBoard, projectBoard, type State as WordState } from "../../../api/src/modules/games/codenames/engine";
 import { applyLove, createLove, projectLove } from "../../../api/src/modules/games/love-letter/engine";
 import { gameDriver, gameDriverForVersion } from "../../../api/src/modules/games/registry";
 import { flip7Driver } from "../../../api/src/modules/games/flip7/driver";
@@ -97,16 +97,43 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
   } };
   if(loveRoom && path===`/api/v1/matches/${loveRoom.code}`)return {status:200,data:loveRoom};
   if (wordRoom && method === "POST" && path === `/api/v1/matches/${wordRoom.code}/board/team`) {
+    const team = body.team === "brand" || body.team === "secondary" ? body.team : null;
     const options = codenamesOptionsSchema.parse(wordRoom.options);
-    wordRoom = lobbySchema.parse({ ...wordRoom, version: wordRoom.version + 1,
-      options: { ...options, teamChoices: { ...options.teamChoices, [id]: body.team } },
+    let member = wordRoom.participants.find(person => person.userId === id);
+    let participants = wordRoom.participants;
+    if (!member) {
+      member = { userId: id, username: "Admin", displayName: "Admin", avatarUrl: null, seat: participants.length };
+      participants = [...participants, member];
+    }
+    if (wordBoard?.status === "playing" && wordState) {
+      wordState = changeBoardMember(wordState, member.seat, member.displayName);
+      wordState = playBoard(wordState, member.seat, { game: "codenames", type: "word-team", team }, 1);
+      wordBoard = gameMatchSchema.parse({
+        ...wordBoard, version: wordBoard.version + 1, participants, state: projectBoard(wordState, member.seat),
+      });
+    }
+    wordRoom = lobbySchema.parse({ ...wordRoom, version: wordRoom.version + 1, participants,
+      options: wordBoard?.status === "playing" ? options : { ...options, teamChoices: { ...options.teamChoices, [id]: team } },
     });
     sockets.emit("room", { room: wordRoom, board: wordBoard, frames: [], reset: true });
     return { status: 200, data: wordRoom };
   }
+  if (wordRoom && method === "POST" && path === `/api/v1/matches/${wordRoom.code}/board/master`) {
+    const options = codenamesOptionsSchema.parse(wordRoom.options);
+    const masterChoices = options.masterChoices?.filter(user => user !== id) ?? [];
+    if (body.claim) masterChoices.push(id);
+    wordRoom = lobbySchema.parse({ ...wordRoom, version: wordRoom.version + 1, options: { ...options, masterChoices } });
+    sockets.emit("room", { room: wordRoom, board: wordBoard, frames: [], reset: true });
+    return { status: 200, data: wordRoom };
+  }
+  if (wordRoom && method === "POST" && path === `/api/v1/matches/${wordRoom.code}/board/slots`) {
+    wordRoom = lobbySchema.parse({ ...wordRoom, version: wordRoom.version + 1, options: { ...wordRoom.options, masterSlots: body.masterSlots } });
+    sockets.emit("room", { room: wordRoom, board: wordBoard, frames: [], reset: true });
+    return { status: 200, data: wordRoom };
+  }
   if (wordRoom && method === "POST" && path === `/api/v1/matches/${wordRoom.code}/board`) {
-    const { teamChoices, ...options } = codenamesOptionsSchema.parse(wordRoom.options);
-    wordState = createBoard(codenamesWords, wordRoom.participants.map(person => ({ name: person.displayName, team: teamChoices?.[person.userId] ?? null })),
+    const { teamChoices, masterChoices, ...options } = codenamesOptionsSchema.parse(wordRoom.options);
+    wordState = createBoard(codenamesWords, wordRoom.participants.map(person => ({ name: person.displayName, team: teamChoices?.[person.userId] ?? null, master: masterChoices?.includes(person.userId) })),
       Number(body.masterSlots), () => 0, typeof body.guessSeconds === "number" ? body.guessSeconds : null);
     wordRoom = lobbySchema.parse({ ...wordRoom, options, version: wordRoom.version + 1 });
     wordBoard = gameMatchSchema.parse({
@@ -4407,11 +4434,26 @@ test("Codenames abre uma sala vazia, inicia e reinicia o tabuleiro no mesmo ende
   }
   await blue.getByRole("button", { name: "Entrar na Equipe Azul" }).click();
   await expect(blue.getByRole("link", { name: "Admin" })).toBeVisible();
+  await page.getByLabel("Mestres por equipe").selectOption("2");
+  const masters = blue.getByRole("region", { name: "Mestres-espiões" });
+  await expect(masters.getByLabel("0 de 2 vagas ocupadas")).toBeVisible();
+  await masters.getByRole("button", { name: "Assumir vaga" }).click();
+  await expect(masters.getByRole("link", { name: "Admin" })).toBeVisible();
+  await masters.getByRole("button", { name: "Liberar vaga" }).click();
+  await expect(blue.getByRole("region", { name: "Agentes" }).getByRole("link", { name: "Admin" })).toBeVisible();
+  await masters.getByRole("button", { name: "Assumir vaga" }).click();
+  await expect(masters.getByLabel("1 de 2 vagas ocupadas")).toBeVisible();
+  await expect(page.locator("[data-word-card]")).toHaveCount(0);
   await page.getByLabel("Tempo para palpites").selectOption("60");
   await page.getByRole("button", { name: "Iniciar partida" }).click();
   await expect(page.locator("[data-word-card]")).toHaveCount(25);
   expect(wordState?.guessSeconds).toBe(60);
   expect(wordState?.players[0].team).toBe("secondary");
+  expect(wordState?.players[0].master).toBe(true);
+  await expect(masters.getByRole("link", { name: "Admin" })).toBeVisible();
+  await expect(blue.getByRole("button", { name: "Sair da equipe e assistir" })).toHaveCount(0);
+  await expect(red.getByRole("button", { name: "Trocar de equipe para Equipe Vermelha" })).toHaveCount(0);
+  await expect(masters.getByRole("button", { name: "Liberar vaga" })).toHaveCount(0);
   const menu = page.getByRole("button", { name: "Opções da partida" });
   if (await menu.isVisible()) await menu.click();
   await page.getByRole("button", { name: "Reiniciar partida", exact: true }).click();
@@ -4435,12 +4477,40 @@ test("Codenames deixa entrar em uma sala antes de o host iniciar", async ({ page
   await expect(page.locator("[data-word-card]")).toHaveCount(0);
 });
 
+test("Codenames deixa entrar, trocar de equipe e voltar a assistir com a pista já aberta", async ({ page }) => {
+  upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Codenames" };
+  const participants = [{ userId: matchId, username: "Beto", displayName: "Beto", avatarUrl: null, seat: 0 }];
+  const common = { game: "codenames", rulesVersion: 1, capacity: 12, options: { mode: "codenames", name: "Sala aberta" },
+    hostId: matchId, participants, development: true };
+  wordState = createBoard(codenamesWords, [{ name: "Beto", team: "secondary" }], 1, () => 0);
+  wordState = playBoard(wordState, 0, { game: "codenames", type: "word-master", claim: true }, 1);
+  wordState = playBoard(wordState, 0, { game: "codenames", type: "word-clue", turn: 1, clue: { word: "Cozinha", quantity: 2 } }, 1);
+  wordRoom = lobbySchema.parse({ ...common, id: matchId, code: "123456789ABC", status: "lobby", state: null, version: 2 });
+  wordBoard = gameMatchSchema.parse({ ...common, id: crypto.randomUUID(), code: "ABCDEF123456", status: "playing", state: projectBoard(wordState, null), version: 3 });
+  await page.goto("/jogos/codenames?partida=123456789ABC");
+  const red = page.getByRole("region", { name: "Equipe Vermelha" });
+  const blue = page.getByRole("region", { name: "Equipe Azul" });
+  await blue.getByRole("button", { name: "Entrar na Equipe Azul" }).click();
+  await expect(blue.getByRole("link", { name: "Admin" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirmar palavra" })).toBeVisible();
+  await red.getByRole("button", { name: "Trocar de equipe para Equipe Vermelha" }).click();
+  await expect(red.getByRole("link", { name: "Admin" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirmar palavra" })).toHaveCount(0);
+  await red.getByRole("button", { name: "Sair da equipe e assistir" }).click();
+  await expect(blue.getByRole("button", { name: "Entrar na Equipe Azul" })).toBeEnabled();
+  await expect(page.getByText("Cozinha", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/partida=123456789ABC$/);
+});
+
 test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitário", async ({ page, isMobile }) => {
   upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Codenames" };
   const options = { mode: "codenames", name: "Mesa de palavras" };
   const people = [{ userId: id, username: "Admin", displayName: "Agente", avatarUrl: null, seat: 0 },
-    { userId: matchId, username: "Beto", displayName: "Mestre", avatarUrl: null, seat: 1 }];
-  wordState = createBoard(codenamesWords, people.map(person => ({ name: person.displayName, team: "secondary" })), 1, () => 0);
+    { userId: matchId, username: "Beto", displayName: "Mestre", avatarUrl: null, seat: 1 },
+    { userId: crypto.randomUUID(), username: "Nina", displayName: "Nina", avatarUrl: null, seat: 2 }];
+  wordState = createBoard(codenamesWords, people.map(person => ({
+    name: person.displayName, team: person.seat === 2 ? "brand" : "secondary", master: person.seat === 2,
+  })), 1, () => 0);
   wordState = playBoard(wordState, 1, { game: "codenames", type: "word-master", claim: true }, 1);
   wordState = playBoard(wordState, 1, { game: "codenames", type: "word-clue", turn: 1, clue: { word: "Cozinha", quantity: 2 } }, 1);
   const ownWord = wordState.cards.find(card => card.identity === "secondary")!.word;
@@ -4490,9 +4560,7 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await page.getByRole("button", { name: "Encerrar turno" }).click();
   await expect(ambient).toHaveAttribute("data-codenames-ambient", "brand");
   wordState = playBoard(wordState!, 0, { game: "codenames", type: "word-team", team: "brand" }, 1);
-  wordState = playBoard(wordState, 1, { game: "codenames", type: "word-team", team: "brand" }, 1);
-  wordState = playBoard(wordState, 1, { game: "codenames", type: "word-master", claim: true }, 1);
-  wordState = playBoard(wordState, 1, { game: "codenames", type: "word-clue", turn: 2, clue: { word: "Viagem", quantity: 2 } }, 1);
+  wordState = playBoard(wordState, 2, { game: "codenames", type: "word-clue", turn: 2, clue: { word: "Viagem", quantity: 2 } }, 1);
   wordBoard = gameMatchSchema.parse({ ...wordBoard, version: wordBoard!.version + 1, state: projectBoard(wordState, 0) });
   sockets.emit("room", { room: wordRoom, board: wordBoard, frames: [], reset: true });
   const assassin = wordState.cards.find(card => card.identity === "assassin")!.word;

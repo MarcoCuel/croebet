@@ -39,7 +39,7 @@ const player = (name: string, team: CodenamesTeam | null = null): State["players
 export const otherTeam = (team: CodenamesTeam): CodenamesTeam => team === "brand" ? "secondary" : "brand";
 const addEvents = (state: State, ...events: CodenamesEvent[]) => { state.history = [...events.reverse(), ...state.history].slice(0, 100); };
 
-export function createBoard(words: string[], roster: { name: string; team: CodenamesTeam | null }[], masterSlots: number, randomIndex = randomInt, guessSeconds: number | null = null): State {
+export function createBoard(words: string[], roster: { name: string; team: CodenamesTeam | null; master?: boolean }[], masterSlots: number, randomIndex = randomInt, guessSeconds: number | null = null): State {
   const unique = [...new Map(words.map(word => [normalizeWord(word), communityWordSchema.parse(word)])).values()];
   if (unique.length < 25) throw Error("NOT_ENOUGH_WORDS");
   codenamesMasterSlotsSchema.parse(masterSlots);
@@ -49,10 +49,14 @@ export function createBoard(words: string[], roster: { name: string; team: Coden
     ...Array.from({ length: 8 }, () => otherTeam(team)),
     ...Array.from({ length: 7 }, () => "neutral" as const), "assassin" as const,
   ], randomIndex);
+  const grantedAt = Date.now();
   return parseBoard({
     game: "codenames", round: 1, team, phase: "clue", masterSlots, winner: null,
     remaining: { brand: team === "brand" ? 9 : 8, secondary: team === "secondary" ? 9 : 8 },
-    clue: null, guesses: 0, limit: null, players: roster.map(person => player(person.name, person.team)),
+    clue: null, guesses: 0, limit: null, players: roster.map(person => ({
+      ...player(person.name, person.team),
+      ...(person.master ? { master: true, exposed: true, grantedAt } : {}),
+    })),
     guessSeconds, guessDeadline: null,
     cards: shuffleItems(unique, randomIndex).slice(0, 25).map((word, index) => ({ word, identity: identities[index], revealed: false })),
     history: [codenamesEventSchema.parse({ kind: "start", team })],
@@ -91,8 +95,9 @@ export function agentTurn(state: State, seat: number) {
 export function authorizeBoard(state: State, seat: number, action: CodenamesAction, at = Date.now()) {
   const person = state.players[seat];
   if (!person?.present || state.phase === "finished") return false;
-  if (action.type === "word-team") return action.team !== person.team;
-  if (action.type === "word-master") return !!person.team && person.master !== action.claim;
+  if (action.type === "word-team") return !person.exposed && action.team !== person.team;
+  if (action.type === "word-master") return action.claim && !!person.team && !person.exposed &&
+    state.players.filter(candidate => candidate.master && candidate.team === person.team).length < state.masterSlots;
   if (action.turn !== state.round) return false;
   if (action.type === "word-clue") {
     return state.phase === "clue" && person.master && person.team === state.team &&
@@ -127,20 +132,17 @@ export function expireGuesses(state: State, at: number): State {
   return next;
 }
 
-export function playBoard(state: State, seat: number, action: CodenamesAction, grantedAt: number, reclaim: number[] = []): State {
+export function playBoard(state: State, seat: number, action: CodenamesAction, grantedAt: number): State {
   if (!authorizeBoard(state, seat, action, grantedAt)) return state;
   const next = structuredClone(state);
   const person = next.players[seat];
   switch (action.type) {
     case "word-team":
-      dropMaster(next, seat);
+      person.signal = null;
       person.team = action.team;
       addEvents(next, { kind: "team", seat, team: action.team });
       break;
     case "word-master":
-      if (!action.claim) { dropMaster(next, seat); break; }
-      for (const expired of reclaim) if (expired !== seat && next.players[expired]?.master && next.players[expired].team === person.team) dropMaster(next, expired);
-      if (next.players.filter(candidate => candidate.master && candidate.team === person.team).length >= next.masterSlots) return state;
       person.master = true;
       person.exposed = true;
       person.grantedAt = grantedAt;

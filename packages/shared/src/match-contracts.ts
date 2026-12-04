@@ -10,7 +10,8 @@ export const createMatchSchema = z.object({ requestId: z.uuid(), game: gameIdSch
   const definition=gameDefinitions[input.game];
   const options=definition.options.safeParse(input.options);
   if(!options.success){ctx.addIssue({code:"custom",path:["options"],message:"Configuração inválida para este jogo."});return;}
-  if ("teamChoices" in input.options) ctx.addIssue({code:"custom",path:["options","teamChoices"],message:"Escolha a equipe dentro da sala."});
+  if ("teamChoices" in input.options || "masterChoices" in input.options || "masterSlots" in input.options)
+    ctx.addIssue({code:"custom",path:["options"],message:"Configure as equipes e os mestres-espiões dentro da sala."});
   if(input.capacity<definition.minPlayers || input.capacity>definition.maxPlayers(options.data))ctx.addIssue({code:"custom",path:["capacity"],message:"Quantidade inválida para este modo."});
   if("bots" in definition && definition.bots === false && (input.bots || input.onlyBots))ctx.addIssue({code:"custom",path:["bots"],message:"Este jogo exige pessoas reais."});
   if(input.onlyBots && input.bots<definition.minPlayers)ctx.addIssue({code:"custom",path:["bots"],message:"Número de bots insuficiente para este jogo."});
@@ -46,6 +47,8 @@ export const continuousRoomListItemSchema = z.object({
   room: lobbySchema, boardStatus: z.enum(["playing", "finished", "abandoned"]).nullable(),
 }).strict();
 export const continuousTeamSchema = lobbyCommandSchema.extend({ team: codenamesTeamSchema.nullable() });
+export const continuousMasterSchema = lobbyCommandSchema.extend({ claim: z.boolean() });
+export const continuousMasterSlotsSchema = matchAbandonSchema.extend({ masterSlots: codenamesMasterSlotsSchema });
 export const continuousStartSchema = matchAbandonSchema.extend({
   masterSlots: codenamesMasterSlotsSchema,
   guessSeconds: codenamesGuessSecondsSchema.optional(),
