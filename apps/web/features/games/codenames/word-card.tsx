@@ -66,11 +66,13 @@ export function WordCard({ card, index, players, members, showSignals, enabled, 
     )}>
       <span>
         <span aria-hidden="true" className="pointer-events-none absolute inset-1.5 rounded-[calc(var(--radius-panel)-0.375rem)] bg-black/12 sm:inset-2 sm:rounded-[calc(var(--radius-panel)-0.5rem)]" />
-        <span data-word-label data-long-word={card.word.length > 12 || undefined} className={cn(
-          bebasNeue.className,
-          "absolute inset-x-2 bottom-2 block min-w-0 rounded-sm bg-white px-0.5 py-1.5 sm:inset-x-3 sm:bottom-3 sm:py-2",
-          "text-center text-[length:clamp(0.5625rem,calc(20cqi/var(--word-length)),1.5rem)] leading-[1.05] font-normal whitespace-nowrap text-black uppercase",
-        )}>{card.word}</span>
+        <span className="pointer-events-none absolute inset-0 [container-type:size]">
+          <span data-word-label data-long-word={card.word.length > 12 || undefined} className={cn(
+            bebasNeue.className,
+            "absolute inset-x-2 bottom-2 block min-w-0 rounded-sm bg-white px-0.5 py-1.5 sm:inset-x-3 sm:bottom-3 sm:py-2",
+            "text-center text-[length:clamp(0.625rem,min(calc(160cqi/var(--word-length)),22cqi,29cqb),2.125rem)] leading-none font-normal wrap-anywhere whitespace-normal text-black uppercase",
+          )}>{card.word}</span>
+        </span>
         {card.identity === "assassin" && <X aria-hidden="true" className="absolute top-1.5 right-1.5 size-3 text-white drop-shadow-sm" />}
         {card.revealed && card.identity !== "assassin" && <Fingerprint aria-hidden="true" className="absolute top-1.5 right-1.5 hidden size-3 text-white/85 drop-shadow-sm sm:block" />}
         {showSignals && <CardSignals seats={card.signals} players={players} members={members} />}

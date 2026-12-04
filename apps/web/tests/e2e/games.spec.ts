@@ -4569,6 +4569,7 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   await expect(bar.getByLabel("Associações")).toHaveText("2");
   await expect(bar.getByText("Cozinha", { exact: true })).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(bar.getByText("Cozinha", { exact: true })).toHaveCSS("font-family", /bebas.?neue/i);
+  expect(await bar.getByText("Cozinha", { exact: true }).evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(30);
   await expect(bar.getByLabel("Associações")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(bar.getByText(/\brestantes\b/i)).toHaveCount(0);
   await expect(page.locator('[data-word-card][aria-pressed="true"]')).toHaveCount(0);
@@ -4697,6 +4698,7 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   const wordLabel = board.getByRole("button", { name: ownWord, exact: true }).locator("[data-word-label]");
   await expect(wordLabel).toHaveCSS("text-transform", "uppercase");
   await expect(wordLabel).toHaveCSS("font-family", /bebas.?neue/i);
+  if (!isMobile) expect(await wordLabel.evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThan(24);
   await expect(wordLabel).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(wordLabel).toHaveCSS("color", "rgb(0, 0, 0)");
   const history = page.getByRole("complementary", { name: "Histórico da partida" });

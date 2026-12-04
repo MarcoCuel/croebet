@@ -146,7 +146,7 @@ function CurrentClue({ view, showClock }: { view: CodenamesView; showClock: bool
       return <div className={cn("grid w-full min-w-0 justify-items-center gap-1",
         leaving ? "pointer-events-none absolute inset-0 content-center motion-safe:animate-codenames-depart motion-reduce:hidden" : "motion-safe:animate-codenames-arrive")}
         key={key} aria-hidden={leaving}>
-        <div className={cn(bebasNeue.className, "flex max-w-full gap-1.5 text-xl leading-tight font-normal sm:text-2xl")}>
+        <div className={cn(bebasNeue.className, "flex max-w-full gap-1.5 text-3xl leading-none font-normal sm:text-4xl")}>
           <span className={cn(clueLabel, "grid min-w-0 place-items-center px-3 py-1.5 wrap-anywhere uppercase")}>{word}</span>
           <span className={cn(clueLabel, "grid min-w-10 shrink-0 place-items-center px-2 py-1.5 tabular-nums sm:min-w-11")} aria-label="Associações">{quantity === "unlimited" ? <InfinityIcon aria-label="Ilimitada" className="size-5" /> : quantity}</span>
         </div>
@@ -209,8 +209,8 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
 
   const history = view.history.filter(event => event.kind === "clue").map(({ seat, clue }) => ({
     player: playerProfile(room.participants, seat, view.players[seat]?.name ?? "Participante"),
-    message: <span className={cn(bebasNeue.className, "flex items-center gap-1.5 font-normal")}>
-      <span className="min-w-0 flex-1 rounded-md bg-contrast/8 px-2 py-0.5 text-center text-foreground uppercase">{clue.word}</span>
+    message: <span className={cn(bebasNeue.className, "flex items-center gap-1.5 text-base leading-none font-normal sm:text-lg")}>
+      <span className="min-w-0 flex-1 rounded-md bg-contrast/8 px-2 py-0.5 text-center wrap-anywhere text-foreground uppercase">{clue.word}</span>
       <span className="rounded-full bg-contrast/8 px-2 py-0.5 tabular-nums" aria-label="Associações">{clue.quantity === "unlimited" ? "∞" : clue.quantity}</span>
     </span>,
   }));
