@@ -16,7 +16,6 @@ import { GameControls } from "../game-controls";
 import type { GameTableProps } from "../game-module";
 import { GameTableLayout } from "../game-table-layout";
 import { playerProfile } from "../player-name";
-import styles from "./board.module.css";
 import { identityLabels, teamLabels } from "./labels";
 import { useLeaving } from "./use-leaving";
 import { WordCard } from "./word-card";
@@ -91,7 +90,7 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
           onClick={() => selectTeam(null)}>
           <LogOut className="size-3.5" aria-hidden="true" />
         </Button>}
-        {view && <strong className={cn("text-3xl leading-none tabular-nums", styles.change)} key={view.remaining[team]}
+        {view && <strong className="text-3xl leading-none tabular-nums motion-safe:animate-codenames-arrive" key={view.remaining[team]}
           aria-label={`${view.remaining[team]} palavras restantes`}>{view.remaining[team]}</strong>}
       </div>
     </div>
@@ -143,7 +142,8 @@ function CurrentClue({ view, showClock }: { view: CodenamesView; showClock: bool
   return <div className="relative min-h-9 text-center">
     {clues.map(({ key, leaving }) => {
       const [, word, quantity] = JSON.parse(key) as [number, string, number | "unlimited"];
-      return <div className={cn("absolute inset-0 flex items-center justify-center gap-3", leaving ? styles.depart : styles.change)}
+      return <div className={cn("absolute inset-0 flex items-center justify-center gap-3",
+        leaving ? "motion-safe:animate-codenames-depart motion-reduce:hidden" : "motion-safe:animate-codenames-arrive")}
         key={key} aria-hidden={leaving}>
         <span className="text-base font-semibold sm:text-xl">{word}</span>
         <span className="rounded-lg bg-contrast/8 px-2 py-1 text-sm tabular-nums" aria-label="Associações">{quantity === "unlimited" ? <InfinityIcon aria-label="Ilimitada" className="size-4" /> : quantity}</span>
@@ -191,8 +191,12 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
   const headerControls = <GameControls audio={audio} exit={exit}>{controls}</GameControls>;
   const displayTeam = view.winner ?? view.team;
   return <div className="relative isolate">
-    <div className={styles.ambient} aria-hidden="true">
-      <div data-codenames-ambient={displayTeam} className={cn(styles.glow, displayTeam === "brand" ? "bg-brand" : "bg-secondary")} />
+    <div className="pointer-events-none absolute inset-0 -z-10 overflow-clip mask-[linear-gradient(to_bottom,transparent,black_15%_75%,transparent)]" aria-hidden="true">
+      <div data-codenames-ambient={displayTeam} className={cn(
+        "absolute inset-x-[8%] top-4 h-[min(70dvh,42rem)] rounded-[50%] opacity-[0.19] blur-[clamp(3rem,10vw,10rem)]",
+        "motion-safe:transition-[background-color] motion-safe:duration-420 motion-safe:ease-[ease]",
+        displayTeam === "brand" ? "bg-brand" : "bg-secondary",
+      )} />
     </div>
     <GameTableLayout leftAside={roster("brand")} aside={roster("secondary")} history={view.history.map(event => ({
       message: historyMessage(event, view),
@@ -200,9 +204,9 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
     }))}>
       <div className="grid min-w-0 gap-2" data-word-board>
         <MatchHeader identity={identity} controls={headerControls}><div className="flex flex-wrap items-center gap-2">{identity}{headerControls}</div></MatchHeader>
-        <p role="status" className={cn("text-center text-sm font-medium bg-contrast/6 p-4 rounded-2xl", styles.change,
+        <p role="status" className={cn("text-center text-sm font-medium bg-contrast/6 p-4 rounded-2xl motion-safe:animate-codenames-arrive",
           displayTeam === "brand" ? "text-brand" : "text-secondary")} key={`${view.round}:${view.phase}`}>{status}</p>
-        <div className={cn("grid grid-cols-[repeat(5,minmax(0,1fr))] gap-1.5 sm:gap-3", styles.board)} key={room.code} aria-label="Tabuleiro">
+        <div className="@container/codenames grid grid-cols-5 gap-1.5 perspective-[850px] sm:gap-3" key={room.code} aria-label="Tabuleiro">
           {view.cards.map((card, index) => <WordCard key={index} card={card} index={index} players={view.players} members={room.participants}
             showSignals={!!view.viewer} enabled={guessing && !busy && !card.revealed} selected={index === selected} onChoose={() => act({ type: "word-signal", turn: view.round, cell: index })} />)}
         </div>

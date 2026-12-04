@@ -4503,6 +4503,7 @@ test("Codenames deixa entrar, trocar de equipe e voltar a assistir com a pista j
 });
 
 test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitário", async ({ page, isMobile }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Codenames" };
   const options = { mode: "codenames", name: "Mesa de palavras" };
   const people = [{ userId: id, username: "Admin", displayName: "Agente", avatarUrl: null, seat: 0 },
@@ -4524,7 +4525,11 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await expect(page.getByText("Em andamento", { exact: true })).toBeVisible();
   await rooms.getByRole("button", { name: "Abrir sala", exact: true }).click();
   const board = page.getByLabel("Tabuleiro", { exact: true });
-  await expect(board.locator("[data-word-card]")).toHaveCount(25);
+  const cards = board.locator("[data-word-card]");
+  await expect(cards).toHaveCount(25);
+  await expect(board).toHaveCSS("container-type", "inline-size");
+  await expect(cards.nth(1)).toHaveCSS("animation-delay", "0.013s");
+  expect(await cards.first().evaluate(card => parseFloat(getComputedStyle(card).minHeight))).toBeGreaterThanOrEqual(60);
   const red = page.locator("[data-game-table-left-aside]").getByRole("region", { name: "Equipe Vermelha" });
   const blue = page.locator("[data-game-table-aside]").getByRole("region", { name: "Equipe Azul" });
   await expect(red).toBeVisible();
@@ -4555,6 +4560,11 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await expect(board.locator('[data-revealed="true"]')).toHaveCount(1);
   const revealed = board.getByRole("button", { name: `${ownWord} · Equipe Azul` });
   await expect(revealed).toBeVisible();
+  const revealedFace = revealed.locator("[data-slot=card]");
+  await expect(revealedFace).toHaveCSS("animation-duration", "0.42s");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(revealedFace).toHaveCSS("animation-name", "none");
+  await expect(cards.nth(1)).toHaveCSS("animation-name", "none");
   await expect(revealed.locator("[data-word-label]")).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(page.getByRole("button", { name: "Encerrar turno" })).toBeEnabled();
   await page.getByRole("button", { name: "Encerrar turno" }).click();
