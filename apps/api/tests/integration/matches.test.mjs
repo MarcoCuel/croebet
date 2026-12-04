@@ -632,9 +632,11 @@ test("PostgreSQL: arquivo transacional, replay completo, idempotência e preserv
  assert.equal((await getMatch(pool,actors[0],room.code)).durationSeconds,timing.seconds);
  const gameId=(await pool.query("select game_id from game_matches where id=$1",[room.id])).rows[0].game_id;
  const avatarKey=`${actors[0]}.webp`;
- await pool.query("update users set avatar_key=$1 where id=$2",[avatarKey,actors[0]]);
+ const liveName="Nome depois da partida";
+ const {rows:[{username}]}=await pool.query("update users set avatar_key=$1,display_name=$2 where id=$3 returning username",[avatarKey,liveName,actors[0]]);
  const replay=await readMatchReplay(pool,gameId,room.id,0,100);
- assert.equal(replay.match.players.find(p=>p.userId===actors[0]).avatarUrl,`/api/v1/avatars/${avatarKey}`);
+ const {seat,score,winner,bot}=replay.match.players.find(p=>p.userId===actors[0]);
+ assert.deepEqual(replay.match.players[seat],{seat,userId:actors[0],username,name:liveName,avatarUrl:`/api/v1/avatars/${avatarKey}`,score,winner,bot});
  assert.ok(replay.match.players.some(p=>p.winner));
  assert.deepEqual(await readOwnMatchReplay(pool,actors[0],room.code,0,100),replay);
  await assert.rejects(readOwnMatchReplay(pool,actors[2],room.code,0,100),{code:"NOT_FOUND"});
@@ -654,7 +656,9 @@ test("PostgreSQL: arquivo transacional, replay completo, idempotência e preserv
  assert.equal((await readOwnMatchReplay(pool,actors[1],room.code,0,100)).match.id,room.id);
  await pool.query("delete from sessions where user_id=$1",[actors[0]]);
  await pool.query("delete from users where id=$1",[actors[0]]);
- assert.deepEqual((await readMatchReplay(pool,gameId,room.id,0,100)).match,{...replay.match,players:replay.match.players.map(p=>p.userId===actors[0]?{...p,avatarUrl:null}:p)});
+ const afterDeletion=await readMatchReplay(pool,gameId,room.id,0,100);
+ const archivedPlayer={seat,userId:actors[0],name:username,avatarUrl:null,score,winner,bot};
+ assert.deepEqual(afterDeletion,{...replay,match:{...replay.match,players:replay.match.players.map(p=>p.seat===seat?archivedPlayer:p)}});
 });
 
 async function paidEnvironment(t, entry=5) {
@@ -816,7 +820,7 @@ test("PostgreSQL: empates com bot vão à casa; todos abandonam sem reembolso e 
 });
 
 
-test("PostgreSQL: inícios concorrentes em salas com Croins cobram somente a partida escolhida",async t=>{
+test("PostgreSQL: inícios pagos simultâneos cobram cada pote quando há saldo para ambos",async t=>{
  const {pool,actors,sessions,room,lobby,confirm,balances}=await paidEnvironment(t);
  const other=await createMatch(pool,actors[2],sessions[2],{requestId:randomUUID(),game:"flip7",capacity:4,options:{mode:"classic",brutal:false},entryAmount:5});
  await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')",[randomUUID(),other.id,actors[2]]);
@@ -824,11 +828,18 @@ test("PostgreSQL: inícios concorrentes em salas com Croins cobram somente a par
  const firstReady=await confirm(1);
  let secondReady=await getMatch(pool,null,other.code);
  secondReady=await lobby(other.code,0,"confirm-entry",{expectedVersion:secondReady.version,entryAmount:5});
- assert.ok(secondReady.confirmedUserIds.includes(actors[2]));
- const results=await Promise.allSettled([lobby(room.code,0,"start",{expectedVersion:firstReady.version}),lobby(other.code,2,"start",{expectedVersion:secondReady.version})]);
- assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
- assert.equal((await balances()).find(a=>a.user_id===actors[0]).balance,'25');
- assert.equal((await pool.query("select count(*)::int n from game_match_stakes where match_id=any($1::uuid[])",[[room.id,other.id]])).rows[0].n,1);
+ const firstStart={commandId:randomUUID(),expectedVersion:firstReady.version};
+ const secondStart={commandId:randomUUID(),expectedVersion:secondReady.version};
+ const startFirst=()=>lobbyAction(pool,actors[0],sessions[0],room.code,"start",firstStart);
+ const startSecond=()=>lobbyAction(pool,actors[2],sessions[2],other.code,"start",secondStart);
+ const started=await Promise.all([startFirst(),startSecond()]);
+ assert.deepEqual(started.map(({status,potTotal})=>({status,potTotal})),[
+   {status:"playing",potTotal:10},{status:"playing",potTotal:10},
+ ]);
+ assert.deepEqual(wire(await Promise.all([startFirst(),startSecond()])),wire(started));
+ const accounts=await balances();
+ assert.deepEqual(actors.slice(0,3).map(id=>accounts.find(a=>a.user_id===id).balance),["20","25","25"]);
+ assert.equal((await pool.query("select count(*)::int n from game_match_stakes where match_id=any($1::uuid[])",[[room.id,other.id]])).rows[0].n,2);
 });
 
 test("PostgreSQL: novo host fica confirmado e reentrada aceita o valor atual",async t=>{

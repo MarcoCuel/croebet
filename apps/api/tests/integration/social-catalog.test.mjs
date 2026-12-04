@@ -172,9 +172,19 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
       continue;
     }
     assert.ok(sync.room.state.choices.length > 0);
-    const simulated = structuredClone(state);
-    simulated.players[seat].kind = "normal";
-    const action = driver.automatic(simulated);
+    let action;
+    if (game === "coup") {
+      // Use a player's actual choice. Changing it to a bot can return a server-only reaction.
+      const choices = sync.room.state.choices;
+      const choice = choices.find(({ key }) => key.startsWith("coup:"))
+        ?? choices.find(({ key }) => key === "tax" || key.startsWith("pass@"))
+        ?? choices[0];
+      action = { type: "social-choice", game, seat, key: choice.key };
+    } else {
+      const simulated = structuredClone(state);
+      simulated.players[seat].kind = "normal";
+      action = driver.automatic(simulated);
+    }
     assert.ok(action);
     const command = { action, commandId: randomUUID(), expectedVersion: version };
     if (!step) await assert.rejects(commandMatch(pool, ...actors[(seat + 1) % actors.length], lobby.code, command), { code: "NOT_YOUR_TURN" });
