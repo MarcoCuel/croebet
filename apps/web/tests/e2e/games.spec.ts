@@ -4436,13 +4436,13 @@ test("Codenames abre uma sala vazia, inicia e reinicia o tabuleiro no mesmo ende
   await expect(blue.getByRole("link", { name: "Admin" })).toBeVisible();
   await page.getByLabel("Mestres por equipe").selectOption("2");
   const masters = blue.getByRole("region", { name: "Mestres-espiões" });
-  await expect(masters.getByLabel("0 de 2 vagas ocupadas")).toBeVisible();
+  await expect(masters.getByText("Vaga disponível", { exact: true })).toBeVisible();
   await masters.getByRole("button", { name: "Assumir vaga" }).click();
   await expect(masters.getByRole("link", { name: "Admin" })).toBeVisible();
   await masters.getByRole("button", { name: "Liberar vaga" }).click();
   await expect(blue.getByRole("region", { name: "Agentes" }).getByRole("link", { name: "Admin" })).toBeVisible();
   await masters.getByRole("button", { name: "Assumir vaga" }).click();
-  await expect(masters.getByLabel("1 de 2 vagas ocupadas")).toBeVisible();
+  await expect(masters.getByText("1/2", { exact: true })).toHaveCount(0);
   await expect(page.locator("[data-word-card]")).toHaveCount(0);
   await page.getByLabel("Tempo para palpites").selectOption("60");
   await page.getByRole("button", { name: "Iniciar partida" }).click();
@@ -4492,14 +4492,63 @@ test("Codenames deixa entrar, trocar de equipe e voltar a assistir com a pista j
   const blue = page.getByRole("region", { name: "Equipe Azul" });
   await blue.getByRole("button", { name: "Entrar na Equipe Azul" }).click();
   await expect(blue.getByRole("link", { name: "Admin" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Confirmar palavra" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(25);
   await red.getByRole("button", { name: "Trocar de equipe para Equipe Vermelha" }).click();
   await expect(red.getByRole("link", { name: "Admin" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Confirmar palavra" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(0);
   await red.getByRole("button", { name: "Sair da equipe e assistir" }).click();
   await expect(blue.getByRole("button", { name: "Entrar na Equipe Azul" })).toBeEnabled();
   await expect(page.getByText("Cozinha", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/partida=123456789ABC$/);
+});
+
+test("Codenames apresenta pista e permissões de mestre, agente e espectador", async ({ page }, testInfo) => {
+  upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Codenames" };
+  const people = [
+    { userId: id, username: "Admin", displayName: "Mestre", avatarUrl: null, seat: 0 },
+    { userId: matchId, username: "Beto", displayName: "Beto", avatarUrl: null, seat: 1 },
+    { userId: crypto.randomUUID(), username: "Nina", displayName: "Nina", avatarUrl: null, seat: 2 },
+    { userId: crypto.randomUUID(), username: "Ana", displayName: "Ana", avatarUrl: null, seat: 3 },
+  ];
+  wordState = createBoard(codenamesWords, people.map(person => ({
+    name: person.displayName, team: person.seat < 2 ? "secondary" : "brand", master: person.seat === 0 || person.seat === 2,
+  })), 1, () => 0);
+  const common = { game: "codenames", rulesVersion: 1, capacity: 12, options: { mode: "codenames", name: "Papéis" }, hostId: id, participants: people, development: true };
+  wordRoom = lobbySchema.parse({ ...common, id: matchId, code: "123456789ABC", status: "lobby", state: null, version: 2 });
+  wordBoard = gameMatchSchema.parse({ ...common, id: crypto.randomUUID(), code: "ABCDEF123456", status: "playing", state: projectBoard(wordState, 0), version: 3 });
+  await page.goto("/jogos/codenames?partida=123456789ABC");
+  await expect(page.getByRole("status").filter({ hasText: "Envie uma pista para sua equipe" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(0);
+  await expect(page.locator('[data-word-card]:enabled')).toHaveCount(0);
+  const bar = page.locator("[data-codenames-clue-bar]");
+  const before = await bar.boundingBox();
+  await page.getByRole("textbox", { name: "Pista", exact: true }).fill("Cozinha");
+  await page.getByRole("combobox", { name: "Associações" }).selectOption("2");
+  await page.getByRole("button", { name: "Enviar pista" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Sua equipe está escolhendo" })).toBeVisible();
+  await expect(bar.getByText("Cozinha", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Passar a vez" })).toHaveCount(0);
+  expect((await bar.boundingBox())!.height).toBe(before!.height);
+  const show = (seat: number | null) => {
+    wordBoard = gameMatchSchema.parse({ ...wordBoard, state: projectBoard(wordState!, seat), version: wordBoard!.version + 1 });
+    sockets.emit("room", { room: wordRoom, board: wordBoard, frames: [], reset: true });
+  };
+  show(1);
+  await expect(page.getByRole("status").filter({ hasText: "Escolha as palavras relacionadas" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(25);
+  wordState = playBoard(wordState!, 1, { game: "codenames", type: "word-signal", turn: 1, cell: 0 }, 1);
+  show(1);
+  await expect(page.getByRole("status").filter({ hasText: "Confirme sua escolha" })).toBeVisible();
+  show(3);
+  await expect(page.getByRole("status").filter({ hasText: "Aguardando a equipe adversária" })).toBeVisible();
+  show(null);
+  await expect(page.locator('[data-word-card][data-identity="hidden"]')).toHaveCount(25);
+  await expect(page.locator('[data-word-card]:enabled')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Passar a vez" })).toHaveCount(0);
+  await expect(bar.getByText("Cozinha", { exact: true })).toBeVisible();
+  await page.locator("[data-word-board]").evaluate(async element => { await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)); });
+  await page.screenshot({ path: testInfo.outputPath("codenames-spectator.png"), fullPage: true });
 });
 
 test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitário", async ({ page, isMobile }) => {
@@ -4544,30 +4593,63 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
     const [left, center, right] = await Promise.all([red.boundingBox(), board.boundingBox(), blue.boundingBox()]);
     expect(left!.x + left!.width).toBeLessThan(center!.x);
     expect(center!.x + center!.width).toBeLessThan(right!.x);
+    expect(Math.abs(left!.y - center!.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(right!.y - center!.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(left!.height - right!.height)).toBeLessThanOrEqual(1);
+    const bar = await page.locator("[data-codenames-clue-bar]").boundingBox();
+    expect(Math.abs(bar!.width - center!.width)).toBeLessThanOrEqual(1);
+    expect(bar!.y).toBeGreaterThan(center!.y + center!.height);
     await expect(board.locator("[data-word-card]").first().locator("[data-slot=card]")).toBeVisible();
+    await page.getByRole("button", { name: "Opções da partida" }).click();
+    await page.getByRole("button", { name: "Esconder barra lateral" }).click();
+    await page.keyboard.press("Escape");
+    await expect.poll(async () => {
+      const [panel, grid] = await Promise.all([red.boundingBox(), board.boundingBox()]);
+      return Math.abs(panel!.y - grid!.y);
+    }).toBeLessThanOrEqual(1);
+    await page.getByRole("button", { name: "Opções da partida" }).click();
+    await page.getByRole("button", { name: "Mostrar barra lateral" }).click();
+    await page.keyboard.press("Escape");
+    await expect.poll(async () => {
+      const [panel, grid] = await Promise.all([red.boundingBox(), board.boundingBox()]);
+      return Math.abs(panel!.y - grid!.y);
+    }).toBeLessThanOrEqual(1);
   }
   await expect(board.locator('[data-identity="hidden"]')).toHaveCount(25);
   const wordLabel = board.getByRole("button", { name: ownWord, exact: true }).locator("[data-word-label]");
   await expect(wordLabel).toHaveCSS("text-transform", "uppercase");
   await expect(wordLabel).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(page.getByText("Cozinha", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Encerrar turno" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Passar a vez" })).toBeDisabled();
+  const initialCard = await board.getByRole("button", { name: ownWord, exact: true }).locator("..").boundingBox();
   await board.getByRole("button", { name: ownWord, exact: true }).click();
+  await expect(board.locator('[data-revealed="true"]')).toHaveCount(0);
   const marked = board.getByRole("button", { name: ownWord, exact: true });
   await expect(marked).toHaveAttribute("aria-pressed", "true");
   await expect(marked.locator("[data-slot=card] [data-slot=avatar]")).toBeVisible();
-  await page.getByRole("button", { name: `Confirmar ${ownWord}` }).click();
+  await marked.evaluate(async element => { await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)); });
+  const signalBox = await marked.locator("[data-slot=avatar]").boundingBox();
+  const labelBox = await wordLabel.boundingBox();
+  expect(signalBox!.y + signalBox!.height).toBeLessThan(labelBox!.y);
+  const confirmation = page.getByRole("button", { name: `Confirmar ${ownWord}` });
+  const confirmBox = await confirmation.boundingBox();
+  expect(confirmBox!.y).toBeLessThan(labelBox!.y);
+  expect(confirmBox!.x).toBeGreaterThan(signalBox!.x);
+  await confirmation.click();
   await expect(board.locator('[data-revealed="true"]')).toHaveCount(1);
   const revealed = board.getByRole("button", { name: `${ownWord} · Equipe Azul` });
   await expect(revealed).toBeVisible();
+  const revealedBox = await revealed.locator("..").boundingBox();
+  expect(revealedBox!.height).toBe(initialCard!.height);
+  expect(revealedBox!.width).toBe(initialCard!.width);
   const revealedFace = revealed.locator("[data-slot=card]");
   await expect(revealedFace).toHaveCSS("animation-duration", "0.42s");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(revealedFace).toHaveCSS("animation-name", "none");
   await expect(cards.nth(1)).toHaveCSS("animation-name", "none");
   await expect(revealed.locator("[data-word-label]")).toHaveCSS("color", "rgb(255, 255, 255)");
-  await expect(page.getByRole("button", { name: "Encerrar turno" })).toBeEnabled();
-  await page.getByRole("button", { name: "Encerrar turno" }).click();
+  await expect(page.getByRole("button", { name: "Passar a vez" })).toBeEnabled();
+  await page.getByRole("button", { name: "Passar a vez" }).click();
   await expect(ambient).toHaveAttribute("data-codenames-ambient", "brand");
   wordState = playBoard(wordState!, 0, { game: "codenames", type: "word-team", team: "brand" }, 1);
   wordState = playBoard(wordState, 2, { game: "codenames", type: "word-clue", turn: 2, clue: { word: "Viagem", quantity: 2 } }, 1);

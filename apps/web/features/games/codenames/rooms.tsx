@@ -157,8 +157,8 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
           <div className="grid min-h-[40dvh] content-center justify-items-center gap-4">
             <h1 className="text-3xl font-semibold">{options?.name}</h1>
             {winner && <p role="status" className="font-semibold">{teamLabels[winner]} venceu a rodada</p>}
-            {inRoom && ownsRoom ? setup(winner ? "Próxima rodada" : "Iniciar partida")
-              : <p className="text-sm text-muted mb-8">{winner ? "Host deve iniciar a próxima rodada" : "Host deve iniciar a partida"}</p>}
+            <p role="status" className="text-center text-sm text-muted">{winner ? "Host deve iniciar a próxima rodada" : "Host deve iniciar a partida"}</p>
+            {inRoom && ownsRoom && setup(winner ? "Próxima rodada" : "Iniciar partida")}
             <div className="flex flex-wrap items-center justify-center gap-2">
               {winner && replayAvailable && view && <Button variant="secondary" onClick={() => setReplayCode(view.code)}>Replay</Button>}
               {roomControls}{exit}

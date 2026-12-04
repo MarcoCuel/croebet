@@ -69,12 +69,14 @@ export function GameTableLayout({
   aside,
   leftAside,
   alwaysShowSidebars = false,
+  topContent,
 }: {
   children: ReactNode;
   history?: GameHistoryEntry[];
   aside: ReactNode;
   leftAside?: ReactNode;
   alwaysShowSidebars?: boolean;
+  topContent?: ReactNode;
 }) {
   const id = useId();
   // A visibilidade escolhida continua valendo entre partidas e recarregamentos.
@@ -100,8 +102,9 @@ export function GameTableLayout({
               : "gap-0 @3xl:grid-cols-[minmax(0,1fr)_0px]",
           )}
         >
+          {topContent && <div className={cn("min-w-0 px-0.5", pinned && (leftAside ? "@3xl:col-start-2" : "@3xl:col-start-1"))}>{topContent}</div>}
           <div
-            className={cn("min-w-0 px-0.5", leftAside && pinned && "@3xl:col-start-2 @3xl:row-start-1")}
+            className={cn("min-w-0 px-0.5", topContent && !pinned && "col-start-1 row-start-2", leftAside && pinned && "@3xl:col-start-2", pinned && (leftAside || topContent) && (topContent ? "@3xl:row-start-2" : "@3xl:row-start-1"))}
             data-game-table-content
           >
             {children}
@@ -109,7 +112,8 @@ export function GameTableLayout({
 
           {leftAside && <div id={`${id}-left`} data-game-table-left-aside className={cn(
             "min-w-0",
-            pinned ? "@3xl:sticky @3xl:top-(--header-height) @3xl:col-start-1 @3xl:row-start-1"
+            topContent && !pinned && "row-start-2",
+            pinned ? cn("@3xl:sticky @3xl:top-(--header-height) @3xl:col-start-1", topContent ? "@3xl:row-start-2" : "@3xl:row-start-1")
               : "pointer-events-none absolute top-0 left-0 z-10 w-[min(14rem,100%)] [&>*]:pointer-events-auto",
           )}>
             <SidebarPanel pinned={pinned} left label="Espiar equipe à esquerda">
@@ -122,10 +126,11 @@ export function GameTableLayout({
             data-game-table-aside
             className={cn(
               "flex min-w-0 flex-col gap-3",
+              topContent && (pinned ? "@3xl:row-start-2" : "row-start-2"),
               // Em telas estreitas o aside fica abaixo da mesa e precisa
               // reservar a área da barra inferior fixa, como o conteúdo.
               pinned
-                ? "pb-60 sm:pb-64 @3xl:sticky @3xl:top-(--header-height) @3xl:w-(--history-width) @3xl:justify-self-end @3xl:pb-0 @3xl:max-h-[calc(100dvh-var(--header-height)-1rem)]"
+                ? cn(topContent ? "pb-0" : "pb-60 sm:pb-64", "@3xl:sticky @3xl:top-(--header-height) @3xl:w-(--history-width) @3xl:justify-self-end @3xl:pb-0 @3xl:max-h-[calc(100dvh-var(--header-height)-1rem)]")
                 : "pointer-events-none absolute top-0 right-0 z-10 max-h-[calc(100dvh-var(--header-height)-1rem)] w-full max-w-[calc(14rem+var(--page-gap))] @3xl:w-[calc(var(--history-width)+var(--page-gap))] [&>*]:pointer-events-auto",
             )}
           >

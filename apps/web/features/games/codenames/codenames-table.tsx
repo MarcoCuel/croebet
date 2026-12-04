@@ -81,8 +81,8 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
     </ul>
   );
   const actionClass = "w-full bg-white text-black";
-  return <GamePlayersPanel label={teamLabels[team]} className={cn(teamPanelColors[team], "[&>ul]:space-y-0")} header={
-    <div className="flex items-center justify-between gap-2 px-2 py-1.5">
+  return <GamePlayersPanel label={teamLabels[team]} className={cn(teamPanelColors[team], "max-h-none [&>ul]:space-y-0")} header={
+    <div className="flex items-center justify-between gap-2 px-2 py-1.5 min-h-11">
       <h2 className="text-sm font-semibold">{teamLabels[team]}</h2>
       <div className="flex items-center gap-1.5">
         {own && selectTeam && <Button variant="flat" size="icon-sm" className="text-inherit hover:bg-black/10 hover:text-inherit"
@@ -90,33 +90,33 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
           onClick={() => selectTeam(null)}>
           <LogOut className="size-3.5" aria-hidden="true" />
         </Button>}
-        {view && <strong className="text-3xl leading-none tabular-nums motion-safe:animate-codenames-arrive" key={view.remaining[team]}
-          aria-label={`${view.remaining[team]} palavras restantes`}>{view.remaining[team]}</strong>}
       </div>
     </div>
   }>
     <li>
-      <section aria-label="Agentes" className="grid gap-2 px-2 py-2.5">
+      <section aria-label="Agentes" className="grid min-h-36 content-start gap-2 px-2 py-2.5">
         <h3 className="text-xs font-semibold">Agentes</h3>
-        {renderMembers(agents)}
-        {selectTeam && !own && <Button size="sm" className={actionClass} disabled={busy}
+        <div className="h-20 overflow-y-auto overscroll-contain">{renderMembers(agents) || <p className="text-xs opacity-80">Aguardando agentes</p>}</div>
+        <div className="min-h-8">{selectTeam && !own && <Button size="sm" className={actionClass} disabled={busy}
           aria-label={viewerTeam ? `Trocar de equipe para ${teamLabels[team]}` : `Entrar na ${teamLabels[team]}`} onClick={() => selectTeam(team)}>
           {viewerTeam ? "Trocar de equipe" : "Entrar"}
-        </Button>}
+        </Button>}</div>
       </section>
     </li>
+    <li className="border-t border-black/15 py-3 text-center">
+      <strong className="block text-5xl leading-none font-extrabold tabular-nums" aria-label={view ? `${view.remaining[team]} palavras restantes` : "Palavras restantes após iniciar"}>
+        {view ? view.remaining[team] : "—"}
+      </strong>
+      <span className="text-xs font-semibold">Palavras restantes</span>
+    </li>
     <li className="border-t border-black/15">
-      <section aria-label="Mestres-espiões" className="grid gap-2 px-2 py-2.5">
-        <h3 className="flex items-center justify-between gap-2 text-xs font-semibold">Mestres-espiões
-          <span className="tabular-nums opacity-80" aria-label={`${masters.length} de ${slots} vagas ocupadas`}>
-            {masters.length}/{slots}
-          </span>
-        </h3>
-        {renderMembers(masters)}
-        {selectMaster && own && (isMaster || masters.length < slots) && <Button variant="flat" size="sm" className={actionClass}
+      <section aria-label="Mestres-espiões" className="grid min-h-36 content-start gap-2 px-2 py-2.5">
+        <h3 className="text-xs font-semibold">Mestres-espiões</h3>
+        <div className="h-20 overflow-y-auto overscroll-contain">{renderMembers(masters) || <p className="text-xs opacity-80">Vaga disponível</p>}</div>
+        <div className="min-h-8">{selectMaster && own && (isMaster || masters.length < slots) && <Button variant="flat" size="sm" className={actionClass}
           disabled={busy} onClick={() => selectMaster(!isMaster)}>
           {isMaster ? "Liberar vaga" : "Assumir vaga"}
-        </Button>}
+        </Button>}</div>
       </section>
     </li>
   </GamePlayersPanel>;
@@ -139,14 +139,15 @@ function GuessClock({ deadline }: { deadline: number }) {
 function CurrentClue({ view, showClock }: { view: CodenamesView; showClock: boolean }) {
   const current = view.clue ? JSON.stringify([view.round, view.clue.word, view.clue.quantity]) : null;
   const clues = useLeaving(current ? [current] : []);
-  return <div className="relative min-h-9 text-center">
+  return <div className="relative min-h-14 min-w-0 flex-1 text-center">
+    {!current && <span className="absolute inset-0 flex items-center justify-center text-sm text-muted">Aguardando a pista</span>}
     {clues.map(({ key, leaving }) => {
       const [, word, quantity] = JSON.parse(key) as [number, string, number | "unlimited"];
-      return <div className={cn("absolute inset-0 flex items-center justify-center gap-3",
+      return <div className={cn("absolute inset-0 flex min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-1",
         leaving ? "motion-safe:animate-codenames-depart motion-reduce:hidden" : "motion-safe:animate-codenames-arrive")}
         key={key} aria-hidden={leaving}>
-        <span className="text-base font-semibold sm:text-xl">{word}</span>
-        <span className="rounded-lg bg-contrast/8 px-2 py-1 text-sm tabular-nums" aria-label="Associações">{quantity === "unlimited" ? <InfinityIcon aria-label="Ilimitada" className="size-4" /> : quantity}</span>
+        <span className="max-w-full truncate text-2xl font-extrabold uppercase sm:text-3xl">{word}</span>
+        <span className="rounded-lg bg-contrast/8 px-3 py-1 text-2xl font-extrabold tabular-nums sm:text-3xl" aria-label="Associações">{quantity === "unlimited" ? <InfinityIcon aria-label="Ilimitada" className="size-7" /> : quantity}</span>
         {!leaving && showClock && view.guessDeadline !== null && <GuessClock key={view.guessDeadline} deadline={view.guessDeadline} />}
         {!leaving && view.phase === "guess" && view.limit !== null && <span className="text-xs text-muted" title="Palpites restantes">{view.limit - view.guesses} restantes</span>}
       </div>;
@@ -185,7 +186,18 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
     const request = { ...action, game: "codenames" as const };
     void play(request);
   };
-  const status = view.winner ? `${teamLabels[view.winner]} venceu a rodada` : `${teamLabels[view.team]} · ${view.phase === "clue" ? "Preparando a pista" : "Escolhendo palavras"}`;
+  const missing = (["brand", "secondary"] as const).flatMap(team => {
+    const present = view.players.filter(person => person.present && person.team === team);
+    if (!present.some(person => person.master)) return [`A ${teamLabels[team]} precisa de um mestre-espião`];
+    if (!present.some(person => !person.master)) return [`A ${teamLabels[team]} precisa de um agente`];
+    return [];
+  })[0];
+  const status = view.winner ? `${teamLabels[view.winner]} venceu a rodada`
+    : missing ?? (clue ? "Envie uma pista para sua equipe"
+      : guessing ? selected >= 0 ? "Confirme sua escolha" : "Escolha as palavras relacionadas à pista"
+      : active && master?.master ? "Sua equipe está escolhendo as palavras"
+      : master?.team ? "Aguardando a equipe adversária"
+      : `${teamLabels[view.team]} · ${view.phase === "clue" ? "Preparando a pista" : "Escolhendo palavras"}`);
   const roster = (team: CodenamesTeam) => <CodenamesTeamPanel team={team} view={view} members={room.participants} chooseTeam={chooseTeam} play={live ? act : undefined} busy={busy} />;
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>{room.development && <Badge>Desenvolvimento</Badge>}</>;
   const headerControls = <GameControls audio={audio} exit={exit}>{controls}</GameControls>;
@@ -198,23 +210,28 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
         displayTeam === "brand" ? "bg-brand" : "bg-secondary",
       )} />
     </div>
-    <GameTableLayout leftAside={roster("brand")} aside={roster("secondary")} history={view.history.map(event => ({
+    <GameTableLayout topContent={<div className="grid gap-2">
+      <MatchHeader identity={identity} controls={headerControls}><div className="flex flex-wrap items-center gap-2">{identity}{headerControls}</div></MatchHeader>
+      <p role="status" className={cn("flex min-h-12 items-center justify-center rounded-2xl bg-contrast/6 px-3 py-2 text-center text-sm font-medium",
+        displayTeam === "brand" ? "text-brand" : "text-secondary")}>{status}</p>
+    </div>} leftAside={roster("brand")} aside={roster("secondary")} history={view.history.map(event => ({
       message: historyMessage(event, view),
       player: "seat" in event ? playerProfile(room.participants, event.seat, view.players[event.seat]?.name ?? "Participante") : undefined,
     }))}>
       <div className="grid min-w-0 gap-2" data-word-board>
-        <MatchHeader identity={identity} controls={headerControls}><div className="flex flex-wrap items-center gap-2">{identity}{headerControls}</div></MatchHeader>
-        <p role="status" className={cn("text-center text-sm font-medium bg-contrast/6 p-4 rounded-2xl motion-safe:animate-codenames-arrive",
-          displayTeam === "brand" ? "text-brand" : "text-secondary")} key={`${view.round}:${view.phase}`}>{status}</p>
         <div className="@container/codenames grid grid-cols-5 gap-1.5 perspective-[850px] sm:gap-3" key={room.code} aria-label="Tabuleiro">
           {view.cards.map((card, index) => <WordCard key={index} card={card} index={index} players={view.players} members={room.participants}
-            showSignals={!!view.viewer} enabled={guessing && !busy && !card.revealed} selected={index === selected} onChoose={() => act({ type: "word-signal", turn: view.round, cell: index })} />)}
+            showSignals={!!view.viewer} enabled={guessing && !busy && !card.revealed} selected={index === selected} onChoose={() => act({ type: "word-signal", turn: view.round, cell: index })}
+            onConfirm={guessing && !card.revealed ? () => act({ type: "word-guess", turn: view.round, guess: view.guesses, cell: index }) : undefined} />)}
         </div>
-        <CurrentClue view={view} showClock={!replayControls} />
+        <div data-codenames-clue-bar className="flex min-h-24 w-full flex-wrap items-center justify-center gap-2 rounded-panel bg-contrast/6 p-2 sm:p-3 [&_[data-game-actions]]:w-full [&_[data-game-action-panel]]:w-full">
+        {!clue && <CurrentClue view={view} showClock={!replayControls} />}
+        {guessing && !replayControls && <Button variant="secondary" disabled={busy || !view.guesses}
+          onClick={() => act({ type: "word-pass", turn: view.round, guess: view.guesses })}>Passar a vez</Button>}
         {replayControls}
-        {!replayControls && <GameActionBar contained status={live && view.viewer?.exposed && !master?.master ? "Você está assistindo e pode voltar a jogar na próxima rodada." : undefined}>
+        {!replayControls && (clue || resultControl || (live && view.viewer?.exposed && !master?.master)) && <GameActionBar contained status={live && view.viewer?.exposed && !master?.master ? "Você está assistindo e pode voltar a jogar na próxima rodada." : undefined}>
           {resultControl}
-          {clue && <form key={view.round} className="flex max-w-full flex-wrap items-center justify-center gap-2" onSubmit={event => {
+          {clue && <form key={view.round} className="flex w-full min-w-0 max-w-full items-center justify-center gap-2" onSubmit={event => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
             const quantity = data.get("quantity");
@@ -223,22 +240,17 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
             if (!parsed.success && input instanceof HTMLInputElement) { input.setCustomValidity(parsed.error.issues[0].message); input.reportValidity(); return; }
             if (parsed.success) act({ type: "word-clue", turn: view.round, clue: parsed.data });
           }}>
-            <Input aria-label="Pista" name="word" placeholder="Escreva uma pista" className="w-44" autoComplete="off" maxLength={24} required disabled={busy}
+            <Input aria-label="Pista" name="word" placeholder="Escreva uma pista" className="w-0 min-w-0 flex-1 text-center font-bold sm:text-xl" autoComplete="off" maxLength={24} required disabled={busy}
               onInput={event => event.currentTarget.setCustomValidity("")} />
-            <Select aria-label="Associações" name="quantity" defaultValue="1" disabled={busy} className="w-auto">
+            <Select aria-label="Associações" name="quantity" defaultValue="1" disabled={busy} className="w-16 shrink-0">
               <option value="0">0</option>
               {Array.from({ length: 9 }, (_, index) => <option key={index + 1}>{index + 1}</option>)}
-              <option value="unlimited">Ilimitada</option>
+              <option value="unlimited">∞</option>
             </Select>
             <Button type="submit" disabled={busy}>Enviar pista</Button>
           </form>}
-          {guessing && <>
-            <Button disabled={busy || selected < 0} onClick={() => act({ type: "word-guess", turn: view.round, guess: view.guesses, cell: selected })}>
-              {selected >= 0 ? `Confirmar ${view.cards[selected].word}` : "Confirmar palavra"}
-            </Button>
-            <Button variant="secondary" disabled={busy || !view.guesses} onClick={() => act({ type: "word-pass", turn: view.round, guess: view.guesses })}>Encerrar turno</Button>
-          </>}
         </GameActionBar>}
+        </div>
       </div>
     </GameTableLayout>
   </div>;
