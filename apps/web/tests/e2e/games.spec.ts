@@ -3996,7 +3996,7 @@ test("Dixit: admin corrige imagens excluídas, adiciona mídia em lote e salva o
     revision: 2, publishedVersion: 99, publishedRevision: 1, publishedCount: 26,
     cards: Array.from({ length: 26 }, (_, index) => ({
       mediaId: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-      alt: `Cena ${index + 1}`, name: `Imagem ${index + 1}.png`, width: 1024, height: 1536, available: index >= 2,
+      alt: `Cena ${index + 1}`, name: `Imagem ${index + 1}.png`, width: 533, height: 800, available: index >= 2,
     })),
   };
   dixitMedia = Array.from({ length: 3 }, (_, index) => {
@@ -4010,13 +4010,17 @@ test("Dixit: admin corrige imagens excluídas, adiciona mídia em lote e salva o
   await expect(save).toBeDisabled();
   await expect(page.getByText("26 cartas em uso · Mesas de 3 pessoas", { exact: true })).toBeVisible();
   await expect(page.getByText("Edição pendente", { exact: false })).toBeVisible();
-  const cards = page.getByRole("region", { name: "Baralho" }).getByRole("listitem");
+  const deck = page.getByRole("region", { name: "Baralho" });
+  const cards = deck.getByRole("listitem");
+  await expect(cards.nth(2).getByRole("img", { name: "Imagem 3.png" })).toBeVisible();
+  await expect(deck.getByText(/recomendado 2:3/)).toHaveCount(0);
+  await expect(deck.getByRole("textbox")).toHaveCount(0);
   await expect(cards.nth(0)).toContainText("Imagem excluída");
   await cards.nth(0).getByRole("button", { name: "Substituir imagem" }).click();
   const replacement = page.getByRole("dialog", { name: "Substituir imagem da carta" });
   await replacement.getByRole("checkbox", { name: "Selecionar Nova carta 3.png", exact: true }).click();
   await replacement.getByRole("button", { name: "Usar imagem", exact: true }).click();
-  await expect(cards.nth(0).getByRole("textbox", { name: "Descrição da carta Nova carta 3.png" })).toBeVisible();
+  await expect(cards.nth(0).getByRole("img", { name: "Nova carta 3.png" })).toBeVisible();
   await expect(save).toBeDisabled();
   await cards.nth(1).getByRole("button", { name: "Remover carta" }).click();
   await expect(save).toBeDisabled();
@@ -4028,16 +4032,17 @@ test("Dixit: admin corrige imagens excluídas, adiciona mídia em lote e salva o
   await expect(dialog.getByRole("complementary", { name: "Detalhes da mídia" })).toBeHidden();
   await selection.getByRole("button", { name: "Ações da seleção" }).click();
   await page.getByRole("menuitem", { name: "Adicionar ao baralho", exact: true }).click();
-  await page.getByRole("textbox", { name: "Descrição da carta Nova carta 1.png" }).fill("Uma rua pintada de azul");
+  const addedCard = deck.getByRole("img", { name: "Nova carta 1.png" });
+  await expect(addedCard).toBeVisible();
   await page.getByLabel("Nome do jogo", { exact: true }).fill("Dixit da comunidade");
   await page.getByRole("button", { name: "Salvar jogo", exact: true }).click();
   await expect(page.getByText("Jogo salvo.", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(`/admin/jogos/${matchId}`);
-  await expect(page.getByRole("textbox", { name: "Descrição da carta Nova carta 1.png" })).toHaveValue("Uma rua pintada de azul");
+  await expect(addedCard).toBeVisible();
   await save.click();
   await expect(page.getByText("Baralho salvo.", { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("textbox", { name: "Descrição da carta Nova carta 1.png" })).toHaveValue("Uma rua pintada de azul");
+  await expect(addedCard).toBeVisible();
   await expect(page.getByText("27 cartas em uso · Mesas de 3 pessoas", { exact: true })).toBeVisible();
   await expect(page.getByText("Imagem excluída", { exact: true })).toHaveCount(0);
   await expect(save).toBeDisabled();

@@ -7,7 +7,6 @@ import { dixitDeckEditorSchema, dixitMaxCards, dixitMinimumCards, type MediaItem
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { MediaBrowser, MediaPreview } from "@/features/media/media-browser";
 import { managementRequest } from "./management-api";
 
@@ -111,10 +110,6 @@ export function AdminDixitDeck({ gameId, initial }: { gameId: string; initial: D
             aria-label={`Remover ${card.name}`} onClick={() => remove(card.mediaId)}>
             <X className="size-4" aria-hidden="true" />
           </Button>
-          {card.width * 3 !== card.height * 2 && <p className="text-xs text-muted">{card.width} × {card.height} · recomendado 2:3</p>}
-          <Input aria-label={`Descrição da carta ${card.name}`} title={card.name} placeholder="Descreva a cena"
-            maxLength={240} value={card.alt} disabled={pending} onChange={event =>
-              setCards(cards.map(item => item.mediaId === card.mediaId ? { ...item, alt: event.target.value } : item))} />
         </> : <div className="flex aspect-2/3 min-h-40 flex-col items-center justify-center gap-2 rounded-panel border border-dashed border-contrast/15 px-2 py-3 text-center">
           <ImageOff className="size-5 text-muted" aria-hidden="true" />
           <p className="text-sm font-medium">Imagem excluída</p>
