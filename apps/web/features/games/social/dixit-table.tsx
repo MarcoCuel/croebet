@@ -328,15 +328,15 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
         </li>)}
       </ul>}
       {pending && <div className="absolute inset-x-0 top-full mt-1 grid gap-2">
-        {editingClue && <Input aria-label="Sua pista" placeholder="Sua pista" maxLength={180}
+        {editingClue && <Input autoFocus aria-label="Sua pista" placeholder="Sua pista" maxLength={180}
           value={clue} onChange={event => setClue(event.target.value)}
-          className="mx-auto w-[calc(100%-1rem)] rounded-none border-b-2 border-b-foreground/60 bg-transparent px-1 text-center" />}
+          className="text-center" />}
         <div className="flex justify-center gap-2">
           {confirmation && <Button type="submit" variant="secondary" size="icon" aria-label={confirmLabel} title={confirmLabel}
             disabled={busy || (!!confirmation.input && !clue.trim())} className="rounded-full bg-terti2 bg-tertiary/80 hover:bg-tertiary">
             <Check className="size-5" aria-hidden="true" />
           </Button>}
-          <Button variant="destructive" size="icon" aria-label={`Cancelar seleção da carta ${index + 1}`} title="Cancelar seleção"
+          <Button variant="secondary" size="icon" aria-label={`Cancelar seleção da carta ${index + 1}`} title="Cancelar seleção"
             disabled={busy} className="rounded-full" onClick={() => inGallery ? setVote(null) : selectCard(card.slot)}>
             <X className="size-5" aria-hidden="true" />
           </Button>

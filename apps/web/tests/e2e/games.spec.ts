@@ -3766,7 +3766,10 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   const confirmClue = first.getByRole("button", { name: "Confirmar pista", exact: true });
   await expect(confirmClue).toBeDisabled();
   const clueInput = first.getByRole("textbox", { name: "Sua pista" });
+  await expect(clueInput).toBeFocused();
   await expect(clueInput).toBeInViewport();
+  await expect(clueInput).toHaveClass(/(?:^|\s)bg-contrast\/6(?:\s|$)/);
+  await expect(clueInput).toHaveCSS("text-align", "center");
   await expect(actions.getByRole("textbox")).toHaveCount(0);
   await clueInput.fill("Maré de papel");
   await confirmClue.click();
