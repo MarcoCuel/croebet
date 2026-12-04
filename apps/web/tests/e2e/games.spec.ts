@@ -4636,8 +4636,14 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   }
   const ambient = page.locator("[data-codenames-ambient]");
   await expect(ambient).toHaveAttribute("data-codenames-ambient", "secondary");
-  await expect(blue.getByRole("region", { name: "Agentes" }).getByRole("link", { name: "Agente" })).toBeVisible();
-  await expect(blue.getByRole("region", { name: "Mestres-espiões" }).getByRole("link", { name: "Mestre" })).toBeVisible();
+  for (const [role, name] of [["Agentes", "Agente"], ["Mestres-espiões", "Mestre"]]) {
+    const panel = blue.getByRole("region", { name: role });
+    const player = panel.getByRole("link", { name });
+    await expect(player).toBeVisible();
+    const [card, heading, profile] = await Promise.all([panel.boundingBox(), panel.getByRole("heading").boundingBox(), player.boundingBox()]);
+    const centerBelowHeading = (heading!.y + heading!.height + card!.y + card!.height) / 2;
+    expect(Math.abs(profile!.y + profile!.height / 2 - centerBelowHeading)).toBeLessThanOrEqual(8);
+  }
   await expect(blue.getByRole("button", { name: "Sair da equipe e assistir" })).toBeVisible();
   if (!isMobile) {
     const [left, center, right] = await Promise.all([red.boundingBox(), board.boundingBox(), blue.boundingBox()]);

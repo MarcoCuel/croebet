@@ -81,7 +81,8 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
   );
   const actionClass = "w-full bg-white text-black";
   const remaining = view?.remaining[team];
-  const rolePanelClass = cn("grid content-start gap-2 rounded-panel px-2 py-2.5 text-center", teamPanelColors[team]);
+  const rolePanelClass = cn("grid h-41 grid-rows-[auto_minmax(0,1fr)] gap-2 rounded-panel px-2 py-2.5 text-center", teamPanelColors[team]);
+  const rosterClass = "grid content-center-safe overflow-y-auto overscroll-contain";
   return <GamePlayersPanel label={teamLabels[team]} className="overflow-visible [&>ul]:grid [&>ul]:gap-3 [&>ul]:space-y-0">
     <li>
       <section aria-label="Agentes" className={rolePanelClass}>
@@ -93,11 +94,11 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
             <LogOut className="size-3.5" aria-hidden="true" />
           </Button>}
         </div>
-        <div className="grid h-16 content-center-safe overflow-y-auto overscroll-contain" data-lenis-prevent>{renderMembers(agents) || <p className="text-xs opacity-80">Aguardando agentes</p>}</div>
-        <div className="min-h-8">{selectTeam && !own && <Button size="sm" className={actionClass} disabled={busy}
+        <div className={rosterClass} data-lenis-prevent>{renderMembers(agents) || <p className="text-xs opacity-80">Aguardando agentes</p>}</div>
+        {selectTeam && !own && <Button size="sm" className={actionClass} disabled={busy}
           aria-label={viewerTeam ? `Trocar de equipe para ${teamLabels[team]}` : `Entrar na ${teamLabels[team]}`} onClick={() => selectTeam(team)}>
           {viewerTeam ? "Trocar de equipe" : "Entrar"}
-        </Button>}</div>
+        </Button>}
       </section>
     </li>
     <li className="flex justify-center py-1">
@@ -111,11 +112,11 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
     <li>
       <section aria-label="Mestres-espiões" className={rolePanelClass}>
         <h3 className="grid min-h-8 place-items-center text-xs font-semibold">Mestres-espiões</h3>
-        <div className="grid h-16 content-center-safe overflow-y-auto overscroll-contain" data-lenis-prevent>{renderMembers(masters) || <p className="text-xs opacity-80">Vaga disponível</p>}</div>
-        <div className="min-h-8">{selectMaster && own && (isMaster || masters.length < slots) && <Button variant="flat" size="sm" className={actionClass}
+        <div className={rosterClass} data-lenis-prevent>{renderMembers(masters) || <p className="text-xs opacity-80">Vaga disponível</p>}</div>
+        {selectMaster && own && (isMaster || masters.length < slots) && <Button variant="flat" size="sm" className={actionClass}
           disabled={busy} onClick={() => selectMaster(!isMaster)}>
           {isMaster ? "Liberar vaga" : "Assumir vaga"}
-        </Button>}</div>
+        </Button>}
       </section>
     </li>
   </GamePlayersPanel>;
