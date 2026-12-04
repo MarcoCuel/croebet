@@ -14,7 +14,7 @@ async function editor(db: Pool | PoolClient) {
     select dixit_decks.revision, published.version as "publishedVersion", published.revision as "publishedRevision",
       (select count(*)::int from dixit_deck_cards where dixit_deck_cards.version=published.version and published.version>0) as "publishedCount",
       coalesce((select jsonb_agg(jsonb_build_object('mediaId', m.id, 'alt', c.alt, 'name', m.name,
-        'width', m.width, 'height', m.height) order by c.position)
+        'width', m.width, 'height', m.height, 'available', m.state='ready') order by c.position)
         from dixit_deck_cards c join media_assets m on c.media_id=m.id where c.version=0), '[]') as cards
     from dixit_decks cross join (select version, revision from dixit_decks order by version desc limit 1) published
     where dixit_decks.version=0`);
@@ -26,29 +26,11 @@ export async function readDixitDeck(pool: Pool, gameId: string) {
   return editor(pool);
 }
 
-async function publishVersion(client: PoolClient, version: number, revision: number, source: number, excludedMediaId: string | null = null) {
+async function publishVersion(client: PoolClient, version: number, revision: number) {
   await client.query("insert into dixit_decks(version, revision) values ($1, $2)", [version, revision]);
   await client.query(`insert into dixit_deck_cards(version, position, media_id, alt)
-    select $1, position, media_id, alt from dixit_deck_cards
-    where version=$2 and media_id is distinct from $3::uuid`, [version, source, excludedMediaId]);
+    select $1, position, media_id, alt from dixit_deck_cards where version=0`, [version]);
   await client.query("select pg_notify('croebet_matches', $1)", [JSON.stringify({ kind: "catalog" })]);
-}
-
-// Runs under the same administrative lock as publication and match start.
-export async function unlinkDixitMedia(client: PoolClient, mediaId: string) {
-  const { rows: [published] } = await client.query<{ version: number; revision: number; draft_revision: number }>(`
-    select published.version, published.revision, draft.revision as draft_revision
-    from dixit_decks draft cross join (select version, revision from dixit_decks order by version desc limit 1) published
-    where draft.version=0 and published.version>0
-      and exists(select 1 from dixit_deck_cards where version=published.version and media_id=$1)`, [mediaId]);
-  const draftRemoved = !!(await client.query("delete from dixit_deck_cards where version=0 and media_id=$1", [mediaId])).rowCount;
-  if (draftRemoved) await client.query("update dixit_decks set revision=revision+1 where version=0");
-  if (published) {
-    const draftWasPublished = published.revision === published.draft_revision;
-    const revision = published.revision + (draftWasPublished && draftRemoved ? 1 : 0);
-    await publishVersion(client, published.version + 1, revision, published.version, mediaId);
-  }
-  return { draftRemoved, publishedVersion: published ? published.version + 1 : null };
 }
 
 export function saveDixitDeck(pool: Pool, actorId: string, hash: string, gameId: string, input: z.infer<typeof dixitDeckWriteSchema>) {
@@ -59,19 +41,19 @@ export function saveDixitDeck(pool: Pool, actorId: string, hash: string, gameId:
       throw new ManagementError(409, "VERSION_CONFLICT", "O baralho foi alterado. Reabra o editor para continuar.");
     }
     if (input.publish && input.cards.length < dixitMinimumCards(3)) {
-      throw new ManagementError(400, "DIXIT_DECK_TOO_SMALL", `Adicione pelo menos ${dixitMinimumCards(3)} cartas para publicar.`);
+      throw new ManagementError(400, "DIXIT_DECK_TOO_SMALL", `Adicione pelo menos ${dixitMinimumCards(3)} cartas para salvar o baralho.`);
     }
     const ids = input.cards.map(card => card.mediaId);
     const media = await client.query("select id from media_assets where id=any($1::uuid[]) and state='ready'", [ids]);
     if (media.rowCount !== ids.length) {
-      throw new ManagementError(409, "MEDIA_UNAVAILABLE", "Uma das imagens está indisponível. Remova a imagem ou selecione outra.");
+      throw new ManagementError(409, "MEDIA_UNAVAILABLE", "Uma das imagens está indisponível. Remova ou substitua a carta e tente novamente.");
     }
     await client.query("update dixit_decks set revision=revision+1 where version=0");
     await client.query("delete from dixit_deck_cards where version=0");
     await client.query(`insert into dixit_deck_cards(version, position, media_id, alt)
       select 0, ordinal-1, media_id, alt from unnest($1::uuid[], $2::text[]) with ordinality as cards(media_id, alt, ordinal)`,
     [ids, input.cards.map(card => card.alt)]);
-    if (input.publish) await publishVersion(client, before.publishedVersion + 1, before.revision + 1, 0);
+    if (input.publish) await publishVersion(client, before.publishedVersion + 1, before.revision + 1);
     const after = await editor(client);
     await audit(client, actorId, gameId, input.publish ? "dixit.deck.published" : "dixit.deck.saved",
       input.publish ? "Publicação do baralho" : "Edição do baralho", { before, after });

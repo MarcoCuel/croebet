@@ -2,9 +2,9 @@
 
 import Image from "next/image";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, ChevronDown, ChevronUp, Expand, Trophy, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Expand, Maximize2, Trophy, X } from "lucide-react";
 import { useCallback, useId, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode, type Ref } from "react";
-import type { DixitTable as TableView, SocialView } from "@croebet/shared";
+import { dixitTargetScore, type DixitTable as TableView, type SocialView } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
 import { Card as SurfaceCard } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -122,21 +122,30 @@ function RoundPoints({ gain, name }: { gain: TableView["gains"][number]; name: s
   </span>;
 }
 
-export function DixitScoreboard({ state, table, participants, ownSeat, playing }: BoardProps & { playing: boolean }) {
+export function DixitScoreboard({ state, table, participants, playing }: Omit<BoardProps, "ownSeat"> & { playing: boolean }) {
   const standings = state.players.map((player, seat) => ({ player, seat })).sort((a, b) => b.player.score - a.player.score);
   const decisions = playing && (state.phase === "submit" || state.phase === "vote");
   return <GamePlayersPanel label="Placar">
     {standings.map(({ player, seat }) => {
       const gain = table.gains[seat];
       const ready = decisions && table.ready.includes(seat);
+      const progress = Math.min(dixitTargetScore, Math.max(0, player.score));
       return <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
         bot={player.kind !== "human"} current={playing && state.phase === "clue" && table.storyteller === seat}
-        detail={gain ? <RoundPoints gain={gain} name={player.name} /> : seat === ownSeat ? "Você" : undefined}
+        avatarBadge={ready && <span role="img" aria-label={state.phase === "vote" ? "Voto confirmado" : "Cartas enviadas"}
+          className="grid size-4 place-items-center rounded-full bg-tertiary text-white">
+          <Check className="size-3" strokeWidth={3} aria-hidden="true" />
+        </span>}
+        detail={gain ? <RoundPoints gain={gain} name={player.name} /> : undefined}
         summary={<span className="ml-auto flex shrink-0 items-center gap-1.5">
           {state.winners.includes(seat) && <Trophy className="size-3.5 text-tertiary" aria-label="Venceu" />}
-          {ready && <Check className="size-3.5 text-tertiary" aria-label={state.phase === "vote" ? "Voto confirmado" : "Cartas enviadas"} />}
           <strong className="text-base leading-none tabular-nums" aria-label={`${player.score} pontos no total`}>{player.score}</strong>
-        </span>} />;
+        </span>}
+        footer={<div role="progressbar" aria-label={`Progresso de ${player.name}`} aria-valuemin={0}
+          aria-valuemax={dixitTargetScore} aria-valuenow={progress} aria-valuetext={`${player.score} de ${dixitTargetScore} pontos`}
+          className="h-1.5 overflow-hidden rounded-full bg-contrast/10">
+          <div className="h-full rounded-full bg-tertiary" style={{ width: `${(progress / dixitTargetScore) * 100}%` }} />
+        </div>} />;
     })}
   </GamePlayersPanel>;
 }
@@ -254,8 +263,8 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
         {art}
       </Button>
       {canSelect && <Button type="button" size="icon" variant="secondary" aria-label={`Ampliar ${label.toLowerCase()}`}
-        className="absolute right-1.5 bottom-1.5 size-7 bg-background/90 text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
-        onClick={zoom}><Expand className="size-3.5" aria-hidden="true" /></Button>}
+        className="absolute right-1 bottom-1 size-8 bg-background/50 text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
+        onClick={zoom}><Maximize2 className="size-4" aria-hidden="true" /></Button>}
       {inGallery && !revealed && card.own && <span className="pointer-events-none absolute bottom-2 left-2 rounded-xl bg-contrast/12 backdrop-blur-lg p-2 text-xs">Sua carta</span>}
       {inGallery && revealed && !!card.voters?.length && <ul aria-label="Votos recebidos"
         className="pointer-events-none absolute inset-x-0 bottom-0 grid gap-1 rounded-b-[inherit] bg-linear-to-t from-black/85 to-transparent px-2 pt-5 pb-2 text-xs font-semibold text-white">
@@ -270,7 +279,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
           className="mx-auto w-[calc(100%-1rem)] rounded-none border-b-2 border-b-foreground/60 bg-transparent px-1 text-center" />}
         <div className="flex justify-center gap-2">
           {confirmation && <Button type="submit" variant="secondary" size="icon" aria-label={confirmLabel} title={confirmLabel}
-            disabled={busy || (!!confirmation.input && !clue.trim())} className="rounded-full bg-terti2 hover:bg-tertiary/80">
+            disabled={busy || (!!confirmation.input && !clue.trim())} className="rounded-full bg-terti2 bg-tertiary/80 hover:bg-tertiary">
             <Check className="size-5" aria-hidden="true" />
           </Button>}
           <Button variant="destructive" size="icon" aria-label={`Cancelar seleção da carta ${index + 1}`} title="Cancelar seleção"

@@ -200,7 +200,7 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
   }
 
   if (state.dixit) return <GameTableLayout history={history}
-    aside={<DixitScoreboard state={state} table={state.dixit} participants={participants} ownSeat={ownSeat} playing={playing} />}>
+    aside={<DixitScoreboard state={state} table={state.dixit} participants={participants} playing={playing} />}>
     <section aria-label="Mesa de Dixit" className="grid min-w-0 gap-3" data-testid="dixit-table">
       {header}
       {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}

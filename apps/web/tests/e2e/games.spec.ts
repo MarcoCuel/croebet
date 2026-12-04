@@ -141,7 +141,7 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
         revision,
         cards: input.cards.map(card => {
           const art = dixitMedia.find(item => item.id === card.mediaId) ?? dixitDraft!.cards.find(item => item.mediaId === card.mediaId)!;
-          return { ...card, name: art.name, width: art.width, height: art.height };
+          return { ...card, name: art.name, width: art.width, height: art.height, available: true };
         }),
         ...(input.publish && { publishedRevision: revision, publishedVersion: dixitDraft.publishedVersion + 1, publishedCount: input.cards.length }),
       };
@@ -3707,6 +3707,8 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(scene);
   const board = page.getByTestId("dixit-table");
+  const sidebar = page.locator("[data-game-table-aside]");
+  const scoreboard = sidebar.getByRole("region", { name: "Placar", exact: true });
   const header = board.getByLabel("Dica do narrador", { exact: true });
   const actions = board.locator("[data-game-actions]");
   const hand = board.getByRole("list", { name: "Sua mão", exact: true });
@@ -3773,6 +3775,15 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   await expect(flight("pile:0").locator("img")).toHaveAttribute("src", clueImage);
   await expect(flights).toHaveCount(0);
   await page.setViewportSize({ width: 1644, height: 833 });
+  const storytellerRow = scoreboard.locator('[data-player-seat="0"]');
+  const confirmed = storytellerRow.getByRole("img", { name: "Cartas enviadas" });
+  await expect(confirmed).toBeVisible();
+  await expect(confirmed).toHaveClass(/\bbg-tertiary\b/);
+  await expect(scoreboard.getByText("Você", { exact: true })).toHaveCount(0);
+  const initialProgress = storytellerRow.getByRole("progressbar", { name: "Progresso de Lia" });
+  await expect(initialProgress).toHaveAttribute("aria-valuemin", "0");
+  await expect(initialProgress).toHaveAttribute("aria-valuemax", "30");
+  await expect(initialProgress).toHaveAttribute("aria-valuenow", "0");
   await expect(board.locator("[data-dixit-hand-dock]")).toHaveCount(0);
   await expect(board.getByRole("group", { name: "Uma carta enviada" }).locator("img")).toHaveAttribute("src", clueImage);
   const profileLink = header.getByRole("link", { name: "Lia", exact: true });
@@ -3880,13 +3891,12 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   const anaGain = { name: "Pontos de Ana nesta rodada", exact: true };
   await expect(cards.getByRole("group", anaGain)).toHaveCount(1);
   await expect(cards.getByRole("group", anaGain)).toHaveText("+3+1");
-  const sidebar = page.locator("[data-game-table-aside]");
-  const scoreboard = sidebar.getByRole("region", { name: "Placar", exact: true });
   await expect(scoreboard).toHaveClass(/\bbg-surface\b/);
   await expect(sidebar.getByRole("complementary", { name: "Histórico da partida" })).toHaveClass(/\bbg-surface\b/);
   await expect(scoreboard.getByRole("listitem")).toHaveCount(3);
   await expect(scoreboard.getByRole("group", anaGain)).toHaveText("+3+1");
   await expect(scoreboard.getByLabel("4 pontos no total")).toBeVisible();
+  await expect(scoreboard.getByRole("progressbar", { name: "Progresso de Ana" })).toHaveAttribute("aria-valuenow", "4");
   await expect(page.getByRole("dialog", { name: "Placar" })).toHaveCount(0);
 
   const nextRound = actions.getByRole("button", { name: "Próxima", exact: true });
@@ -3973,27 +3983,39 @@ test("Dixit: configuração da sala acompanha a capacidade do baralho publicado"
   await expect.poll(() => creation).toMatchObject({ game: gameId, capacity: 3, bots: 3, onlyBots: true });
 });
 
-test("Dixit: admin seleciona mídia em lote, salva o rascunho e publica o baralho", async ({ page }) => {
+test("Dixit: admin corrige imagens excluídas, adiciona mídia em lote e salva o baralho", async ({ page }) => {
   upcoming = { ...game, id: matchId, slug: "dixit", moduleId: "dixit", name: "Dixit" };
   dixitDraft = {
-    revision: 1, publishedVersion: 0, publishedRevision: 1, publishedCount: 0,
-    cards: Array.from({ length: 24 }, (_, index) => ({
+    revision: 2, publishedVersion: 99, publishedRevision: 1, publishedCount: 26,
+    cards: Array.from({ length: 26 }, (_, index) => ({
       mediaId: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-      alt: `Cena ${index + 1}`, name: `Imagem ${index + 1}.png`, width: 1024, height: 1536,
+      alt: `Cena ${index + 1}`, name: `Imagem ${index + 1}.png`, width: 1024, height: 1536, available: index >= 2,
     })),
   };
-  dixitMedia = Array.from({ length: 2 }, (_, index) => {
+  dixitMedia = Array.from({ length: 3 }, (_, index) => {
     const mediaId = `00000000-0000-4000-8000-00000000010${index}`;
     return { id: mediaId, name: `Nova carta ${index + 1}.png`, width: 1024, height: 1536, title: "", description: "",
       url: `/api/v1/media/${mediaId}.webp`, bytes: 10, createdAt: new Date().toISOString() };
   });
   await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/dixit/card.png", contentType: "image/png" }));
   await page.goto(`/admin/jogos/${matchId}`);
-  const publish = page.getByRole("button", { name: "Publicar baralho", exact: true });
-  await expect(publish).toBeDisabled();
+  const save = page.getByRole("button", { name: "Salvar baralho", exact: true });
+  await expect(save).toBeDisabled();
+  await expect(page.getByText("26 cartas em uso · Mesas de 3 pessoas", { exact: true })).toBeVisible();
+  await expect(page.getByText("Edição pendente", { exact: false })).toBeVisible();
+  const cards = page.getByRole("region", { name: "Baralho" }).getByRole("listitem");
+  await expect(cards.nth(0)).toContainText("Imagem excluída");
+  await cards.nth(0).getByRole("button", { name: "Substituir imagem" }).click();
+  const replacement = page.getByRole("dialog", { name: "Substituir imagem da carta" });
+  await replacement.getByRole("checkbox", { name: "Selecionar Nova carta 3.png", exact: true }).click();
+  await replacement.getByRole("button", { name: "Usar imagem", exact: true }).click();
+  await expect(cards.nth(0).getByRole("textbox", { name: "Descrição da carta Nova carta 3.png" })).toBeVisible();
+  await expect(save).toBeDisabled();
+  await cards.nth(1).getByRole("button", { name: "Remover carta" }).click();
+  await expect(save).toBeDisabled();
   await page.getByRole("button", { name: "Adicionar cartas", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Selecionar cartas" });
-  for (const media of dixitMedia) await dialog.getByRole("checkbox", { name: `Selecionar ${media.name}`, exact: true }).click();
+  for (const media of dixitMedia.slice(0, 2)) await dialog.getByRole("checkbox", { name: `Selecionar ${media.name}`, exact: true }).click();
   const selection = dialog.getByRole("group", { name: "Seleção de mídia" });
   await expect(selection).toContainText("2 imagens selecionadas");
   await expect(dialog.getByRole("complementary", { name: "Detalhes da mídia" })).toBeHidden();
@@ -4005,11 +4027,11 @@ test("Dixit: admin seleciona mídia em lote, salva o rascunho e publica o baralh
   await expect(page.getByText("Jogo salvo.", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(`/admin/jogos/${matchId}`);
   await expect(page.getByRole("textbox", { name: "Descrição da carta Nova carta 1.png" })).toHaveValue("Uma rua pintada de azul");
-  await page.getByRole("button", { name: "Salvar rascunho", exact: true }).click();
-  await expect(page.getByText("Rascunho salvo.", { exact: true })).toBeVisible();
+  await save.click();
+  await expect(page.getByText("Baralho salvo.", { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Descrição da carta Nova carta 1.png" })).toHaveValue("Uma rua pintada de azul");
-  await publish.click();
-  await expect(page.getByText("Versão 1 publicada · 26 cartas", { exact: true })).toBeVisible();
-  await expect(publish).toBeDisabled();
+  await expect(page.getByText("27 cartas em uso · Mesas de 3 pessoas", { exact: true })).toBeVisible();
+  await expect(page.getByText("Imagem excluída", { exact: true })).toHaveCount(0);
+  await expect(save).toBeDisabled();
 });

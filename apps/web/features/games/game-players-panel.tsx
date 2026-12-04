@@ -11,15 +11,17 @@ export function GamePlayersPanel({ children, label = "Jogadores da mesa", role }
   </section>;
 }
 
-export function GamePlayerRow({ profile, seat, current, inactive, compact, bot, detail, summary, targeting }: {
+export function GamePlayerRow({ profile, seat, current, inactive, compact, bot, avatarBadge, detail, summary, footer, targeting }: {
   profile: ComponentProps<typeof ProfileAvatar>["profile"];
   seat: number;
   current?: boolean;
   inactive?: boolean;
   compact?: boolean;
   bot?: boolean;
+  avatarBadge?: ReactNode;
   detail?: ReactNode;
   summary?: ReactNode;
+  footer?: ReactNode;
   targeting?: PlayerTargetSelection;
 }) {
   const target = targeting?.seats.includes(seat) ? targeting : undefined;
@@ -29,12 +31,13 @@ export function GamePlayerRow({ profile, seat, current, inactive, compact, bot, 
     compact ? "size-7" : "size-9", current && "ring-2 ring-brand", inactive && "opacity-50",
   )} />;
   return <li data-player-seat={seat} data-target-preview={selected || undefined} aria-current={current || undefined}
-    className={cn("relative flex min-w-0 items-center gap-2 rounded-panel", compact ? "p-1.5" : "p-2")}>
+    className={cn("relative flex min-w-0 items-center gap-2 rounded-panel", compact ? "p-1.5" : "p-2", footer && "flex-wrap gap-y-1")}>
     <div className="relative shrink-0">
       {target ? avatar : <ProfileLink profile={profile} aria-label={profile.name} className="block">{avatar}</ProfileLink>}
       {bot && <span role="img" aria-label="Bot" title="Bot" className="absolute -top-1 -left-1 rounded-full bg-surface">
         <Bot className="size-4" aria-hidden="true" />
       </span>}
+      {avatarBadge && <div className="pointer-events-none absolute -bottom-0.5 -left-0.5">{avatarBadge}</div>}
     </div>
     <div className="min-w-0 flex-1">
       <div className="flex min-w-0 items-center gap-2">
@@ -46,6 +49,7 @@ export function GamePlayerRow({ profile, seat, current, inactive, compact, bot, 
       {detail && <div className="wrap-anywhere text-xs text-muted">{detail}</div>}
     </div>
     {summary}
+    {footer && <div className="basis-full">{footer}</div>}
     {target && <PlayerTargetButton label={`Escolher ${profile.name} na lista de jogadores`} selected={selected}
       onChoose={() => target.choose(seat)} />}
   </li>;

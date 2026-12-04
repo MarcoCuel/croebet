@@ -45,9 +45,10 @@ const uploadLabels = { waiting: "Na fila", uploading: "Enviando…", done: "Envi
 
 type FolderLocation = string | null | undefined;
 
-export function MediaBrowser({ onSelect, onSelectMany, folderNavigation }: {
+export function MediaBrowser({ onSelect, onSelectMany, onDelete, folderNavigation }: {
   onSelect?: (item: MediaItem) => void;
   onSelectMany?: (items: MediaItem[]) => void;
+  onDelete?: (ids: string[]) => void;
   folderNavigation?: { location: FolderLocation; onChange: (location: FolderLocation) => void };
 }) {
   const selecting = !!(onSelect || onSelectMany);
@@ -355,6 +356,7 @@ export function MediaBrowser({ onSelect, onSelectMany, folderNavigation }: {
       toast.error(completed ? `${completed} de ${selected.length} imagens processadas. ${message}` : message);
     } finally {
       if (completed) {
+        onDelete?.(selected.slice(0, completed).map(item => item.id));
         selectItems(selected.slice(completed));
         resetList();
       }
@@ -372,6 +374,7 @@ export function MediaBrowser({ onSelect, onSelectMany, folderNavigation }: {
           {bulkSelection && <p className="font-medium wrap-anywhere">{item.name}</p>}
           {usage?.labels.length ? <ul className="grid gap-1">{usage.labels.map(label => <li key={label} className="wrap-anywhere text-muted">{label}</li>)}</ul>
             : <p className="text-muted">Sem referências atuais.</p>}
+          {confirm && usage?.usedInDixitDeck && <p className="text-muted">A carta fica no baralho do Dixit para você substituir ou remover no editor.</p>}
           {usage?.preservedForDixit && <p className="text-muted">Arte preservada para partidas e replays do Dixit.</p>}
         </div>;
       })}
@@ -561,7 +564,7 @@ export function MediaBrowser({ onSelect, onSelectMany, folderNavigation }: {
             <div><Button type="button" variant="ghost" size="sm" disabled={busy || (title === activeItem.title && description === activeItem.description)}
               onClick={() => void saveMetadata()}>Salvar alterações</Button></div>
           </>}
-          {confirm && <p className="text-sm">A imagem será removida dos locais em que está configurada.</p>}
+          {confirm && <p className="text-sm">A imagem será excluída da biblioteca. Confira o efeito nos usos abaixo.</p>}
           {usageDetails}
         </div>
         <div className="flex shrink-0 flex-wrap gap-2 border-t border-contrast/8 p-3">
@@ -588,7 +591,7 @@ export function MediaBrowser({ onSelect, onSelectMany, folderNavigation }: {
         <Button type="button" variant="destructive" loading={pending} disabled={!usageData} onClick={() => void removeSelected()}>Confirmar exclusão</Button>
       </div>}>
         <DialogTitle>Excluir {selected.length} imagens</DialogTitle>
-        <DialogDescription>As imagens serão removidas dos locais em que estão configuradas.</DialogDescription>
+        <DialogDescription>As imagens serão excluídas da biblioteca. Confira o efeito nos usos abaixo.</DialogDescription>
         <div className="mt-4">{usageDetails}</div>
       </DialogContent>
     </Dialog>}

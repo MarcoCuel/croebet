@@ -21,7 +21,7 @@ export const dixitDeckEditorSchema = z.object({
   publishedVersion: index,
   publishedRevision: index,
   publishedCount: index,
-  cards: z.array(deckCard.extend({ name: z.string(), width: index.positive(), height: index.positive() })),
+  cards: z.array(deckCard.extend({ name: z.string(), width: index.positive(), height: index.positive(), available: z.boolean() })),
 }).strict();
 
 const card = deckCard.extend({ slot: index });

@@ -10,7 +10,9 @@ export const mediaFolderWriteSchema = mediaFolderSchema.omit({ id: true });
 export const mediaFolderDeleteSchema = z.object({ ok: z.literal(true), parentId: mediaFolderIdSchema.nullable() });
 export const mediaMoveSchema = z.object({ folderId: mediaFolderIdSchema.nullable(), ids: z.array(mediaFolderIdSchema).min(1).max(500) });
 export const mediaMoveResultSchema = z.object({ ids: z.array(z.uuid()) });
-export const mediaUsagesSchema = z.array(z.object({ id: z.uuid(), labels: z.array(z.string()), preservedForDixit: z.boolean() }));
+export const mediaUsagesSchema = z.array(z.object({
+  id: z.uuid(), labels: z.array(z.string()), preservedForDixit: z.boolean(), usedInDixitDeck: z.boolean(),
+}));
 export type MediaUsages = z.infer<typeof mediaUsagesSchema>;
 export const mediaItemSchema = z.object({
   id: z.uuid(), url: z.string().startsWith("/api/v1/media/"), name: z.string().max(160),

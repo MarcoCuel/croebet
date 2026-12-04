@@ -61,7 +61,9 @@ function respond(path: string, method = "GET", body: Record<string, unknown> = {
     return { status: 200, data: { ok: true } };
   }
   if (path === "/api/v1/admin/media/usages") {
-    return { status: 200, data: (url.searchParams.get("ids") ?? "").split(",").map(id => ({ id, labels: ["Capa · Teste"], preservedForDixit: false })) };
+    return { status: 200, data: (url.searchParams.get("ids") ?? "").split(",").map(id => ({
+      id, labels: ["Capa · Teste", "Dixit · Baralho"], preservedForDixit: true, usedInDixitDeck: true,
+    })) };
   }
   if (path.startsWith("/api/v1/admin/media/") && method === "PATCH") {
     const id = path.split("/").at(-1);
@@ -108,8 +110,9 @@ test("biblioteca envia, edita e informa a desvinculação antes de excluir image
   await expect(page.getByText("Nenhuma imagem encontrada.")).toBeVisible();
   await page.getByPlaceholder("Buscar imagens").fill("");
   await page.getByRole("button", { name: "Excluir imagem", exact: true }).click();
-  await expect(page.getByText("A imagem será removida dos locais em que está configurada.", { exact: false })).toBeVisible();
+  await expect(page.getByText("A imagem será excluída da biblioteca. Confira o efeito nos usos abaixo.")).toBeVisible();
   await expect(page.getByText("Capa · Teste", { exact: true })).toBeVisible();
+  await expect(page.getByText("A carta fica no baralho do Dixit para você substituir ou remover no editor.")).toBeVisible();
   await page.getByRole("button", { name: "Cancelar", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: "Selecionar capa.png" })).toBeVisible();
   await page.getByRole("button", { name: "Excluir imagem", exact: true }).click();

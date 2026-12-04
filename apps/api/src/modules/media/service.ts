@@ -3,7 +3,6 @@ import type { z } from "zod";
 import type { Pool, PoolClient } from "pg";
 import { mediaItemSchema, mediaListSchema, mediaUsagesSchema, type mediaUpdateSchema } from "@croebet/shared";
 import { adminTransaction, audit, ManagementError } from "../admin/service.ts";
-import { unlinkDixitMedia } from "../games/dixit-deck.ts";
 import type { ImageStorage } from "../storage/images.ts";
 import { processMedia } from "./image.ts";
 import { requireMediaFolder } from "./folders.ts";
@@ -94,12 +93,12 @@ export async function readMediaUsages(pool: Pool, ids: string[]) {
       select media_id as id, bool_or(version=0) as draft, bool_or(version>0 and version=(select max(version) from dixit_decks)) as published,
         bool_or(version>0) as preserved from dixit_deck_cards where media_id=any($1::uuid[]) group by media_id`, [mediaIds]),
   ]);
-  const usages = new Map(mediaIds.map(id => [id, { id, labels: new Set<string>(), preservedForDixit: false }]));
+  const usages = new Map(mediaIds.map(id => [id, { id, labels: new Set<string>(), preservedForDixit: false, usedInDixitDeck: false }]));
   for (const reference of references) usages.get(reference.id)?.labels.add(reference.label);
   for (const deck of decks.rows) {
     const usage = usages.get(deck.id)!;
-    if (deck.draft) usage.labels.add("Dixit · Baralho em rascunho");
-    if (deck.published) usage.labels.add("Dixit · Baralho publicado");
+    usage.usedInDixitDeck = deck.draft || deck.published;
+    if (usage.usedInDixitDeck) usage.labels.add("Dixit · Baralho");
     usage.preservedForDixit = deck.preserved;
   }
   return mediaUsagesSchema.parse(Array.from(usages.values(), usage => ({ ...usage, labels: [...usage.labels] })));
@@ -160,13 +159,12 @@ async function removeReadyMedia(client: PoolClient, actorId: string, id: string)
   const row = (await client.query("select * from media_assets where id=$1 and state='ready' for update", [id])).rows[0];
   if (!row) return false;
   const references = await unlinkMedia(client, row.id);
-  const dixit = await unlinkDixitMedia(client, row.id);
   const { rows: [{ state }] } = await client.query<{ state: "archived" | "deleted" }>(`
     update media_assets set state=case
-      when exists(select 1 from dixit_deck_cards where media_id=$1 and version>0) then 'archived'
+      when exists(select 1 from dixit_deck_cards where media_id=$1) then 'archived'
       else 'deleted' end
     where id=$1 returning state`, [row.id]);
-  await audit(client, actorId, row.id, "media.deleted", "Exclusão de imagem", { before: project(row), references, dixit, state });
+  await audit(client, actorId, row.id, "media.deleted", "Exclusão de imagem", { before: project(row), references, state });
   return true;
 }
 
