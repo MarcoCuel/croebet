@@ -218,6 +218,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   const handId = useId();
   const profile = (seat: number) => playerProfile(participants, seat, state.players[seat].name);
   const nextStoryteller = state.phase === "reveal" ? table.nextStoryteller : undefined;
+  const isNextStoryteller = nextStoryteller !== undefined && nextStoryteller === ownSeat;
   const preparingNext = nextRoundOpen && nextStoryteller !== undefined;
   const hasChoices = !!play && ownSeat !== undefined && state.choices.length > 0;
   const voting = state.phase === "vote";
@@ -421,7 +422,9 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
       <div className={cn("shrink-0", gallery && "min-h-16")}>
         {status && <GameActionBar contained inlineStatus status={status} />}
         {play && ownSeat !== undefined && nextStoryteller !== undefined && !nextRoundOpen && <GameActionBar contained>
-          <Button variant="secondary" onClick={openNextRound}>Próxima</Button>
+          <Button variant={isNextStoryteller ? "default" : "secondary"} onClick={openNextRound}>
+            {isNextStoryteller ? "Dar pista" : "Continuar"}
+          </Button>
         </GameActionBar>}
         {resultControl && <div className="flex justify-center pb-4">{resultControl}</div>}
       </div>

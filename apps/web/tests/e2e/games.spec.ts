@@ -3904,10 +3904,11 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   await expect(scoreboard.getByRole("progressbar", { name: "Progresso de Ana" })).toHaveAttribute("aria-valuenow", "4");
   await expect(page.getByRole("dialog", { name: "Placar" })).toHaveCount(0);
 
-  const nextRound = actions.getByRole("button", { name: "Próxima", exact: true });
   update(6, 0);
   await page.reload();
-  await nextRound.click();
+  const continueRound = actions.getByRole("button", { name: "Continuar", exact: true });
+  await expect(continueRound).toHaveClass(/(?:^|\s)bg-contrast\/6(?:\s|$)/);
+  await continueRound.click();
   await expect(cards).toHaveCount(0);
   await expect(waiting).toContainText("Ana");
   await expect(waiting).toContainText("está preparando a pista");
@@ -3924,7 +3925,9 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   update(6);
   await page.reload();
   await expect(cards.getByText("Carta da pista")).toBeVisible();
-  await nextRound.click();
+  const giveClue = actions.getByRole("button", { name: "Dar pista", exact: true });
+  await expect(giveClue).toHaveClass(/(?:^|\s)bg-brand(?:\s|$)/);
+  await giveClue.click();
   await expect(board.locator('[data-dixit-flight^="hand:"]').first()).toBeAttached();
   await expect(hand.getByRole("listitem")).toHaveCount(7);
   await expect(flights).toHaveCount(0);
@@ -4003,7 +4006,7 @@ test("Dixit: acompanha três votos na mesma carta e conta os pontos da apuraçã
   await page.goto(`/jogos/dixit?partida=${code}`);
   const gallery = page.getByRole("list", { name: "Galeria da rodada" });
   const card = gallery.locator(":scope > li").nth(target);
-  const next = page.getByRole("button", { name: "Próxima", exact: true });
+  const next = page.getByRole("button", { name: "Dar pista", exact: true });
   const progress = page.getByRole("progressbar", { name: "Progresso de Ana" });
   await expect(progress).toHaveAttribute("aria-valuenow", "0");
   await expect(card.getByRole("list", { name: "Votos recebidos" })).toHaveCount(0);
