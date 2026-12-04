@@ -177,7 +177,7 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
   const { reveal, finishReveal } = useDixitReveal(state, `${tableMotion?.scope ?? roomCode}:${ownSeat}`,
     !!state.dixit && !replaying && !tableMotion?.scope?.endsWith(":offline"));
   const hasChoices = playing && play && ownSeat !== undefined && state.choices.length > 0;
-  const visibleLog = reveal && reveal.elapsed < reveal.plan.history ? state.log.slice(0, state.phase === "over" ? -2 : -1) : state.log;
+  const visibleLog = reveal && reveal.elapsed < reveal.plan.awards ? state.log.slice(0, state.phase === "over" ? -2 : -1) : state.log;
   const history = [...visibleLog].reverse().map(message => {
     const seat = state.game === "coup"
       ? state.players.reduce((match, player, index) =>

@@ -120,13 +120,7 @@ function visibleSteps(times: readonly number[], elapsed: number) {
 }
 
 function roundGain(table: TableView, seat: number, reveal?: DixitReveal | null) {
-  const gain = table.gains[seat];
-  if (!gain || !reveal) return gain;
-  const { elapsed, plan } = reveal;
-  const baseVisible = elapsed >= plan.base;
-  const bonus = gain.bonus ? table.gallery.reduce((sum, card, index) =>
-    card.author === seat ? sum + visibleSteps(plan.votes[index], elapsed) : sum, 0) : 0;
-  return baseVisible || bonus ? { base: baseVisible ? gain.base : 0, bonus } : undefined;
+  return !reveal || reveal.elapsed >= reveal.plan.awards ? table.gains[seat] : undefined;
 }
 
 function RoundPoints({ gain, name, animate }: { gain: TableView["gains"][number]; name: string; animate: boolean }) {
@@ -229,6 +223,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   const voting = state.phase === "vote";
   const preparing = state.phase === "clue" || preparingNext;
   const revealed = (state.phase === "reveal" && !preparingNext) || state.phase === "over";
+  const clueVisible = revealed && (!reveal || reveal.elapsed >= reveal.plan.clue);
   const gallery = voting || revealed;
   const hasHand = table.hand.length > 0;
   const choosingHand = hasChoices && !gallery && hasHand;
@@ -294,8 +289,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
     const pending = canSelect && chosen;
     const confirmation = pending && (inGallery || card.slot === selected.at(-1)) ? choice : undefined;
     const editingClue = preparing && !!confirmation?.input;
-    const authorVisible = revealed && (!reveal || reveal.elapsed >= reveal.plan.authors[index]);
-    const correct = inGallery && authorVisible && card.author === table.storyteller;
+    const correct = inGallery && clueVisible && card.author === table.storyteller;
     const voters = inGallery && revealed ? card.voters ?? [] : [];
     const votes = reveal && inGallery ? voters.slice(0, visibleSteps(reveal.plan.votes[index], reveal.elapsed)) : voters;
     const cardKey = `${inGallery ? "gallery" : "hand"}:${card.slot}`;
@@ -402,14 +396,14 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
               return <li key={card.slot}
                 className="relative grid w-[clamp(7rem,calc((100cqi_-_var(--dixit-gaps))_/_var(--dixit-cards)),min(11rem,23dvh))] shrink-0 content-start gap-2">
                 <div className="flex h-6 min-w-0 items-center justify-between gap-1 whitespace-nowrap text-xs">
-                  {authorVisible && <span className={cn("flex min-w-0 items-center gap-1.5", reveal && revealEntrance)}>
+                  {authorVisible && <span data-dixit-author className={cn("flex min-w-0 items-center gap-1.5", reveal && revealEntrance)}>
                     <ProfileAvatar profile={profile(author)} className="size-5 shrink-0" />
                     <span className="truncate" title={state.players[author].name}>{state.players[author].name}</span>
                   </span>}
                   {authorVisible && gain && <RoundPoints gain={gain} name={state.players[author].name} animate={!!reveal} />}
                 </div>
                 {face(card, index, true)}
-                {authorVisible && author === table.storyteller && <span className={cn("absolute top-full mt-2 text-xs font-medium", reveal && revealEntrance)}>Carta da pista</span>}
+                {clueVisible && author === table.storyteller && <span className={cn("absolute top-full mt-2 text-xs font-medium", reveal && revealEntrance)}>Carta da pista</span>}
               </li>;
             })}
           </ul>

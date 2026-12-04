@@ -3,25 +3,21 @@ import { gsap } from "gsap";
 import type { DixitTable, SocialView } from "@croebet/shared";
 
 function revealPlan(table: DixitTable) {
-  const authors = table.gallery.map((_, index) => 35 + index * 36);
-  const firstVote = (authors.at(-1) ?? 0) + 80;
-  const votes = table.gallery.map(card => (card.voters ?? []).map((_, index) => firstVote + index * 72));
-  const base = firstVote + 75;
-  const scores = table.gains.map((gain, seat) => {
-    const points = Array.from({ length: gain.base }, (_, index) => base + index * 50);
-    if (gain.bonus) table.gallery.forEach((card, index) => {
-      if (card.author === seat) points.push(...votes[index]);
-    });
-    // Two cards by the same author can receive a vote at the same time.
-    points.sort((a, b) => a - b);
-    for (let index = 1; index < points.length; index++) points[index] = Math.max(points[index], points[index - 1] + 42);
-    return points;
+  const authors = table.gallery.map((_, index) => 35 + index * 70);
+  const clue = (authors.at(-1) ?? 0) + 155;
+  const firstVote = clue + 150;
+  const votes = table.gallery.map(card => (card.voters ?? []).map((_, index) => firstVote + index * 130));
+  const lastVote = Math.max(firstVote, ...votes.flat());
+  const awards = lastVote + 155;
+  const scores = table.gains.map(({ base, bonus }) => {
+    const points = base + bonus;
+    const step = Math.min(68, 272 / Math.max(1, points - 1));
+    return Array.from({ length: points }, (_, index) => awards + 55 + index * step);
   });
-  const history = Math.max(base, ...votes.flat());
-  const rank = Math.max(history + 145, ...scores.flat().map(time => time + 120));
-  const end = rank + 165;
-  const steps = [...new Set([...authors, ...votes.flat(), ...scores.flat(), base, history, rank, end])].sort((a, b) => a - b);
-  return { authors, votes, scores, base, history, rank, end, steps };
+  const rank = Math.max(awards + 155, ...scores.flat().map(time => time + 125));
+  const end = rank + 180;
+  const steps = [...new Set([...authors, clue, ...votes.flat(), awards, ...scores.flat(), rank, end])].sort((a, b) => a - b);
+  return { authors, clue, votes, awards, scores, rank, end, steps };
 }
 
 export type DixitReveal = { plan: ReturnType<typeof revealPlan>; elapsed: number };

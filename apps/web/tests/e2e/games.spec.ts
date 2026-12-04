@@ -4009,16 +4009,21 @@ test("Dixit: acompanha três votos na mesma carta e conta os pontos da apuraçã
   await expect(card.getByRole("list", { name: "Votos recebidos" })).toHaveCount(0);
   await expect.poll(() => roomWatches.some(watch => watch.code === code)).toBe(true);
   await page.locator("[data-game-table-layout]").evaluate((layout, index) => {
-    const steps: { count: number; voters: string[]; score: number; history: boolean }[] = [];
-    const card = layout.querySelectorAll('[aria-label="Galeria da rodada"] > li')[index];
+    const steps: { authors: number; clue: boolean; count: number; voters: string[]; gain: string; score: number; history: boolean }[] = [];
+    const gallery = layout.querySelector('[aria-label="Galeria da rodada"]')!;
+    const card = gallery.children[index];
     const observer = new MutationObserver(() => {
+      const authors = gallery.querySelectorAll("[data-dixit-author]").length;
+      const clue = gallery.textContent?.includes("Carta da pista") ?? false;
       const count = Number(card.querySelector('[aria-label$="voto recebido"], [aria-label$="votos recebidos"]')?.textContent ?? 0);
       const voters = Array.from(card.querySelectorAll('[aria-label="Votos recebidos"] > li'), row => row.lastElementChild?.textContent ?? "");
+      const gain = card.querySelector('[aria-label="Pontos de Ana nesta rodada"]')?.textContent ?? "";
       const score = Number(layout.querySelector('[aria-label="Progresso de Ana"]')?.getAttribute("aria-valuenow"));
       const history = /acerto\(s\)/.test(layout.querySelector('[aria-label="Histórico da partida"]')?.textContent ?? "");
       const previous = steps.at(-1);
-      if (previous?.count === count && previous.score === score && previous.history === history) return;
-      steps.push({ count, voters, score, history });
+      if (previous?.authors === authors && previous.clue === clue && previous.count === count && previous.gain === gain &&
+          previous.score === score && previous.history === history) return;
+      steps.push({ authors, clue, count, voters, gain, score, history });
       if (score === 6) {
         layout.setAttribute("data-reveal-steps", JSON.stringify(steps));
         observer.disconnect();
@@ -4034,13 +4039,19 @@ test("Dixit: acompanha três votos na mesma carta e conta os pontos da apuraçã
   await expect(next).toBeVisible();
   const layout = page.locator("[data-game-table-layout]");
   await expect(layout).toHaveAttribute("data-reveal-steps", /.+/);
-  const steps: { count: number; voters: string[]; score: number; history: boolean }[] = JSON.parse((await layout.getAttribute("data-reveal-steps"))!);
+  const steps: { authors: number; clue: boolean; count: number; voters: string[]; gain: string; score: number; history: boolean }[] =
+    JSON.parse((await layout.getAttribute("data-reveal-steps"))!);
+  expect([...new Set(steps.filter(step => step.authors > 0).map(step => step.authors))]).toEqual([1, 2, 3, 4, 5]);
+  expect(steps.find(step => step.clue)).toMatchObject({ authors: 5, count: 0, score: 0 });
   expect([...new Set(steps.filter(step => step.count > 0).map(step => step.count))]).toEqual([1, 2, 3]);
   expect([...new Set(steps.filter(step => step.score > 0).map(step => step.score))]).toEqual([1, 2, 3, 4, 5, 6]);
   for (const step of steps) {
     expect(step.voters).toEqual(players.slice(2, 2 + step.count));
-    if (step.count < 3) expect(step.history).toBe(false);
+    if (step.count > 0) expect(step.clue).toBe(true);
+    if (step.count < 3) expect(step).toMatchObject({ history: false, gain: "", score: 0 });
   }
+  expect(steps.find(step => step.count === 3)).toMatchObject({ history: false, gain: "", score: 0 });
+  expect(steps.find(step => step.gain)).toMatchObject({ count: 3, score: 0, gain: "+3+3" });
   expect(steps.at(-1)?.history).toBe(true);
   await expect(card.getByRole("group", { name: "Pontos de Ana nesta rodada" })).toHaveText("+3+3");
 
