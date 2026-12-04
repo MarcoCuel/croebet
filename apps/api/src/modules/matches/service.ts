@@ -3,7 +3,7 @@ import { reconcileOnlineAchievements } from "../achievements/service.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Pool, PoolClient } from "pg";
-import { lobbyPlayersSchema, lobbyInvitationsSchema, lobbySchema, lobbyListSchema, lobbyActionResultSchema, updateLobbySchema, gameExecutionResultSchema, matchListSchema,  type CreateMatch, type GameCommand, type GameView, type GameEngineAction, type GameId, type GameRoom, type MatchParticipant, type Room, type UpdateLobby, type KickMatch } from "@croebet/shared";
+import { codenamesOptionsSchema, type CodenamesTeam, lobbyPlayersSchema, lobbyInvitationsSchema, lobbySchema, lobbyListSchema, lobbyActionResultSchema, updateLobbySchema, gameExecutionResultSchema, matchListSchema,  type CreateMatch, type GameCommand, type GameView, type GameEngineAction, type GameId, type GameRoom, type MatchParticipant, type Room, type UpdateLobby, type KickMatch } from "@croebet/shared";
 import { gameDriver, gameDriverForVersion, gameDriverVersions } from "../games/registry.ts";
 import { publishedDixitPlayerLimit } from "../games/dixit-deck.ts";
 import { cancellationProposalSchema, createMatchSchema, dixitMinimumCards, gameRoomSchema, gameRoomSyncSchema, gameMatchResultSchema, onlineUsersSchema, personalMatchesSchema, presenceSnapshotSchema, gameDefinitions, gameDefinitionForVersion } from "@croebet/shared";
@@ -409,8 +409,8 @@ export async function kickMatch(pool: Pool, actor: string, sessionHash: string, 
     return response;
   }, true);
 }
-type LobbyAction = "join"|"leave"|"close"|"start"|"update"|"confirm-entry"|"keep-open";
-type LobbyInput = { commandId: string; expectedVersion?: number; entryAmount?: number; masterSlots?: number } | UpdateLobby;
+type LobbyAction = "join"|"leave"|"close"|"start"|"update"|"confirm-entry"|"keep-open"|"reset-board"|"choose-team";
+type LobbyInput = { commandId: string; expectedVersion?: number; entryAmount?: number; masterSlots?: number; guessSeconds?: number | null; team?: CodenamesTeam | null } | UpdateLobby;
 export async function lobbyAction(pool: Pool, actor: string, sessionHash: string, code: string, kind: LobbyAction, input: LobbyInput) {
   return matchTransaction(pool,actor,sessionHash,async(client)=>{
     const found=await client.query<Row>("select * from game_matches where code=$1 for update",[code]); const row=found.rows[0];
@@ -420,7 +420,7 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
     if(receipt.rows[0]) { if(receipt.rows[0].payload_hash!==payloadHash) throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Comando já utilizado."); return lobbyActionResultSchema.parse(receipt.rows[0].response); }
     const driver=resolveDriver(row),definition=gameDefinitionForVersion(row.game_slug,row.rules_version);
     if(row.status!=="lobby") throw new MatchError("LOBBY_CLOSED",409,"Esta sala não está mais aberta.");
-    if ("masterSlots" in input && !driver.membership) throw new MatchError("ACTION_UNAVAILABLE",409,"Esta sala não tem tabuleiros contínuos.");
+    if ((kind === "reset-board" || kind === "choose-team" || "masterSlots" in input) && !driver.membership) throw new MatchError("ACTION_UNAVAILABLE",409,"Esta sala não tem tabuleiros contínuos.");
     if (driver.membership) {
       const response = await continuousLobbyAction(client, row, driver, actor, kind, input);
       await client.query("insert into game_match_commands(match_id,actor_id,command_id,payload_hash,response) values($1,$2,$3,$4,$5)",
@@ -566,9 +566,23 @@ async function continuousLobbyAction(client: PoolClient, row: Row, driver: Match
   const member = people.find(person => person.userId === actor);
   const board = await latestBoard(client, row.id, true);
 
-  if (kind === "start" || kind === "close") {
-    if (row.owner_id !== actor) throw new MatchError("HOST_ONLY", 403, "Somente o host pode iniciar ou encerrar a sala.");
+  const options = codenamesOptionsSchema.parse(row.options);
+  const { teamChoices, ...boardOptions } = options;
+  if (kind === "choose-team") {
+    if (!member) throw new MatchError("NOT_A_PARTICIPANT", 403, "Entre na sala para escolher uma equipe.");
+    if (board?.status === "playing") throw new MatchError("BOARD_PLAYING", 409, "Escolha a equipe no tabuleiro atual.");
+    if (!("team" in input) || input.team === undefined) throw new MatchError("INVALID_INPUT", 400, "Escolha uma equipe.");
+    row.options = { ...options, teamChoices: { ...teamChoices, [actor]: input.team } };
+  } else if (kind === "start" || kind === "close" || kind === "reset-board") {
+    if (row.owner_id !== actor) throw new MatchError("HOST_ONLY", 403, "Somente o host pode iniciar, reiniciar ou encerrar a partida.");
     if (row.version !== input.expectedVersion) throw new MatchError("VERSION_CONFLICT", 409, "A sala mudou. Tente novamente.");
+    if (kind === "reset-board") {
+      if (!board || board.status !== "playing") return roomView(client, row, people);
+      await client.query("update game_matches set status='abandoned',version=version+1,updated_at=clock_timestamp() where id=$1", [board.id]);
+      row.version++;
+      await client.query("update game_matches set version=$2,updated_at=clock_timestamp() where id=$1", [row.id, row.version]);
+      return roomView(client, row, people);
+    }
     if (kind === "close") {
       if (board?.status === "playing") await client.query("update game_matches set status='abandoned',version=version+1,updated_at=clock_timestamp() where id=$1", [board.id]);
       await client.query("update game_matches set status='abandoned',version=version+1,lobby_closed_reason='host-closed',updated_at=clock_timestamp() where id=$1", [row.id]);
@@ -580,9 +594,13 @@ async function continuousLobbyAction(client: PoolClient, row: Row, driver: Match
     const previousPeople = board ? (await participants(client, [board.id])).get(board.id) ?? [] : [];
     const previousSeats = new Map(previousPeople.map(person => [person.userId, person.seat]));
     let setup: GameSetup = {
-      options: row.options,
+      options: boardOptions,
       setup: people.map(person => ({ kind: "human", name: person.displayName || person.username })),
-      content: { masterSlots: "masterSlots" in input ? input.masterSlots : 1 },
+      content: {
+        masterSlots: "masterSlots" in input ? input.masterSlots : 1,
+        guessSeconds: "guessSeconds" in input ? input.guessSeconds : null,
+        selectedTeams: people.map(person => teamChoices?.[person.userId]),
+      },
       previous: board ? { state: board.state, seats: people.map(person => previousSeats.get(person.userId) ?? null) } : undefined,
     };
     try { if (driver.prepareSetup) setup = await driver.prepareSetup(client, setup); }
@@ -590,6 +608,7 @@ async function continuousLobbyAction(client: PoolClient, row: Row, driver: Match
       if (error instanceof SetupUnavailable) throw new MatchError(error.code, 409, error.message);
       throw error;
     }
+    row.options = boardOptions;
     const boardId = randomUUID();
     const state = driver.create(setup, "");
     const boardCode = randomBytes(6).toString("hex").toUpperCase();
@@ -612,6 +631,10 @@ async function continuousLobbyAction(client: PoolClient, row: Row, driver: Match
       await client.query(`insert into game_match_players(match_id,seat,user_id,controller_id,name,kind)
         select $1,$2,id,id,username,'user' from users where id=$3`, [row.id,seat,actor]);
     } else if (kind === "leave" && member) {
+      if (teamChoices && actor in teamChoices) {
+        delete teamChoices[actor];
+        row.options = Object.keys(teamChoices).length ? { ...boardOptions, teamChoices } : boardOptions;
+      }
       await client.query("delete from game_match_players where match_id=$1 and user_id=$2", [row.id,actor]);
       await client.query("delete from match_presence where match_id=$1 and user_id=$2", [row.id,actor]);
     } else {

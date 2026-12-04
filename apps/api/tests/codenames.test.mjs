@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { communityWordSchema, codenamesViewSchema, gameCommandSchema, normalizeWord } from "@croebet/shared";
-import { authorizeBoard, changeBoardMember, createBoard, otherTeam, playBoard, projectBoard } from "../dist/modules/games/codenames/engine.js";
+import { communityWordSchema, codenamesViewSchema, createMatchSchema, gameCommandSchema, normalizeWord } from "@croebet/shared";
+import { codenamesDriver } from "../dist/modules/games/codenames/driver.js";
+import { authorizeBoard, changeBoardMember, createBoard, expireGuesses, otherTeam, parseBoard, playBoard, projectBoard } from "../dist/modules/games/codenames/engine.js";
 
 const migration = readFileSync(new URL("../drizzle/0062_codenames.sql", import.meta.url), "utf8");
 const seed = [...migration.matchAll(/\('([\p{L} -]+)','([a-z -]+)'\)/gu)].map(([, word, normalized]) => ({ word, normalized }));
@@ -36,6 +37,25 @@ test("banco inicial original e tabuleiros com 25 palavras distintas, grafia e di
   }
 });
 
+test("a próxima rodada usa as equipes escolhidas na sala e preserva as demais", async () => {
+  const previous = setup();
+  const client = { query: async () => ({ rows: words.slice(0, 25).map(word => ({ word })) }) };
+  const options = { mode: "codenames", name: "Sala de teste" };
+  const prepared = await codenamesDriver.prepareSetup(client, {
+    options,
+    setup: roster.map(person => ({ kind: "human", name: person.name })),
+    content: { selectedTeams: ["brand", null, undefined] },
+    previous: { state: previous, seats: [0, 1, 2] },
+  });
+  const next = codenamesDriver.create(prepared);
+  assert.deepEqual(next.players.map(person => person.team), ["brand", null, "brand"]);
+  assert.ok(next.players.every(person => !person.master && !person.exposed));
+  assert.equal(createMatchSchema.safeParse({
+    requestId: "a64001ad-cca7-4597-b9ab-01f76022b1c6", game, capacity: 12, development: true,
+    options: { ...options, teamChoices: { "a64001ad-cca7-4597-b9ab-01f76022b1c6": "brand" } },
+  }).success, false);
+});
+
 test("pista normal, limite N+1 e confirmação vinculada à tentativa e ao turno", () => {
   const initial = setup();
   assert.equal(play(initial, 1, { type: "word-clue", turn: 1, clue: { word: "Horizontes", quantity: 1 } }), initial);
@@ -55,6 +75,27 @@ test("pista normal, limite N+1 e confirmação vinculada à tentativa e ao turno
   assert.equal(next.clue, null);
   assert.equal(next.phase, "clue");
   assert.equal(play(next, 0, { type: "word-clue", turn: 1, clue: start.clue }), next);
+});
+
+test("o tempo de palpites começa com a pista, vence no prazo e aceita tabuleiros antigos", () => {
+  const initial = createBoard(words, roster, 1, zero, 30);
+  assert.equal(initial.guessDeadline, null);
+  const timed = clue(initial, "unlimited");
+  assert.equal(projectBoard(timed, null).guessDeadline, 31000);
+  const action = { game, type: "word-guess", turn: 1, guess: 0, cell: indexOf(timed, timed.team) };
+  assert.equal(authorizeBoard(timed, 1, action, 30999), true);
+  assert.equal(authorizeBoard(timed, 1, action, 31000), false);
+  assert.equal(expireGuesses(timed, 30999), timed);
+  const next = expireGuesses(timed, 31000);
+  assert.equal(next.team, "brand");
+  assert.equal(next.phase, "clue");
+  assert.equal(next.guessDeadline, null);
+  assert.equal(next.guesses, 0);
+  assert.equal(expireGuesses(next, 32000), next);
+  const legacy = setup();
+  delete legacy.guessDeadline;
+  delete legacy.guessSeconds;
+  assert.equal(clue(parseBoard(legacy), 1).guessDeadline, null);
 });
 
 test("pistas zero e ilimitada permitem continuar até errar ou passar após um acerto", () => {

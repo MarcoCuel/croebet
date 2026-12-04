@@ -3,17 +3,18 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Copy, LogOut } from "lucide-react";
-import { continuousStartSchema, codenamesOptionsSchema, gameDefinitions, lobbyActionResultSchema,
-  type GameAction, type GameRecord, type GameRoomSync } from "@croebet/shared";
+import { continuousStartSchema, continuousTeamSchema, codenamesOptionsSchema, gameDefinitions, lobbyActionResultSchema, matchAbandonSchema,
+  type CodenamesTeam, type GameAction, type GameRecord, type GameRoomSync } from "@croebet/shared";
 import { useSession } from "@/features/auth/session-context";
 import { managementRequest } from "@/features/admin/management-api";
-import { ProfileAvatar } from "@/features/profile/profile-link";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ContinuousBoardStart } from "./continuous-board-start";
 import { GameOverview } from "../lobby-aside";
+import { GameTableLayout } from "../game-table-layout";
+import { CodenamesTeamPanel } from "./codenames-table";
+import { teamLabels } from "./labels";
 import { GameReplay } from "../game-replay";
-import { MatchResult } from "../match-result";
 import { changeLobby, sendGameCommand } from "../match-api";
 import { useRoomLive } from "../use-room-live";
 import { useGameAudio } from "../use-game-audio";
@@ -23,10 +24,6 @@ import { WordBank } from "./word-bank";
 
 const definition = gameDefinitions.codenames;
 const ignoreDirectory = () => {};
-const nameOfRoom = (options: unknown) => codenamesOptionsSchema.parse(options).name;
-const profile = (person: { username: string; displayName: string; avatarUrl: string | null }) =>
-  ({ username: person.username, name: person.displayName || person.username, avatarUrl: person.avatarUrl });
-
 export function CodenamesWords() {
   const { userId, sessionReady, openLogin } = useSession();
   if (!sessionReady) return <p role="status" className="text-sm text-muted">Carregando sessão…</p>;
@@ -57,9 +54,11 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
     (message, closed) => { setError(message); if (closed) router.replace(base, { scroll: false }); });
   const sync = snapshot?.user === userId ? snapshot?.data : null;
   const room = sync?.room.status === "lobby" ? sync.room : null;
+  const options = room ? codenamesOptionsSchema.parse(room.options) : null;
   const ownsRoom = room?.hostId === userId;
   const inRoom = room?.participants.some(person => person.userId === userId) ?? false;
   const board = sync?.board;
+  const settings = board && "masterSlots" in board.state ? board.state : null;
   const activeBoard = board && "masterSlots" in board.state && board.status !== "abandoned" ? board : null;
   const audio = useGameAudio("game", "codenames");
   const replayAvailable = activeBoard?.participants.some(person => person.userId === userId);
@@ -79,15 +78,22 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
   }
 
   const enter = () => room && void run(() => changeLobby(room.code, "join", crypto.randomUUID()));
+  const chooseTeam = (team: CodenamesTeam | null) => room && void run(async () => {
+    if (!inRoom) await changeLobby(room.code, "join", crypto.randomUUID());
+    await managementRequest(`/matches/${room.code}/board/team`, lobbyActionResultSchema, "POST",
+      continuousTeamSchema.parse({ commandId: crypto.randomUUID(), team }));
+  });
   const leave = () => room && void run(async () => {
     if (inRoom) await changeLobby(room.code, "leave", crypto.randomUUID());
     router.push(base, { scroll: false });
   });
-  const start = (masterSlots: number) => {
+  const start = (masterSlots: number, guessSeconds: number | null) => {
     if (!room) return;
     void run(() => managementRequest(`/matches/${room.code}/board`, lobbyActionResultSchema, "POST",
-      continuousStartSchema.parse({ commandId: crypto.randomUUID(), expectedVersion: room.version, masterSlots })));
+      continuousStartSchema.parse({ commandId: crypto.randomUUID(), expectedVersion: room.version, masterSlots, guessSeconds })));
   };
+  const reset = () => room && void run(() => managementRequest(`/matches/${room.code}/board/reset`, lobbyActionResultSchema, "POST",
+    matchAbandonSchema.parse({ commandId: crypto.randomUUID(), expectedVersion: room.version })));
   const play = async (action: GameAction) => {
     if (!activeBoard || !connected || !inRoom) return;
     await run(() => sendGameCommand(activeBoard.code, { commandId: crypto.randomUUID(), expectedVersion: activeBoard.version, action }));
@@ -101,6 +107,8 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
       navigator.clipboard.writeText(new URL(gameUrl(game.slug, { code: room.code }), window.location.origin).href))}>
       <Copy className="size-4" aria-hidden="true" />Copiar link da sala
     </Button>
+    {ownsRoom && board?.status === "playing" && <Button size="sm" variant="ghost" className="justify-start"
+      disabled={busy || !connected} onClick={reset}>Reiniciar partida</Button>}
     {ownsRoom && <Dialog open={closing} onOpenChange={setClosing}><DialogTrigger asChild><Button size="sm" variant="outline">Encerrar sala</Button></DialogTrigger>
       <DialogContent footer={<Button size="sm" variant="destructive" disabled={busy || !connected} onClick={() => void run(async () => {
         await changeLobby(room.code, "close", crypto.randomUUID(), room.version);
@@ -111,12 +119,20 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </DialogContent></Dialog>}
   </>;
-  const roomActions = room && <>
-    {inRoom && ownsRoom && board?.status !== "playing" && <ContinuousBoardStart compact onStart={start}
-      label={board ? "Novo tabuleiro" : "Iniciar tabuleiro"} disabled={busy || !connected} />}
-    {!inRoom && <Button size="sm" disabled={busy || !connected} onClick={enter}>Entrar na sala</Button>}
-  </>;
+  const join = !inRoom && <Button size="sm" disabled={busy || !connected} onClick={enter}>Entrar na sala</Button>;
+  const setup = (label: string) => <ContinuousBoardStart onStart={start} label={label}
+    masterSlots={settings?.masterSlots} guessSeconds={settings?.guessSeconds} disabled={busy || !connected} />;
 
+  const previousSeats = new Map(board?.participants.map(person => [person.userId, person.seat]));
+  const waitingTeams = Object.fromEntries(room?.participants.map(person => {
+    const chosen = options?.teamChoices?.[person.userId];
+    const seat = previousSeats.get(person.userId);
+    const previous = seat === undefined ? null : settings?.players[seat]?.team ?? null;
+    return [person.userId, chosen === undefined ? previous : chosen];
+  }) ?? []);
+  const waitingTeam = (team: CodenamesTeam) => room && <CodenamesTeamPanel team={team} members={room.participants}
+    waitingTeams={waitingTeams} viewerId={userId ?? undefined} chooseTeam={chooseTeam} busy={busy || !connected} />;
+  const winner = view?.status === "finished" ? settings?.winner : null;
   const Table = presentation.Table;
   return <div className="grid min-w-0 content-start gap-4">
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -128,16 +144,20 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
     {userId && !room && <p role="status" className="text-sm text-muted">Conectando à sala…</p>}
     {userId && room && <>
       {view && replayCode === view.code ? <GameReplay key={replayCode} game={game} code={replayCode} room={view} onClose={() => setReplayCode(null)} />
-        : view ? <Table key={view.code} game={game} room={view} viewerId={userId}
-          busy={busy || !connected} play={play} controls={roomControls} exit={exit} audio={audio}
-          resultControl={<>{view.status === "finished" && <MatchResult room={view} result={presentation.result(view)} continuous onReplay={replayAvailable ? () => setReplayCode(view.code) : undefined} />}{roomActions}</>} />
-        : <div className="grid min-h-[30dvh] content-center justify-items-center gap-3 text-center">
-          <div className="flex flex-wrap justify-center gap-2">{room.participants.map(person =>
-            <span key={person.userId} title={profile(person).name}><ProfileAvatar profile={profile(person)} className="size-9" /></span>)}</div>
-          <h1 className="font-semibold">{nameOfRoom(room.options)}</h1>
-          <p className="text-sm text-muted">Aguardando o host abrir um tabuleiro.</p>
-          <div className="flex flex-wrap items-center justify-center gap-2">{roomActions}{roomControls}{exit}</div>
-        </div>}
+        : view?.status === "playing" ? <Table key={view.code} game={game} room={view} viewerId={userId}
+          busy={busy || !connected} play={play} controls={roomControls} exit={exit} audio={audio} resultControl={join} />
+        : <GameTableLayout alwaysShowSidebars leftAside={waitingTeam("brand")} aside={waitingTeam("secondary")}>
+          <div className="grid min-h-[40dvh] content-center justify-items-center gap-4 text-center">
+            <h1 className="font-semibold">{options?.name}</h1>
+            {winner && <p role="status" className="font-semibold">{teamLabels[winner]} venceu a rodada</p>}
+            {inRoom && ownsRoom ? setup(winner ? "Próxima rodada" : "Iniciar partida")
+              : <p className="text-sm text-muted">{winner ? "Host deve iniciar a próxima rodada" : "Host deve iniciar a partida"}</p>}
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {winner && replayAvailable && view && <Button variant="secondary" onClick={() => setReplayCode(view.code)}>Replay</Button>}
+              {roomControls}{exit}
+            </div>
+          </div>
+        </GameTableLayout>}
       {!connected && <p role="status" className="text-center text-xs text-muted">Reconectando…</p>}
     </>}
   </div>;

@@ -5,7 +5,7 @@ import { createDatabase } from "../../dist/db/client.js";
 import { readMatchReplay, readOwnMatchReplay } from "../../dist/modules/admin/match-history.js";
 import { tokenHash } from "../../dist/modules/auth/security.js";
 import { manageWordBank, readWordBank, readWordVotes, submitWordSuggestion, voteOnWord } from "../../dist/modules/games/codenames/word-bank.js";
-import { commandMatch, createMatch, getRoomSync, listLobbies, lobbyAction } from "../../dist/modules/matches/service.js";
+import { advanceDeferredMatches, commandMatch, createMatch, getRoomSync, listLobbies, lobbyAction } from "../../dist/modules/matches/service.js";
 
 async function account(pool, role = "user") {
   const name = "Linha_" + randomUUID().replaceAll("-", "").slice(0, 12);
@@ -31,12 +31,19 @@ export async function checkContinuousRoom(pool) {
   const root = await createMatch(pool, ...host, input);
   const sync = actor => getRoomSync(pool, actor[0], root.code);
   const operation = (actor, kind, values = {}) => lobbyAction(pool, ...actor, root.code, kind, { commandId: randomUUID(), ...values });
-  const start = async (masterSlots = 1) => operation(host, "start", { expectedVersion: (await sync(host)).room.version, masterSlots });
+  const start = async (masterSlots = 1, guessSeconds = null) => operation(host, "start", { expectedVersion: (await sync(host)).room.version, masterSlots, guessSeconds });
+  assert.equal((await sync(a)).board, null);
+  await assert.rejects(operation(a, "choose-team", { team: "brand" }), { code: "NOT_A_PARTICIPANT" });
+  await operation(host, "choose-team", { team: "secondary" });
+  assert.equal((await sync(a)).room.options.teamChoices[host[0]], "secondary");
   await start();
   const fresh = (await sync(host)).board;
   const play = (actor, board, fields) => commandMatch(pool, ...actor, board.code, {
     commandId: randomUUID(), expectedVersion: board.version, action: { game: "codenames", ...fields },
   });
+  assert.equal(fresh.state.players[fresh.state.viewer.seat].team, "secondary");
+  assert.equal((await sync(host)).room.options.teamChoices, undefined);
+  await play(host, fresh, { type: "word-team", team: null });
   assert.equal(fresh.status, "playing");
   assert.equal((await listLobbies(pool, c[0])).continuousRooms.find(item => item.room.id === root.id)?.boardStatus, "playing");
   assert.ok(fresh.state.cards.every(card => card.identity === null));
@@ -92,10 +99,11 @@ export async function checkContinuousRoom(pool) {
   assert.ok(replay.frames.every(frame => frame.state.viewer === null && frame.state.cards.every(card => !card.signals.length)));
   assert.ok(replay.frames.filter(frame => frame.state.phase !== "finished").every(frame => frame.state.cards.every(card => card.revealed === (card.identity !== null))));
   assert.ok(replay.frames.every(frame => frame.state.history.every(event => event.kind !== "signal")));
-  await start(2);
+  await start(2, 60);
   const next = (await sync(master)).board;
   assert.notEqual(next.code, fresh.code);
   assert.equal(next.state.masterSlots, 2);
+  assert.equal(next.state.guessSeconds, 60);
   assert.equal(next.state.viewer.exposed, false);
   assert.equal(next.state.clue, null);
   assert.ok(next.state.cards.every(card => !card.revealed && card.identity === null));
@@ -120,6 +128,27 @@ export async function checkContinuousRoom(pool) {
   assert.equal(former.viewer.exposed, true);
   assert.ok(former.cards.every(card => card.identity === null));
   assert.ok((await sync(c)).board.state.cards.every(card => card.identity !== null));
+  await pool.query("update game_matches set state=jsonb_set(state,'{guessDeadline}','1'),updated_at=now()-interval '1 second' where id=$1", [next.id]);
+  await advanceDeferredMatches(pool);
+  const expired = (await sync(host)).board;
+  assert.equal(expired.state.phase, "clue");
+  assert.equal(expired.state.round, 2);
+  assert.equal(expired.state.guessDeadline, null);
+  const expectedVersion = (await sync(host)).room.version;
+  await assert.rejects(operation(c, "reset-board", { expectedVersion }), { code: "HOST_ONLY" });
+  await operation(host, "reset-board", { expectedVersion });
+  const reset = await sync(c);
+  assert.equal(reset.room.code, root.code);
+  assert.equal(reset.board.id, next.id);
+  assert.equal(reset.board.status, "abandoned");
+  assert.ok(reset.board.state.cards.every(card => card.identity === null));
+  assert.ok(reset.room.participants.some(person => person.userId === c[0]));
+  await operation(c, "choose-team", { team: null });
+  await assert.rejects(play(c, expired, { type: "word-team", team }), { code: "VERSION_CONFLICT" });
+  await start();
+  const restarted = (await sync(c)).board;
+  assert.notEqual(restarted.id, next.id);
+  assert.equal(restarted.state.players[restarted.state.viewer.seat].team, null);
   await operation(host, "close", { expectedVersion: (await sync(host)).room.version });
   await assert.rejects(sync(c), { code: "NOT_FOUND" });
   assert.equal((await readOwnMatchReplay(pool, c[0], ended.code, 0, 100)).match.status, "finished");

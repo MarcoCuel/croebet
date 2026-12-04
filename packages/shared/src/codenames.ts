@@ -3,9 +3,11 @@ import { z } from "zod";
 export const codenamesTeamSchema = z.enum(["secondary", "brand"]);
 export const codenamesIdentitySchema = z.enum(["secondary", "brand", "neutral", "assassin"]);
 export const codenamesMasterSlotsSchema = z.number().int().min(1).max(6);
+export const codenamesGuessSecondsSchema = z.number().int().min(15).max(600).nullable();
 export const codenamesOptionsSchema = z.object({
   mode: z.literal("codenames"),
   name: z.string().trim().min(1).max(50),
+  teamChoices: z.record(z.uuid(), codenamesTeamSchema.nullable()).optional(),
 }).strict();
 const seat = z.number().int().nonnegative();
 const cell = z.number().int().min(0).max(24);
@@ -52,6 +54,8 @@ export const codenamesViewSchema = z.object({
   masterSlots: codenamesMasterSlotsSchema, winner: codenamesTeamSchema.nullable(),
   remaining: z.object({ secondary: seat, brand: seat }),
   clue: codenamesClueSchema.nullable(), guesses: seat, limit: seat.nullable(),
+  guessSeconds: codenamesGuessSecondsSchema.default(null),
+  guessDeadline: z.number().int().positive().nullable().default(null),
   players: z.array(codenamesPlayerSchema),
   cards: z.array(z.object({
     word: communityWordSchema, revealed: z.boolean(), identity: codenamesIdentitySchema.nullable(), signals: z.array(seat),

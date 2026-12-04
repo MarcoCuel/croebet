@@ -39,7 +39,7 @@ const player = (name: string, team: CodenamesTeam | null = null): State["players
 export const otherTeam = (team: CodenamesTeam): CodenamesTeam => team === "brand" ? "secondary" : "brand";
 const addEvents = (state: State, ...events: CodenamesEvent[]) => { state.history = [...events.reverse(), ...state.history].slice(0, 100); };
 
-export function createBoard(words: string[], roster: { name: string; team: CodenamesTeam | null }[], masterSlots: number, randomIndex = randomInt): State {
+export function createBoard(words: string[], roster: { name: string; team: CodenamesTeam | null }[], masterSlots: number, randomIndex = randomInt, guessSeconds: number | null = null): State {
   const unique = [...new Map(words.map(word => [normalizeWord(word), communityWordSchema.parse(word)])).values()];
   if (unique.length < 25) throw Error("NOT_ENOUGH_WORDS");
   codenamesMasterSlotsSchema.parse(masterSlots);
@@ -53,6 +53,7 @@ export function createBoard(words: string[], roster: { name: string; team: Coden
     game: "codenames", round: 1, team, phase: "clue", masterSlots, winner: null,
     remaining: { brand: team === "brand" ? 9 : 8, secondary: team === "secondary" ? 9 : 8 },
     clue: null, guesses: 0, limit: null, players: roster.map(person => player(person.name, person.team)),
+    guessSeconds, guessDeadline: null,
     cards: shuffleItems(unique, randomIndex).slice(0, 25).map((word, index) => ({ word, identity: identities[index], revealed: false })),
     history: [codenamesEventSchema.parse({ kind: "start", team })],
   });
@@ -87,7 +88,7 @@ export function agentTurn(state: State, seat: number) {
   const person = state.players[seat];
   return state.phase === "guess" && !!person?.present && person.team === state.team && !person.exposed;
 }
-export function authorizeBoard(state: State, seat: number, action: CodenamesAction) {
+export function authorizeBoard(state: State, seat: number, action: CodenamesAction, at = Date.now()) {
   const person = state.players[seat];
   if (!person?.present || state.phase === "finished") return false;
   if (action.type === "word-team") return action.team !== person.team;
@@ -97,7 +98,7 @@ export function authorizeBoard(state: State, seat: number, action: CodenamesActi
     return state.phase === "clue" && person.master && person.team === state.team &&
       !state.cards.some(card => !card.revealed && normalizeWord(card.word) === normalizeWord(action.clue.word));
   }
-  if (!agentTurn(state, seat)) return false;
+  if (!agentTurn(state, seat) || guessTimeExpired(state, at)) return false;
   if (action.type === "word-signal") return !state.cards[action.cell].revealed;
   if (action.guess !== state.guesses) return false;
   return action.type === "word-pass" ? state.guesses > 0 : !state.cards[action.cell].revealed;
@@ -110,12 +111,24 @@ function nextTurn(state: State) {
   state.clue = null;
   state.guesses = 0;
   state.limit = null;
+  state.guessDeadline = null;
   for (const person of state.players) person.signal = null;
   addEvents(state, { kind: "turn", team: state.team });
 }
 
+export function guessTimeExpired(state: State, at: number) {
+  return state.phase === "guess" && state.guessDeadline !== null && at >= state.guessDeadline;
+}
+
+export function expireGuesses(state: State, at: number): State {
+  if (!guessTimeExpired(state, at)) return state;
+  const next = structuredClone(state);
+  nextTurn(next);
+  return next;
+}
+
 export function playBoard(state: State, seat: number, action: CodenamesAction, grantedAt: number, reclaim: number[] = []): State {
-  if (!authorizeBoard(state, seat, action)) return state;
+  if (!authorizeBoard(state, seat, action, grantedAt)) return state;
   const next = structuredClone(state);
   const person = next.players[seat];
   switch (action.type) {
@@ -138,6 +151,7 @@ export function playBoard(state: State, seat: number, action: CodenamesAction, g
       const quantity = clueQuantitySchema.parse(action.clue.quantity);
       next.clue = codenamesClueSchema.parse(action.clue);
       next.limit = quantity === 0 || quantity === "unlimited" ? null : quantity + 1;
+      next.guessDeadline = next.guessSeconds === null ? null : grantedAt + next.guessSeconds * 1000;
       next.phase = "guess";
       addEvents(next, { kind: "clue", seat, clue: next.clue });
       break;
@@ -161,6 +175,7 @@ export function playBoard(state: State, seat: number, action: CodenamesAction, g
       if (card.identity === "assassin") next.winner = otherTeam(next.team);
       if (next.winner) {
         next.phase = "finished";
+        next.guessDeadline = null;
         for (const candidate of next.players) candidate.signal = null;
         addEvents(next, { kind: "win", team: next.winner });
       } else if (card.identity !== next.team || next.guesses === next.limit) nextTurn(next);
@@ -177,6 +192,7 @@ export function projectBoard(state: State, seat: number | null): CodenamesView {
   return {
     game: state.game, round: state.round, team: state.team, phase: state.phase, masterSlots: state.masterSlots,
     winner: state.winner, remaining: state.remaining, clue: state.clue, guesses: state.guesses, limit: state.limit,
+    guessSeconds: state.guessSeconds, guessDeadline: state.guessDeadline,
     history: state.history,
     viewer: viewer?.present && seat !== null ? { seat, exposed: viewer.exposed } : null,
     players: state.players.map(({ name, team, present, master }) => ({ name, team, present, master })),

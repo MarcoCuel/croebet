@@ -68,15 +68,18 @@ export function GameTableLayout({
   history,
   aside,
   leftAside,
+  alwaysShowSidebars = false,
 }: {
   children: ReactNode;
-  history: GameHistoryEntry[];
+  history?: GameHistoryEntry[];
   aside: ReactNode;
   leftAside?: ReactNode;
+  alwaysShowSidebars?: boolean;
 }) {
   const id = useId();
   // A visibilidade escolhida continua valendo entre partidas e recarregamentos.
-  const [pinned, setPinned] = useStoredFlag("croebet:game-sidebar:pinned", true);
+  const [savedPinned, setPinned] = useStoredFlag("croebet:game-sidebar:pinned", true);
+  const pinned = alwaysShowSidebars || savedPinned;
   return (
     <GameSidebarContext.Provider
       value={{
@@ -135,7 +138,7 @@ export function GameTableLayout({
               </div>
             </SidebarPanel>}
 
-            <SidebarPanel pinned={pinned} label="Espiar histórico" className="flex min-h-0">
+            {history && <SidebarPanel pinned={pinned} label="Espiar histórico" className="flex min-h-0">
               <div
                 role="complementary"
                 aria-label="Histórico da partida"
@@ -151,7 +154,7 @@ export function GameTableLayout({
               >
                 <GameHistory entries={history} />
               </div>
-            </SidebarPanel>
+            </SidebarPanel>}
           </div>
         </div>
       </div>

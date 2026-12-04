@@ -1,29 +1,37 @@
 "use client";
 
-import { codenamesMasterSlotsSchema } from "@croebet/shared";
+import { codenamesGuessSecondsSchema, codenamesMasterSlotsSchema } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 
-export function ContinuousBoardStart({ onStart, disabled, compact = false, label = "Iniciar", error }: {
-  onStart: (slots: number) => void;
+export function ContinuousBoardStart({ onStart, disabled, masterSlots = 1, guessSeconds = null, label }: {
+  onStart: (slots: number, seconds: number | null) => void;
   disabled: boolean;
-  compact?: boolean;
-  label?: string;
-  error?: string;
+  masterSlots?: number;
+  guessSeconds?: number | null;
+  label: string;
 }) {
-  return <form className={compact ? "flex flex-wrap items-center gap-2" : "mt-4 grid gap-4"} onSubmit={event => {
+  const durations = [...new Set([30, 60, 90, 120, 180, 300, ...(guessSeconds === null ? [] : [guessSeconds])])].sort((a, b) => a - b);
+  return <form className="flex flex-wrap items-end justify-center gap-3" onSubmit={event => {
     event.preventDefault();
     if (disabled) return;
-    const slots = codenamesMasterSlotsSchema.parse(Number(new FormData(event.currentTarget).get("slots")));
-    onStart(slots);
+    const data = new FormData(event.currentTarget);
+    const slots = codenamesMasterSlotsSchema.parse(Number(data.get("slots")));
+    const duration = data.get("guessSeconds");
+    onStart(slots, codenamesGuessSecondsSchema.parse(duration === "none" ? null : Number(duration)));
   }}>
-    <Field className={compact ? "flex items-center gap-2 text-xs" : undefined}>Mestres por equipe
-      <Select name="slots" defaultValue="1" disabled={disabled} className={compact ? "w-16" : undefined}>
+    <Field>Mestres por equipe
+      <Select name="slots" defaultValue={masterSlots} disabled={disabled}>
         {Array.from({ length: codenamesMasterSlotsSchema.maxValue ?? 1 }, (_, index) => index + 1).map(count => <option key={count}>{count}</option>)}
       </Select>
     </Field>
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <Button size={compact ? "sm" : "default"} type="submit" disabled={disabled} className={compact ? undefined : "bg-tertiary text-white"}>{label}</Button>
+    <Field>Tempo para palpites
+      <Select name="guessSeconds" defaultValue={guessSeconds ?? "none"} disabled={disabled}>
+        <option value="none">Sem limite</option>
+        {durations.map(seconds => <option key={seconds} value={seconds}>{seconds} s</option>)}
+      </Select>
+    </Field>
+    <Button type="submit" disabled={disabled} className="bg-tertiary text-white">{label}</Button>
   </form>;
 }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { gameIdSchema, gameOptionsSchema, gameActionSchema, gameViewSchema, gameEventActionSchema, gameDefinitions, gameDefinitionForVersion, legacyGameIdentity } from "./game-registry.js";
 
-import { codenamesMasterSlotsSchema } from "./codenames.js";
+import { codenamesGuessSecondsSchema, codenamesMasterSlotsSchema, codenamesTeamSchema } from "./codenames.js";
 
 const integer = z.number().int().safe();
 const seat = integer.min(0).max(11);
@@ -10,6 +10,7 @@ export const createMatchSchema = z.object({ requestId: z.uuid(), game: gameIdSch
   const definition=gameDefinitions[input.game];
   const options=definition.options.safeParse(input.options);
   if(!options.success){ctx.addIssue({code:"custom",path:["options"],message:"Configuração inválida para este jogo."});return;}
+  if ("teamChoices" in input.options) ctx.addIssue({code:"custom",path:["options","teamChoices"],message:"Escolha a equipe dentro da sala."});
   if(input.capacity<definition.minPlayers || input.capacity>definition.maxPlayers(options.data))ctx.addIssue({code:"custom",path:["capacity"],message:"Quantidade inválida para este modo."});
   if("bots" in definition && definition.bots === false && (input.bots || input.onlyBots))ctx.addIssue({code:"custom",path:["bots"],message:"Este jogo exige pessoas reais."});
   if(input.onlyBots && input.bots<definition.minPlayers)ctx.addIssue({code:"custom",path:["bots"],message:"Número de bots insuficiente para este jogo."});
@@ -44,7 +45,11 @@ export const matchSummarySchema = z.object({ ...matchRoomFields, status: z.liter
 export const continuousRoomListItemSchema = z.object({
   room: lobbySchema, boardStatus: z.enum(["playing", "finished", "abandoned"]).nullable(),
 }).strict();
-export const continuousStartSchema = matchAbandonSchema.extend({ masterSlots: codenamesMasterSlotsSchema });
+export const continuousTeamSchema = lobbyCommandSchema.extend({ team: codenamesTeamSchema.nullable() });
+export const continuousStartSchema = matchAbandonSchema.extend({
+  masterSlots: codenamesMasterSlotsSchema,
+  guessSeconds: codenamesGuessSecondsSchema.optional(),
+});
 export const lobbyListSchema = z.object({ continuousRooms:z.array(continuousRoomListItemSchema).optional(), dixitPlayerLimit:z.number().int().nonnegative().optional(), ownedLobbies:z.array(lobbySchema).optional(), testMatches:z.array(matchSummarySchema).optional(), testLobbies:z.array(lobbySchema).optional(), tests:z.array(z.object({hostId:z.uuid().optional(),code:matchCodeSchema,game:gameIdSchema,status:z.enum(["lobby","playing"])})).optional(), items: z.array(lobbySchema).max(100), joined: z.array(lobbySchema), owned: lobbySchema.nullable(), active: gameMatchSchema.nullable() }).strict();
 export type MatchSummary = z.infer<typeof matchSummarySchema>;
 export const matchListSchema = z.object({ items: z.array(matchSummarySchema).max(100) }).strict();

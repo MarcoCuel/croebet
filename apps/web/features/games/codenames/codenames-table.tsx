@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Infinity as InfinityIcon, LogOut } from "lucide-react";
 import { codenamesClueSchema, type CodenamesAction, type CodenamesEvent, type CodenamesTeam, type CodenamesView, type MatchParticipant } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
@@ -29,7 +29,7 @@ const teamPanelColors = {
 function historyMessage(event: CodenamesEvent, view: CodenamesView) {
   const name = "seat" in event ? view.players[event.seat]?.name ?? "Participante" : "";
   switch (event.kind) {
-    case "start": return `${teamLabels[event.team]} começa a partida.`;
+    case "start": return `${teamLabels[event.team]} começa a rodada.`;
     case "join": return `${name} entrou na sala.`;
     case "leave": return `${name} saiu da sala.`;
     case "team": return event.team ? `${name} entrou na ${teamLabels[event.team]}.` : `${name} passou a assistir.`;
@@ -42,13 +42,22 @@ function historyMessage(event: CodenamesEvent, view: CodenamesView) {
 }
 
 type Action = CodenamesAction extends infer T ? T extends CodenamesAction ? Omit<T, "game"> : never : never;
-function Team({ team, view, members, play, busy }: {
-  team: CodenamesTeam; view: CodenamesView; members: MatchParticipant[];
-  play?: (action: Action) => void; busy: boolean;
+export function CodenamesTeamPanel({ team, view, members, waitingTeams, viewerId, chooseTeam, play, busy }: {
+  team: CodenamesTeam; view?: CodenamesView; members: MatchParticipant[];
+  waitingTeams?: Record<string, CodenamesTeam | null>;
+  viewerId?: string;
+  chooseTeam?: (team: CodenamesTeam | null) => void;
+  play?: (action: Action) => void;
+  busy: boolean;
 }) {
-  const roster = view.players.flatMap((person, seat) => person.present && person.team === team ? [{ ...person, seat }] : []);
-  const me = view.viewer ? view.players[view.viewer.seat] : undefined;
-  const own = me?.team === team;
+  const roster = view
+    ? view.players.flatMap((person, seat) => person.present && person.team === team ? [{ ...person, seat }] : [])
+    : members.flatMap(person => waitingTeams?.[person.userId] === team
+      ? [{ name: person.displayName || person.username, master: false, seat: person.seat }] : []);
+  const me = view?.viewer ? view.players[view.viewer.seat] : undefined;
+  const viewerTeam = view ? me?.team : viewerId ? waitingTeams?.[viewerId] : null;
+  const own = viewerTeam === team;
+  const selectTeam = play ? (next: CodenamesTeam | null) => play({ type: "word-team", team: next }) : chooseTeam;
   const agents = roster.filter(person => !person.master);
   const masters = roster.filter(person => person.master);
   const renderMembers = (players: typeof roster) => players.length > 0 && (
@@ -70,13 +79,13 @@ function Team({ team, view, members, play, busy }: {
     <div className="flex items-center justify-between gap-2 px-2 py-1.5">
       <h2 className="text-sm font-semibold">{teamLabels[team]}</h2>
       <div className="flex items-center gap-1.5">
-        {own && play && <Button variant="flat" size="icon-sm" className="text-inherit hover:bg-black/10 hover:text-inherit"
+        {own && selectTeam && <Button variant="flat" size="icon-sm" className="text-inherit hover:bg-black/10 hover:text-inherit"
           aria-label="Sair da equipe e assistir" title="Sair da equipe e assistir" disabled={busy}
-          onClick={() => play({ type: "word-team", team: null })}>
+          onClick={() => selectTeam(null)}>
           <LogOut className="size-3.5" aria-hidden="true" />
         </Button>}
-        <strong className={cn("text-3xl leading-none tabular-nums", styles.change)} key={view.remaining[team]}
-          aria-label={`${view.remaining[team]} palavras restantes`}>{view.remaining[team]}</strong>
+        {view && <strong className={cn("text-3xl leading-none tabular-nums", styles.change)} key={view.remaining[team]}
+          aria-label={`${view.remaining[team]} palavras restantes`}>{view.remaining[team]}</strong>}
       </div>
     </div>
   }>
@@ -84,13 +93,13 @@ function Team({ team, view, members, play, busy }: {
       <section aria-label="Agentes" className="grid gap-2 px-2 py-2.5">
         <h3 className="text-xs font-semibold">Agentes</h3>
         {renderMembers(agents)}
-        {play && !own && <Button variant="flat" size="sm" className={actionClass} disabled={busy}
-          aria-label={me?.team ? `Trocar de equipe para ${teamLabels[team]}` : `Entrar na ${teamLabels[team]}`} onClick={() => play({ type: "word-team", team })}>
-          {me?.team ? "Trocar de equipe" : "Entrar"}
+        {selectTeam && !own && <Button variant="flat" size="sm" className={actionClass} disabled={busy}
+          aria-label={viewerTeam ? `Trocar de equipe para ${teamLabels[team]}` : `Entrar na ${teamLabels[team]}`} onClick={() => selectTeam(team)}>
+          {viewerTeam ? "Trocar de equipe" : "Entrar"}
         </Button>}
       </section>
     </li>
-    <li className="border-t border-black/15">
+    {view && <li className="border-t border-black/15">
       <section aria-label="Mestres-espiões" className="grid gap-2 px-2 py-2.5">
         <h3 className="flex items-center justify-between gap-2 text-xs font-semibold">Mestres-espiões
           <span className="tabular-nums opacity-80" aria-label={`${masters.length} de ${view.masterSlots} vagas ocupadas`}>
@@ -98,17 +107,31 @@ function Team({ team, view, members, play, busy }: {
           </span>
         </h3>
         {renderMembers(masters)}
-        {play && own && <Button variant="flat" size="sm" className={actionClass} disabled={busy}
+        {play && own && me && <Button variant="flat" size="sm" className={actionClass} disabled={busy}
           title={masters.length === view.masterSlots && !me.master ? "Uma vaga de mestre desconectado pode ser liberada" : undefined}
           onClick={() => play({ type: "word-master", claim: !me.master })}>
           {me.master ? "Liberar vaga" : masters.length === view.masterSlots ? "Tentar vaga" : "Assumir vaga"}
         </Button>}
       </section>
-    </li>
+    </li>}
   </GamePlayersPanel>;
 }
 
-function CurrentClue({ view }: { view: CodenamesView }) {
+function GuessClock({ deadline }: { deadline: number }) {
+  const [seconds, setSeconds] = useState<number | null>(null);
+  useEffect(() => {
+    const update = () => setSeconds(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    const initial = window.setTimeout(update, 0);
+    const interval = window.setInterval(update, 250);
+    return () => { window.clearTimeout(initial); window.clearInterval(interval); };
+  }, [deadline]);
+
+  if (seconds === null) return null;
+  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  return <span role="timer" aria-label="Tempo para palpites" className="text-sm tabular-nums">{clock}</span>;
+}
+
+function CurrentClue({ view, showClock }: { view: CodenamesView; showClock: boolean }) {
   const current = view.clue ? JSON.stringify([view.round, view.clue.word, view.clue.quantity]) : null;
   const clues = useLeaving(current ? [current] : []);
   return <div className="relative min-h-9 text-center">
@@ -118,6 +141,7 @@ function CurrentClue({ view }: { view: CodenamesView }) {
         key={key} aria-hidden={leaving}>
         <span className="text-base font-semibold sm:text-xl">{word}</span>
         <span className="rounded-lg bg-contrast/8 px-2 py-1 text-sm tabular-nums" aria-label="Associações">{quantity === "unlimited" ? <InfinityIcon aria-label="Ilimitada" className="size-4" /> : quantity}</span>
+        {!leaving && showClock && view.guessDeadline !== null && <GuessClock key={view.guessDeadline} deadline={view.guessDeadline} />}
         {!leaving && view.phase === "guess" && view.limit !== null && <span className="text-xs text-muted" title="Palpites restantes">{view.limit - view.guesses} restantes</span>}
       </div>;
     })}
@@ -151,8 +175,8 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
     const request = { ...action, game: "codenames" as const };
     void play(request);
   };
-  const status = view.winner ? `${teamLabels[view.winner]} venceu` : `${teamLabels[view.team]} · ${view.phase === "clue" ? "Preparando a pista" : "Escolhendo palavras"}`;
-  const roster = (team: CodenamesTeam) => <Team team={team} view={view} members={room.participants} play={live ? act : undefined} busy={busy} />;
+  const status = view.winner ? `${teamLabels[view.winner]} venceu a rodada` : `${teamLabels[view.team]} · ${view.phase === "clue" ? "Preparando a pista" : "Escolhendo palavras"}`;
+  const roster = (team: CodenamesTeam) => <CodenamesTeamPanel team={team} view={view} members={room.participants} play={live ? act : undefined} busy={busy} />;
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>{room.development && <Badge>Desenvolvimento</Badge>}</>;
   const headerControls = <GameControls audio={audio} exit={exit}>{controls}</GameControls>;
   const displayTeam = view.winner ?? view.team;
@@ -172,7 +196,7 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
           {view.cards.map((card, index) => <WordCard key={index} card={card} index={index} players={view.players} members={room.participants}
             showSignals={!!view.viewer} enabled={guessing && !busy && !card.revealed} selected={index === selected} onChoose={() => act({ type: "word-signal", turn: view.round, cell: index })} />)}
         </div>
-        <CurrentClue view={view} />
+        <CurrentClue view={view} showClock={!replayControls} />
         {replayControls}
         {!replayControls && <GameActionBar contained status={live && view.viewer?.exposed && !master?.master ? "Você viu o mapa e pode voltar a ser mestre neste tabuleiro." : undefined}>
           {resultControl}
