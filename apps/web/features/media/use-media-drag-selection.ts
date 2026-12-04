@@ -4,7 +4,6 @@ type Point = { x: number; y: number };
 type Gesture = {
   id: number;
   touch: boolean;
-  allowTouchDrag: boolean;
   firstId: string;
   origin: Point;
   point: Point;
@@ -17,11 +16,10 @@ function imageId(grid: HTMLElement, target: Element | null) {
   return image && grid.contains(image) ? image.dataset.mediaId : undefined;
 }
 
-export function useMediaDragSelection(enabled: boolean, scrollWithin: boolean, touchArmed: boolean, onVisit: (ids: string[]) => void, onActiveChange: (active: boolean) => void) {
+export function useMediaDragSelection(enabled: boolean, scrollWithin: boolean, onVisit: (ids: string[]) => void, onActiveChange: (active: boolean) => void) {
   const ref = useRef<HTMLElement>(null);
   const visit = useEffectEvent(onVisit);
   const setActive = useEffectEvent(onActiveChange);
-  const isTouchArmed = useEffectEvent(() => touchArmed);
 
   useEffect(() => {
     if (!enabled || !ref.current) return;
@@ -96,14 +94,14 @@ export function useMediaDragSelection(enabled: boolean, scrollWithin: boolean, t
       suppressClick = false;
       const firstId = imageId(grid, target instanceof Element ? target : null);
       if (!firstId) return;
-      gesture = { id, touch, allowTouchDrag: touch && isTouchArmed(), firstId, origin: point, point, active: false, visited: new Set() };
+      gesture = { id, touch, firstId, origin: point, point, active: false, visited: new Set() };
       if (touch) hold = window.setTimeout(activate, 350);
     }
 
     function move(point: Point) {
       if (!gesture) return;
       if (!gesture.active && Math.hypot(point.x - gesture.origin.x, point.y - gesture.origin.y) >= 7) {
-        if (gesture.touch && !gesture.allowTouchDrag) { reset(); return; }
+        if (gesture.touch) { reset(); return; }
         window.clearTimeout(hold);
         activate();
       }

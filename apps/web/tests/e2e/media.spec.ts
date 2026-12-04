@@ -148,8 +148,12 @@ test("cria subpasta, seleciona por arraste, move imagens e envia ao destino aber
   const paths = items.map(item => item.url);
   await page.goto("/admin/midia");
   const gallery = page.getByRole("region", { name: "Grade de imagens" });
+  const folderRow = page.getByRole("navigation", { name: "Pastas neste local" });
+  const search = page.getByRole("searchbox", { name: "Buscar imagens" });
+  await expect(search).toBeVisible();
+  const rootSearch = (await search.boundingBox())!;
   async function createFolder(name: string) {
-    await page.getByRole("button", { name: "Nova pasta", exact: true }).click();
+    await folderRow.getByRole("button", { name: "Nova pasta", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Nova pasta" });
     await dialog.getByLabel("Nome da pasta").fill(name);
     await dialog.getByRole("button", { name: "Criar pasta" }).click();
@@ -160,7 +164,11 @@ test("cria subpasta, seleciona por arraste, move imagens e envia ao destino aber
   const breadcrumbs = page.getByRole("navigation", { name: "Localização na biblioteca" });
   await expect(breadcrumbs).toContainText("Dixit");
   await expect(breadcrumbs).toContainText("Cartas");
-  await breadcrumbs.getByRole("button", { name: "Biblioteca" }).click();
+  const nestedSearch = (await search.boundingBox())!;
+  expect(nestedSearch.x).toBeCloseTo(rootSearch.x, 0);
+  expect(nestedSearch.y).toBeCloseTo(rootSearch.y, 0);
+  expect(nestedSearch.width).toBeCloseTo(rootSearch.width, 0);
+  await breadcrumbs.getByRole("button", { name: "Todas as imagens" }).click();
 
   const first = gallery.getByRole("checkbox", { name: "Selecionar capa.png" });
   const second = gallery.getByRole("checkbox", { name: "Selecionar imagem-1.png" });
@@ -193,8 +201,8 @@ test("cria subpasta, seleciona por arraste, move imagens e envia ao destino aber
   await move.getByRole("button", { name: "Mover", exact: true }).click();
   await expect(move).toBeHidden();
   expect(items.map(item => item.url)).toEqual(paths);
-  await gallery.getByRole("button", { name: "Dixit", exact: true }).click();
-  await gallery.getByRole("button", { name: "Cartas", exact: true }).click();
+  await folderRow.getByRole("button", { name: "Dixit", exact: true }).click();
+  await folderRow.getByRole("button", { name: "Cartas", exact: true }).click();
   await expect(first).toBeVisible();
   await expect(second).toBeVisible();
   await page.getByLabel("Enviar imagens", { exact: true }).setInputFiles({ name: "carta-nova.png", mimeType: "image/png", buffer: png });
@@ -210,6 +218,28 @@ test("cria subpasta, seleciona por arraste, move imagens e envia ao destino aber
   await tree.getByRole("button", { name: "Cartas", exact: true }).click();
   await expect(picker.getByRole("checkbox", { name: "Selecionar carta-nova.png" })).toBeVisible();
 });
+
+test("marca imagens direto pelos checkboxes e seleciona um intervalo com Shift", async ({ page }) => {
+  items = fullGallery.slice(0, 5);
+  await page.goto("/admin/midia");
+  const gallery = page.getByRole("region", { name: "Grade de imagens" });
+  const choices = gallery.getByRole("checkbox");
+  await expect(choices).toHaveCount(5);
+
+  await choices.first().click();
+  await choices.last().click();
+  await expect(choices.first()).toBeChecked();
+  await expect(choices.last()).toBeChecked();
+  await expect(choices.nth(2)).not.toBeChecked();
+
+  await choices.nth(1).click({ modifiers: ["Shift"] });
+  await expect(gallery.getByRole("checkbox", { checked: true })).toHaveCount(5);
+  await choices.nth(2).click();
+  await expect(gallery.getByRole("checkbox", { checked: true })).toHaveCount(4);
+  await page.getByRole("button", { name: "Limpar seleção" }).click();
+  await expect(gallery.getByRole("checkbox", { checked: true })).toHaveCount(0);
+});
+
 test("capa de jogo reutiliza imagem e permite remover a seleção", async ({ page }) => {
   items = [item];
   await page.goto("/admin/jogos/novo");

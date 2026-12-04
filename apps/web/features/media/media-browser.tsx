@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
-import { Check, ChevronRight, Ellipsis, Folder, FolderOpen, FolderPlus, Upload, X } from "lucide-react";
+import { Check, ChevronRight, Ellipsis, Folder, FolderOpen, Plus, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   mediaContentTypes, mediaDeleteResultSchema, mediaFolderDeleteSchema, mediaFolderSchema, mediaFoldersSchema,
@@ -40,6 +40,7 @@ export function MediaBrowser({ onSelect, onSelectMany, renderLibrary }: {
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadOverlay = useRef<HTMLDivElement>(null);
   const dragDepth = useRef(0);
+  const selectionAnchor = useRef<{ itemId: string; listKey: string } | null>(null);
   const [folders, setFolders] = useState<MediaFolder[] | null>(null);
   const [folderError, setFolderError] = useState(false);
   const [folderReload, setFolderReload] = useState(0);
@@ -51,8 +52,6 @@ export function MediaBrowser({ onSelect, onSelectMany, renderLibrary }: {
   const [refresh, setRefresh] = useState(0);
   const [data, setData] = useState<{ key: string; items: MediaItem[]; hasMore: boolean; error?: string } | null>(null);
   const [selected, setSelected] = useState<MediaItem[]>([]);
-  const [multiple, setMultiple] = useState(!!onSelectMany);
-  const [touchArmed, setTouchArmed] = useState(false);
   const [dragSelection, setDragSelection] = useState<"empty" | "existing" | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [pending, setPending] = useState(false);
@@ -85,10 +84,25 @@ export function MediaBrowser({ onSelect, onSelectMany, renderLibrary }: {
     setConfirm(false);
   }
 
-  const gallery = useMediaDragSelection(!onSelect && !busy && !confirm && !folderAction, selecting, touchArmed, ids => {
+  function toggleImage(item: MediaItem, checked: boolean, extend: boolean) {
+    if (onSelect) {
+      selectItems(checked ? [item] : []);
+      return;
+    }
+    const visible = activeData?.items ?? [];
+    const anchor = selectionAnchor.current;
+    const start = extend && anchor?.listKey === requestKey ? visible.findIndex(value => value.id === anchor.itemId) : -1;
+    const end = visible.findIndex(value => value.id === item.id);
+    const range = start >= 0 && end >= 0 ? visible.slice(Math.min(start, end), Math.max(start, end) + 1) : [item];
+    const ids = new Set((checked ? selected : range).map(value => value.id));
+    selectItems(checked ? [...selected, ...range.filter(value => !ids.has(value.id))] : selected.filter(value => !ids.has(value.id)));
+    selectionAnchor.current = { itemId: item.id, listKey: requestKey };
+  }
+
+  const gallery = useMediaDragSelection(!onSelect && !busy && !confirm && !folderAction, selecting, ids => {
     const added = (activeData?.items ?? []).filter(item => ids.includes(item.id));
-    setMultiple(true);
     setSelected(items => [...items, ...added.filter(item => !items.some(selected => selected.id === item.id))]);
+    selectionAnchor.current = { itemId: ids[ids.length - 1], listKey: requestKey };
     if (selected.length === 0 && added.length === 1) {
       setTitle(added[0].title);
       setDescription(added[0].description);
@@ -97,13 +111,14 @@ export function MediaBrowser({ onSelect, onSelectMany, renderLibrary }: {
 
   function navigate(next?: string | null) {
     if (busy) return;
+    selectionAnchor.current = null;
     setLocation(next);
     setOffset(0);
     setQ("");
     setSearchAll(false);
     setFolderAction(null);
     setConfirm(false);
-    if (!multiple) selectItems([]);
+    if (onSelect) selectItems([]);
     if (selecting) gallery.current?.scrollTo(0, 0);
   }
 
@@ -222,8 +237,7 @@ export function MediaBrowser({ onSelect, onSelectMany, renderLibrary }: {
       }
     }
     if (uploaded.length) {
-      const retainSelection = !!onSelectMany || (multiple && !onSelect);
-      selectItems(retainSelection ? [...selected, ...uploaded] : uploaded.slice(-1));
+      selectItems(onSelect || (!onSelectMany && !selected.length) ? uploaded.slice(-1) : [...selected, ...uploaded]);
       setQ("");
       setSearchAll(false);
       setOffset(0);
@@ -288,18 +302,28 @@ export function MediaBrowser({ onSelect, onSelectMany, renderLibrary }: {
     {draggingFiles && <div ref={uploadOverlay} role="status" className="pointer-events-none absolute inset-x-0 z-20 grid place-items-center overflow-hidden rounded-panel border-2 border-dashed border-primary bg-background/90 text-center text-sm font-medium">
       <span className="px-4">{currentFolder ? `Solte as imagens para enviar para ${currentFolder.name}` : "Solte as imagens para enviar"}</span>
     </div>}
-    <header className="grid min-w-0 gap-3">
-      <div className="flex min-w-0 items-center gap-2">
-        <Button type="button" variant="ghost" size="sm" disabled={busy} className={cn("shrink-0", renderLibrary && "lg:hidden")}
-          onClick={() => setFolderAction({ type: "browse" })}><FolderOpen className="size-4" aria-hidden="true" />Pastas</Button>
-        <nav aria-label="Localização na biblioteca" className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-muted">
-          {location === undefined ? <span aria-current="location" className="font-medium text-foreground">Todas as imagens</span> :
-            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => navigate()}>Biblioteca</Button>}
-          {location === null && <><ChevronRight className="size-3.5" aria-hidden="true" /><span aria-current="location" className="font-medium text-foreground">Sem pasta</span></>}
-          {path.map(folder => <span key={folder.id} className="flex min-w-0 items-center gap-1">
+    <header className="grid min-w-0 gap-2 border-b border-contrast/8 pb-3">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <SearchInput placeholder="Buscar imagens" aria-label="Buscar imagens" value={q} maxLength={160} disabled={busy}
+          onChange={event => { setQ(event.target.value); setOffset(0); if (!event.target.value.trim()) setSearchAll(false); }} />
+        <Button type="button" className="px-3 @min-[26rem]:px-4" disabled={busy || confirm} onClick={() => fileInput.current?.click()}>
+          <Upload className="size-4" aria-hidden="true" />
+          <span className="sr-only @min-[26rem]:not-sr-only">{uploading ? "Enviando…" : "Enviar imagens"}</span>
+        </Button>
+      </div>
+      <div className="flex min-w-0 items-center gap-1">
+        <Button type="button" variant="ghost" size="icon" disabled={busy} aria-label="Pastas" title="Pastas"
+          className={cn("size-8 shrink-0", renderLibrary && "lg:hidden")}
+          onClick={() => setFolderAction({ type: "browse" })}><FolderOpen className="size-4" aria-hidden="true" /></Button>
+        <nav aria-label="Localização na biblioteca" className="flex min-h-8 min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap text-sm text-muted">
+          {location === undefined ? <span aria-current="location" className="shrink-0 px-1.5 font-medium text-foreground">Todas as imagens</span> :
+            <Button type="button" variant="ghost" size="sm" className="px-1.5 text-sm font-medium" disabled={busy} onClick={() => navigate()}>Todas as imagens</Button>}
+          {location === null && <><ChevronRight className="size-3.5 shrink-0" aria-hidden="true" /><span aria-current="location" className="shrink-0 px-1.5 font-medium text-foreground">Sem pasta</span></>}
+          {path.map(folder => <span key={folder.id} className="flex shrink-0 items-center gap-1">
             <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
-            {folder.id === location ? <span aria-current="location" className="font-medium break-all text-foreground">{folder.name}</span> :
-              <Button type="button" variant="ghost" size="sm" disabled={busy} className="min-w-0 truncate" onClick={() => navigate(folder.id)}>{folder.name}</Button>}
+            {folder.id === location ? <span aria-current="location" title={folder.name} className="max-w-48 truncate px-1.5 font-medium text-foreground">{folder.name}</span> :
+              <Button type="button" variant="ghost" size="sm" disabled={busy} title={folder.name} className="max-w-48 px-1.5 text-sm font-medium"
+                onClick={() => navigate(folder.id)}><span className="truncate">{folder.name}</span></Button>}
           </span>)}
         </nav>
         {currentFolder && <DropdownMenu>
@@ -312,22 +336,18 @@ export function MediaBrowser({ onSelect, onSelectMany, renderLibrary }: {
           </DropdownMenuContent>
         </DropdownMenu>}
       </div>
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-        <SearchInput placeholder="Buscar imagens" aria-label="Buscar imagens" value={q} maxLength={160} disabled={busy}
-          onChange={event => { setQ(event.target.value); setOffset(0); if (!event.target.value.trim()) setSearchAll(false); }} />
-        <Button type="button" className="px-3 @min-[26rem]:px-4" disabled={busy || confirm} onClick={() => fileInput.current?.click()}>
-          <Upload className="size-4" aria-hidden="true" />
-          <span className="sr-only @min-[26rem]:not-sr-only">{uploading ? "Enviando…" : "Enviar imagens"}</span>
-        </Button>
-      </div>
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Ações da biblioteca">
-        {!onSelect && !onSelectMany && <Button type="button" variant="ghost" size="sm" disabled={busy}
-          onClick={() => { setMultiple(!multiple); setTouchArmed(!multiple); selectItems([]); }}>{multiple ? "Cancelar seleção" : "Selecionar vários"}</Button>}
-        <Button type="button" variant="ghost" size="sm" disabled={busy || !folders}
-          onClick={() => setFolderAction({ type: "create", parentId: location ?? null })}><FolderPlus className="size-4" aria-hidden="true" />Nova pasta</Button>
+      <nav className="flex min-h-8 min-w-0 items-center gap-1.5" aria-label="Pastas neste local">
+        {!!visibleFolders?.length && <ul className="flex min-w-0 gap-1.5 overflow-x-auto">
+          {visibleFolders.map(folder => <li key={folder.id} className="min-w-0 shrink-0">
+            <Button type="button" variant="secondary" size="sm" disabled={busy} title={folder.name} className="max-w-48 justify-start"
+              onClick={() => navigate(folder.id)}><Folder className="size-4" aria-hidden="true" /><span className="truncate">{folder.name}</span></Button>
+          </li>)}
+        </ul>}
         {location !== undefined && q.trim() && <Button type="button" variant="ghost" size="sm" disabled={busy}
           onClick={() => { setSearchAll(!searchAll); setOffset(0); }}>{searchAll ? "Buscar neste local" : "Buscar em toda a biblioteca"}</Button>}
-      </div>
+        <Button type="button" variant="ghost" size="icon" disabled={busy || !folders} className="ml-auto size-8 shrink-0" aria-label="Nova pasta" title="Nova pasta"
+          onClick={() => setFolderAction({ type: "create", parentId: location ?? null })}><Plus className="size-4" aria-hidden="true" /></Button>
+      </nav>
       <Input ref={fileInput} type="file" multiple accept={mediaContentTypes.join(",")} aria-label="Enviar imagens" className="hidden" disabled={busy}
         onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void upload(files); }} />
       {uploadStatus.length > 0 && <div className="flex items-start gap-2">
@@ -356,18 +376,11 @@ export function MediaBrowser({ onSelect, onSelectMany, renderLibrary }: {
       </span>}
       <section aria-label="Grade de imagens" ref={gallery} className={cn("grid min-w-0 content-start gap-3",
         selecting && "min-h-0 overflow-y-auto overscroll-contain p-1")} data-lenis-prevent={selecting ? "" : undefined}>
-        {!!visibleFolders?.length && <ul aria-label="Pastas neste local" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))] gap-2">
-          {visibleFolders.map(folder => <li key={folder.id} className="min-w-0">
-            <Button type="button" variant="secondary" size="sm" disabled={busy} className="w-full justify-start" onClick={() => navigate(folder.id)}>
-              <Folder className="size-4 shrink-0" aria-hidden="true" /><span className="truncate">{folder.name}</span>
-            </Button>
-          </li>)}
-        </ul>}
         {!activeData ? <p role="status" className="py-6 text-center text-sm text-muted">Carregando imagens…</p>
           : activeData.error ? <div role="alert" className="grid justify-items-start gap-4 text-sm">
             <p>{activeData.error}</p><Button type="button" variant="outline" onClick={() => setRefresh(value => value + 1)}>Tentar novamente</Button>
           </div>
-          : activeData.items.length ? <div className="grid grid-cols-2 gap-3 select-none @min-[42rem]:grid-cols-3 @min-[64rem]:grid-cols-4">
+          : activeData.items.length ? <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3 select-none">
             {activeData.items.map(item => {
               const picked = selected.some(value => value.id === item.id);
               const itemPath = q.trim() && (location === undefined || searchAll) ? mediaFolderPath(folders ?? [], item.folderId).map(folder => folder.name).join(" / ") : "";
@@ -375,8 +388,8 @@ export function MediaBrowser({ onSelect, onSelectMany, renderLibrary }: {
                 <Input type="checkbox" data-media-id={item.id} checked={picked} disabled={busy || confirm}
                   className="peer absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0 disabled:opacity-0"
                   aria-label={`Selecionar ${item.name}`} onChange={event => {
-                    if (!event.target.checked) selectItems(selected.filter(value => value.id !== item.id));
-                    else selectItems(multiple ? [...selected, item] : [item]);
+                    const shift = event.nativeEvent instanceof MouseEvent && event.nativeEvent.shiftKey;
+                    toggleImage(item, event.target.checked, shift);
                   }} />
                 <div className={cn("grid min-w-0 gap-2 rounded-panel border p-2 peer-focus-visible:border-foreground peer-disabled:opacity-50",
                   picked ? "border-primary bg-primary/10" : "border-transparent peer-hover:bg-contrast/6")}>
@@ -405,9 +418,15 @@ export function MediaBrowser({ onSelect, onSelectMany, renderLibrary }: {
           : "sticky bottom-2 max-h-[min(20rem,52dvh)] @min-[36rem]:top-[calc(var(--header-height)+1rem)] @min-[36rem]:bottom-auto @min-[36rem]:max-h-[calc(100dvh-var(--header-height)-2rem)]",
       )}>
         <div key={activeItem?.id} className="grid min-h-0 gap-3 overflow-y-auto overscroll-contain p-4" data-lenis-prevent>
-          <p aria-live="polite" className="text-sm font-medium wrap-anywhere">
-            {activeItem ? activeItem.name : `${selected.length} imagens selecionadas`}
-          </p>
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <p aria-live="polite" className="text-sm font-medium wrap-anywhere">
+              {activeItem ? activeItem.name : `${selected.length} imagens selecionadas`}
+            </p>
+            {!onSelect && !confirm && <Button type="button" variant="ghost" size="icon-sm" disabled={busy}
+              aria-label="Limpar seleção" title="Limpar seleção" onClick={() => { selectionAnchor.current = null; selectItems([]); }}>
+              <X className="size-4" aria-hidden="true" />
+            </Button>}
+          </div>
           {activeItem && !confirm && <>
             {!selecting && <MediaPreview url={activeItem.url} name={activeItem.title || activeItem.name} className="aspect-4/3 w-full" />}
             <p className="text-xs text-muted">{activeItem.width} × {activeItem.height} · {Math.ceil(activeItem.bytes / 1024)} KB · {new Date(activeItem.createdAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p>
