@@ -37,23 +37,20 @@ type Props = {
   isReplay?: boolean;
 };
 
-function SoloPlayerScore({ mode, player, className }: {
+function SoloPlayerSummary({ mode, player, className }: {
   mode: SoloView["mode"];
   player: SoloView["players"][number];
   className?: string;
 }) {
-  const counterClassName = cn("shrink-0 whitespace-nowrap tabular-nums", className);
-  if (mode !== "single") {
-    return <span className={cn(counterClassName, "font-medium text-tertiary")}
-      title={`${player.points} pontos de penalidade`}>
-      {player.points}<span className="sr-only"> pontos de penalidade</span>
-    </span>;
-  }
   const label = player.handCount === 1 ? "carta" : "cartas";
-  return <span className={cn(counterClassName, "inline-flex items-center gap-2 text-muted")}
-    title={`${player.handCount} ${label}`}>
-    <PlayingCardsFan className="size-4" aria-hidden="true" />
-    <span>{player.handCount}<span className="sr-only"> {label}</span></span>
+  return <span className={cn("inline-flex shrink-0 items-center gap-2 whitespace-nowrap tabular-nums", className)}>
+    {mode !== "single" && <span className="font-medium text-tertiary" title={`${player.points} pontos de penalidade`}>
+      {player.points}<span className="sr-only"> pontos de penalidade</span>
+    </span>}
+    <span className="inline-flex items-center gap-1 text-muted" title={`${player.handCount} ${label}`}>
+      <PlayingCardsFan className="size-4" aria-hidden="true" />
+      <span>{player.handCount}<span className="sr-only"> {label}</span></span>
+    </span>
   </span>;
 }
 
@@ -160,7 +157,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
       identityClassName="justify-center [contain:inline-size]"
       targetLabel={`Escolher jogador ${player.name}`} choose={!busy && targets.includes(seat) ? () => chooseSeat(seat) : undefined} number
       speech={announcement === seat && <SeatSpeech compact>Solo!</SeatSpeech>}
-      summary={<SoloPlayerScore mode={view.mode} player={player} className="ml-2 text-sm" />}>
+      summary={<SoloPlayerSummary mode={view.mode} player={player} className="ml-2 text-sm" />}>
       <Hand data-table-anchor={`hand:${seat}`} data-table-live-hand={local && !isReplay ? "" : undefined}
         data-lenis-prevent={local || revealedOpponent || undefined} tabIndex={revealedOpponent ? 0 : undefined}
         aria-label={local ? "Sua mão" : `Cartas de ${player.name}`} crowded={local} stacked={!local} count={visible.length}
@@ -247,7 +244,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   const players = <GamePlayersPanel>
     {view.players.map((player, seat) => <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
       current={view.phase === "playing" && seat === view.turn} compact={view.players.length > 6} targeting={targeting}
-      summary={<SoloPlayerScore mode={view.mode} player={player} className="text-xs" />} />)}
+      summary={<SoloPlayerSummary mode={view.mode} player={player} className="text-xs" />} />)}
   </GamePlayersPanel>;
   return <GameTableLayout aside={players} history={history}>{notice}{table}</GameTableLayout>;
 }

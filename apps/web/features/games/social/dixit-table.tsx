@@ -3,7 +3,7 @@
 import Image from "next/image";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Check, ChevronDown, ChevronUp, Maximize2, Trophy, X } from "lucide-react";
-import { useCallback, useId, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode, type Ref } from "react";
 import { dixitTargetScore, type DixitTable as TableView, type SocialView } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
 import { Card as SurfaceCard } from "@/components/ui/card";
@@ -16,6 +16,7 @@ import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { useGameSidebar } from "../game-table-layout";
 import { playerProfile } from "../player-name";
 import { dixitCardBack, DixitMotionForm } from "./dixit-motion";
+import type { DixitReveal } from "./dixit-reveal";
 
 type Card = TableView["hand"][number];
 type GalleryCard = TableView["gallery"][number];
@@ -111,50 +112,97 @@ function DixitCardPreview({ preview, onClose }: { preview: CardPreview; onClose:
   </Dialog.Root>;
 }
 
-function RoundPoints({ gain, name }: { gain: TableView["gains"][number]; name: string }) {
+const revealEntrance = "motion-safe:transition-[opacity,translate] motion-safe:duration-150 motion-safe:ease-out motion-safe:starting:opacity-0 motion-safe:starting:translate-y-1";
+const badgeEntrance = "motion-safe:transition-[opacity,scale] motion-safe:duration-150 motion-safe:ease-out motion-safe:starting:opacity-0 motion-safe:starting:scale-90";
+
+function visibleSteps(times: readonly number[], elapsed: number) {
+  return times.filter(time => time <= elapsed).length;
+}
+
+function roundGain(table: TableView, seat: number, reveal?: DixitReveal | null) {
+  const gain = table.gains[seat];
+  if (!gain || !reveal) return gain;
+  const { elapsed, plan } = reveal;
+  const baseVisible = elapsed >= plan.base;
+  const bonus = gain.bonus ? table.gallery.reduce((sum, card, index) =>
+    card.author === seat ? sum + visibleSteps(plan.votes[index], elapsed) : sum, 0) : 0;
+  return baseVisible || bonus ? { base: baseVisible ? gain.base : 0, bonus } : undefined;
+}
+
+function RoundPoints({ gain, name, animate }: { gain: TableView["gains"][number]; name: string; animate: boolean }) {
   return <span role="group" aria-label={`Pontos de ${name} nesta rodada`}
     className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-white">
     {gain.base > 0 && <span aria-label={`+${gain.base} pontos da rodada`} title={`+${gain.base} pontos da rodada`}
-      className="rounded-full bg-tertiary px-2">+{gain.base}</span>}
+      className={cn("rounded-full bg-tertiary px-2", animate && badgeEntrance)}>+{gain.base}</span>}
     {gain.bonus > 0 && <span aria-label={`+${gain.bonus} pontos pelos votos recebidos`} title={`+${gain.bonus} pelos votos recebidos`}
-      className="rounded-full bg-quaternary px-2">+{gain.bonus}</span>}
+      className={cn("rounded-full bg-quaternary px-2", animate && badgeEntrance)}>+{gain.bonus}</span>}
     {gain.base + gain.bonus === 0 && <span className="text-muted">0</span>}
   </span>;
 }
 
-export function DixitScoreboard({ state, table, participants, playing }: Omit<BoardProps, "ownSeat"> & { playing: boolean }) {
-  const standings = state.players.map((player, seat) => ({ player, seat })).sort((a, b) => b.player.score - a.player.score);
+export function DixitScoreboard({ state, table, participants, playing, reveal }: Omit<BoardProps, "ownSeat"> & { playing: boolean; reveal: DixitReveal | null }) {
+  const panel = useRef<HTMLDivElement>(null);
+  const positions = useRef(new Map<HTMLElement, number>());
+  const rankPending = !!reveal && reveal.elapsed < reveal.plan.rank;
+  const reorder = !!reveal && !rankPending;
+  useLayoutEffect(() => {
+    const rows = Array.from(panel.current?.querySelectorAll<HTMLElement>("[data-player-seat]") ?? []);
+    if (rankPending) {
+      positions.current = new Map(rows.map(row => [row, row.offsetTop]));
+      return;
+    }
+    const previous = positions.current;
+    positions.current = new Map();
+    if (!reorder || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const animations = rows.flatMap(row => {
+      const offset = (previous.get(row) ?? row.offsetTop) - row.offsetTop;
+      return offset ? [row.animate([{ translate: `0 ${offset}px` }, { translate: "0 0" }], { duration: 160, easing: "ease-out" })] : [];
+    });
+    return () => animations.forEach(animation => animation.cancel());
+  }, [rankPending, reorder]);
+
+  const standings = state.players.map((player, seat) => {
+    const gain = table.gains[seat];
+    const before = player.score - (gain ? gain.base + gain.bonus : 0);
+    const score = reveal ? before + visibleSteps(reveal.plan.scores[seat] ?? [], reveal.elapsed) : player.score;
+    return { player, seat, score, rankScore: rankPending ? before : player.score };
+  }).sort((a, b) => b.rankScore - a.rankScore);
   const decisions = playing && (state.phase === "submit" || state.phase === "vote");
-  return <GamePlayersPanel label="Placar">
-    {standings.map(({ player, seat }) => {
-      const gain = table.gains[seat];
+  return <div ref={panel}><GamePlayersPanel label="Placar">
+    {standings.map(({ player, seat, score }) => {
+      const gain = roundGain(table, seat, reveal);
       const ready = decisions && table.ready.includes(seat);
-      const progress = Math.min(dixitTargetScore, Math.max(0, player.score));
+      const progress = Math.min(dixitTargetScore, Math.max(0, score));
       return <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
         bot={player.kind !== "human"} current={playing && state.phase === "clue" && table.storyteller === seat}
         avatarBadge={ready && <span role="img" aria-label={state.phase === "vote" ? "Voto confirmado" : "Cartas enviadas"}
           className="grid size-4 place-items-center rounded-full bg-tertiary text-white">
           <Check className="size-3" strokeWidth={3} aria-hidden="true" />
         </span>}
-        detail={gain ? <RoundPoints gain={gain} name={player.name} /> : undefined}
+        detail={(gain || reveal || state.phase === "vote") && <div className="min-h-4">
+          {gain && <RoundPoints gain={gain} name={player.name} animate={!!reveal} />}
+        </div>}
         summary={<span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {state.winners.includes(seat) && <Trophy className="size-3.5 text-tertiary" aria-label="Venceu" />}
-          <strong className="text-base leading-none tabular-nums" aria-label={`${player.score} pontos no total`}>{player.score}</strong>
+          {!rankPending && state.winners.includes(seat) && <Trophy className="size-3.5 text-tertiary" aria-label="Venceu" />}
+          <strong className="text-base leading-none tabular-nums" aria-label={`${score} pontos no total`}>{score}</strong>
         </span>}
         footer={<div role="progressbar" aria-label={`Progresso de ${player.name}`} aria-valuemin={0}
-          aria-valuemax={dixitTargetScore} aria-valuenow={progress} aria-valuetext={`${player.score} de ${dixitTargetScore} pontos`}
+          aria-valuemax={dixitTargetScore} aria-valuenow={progress} aria-valuetext={`${score} de ${dixitTargetScore} pontos`}
           className="h-1.5 overflow-hidden rounded-full bg-contrast/10">
-          <div className="h-full rounded-full bg-tertiary" style={{ width: `${(progress / dixitTargetScore) * 100}%` }} />
+          <div className={cn("h-full rounded-full bg-tertiary", reveal && "motion-safe:transition-[width] motion-safe:duration-[110ms] motion-safe:ease-out")}
+            style={{ width: `${(progress / dixitTargetScore) * 100}%` }} />
         </div>} />;
     })}
-  </GamePlayersPanel>;
+  </GamePlayersPanel></div>;
 }
 
-export function DixitTable({ state, table, participants, ownSeat, busy, play, replaying, resultControl }: BoardProps & {
+export function DixitTable({ state, table, participants, ownSeat, busy, play, replaying, resultControl, reveal, finishReveal }: BoardProps & {
   busy: boolean;
   play?: GameTableProps["play"];
   replaying: boolean;
   resultControl?: ReactNode;
+  reveal: DixitReveal | null;
+  finishReveal: () => void;
 }) {
   const { pinned } = useGameSidebar();
   const [selected, setSelected] = useState<number[]>([]);
@@ -218,6 +266,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   const storyteller = profile(preparingNext ? nextStoryteller : table.storyteller);
 
   function openNextRound() {
+    finishReveal();
     setSelected([]);
     setClue("");
     setHandOpen(false);
@@ -245,7 +294,10 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
     const pending = canSelect && chosen;
     const confirmation = pending && (inGallery || card.slot === selected.at(-1)) ? choice : undefined;
     const editingClue = preparing && !!confirmation?.input;
-    const correct = inGallery && revealed && card.author === table.storyteller;
+    const authorVisible = revealed && (!reveal || reveal.elapsed >= reveal.plan.authors[index]);
+    const correct = inGallery && authorVisible && card.author === table.storyteller;
+    const voters = inGallery && revealed ? card.voters ?? [] : [];
+    const votes = reveal && inGallery ? voters.slice(0, visibleSteps(reveal.plan.votes[index], reveal.elapsed)) : voters;
     const cardKey = `${inGallery ? "gallery" : "hand"}:${card.slot}`;
     const art = <Artwork card={card} alt={card.alt || label} hidden={preview?.cardKey === cardKey} />;
     const zoom = (event: MouseEvent<HTMLButtonElement>) => {
@@ -260,16 +312,22 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
         aria-label={canSelect ? `${inGallery ? "Selecionar voto" : "Selecionar"}: ${label}${card.alt ? `, ${card.alt}` : ""}` : `Ampliar ${label.toLowerCase()}`}
         aria-pressed={canSelect ? chosen : undefined}
         className={cn("block h-auto w-full rounded-[inherit] border-0 p-0 outline-offset-2 enabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-primary",
-          correct && "ring-2 ring-tertiary", chosen && "ring-2 ring-quaternary")}>
+          chosen && "ring-2 ring-quaternary")}>
         {art}
       </Button>
+      {correct && <span aria-hidden="true" className={cn("pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-tertiary",
+        reveal && "motion-safe:transition-opacity motion-safe:duration-150 motion-safe:starting:opacity-0")} />}
       {canSelect && <Button type="button" size="icon" variant="secondary" aria-label={`Ampliar ${label.toLowerCase()}`}
         className="absolute right-1 bottom-1 size-8 bg-background/50 text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
         onClick={zoom}><Maximize2 className="size-4" aria-hidden="true" /></Button>}
       {inGallery && !revealed && card.own && <span className="pointer-events-none absolute bottom-2 left-2 rounded-xl bg-contrast/12 backdrop-blur-lg p-2 text-xs">Sua carta</span>}
-      {inGallery && revealed && !!card.voters?.length && <ul aria-label="Votos recebidos"
-        className="pointer-events-none absolute inset-x-0 bottom-0 grid gap-1 rounded-b-[inherit] bg-linear-to-t from-black/85 to-transparent px-2 pt-5 pb-2 text-xs font-semibold text-white">
-        {card.voters.map(seat => <li key={seat} className="flex min-w-0 items-center gap-1.5">
+      {votes.length > 0 && <span role="group" aria-label={`${votes.length} ${votes.length === 1 ? "voto recebido" : "votos recebidos"}`}
+        className={cn("pointer-events-none absolute top-2 right-2 min-w-6 rounded-full bg-black/70 px-1.5 py-0.5 text-center text-xs font-semibold text-white tabular-nums",
+          reveal && badgeEntrance)}><span aria-hidden="true">{votes.length}</span></span>}
+      {votes.length > 0 && <ul aria-label="Votos recebidos"
+        className="pointer-events-none absolute inset-x-0 bottom-0 grid gap-1 rounded-b-[inherit] bg-linear-to-t from-black/85 to-transparent px-2 pt-5 pb-2 text-xs font-semibold text-white"
+        style={{ gridTemplateRows: `repeat(${voters.length},1.5rem)` }}>
+        {votes.map(seat => <li key={seat} className={cn("flex min-w-0 items-center gap-1.5", reveal && revealEntrance)}>
           <ProfileAvatar profile={profile(seat)} className="size-6 shrink-0" />
           <span className="truncate" title={state.players[seat].name}>{state.players[seat].name}</span>
         </li>)}
@@ -336,21 +394,22 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
           </span>
           <p className="text-2xl font-semibold sm:text-4xl">está preparando a pista</p>
         </div> : choosingHand ? hand : gallery ? <div className="min-w-0 overflow-x-auto overscroll-x-contain" data-dixit-gallery data-dixit-scroll data-lenis-prevent>
-          <ul aria-label="Galeria da rodada" className={cn("mx-auto flex w-max items-start gap-3 px-3 sm:gap-4", voting ? "pt-6 pb-8" : "py-2")} style={rowStyle}>
+          <ul aria-label="Galeria da rodada" className="mx-auto flex w-max items-start gap-3 px-3 pt-1 pb-8 sm:gap-4" style={rowStyle}>
             {table.gallery.map((card, index) => {
               const author = card.author;
-              const gain = author !== undefined && firstCardByAuthor.get(author) === index ? table.gains[author] : undefined;
+              const authorVisible = revealed && author !== undefined && (!reveal || reveal.elapsed >= reveal.plan.authors[index]);
+              const gain = authorVisible && firstCardByAuthor.get(author) === index ? roundGain(table, author, reveal) : undefined;
               return <li key={card.slot}
-                className="grid w-[clamp(7rem,calc((100cqi_-_var(--dixit-gaps))_/_var(--dixit-cards)),min(11rem,23dvh))] shrink-0 content-start gap-2">
-                {revealed && author !== undefined && <div className="flex min-h-6 min-w-0 items-center justify-between gap-1 whitespace-nowrap text-xs">
-                  <span className="flex min-w-0 items-center gap-1.5">
+                className="relative grid w-[clamp(7rem,calc((100cqi_-_var(--dixit-gaps))_/_var(--dixit-cards)),min(11rem,23dvh))] shrink-0 content-start gap-2">
+                <div className="flex h-6 min-w-0 items-center justify-between gap-1 whitespace-nowrap text-xs">
+                  {authorVisible && <span className={cn("flex min-w-0 items-center gap-1.5", reveal && revealEntrance)}>
                     <ProfileAvatar profile={profile(author)} className="size-5 shrink-0" />
                     <span className="truncate" title={state.players[author].name}>{state.players[author].name}</span>
-                  </span>
-                  {gain && <RoundPoints gain={gain} name={state.players[author].name} />}
-                </div>}
+                  </span>}
+                  {authorVisible && gain && <RoundPoints gain={gain} name={state.players[author].name} animate={!!reveal} />}
+                </div>
                 {face(card, index, true)}
-                {revealed && author === table.storyteller && <span className="text-xs font-medium">Carta da pista</span>}
+                {authorVisible && author === table.storyteller && <span className={cn("absolute top-full mt-2 text-xs font-medium", reveal && revealEntrance)}>Carta da pista</span>}
               </li>;
             })}
           </ul>
@@ -365,11 +424,13 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
           </div>)}
         </div>}
       </div>
-      {status && <GameActionBar contained inlineStatus status={status} />}
-      {play && ownSeat !== undefined && nextStoryteller !== undefined && !nextRoundOpen && <GameActionBar contained>
-        <Button variant="secondary" onClick={openNextRound}>Próxima</Button>
-      </GameActionBar>}
-      {resultControl && <div className="flex justify-center pb-4">{resultControl}</div>}
+      <div className={cn("shrink-0", gallery && "min-h-16")}>
+        {status && <GameActionBar contained inlineStatus status={status} />}
+        {play && ownSeat !== undefined && nextStoryteller !== undefined && !nextRoundOpen && <GameActionBar contained>
+          <Button variant="secondary" onClick={openNextRound}>Próxima</Button>
+        </GameActionBar>}
+        {resultControl && <div className="flex justify-center pb-4">{resultControl}</div>}
+      </div>
       {showHandDock && <div data-dixit-hand-dock className={cn(
         "pointer-events-none fixed inset-x-0 z-20",
         waitingForClue && !handOpen ? "bottom-0" : "bottom-[max(0.5rem,env(safe-area-inset-bottom))]",

@@ -1511,12 +1511,15 @@ test("Solo reabre o resultado pela barra inferior da mesa", async ({ page }) => 
   const button = table.locator("[data-game-actions]").getByRole("button", { name: "Ver resultado", exact: true });
   await expect(table).toBeVisible();
   const ana = table.getByRole("group", { name: "Jogador Ana", exact: true });
+  const players = page.getByRole("region", { name: "Jogadores da mesa" });
+  const bot1 = players.getByRole("listitem").filter({ hasText: "Bot 1" });
   const score = ana.getByTitle("20 pontos de penalidade", { exact: true });
-  await expect(score).toHaveClass(/text-quaternary/);
+  await expect(score).toHaveClass(/text-tertiary/);
   await expect(score).toHaveText("20 pontos de penalidade");
   await expect(score.locator("svg")).toHaveCount(0);
-  await expect(ana.getByTitle("2 cartas", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Jogadores da mesa" }).getByTitle("95 pontos de penalidade", { exact: true })).toHaveClass(/text-quaternary/);
+  await expect(ana.getByTitle("2 cartas", { exact: true }).locator("svg")).toBeVisible();
+  await expect(bot1.getByTitle("95 pontos de penalidade", { exact: true })).toBeVisible();
+  await expect(bot1.getByTitle("8 cartas", { exact: true }).locator("svg")).toBeVisible();
   await expect(table.getByRole("img", { name: "Limite da partida: 100 pontos" })).toHaveText("100");
   await expect(button).toHaveCount(0);
   await expect.poll(() => roomWatches.some(watch => watch.code === initial.code)).toBe(true);
@@ -1541,6 +1544,8 @@ test("Solo reabre o resultado pela barra inferior da mesa", async ({ page }) => 
     .getByRole("img", { name: "0 na última rodada", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(result).toBeHidden();
+  await expect(ana.getByTitle("1 carta", { exact: true })).toHaveText("1 carta");
+  await expect(players.getByTitle("0 cartas", { exact: true })).toHaveText("0 cartas");
   await expect(button).toBeFocused();
   await expect(page.getByRole("button", { name: "Ver resultado", exact: true })).toHaveCount(1);
   await page.keyboard.press("Enter");
@@ -3961,6 +3966,95 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   await expect(result).toBeVisible();
 });
 
+
+test("Dixit: acompanha três votos na mesma carta e conta os pontos da apuração ao vivo", async ({ page }) => {
+  const driver = gameDriver("dixit");
+  const options = gameDefinitions.dixit.defaults;
+  const code = "ABCDEF654321";
+  const players = ["Lia", "Ana", "Rui", "Bia", "Leo"];
+  const deck = {
+    version: 1,
+    cards: Array.from({ length: 44 }, (_, index) => ({
+      mediaId: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      alt: `Cena ${index + 1}`,
+    })),
+  };
+  let state = driver.create({ setup: players.map(name => ({ name, kind: "human" })), options, content: deck }, "Lia");
+  const projected = (seat: number) => socialViewSchema.parse(driver.projectFor(state, seat));
+  const select = (seat: number, key: string, text?: string) => {
+    state = driver.apply(state, { type: "social-choice", game: "dixit", seat, key, ...(text && { text }) });
+  };
+  select(0, projected(0).choices[0].key, "Maré de papel");
+  for (const seat of [1, 2, 3, 4]) select(seat, projected(seat).choices[0].key);
+  const answer = projected(0).dixit!.gallery.findIndex(card => card.own);
+  const target = projected(1).dixit!.gallery.findIndex(card => card.own);
+  select(1, `vote:1:${answer}`);
+  for (const seat of [2, 3]) select(seat, `vote:1:${target}`);
+  upcoming = { ...game, id: matchId, slug: "dixit", moduleId: "dixit", name: "Dixit" };
+  const before = gameRoomSchema.parse({
+    id: matchId, code, game: "dixit", rulesVersion: driver.rulesVersion, version: 9, capacity: 5, options,
+    hostId: id, development: true, status: "playing",
+    participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 1 }],
+    state: projected(1),
+  });
+  loveRoom = before;
+  await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/dixit/card.png", contentType: "image/png" }));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`/jogos/dixit?partida=${code}`);
+  const gallery = page.getByRole("list", { name: "Galeria da rodada" });
+  const card = gallery.locator(":scope > li").nth(target);
+  const next = page.getByRole("button", { name: "Próxima", exact: true });
+  const progress = page.getByRole("progressbar", { name: "Progresso de Ana" });
+  await expect(progress).toHaveAttribute("aria-valuenow", "0");
+  await expect(card.getByRole("list", { name: "Votos recebidos" })).toHaveCount(0);
+  await expect.poll(() => roomWatches.some(watch => watch.code === code)).toBe(true);
+  await page.locator("[data-game-table-layout]").evaluate((layout, index) => {
+    const steps: { count: number; voters: string[]; score: number; history: boolean }[] = [];
+    const card = layout.querySelectorAll('[aria-label="Galeria da rodada"] > li')[index];
+    const observer = new MutationObserver(() => {
+      const count = Number(card.querySelector('[aria-label$="voto recebido"], [aria-label$="votos recebidos"]')?.textContent ?? 0);
+      const voters = Array.from(card.querySelectorAll('[aria-label="Votos recebidos"] > li'), row => row.lastElementChild?.textContent ?? "");
+      const score = Number(layout.querySelector('[aria-label="Progresso de Ana"]')?.getAttribute("aria-valuenow"));
+      const history = /acerto\(s\)/.test(layout.querySelector('[aria-label="Histórico da partida"]')?.textContent ?? "");
+      const previous = steps.at(-1);
+      if (previous?.count === count && previous.score === score && previous.history === history) return;
+      steps.push({ count, voters, score, history });
+      if (score === 6) {
+        layout.setAttribute("data-reveal-steps", JSON.stringify(steps));
+        observer.disconnect();
+      }
+    });
+    observer.observe(layout, { childList: true, characterData: true, attributes: true, subtree: true });
+  }, target);
+
+  select(4, `vote:1:${target}`);
+  const after = gameRoomSchema.parse({ ...before, version: 10, state: projected(1) });
+  loveRoom = after;
+  sockets.emit("room", { room: loveRoom, frames: [], reset: false });
+  await expect(next).toBeVisible();
+  const layout = page.locator("[data-game-table-layout]");
+  await expect(layout).toHaveAttribute("data-reveal-steps", /.+/);
+  const steps: { count: number; voters: string[]; score: number; history: boolean }[] = JSON.parse((await layout.getAttribute("data-reveal-steps"))!);
+  expect([...new Set(steps.filter(step => step.count > 0).map(step => step.count))]).toEqual([1, 2, 3]);
+  expect([...new Set(steps.filter(step => step.score > 0).map(step => step.score))]).toEqual([1, 2, 3, 4, 5, 6]);
+  for (const step of steps) {
+    expect(step.voters).toEqual(players.slice(2, 2 + step.count));
+    if (step.count < 3) expect(step.history).toBe(false);
+  }
+  expect(steps.at(-1)?.history).toBe(true);
+  await expect(card.getByRole("group", { name: "Pontos de Ana nesta rodada" })).toHaveText("+3+3");
+
+  loveRoom = before;
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.reload();
+  await expect(progress).toHaveAttribute("aria-valuenow", "0");
+  await expect.poll(() => roomWatches.filter(watch => watch.code === code).length).toBeGreaterThan(1);
+  loveRoom = after;
+  sockets.emit("room", { room: loveRoom, frames: [], reset: false });
+  await expect(progress).toHaveAttribute("aria-valuenow", "6");
+  await expect(card.getByRole("group", { name: "3 votos recebidos" })).toBeVisible();
+  await expect(card.getByRole("list", { name: "Votos recebidos" }).getByRole("listitem")).toHaveCount(3);
+});
 
 test("Dixit: configuração da sala acompanha a capacidade do baralho publicado", async ({ page }) => {
   const gameId = "dixit";

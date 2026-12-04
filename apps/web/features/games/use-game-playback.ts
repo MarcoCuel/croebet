@@ -130,6 +130,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     if (latest.game === "dixit" && latest.status !== "lobby" && "dixit" in latest.state && latest.state.dixit) {
       // Live image cards transition between viewer projections. Public frames omit the hand.
       stop();
+      if (sync.reset && previous?.code === latest.code && latest.version > previous.version + 1) setMotionEpoch(epoch => epoch + 1);
       setRoom(latest);
       setAnimating(false);
       if (previous?.code === latest.code && latest.version > previous.version && !document.hidden) cueFrame(latest.state);

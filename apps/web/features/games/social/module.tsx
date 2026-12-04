@@ -23,6 +23,7 @@ import { SpyfallGroupDesk } from "./spyfall-group-desk";
 import { SpyfallDesk } from "./spyfall-desk";
 import { DixitCard } from "./face";
 import { DixitScoreboard, DixitTable } from "./dixit-table";
+import { useDixitReveal } from "./dixit-reveal";
 
 const rules = {
   coup: [
@@ -173,8 +174,11 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
   play?: GameTableProps["play"];
   resultControl?: ReactNode;
 }) {
+  const { reveal, finishReveal } = useDixitReveal(state, `${tableMotion?.scope ?? roomCode}:${ownSeat}`,
+    !!state.dixit && !replaying && !tableMotion?.scope?.endsWith(":offline"));
   const hasChoices = playing && play && ownSeat !== undefined && state.choices.length > 0;
-  const history = [...state.log].reverse().map(message => {
+  const visibleLog = reveal && reveal.elapsed < reveal.plan.history ? state.log.slice(0, state.phase === "over" ? -2 : -1) : state.log;
+  const history = [...visibleLog].reverse().map(message => {
     const seat = state.game === "coup"
       ? state.players.reduce((match, player, index) =>
         message.startsWith(player.name + " ") && (match < 0 || player.name.length > state.players[match].name.length) ? index : match, -1)
@@ -200,12 +204,12 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
   }
 
   if (state.dixit) return <GameTableLayout history={history}
-    aside={<DixitScoreboard state={state} table={state.dixit} participants={participants} playing={playing} />}>
+    aside={<DixitScoreboard state={state} table={state.dixit} participants={participants} playing={playing} reveal={reveal} />}>
     <section aria-label="Mesa de Dixit" className="grid min-w-0 gap-3" data-testid="dixit-table">
       {header}
       {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
       <DixitTable key={ownSeat} state={state} table={state.dixit} participants={participants} ownSeat={ownSeat}
-        busy={busy} play={playing ? play : undefined} replaying={replaying}
+        busy={busy} play={playing ? play : undefined} replaying={replaying} reveal={reveal} finishReveal={finishReveal}
         resultControl={resultControl && <GameActionBar contained>{resultControl}</GameActionBar>} />
     </section>
   </GameTableLayout>;

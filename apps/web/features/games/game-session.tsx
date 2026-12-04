@@ -51,9 +51,9 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  },[replaying,room,ownSeat,decision?.seat,decision?.key,audio,game.name,game.slug]);
  useEffect(()=>{if(!code)return;let active=true;void managementRequest(`/matches/${code}`,gameRoomSchema).then(next=>{if(active)setRoom(next);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[code,setRoom]);
  const watchedCode=!replaying && (!development || userId) && room?.status==="playing" && !presentation.managesLive?room.code:undefined;
- const table2D=usesTable2D(room?.game);
+ const tracksMotion=usesTable2D(room?.game) || room?.game==="dixit";
  const [connectionEpoch,setConnectionEpoch]=useState(-1);
- const connected=useRoomLive(watchedCode,room?.version ?? 0,!!watchedCode,sync=>playback.receive(sync),()=>{},message=>{setRunning(false);setError(message);},undefined,()=>{setError("");if(table2D)setConnectionEpoch(epoch=>epoch+1);});
+ const connected=useRoomLive(watchedCode,room?.version ?? 0,!!watchedCode,sync=>playback.receive(sync),()=>{},message=>{setRunning(false);setError(message);},undefined,()=>{setError("");if(tracksMotion)setConnectionEpoch(epoch=>epoch+1);});
  async function run(action:()=>Promise<void>){if(busy)return;setBusy(true);setError("");try{await action();}catch(e){setRunning(false);setError(e instanceof Error?e.message:"Não foi possível concluir.");}finally{setBusy(false);}}
  async function refresh(nextCode=code){setRoom(await managementRequest(`/matches/${nextCode}`,gameRoomSchema));}
  function openTest(nextCode:string){window.history.replaceState(null,"",gameUrl(game.slug,{code:nextCode,development:query.get("teste")==="1"}));void refresh(nextCode).catch(e=>setError(e instanceof Error?e.message:"Não foi possível abrir a partida."));}
@@ -103,7 +103,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  {development && (!room || room.status==="lobby") && <LobbyScreen key={room?.id ?? "new"} development game={game} rankings={rankings} initial={{revision:code,match:null,lobby:room?.status==="lobby"?room:null,directory:{items:[],joined:[],owned:null,active:null},items:[],error:"",unavailable:false}} onTestOpen={setRoom} onTestStarted={openTest}/>}
  {room?.status==="abandoned" && <p role="status">{development?"Teste encerrado.":"Partida encerrada."}</p>}
  {room?.status==="playing" && !development && <CancellationNotice match={room}/>}
- {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || (room.game==="solo" ? playback.catchingUp : playback.animating) || (!presentation.managesLive && !connected)} controls={controls} exit={exit ?? (!development ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : null)} play={play} onAnimating={playback.setPresentationBusy} tableMotion={table2D?{scope:`${room.code}:${Math.max(0,connectionEpoch)}:${playback.motionEpoch}:${disconnected?"offline":"online"}`}:undefined} audio={audio} resultControl={result}/>}
+ {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || (room.game==="solo" ? playback.catchingUp : playback.animating) || (!presentation.managesLive && !connected)} controls={controls} exit={exit ?? (!development ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : null)} play={play} onAnimating={playback.setPresentationBusy} tableMotion={tracksMotion?{scope:`${room.code}:${Math.max(0,connectionEpoch)}:${playback.motionEpoch}:${disconnected?"offline":"online"}`}:undefined} audio={audio} resultControl={result}/>}
  {error && <p role="alert" className="text-sm text-danger">{error}</p>}
  </div>;
 }
