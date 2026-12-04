@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { createDatabase } from '../../dist/db/client.js';
-import { uploadMedia, readMedia, deleteMedia, cleanupMedia, updateMedia, readMediaUsages } from '../../dist/modules/media/service.js';
+import { uploadMedia, readMedia, deleteMedia, deleteMediaBatch, cleanupMedia, updateMedia, readMediaUsages } from '../../dist/modules/media/service.js';
 import { saveMediaFolder, readMediaFolders, deleteMediaFolder, moveMedia } from '../../dist/modules/media/folders.js';
 import { createGame, readGame, saveGame } from '../../dist/modules/games/service.js';
 import { readAchievementDefinition, saveAchievement } from '../../dist/modules/achievements/service.js';
@@ -144,4 +144,13 @@ test('PostgreSQL: pastas preservam imagens, destinos e URLs ao organizar a bibli
   assert.equal(promoted.id, image.id);
   assert.equal(promoted.url, image.url);
   assert.equal((await readMedia(pool, token, 0, child.id)).items[0].url, unfiled.url);
+
+  const batch = [image.id, randomUUID(), unfiled.id, image.id];
+  await assert.rejects(deleteMediaBatch(pool, actor, tokenHash(randomUUID()), batch), { code: 'NOT_FOUND' });
+  assert.equal((await readMedia(pool, token, 0)).items.length, 2);
+  await deleteMediaBatch(pool, actor, hash, batch);
+  await deleteMediaBatch(pool, actor, hash, batch);
+  assert.deepEqual((await readMedia(pool, token, 0)).items, []);
+  const deleted = await pool.query("select target_id from admin_audit where target_id=any($1::uuid[]) and action='media.deleted'", [ids]);
+  assert.deepEqual(deleted.rows.map(row => row.target_id).sort(), [...ids].sort());
 });

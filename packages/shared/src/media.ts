@@ -25,5 +25,7 @@ export const mediaQuerySchema = z.object({
 });
 export type MediaItem = z.infer<typeof mediaItemSchema>;
 export const mediaDeleteResultSchema = z.object({ ok: z.literal(true) });
+export const mediaDeleteBatchSize = 50;
+export const mediaDeleteBatchSchema = z.object({ ids: z.array(mediaFolderIdSchema).min(1).max(mediaDeleteBatchSize) });
 
 export const mediaUpdateSchema = z.object({ title: z.string().trim().max(160), description: z.string().trim().max(2000) });

@@ -5,10 +5,10 @@ import { tableVisualPresetSchema } from "@croebet/shared";
 import { readTableVisualSettings, saveTableVisualSettings } from "./table-visual-settings.ts";
 import { achievementWriteSchema, emblemWriteSchema, distributeEmblemSchema, showcaseSchema } from "@croebet/shared";
 import { readAchievementDefinitions, readAchievementDefinition, saveAchievement, changeAchievementStatus, readOwnAchievements } from "../achievements/service.ts";
-import { mediaQuerySchema, mediaMaxBytes, mediaContentTypes, mediaUpdateSchema, mediaFolderIdSchema, mediaFolderWriteSchema, mediaMoveSchema } from "@croebet/shared";
+import { mediaQuerySchema, mediaMaxBytes, mediaContentTypes, mediaUpdateSchema, mediaFolderIdSchema, mediaFolderWriteSchema, mediaMoveSchema, mediaDeleteBatchSchema } from "@croebet/shared";
 import type { ImageStorage } from "../storage/images.ts";
 import { validImageKey } from "../storage/images.ts";
-import { readMedia, uploadMedia, deleteMedia, updateMedia, readMediaUsages } from "../media/service.ts";
+import { readMedia, uploadMedia, deleteMedia, deleteMediaBatch, updateMedia, readMediaUsages } from "../media/service.ts";
 import { readMediaFolders, saveMediaFolder, deleteMediaFolder, moveMedia } from "../media/folders.ts";
 import { adminUserPasswordSchema, adminUserIdentitySchema } from "@croebet/shared";
 import { scheduleUserDeletion, changeUserPassword, changeUserIdentity } from "./service.ts";
@@ -87,6 +87,10 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
     }));
     app.patch("/api/v1/admin/media/:id", (request, reply) => run(request, reply, true, async (actor, hash) => updateMedia(pool, actor.id, hash, id(request), mediaUpdateSchema.parse(request.body))));
     app.delete("/api/v1/admin/media/:id", (request, reply) => run(request, reply, true, async (actor, hash) => deleteMedia(pool, actor.id, hash, id(request))));
+    app.post("/api/v1/admin/media/bulk-delete", (request, reply) => run(request, reply, true, (actor, hash) => {
+      const { ids } = mediaDeleteBatchSchema.parse(request.body);
+      return deleteMediaBatch(pool, actor.id, hash, ids);
+    }));
     app.get<{Params: {key: string}}>("/api/v1/media/:key", async (request, reply) => {
       const { key } = request.params;
       if (!validImageKey(key) || !(await pool.query("select 1 from media_assets where id::text=$1 and state in ('ready','archived')", [key.slice(0,-5)])).rows.length) return reply.code(404).send();

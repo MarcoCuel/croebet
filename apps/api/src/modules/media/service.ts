@@ -156,18 +156,30 @@ async function unlinkMedia(client: PoolClient, id: string) {
   return references;
 }
 
+async function removeReadyMedia(client: PoolClient, actorId: string, id: string) {
+  const row = (await client.query("select * from media_assets where id=$1 and state='ready' for update", [id])).rows[0];
+  if (!row) return false;
+  const references = await unlinkMedia(client, row.id);
+  const dixit = await unlinkDixitMedia(client, row.id);
+  const { rows: [{ state }] } = await client.query<{ state: "archived" | "deleted" }>(`
+    update media_assets set state=case
+      when exists(select 1 from dixit_deck_cards where media_id=$1 and version>0) then 'archived'
+      else 'deleted' end
+    where id=$1 returning state`, [row.id]);
+  await audit(client, actorId, row.id, "media.deleted", "Exclusão de imagem", { before: project(row), references, dixit, state });
+  return true;
+}
+
 export async function deleteMedia(pool: Pool, actorId: string, hash: string, id: string) {
   return adminTransaction(pool, actorId, hash, null, async client => {
-    const row = (await client.query("select * from media_assets where id=$1 and state='ready' for update", [id])).rows[0];
-    if (!row) throw new ManagementError(404, "NOT_FOUND", "Imagem não encontrada.");
-    const references = await unlinkMedia(client, String(row.id));
-    const dixit = await unlinkDixitMedia(client, id);
-    const { rows: [{ state }] } = await client.query<{ state: "archived" | "deleted" }>(`
-      update media_assets set state=case
-        when exists(select 1 from dixit_deck_cards where media_id=$1 and version>0) then 'archived'
-        else 'deleted' end
-      where id=$1 returning state`, [id]);
-    await audit(client, actorId, id, "media.deleted", "Exclusão de imagem", { before: project(row), references, dixit, state });
+    if (!await removeReadyMedia(client, actorId, id)) throw new ManagementError(404, "NOT_FOUND", "Imagem não encontrada.");
+    return { ok: true as const };
+  });
+}
+
+export async function deleteMediaBatch(pool: Pool, actorId: string, hash: string, ids: string[]) {
+  return adminTransaction(pool, actorId, hash, null, async client => {
+    for (const id of new Set(ids)) await removeReadyMedia(client, actorId, id);
     return { ok: true as const };
   });
 }

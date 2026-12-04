@@ -55,6 +55,11 @@ function respond(path: string, method = "GET", body: Record<string, unknown> = {
     items = items.map(item => ids.includes(item.id) ? { ...item, folderId: body.folderId as string | null } : item);
     return { status: 200, data: { ids } };
   }
+  if (path === "/api/v1/admin/media/bulk-delete" && method === "POST") {
+    const ids = body.ids as string[];
+    items = items.filter(item => !ids.includes(item.id));
+    return { status: 200, data: { ok: true } };
+  }
   if (path === "/api/v1/admin/media/usages") {
     return { status: 200, data: (url.searchParams.get("ids") ?? "").split(",").map(id => ({ id, labels: ["Capa · Teste"], preservedForDixit: false })) };
   }
@@ -62,10 +67,6 @@ function respond(path: string, method = "GET", body: Record<string, unknown> = {
     const id = path.split("/").at(-1);
     items = items.map(value => value.id === id ? { ...value, ...body } : value);
     return { status: 200, data: items.find(value => value.id === id) };
-  }
-  if (path.startsWith("/api/v1/admin/media/") && method === "DELETE") {
-    items = items.filter(item => item.id !== path.split("/").at(-1));
-    return { status: 200, data: { ok: true } };
   }
   if (path === "/api/v1/admin/seo") { if (method === "PATCH") settings = { ...settings, ...body, version: settings.version + 1 }; return { status: 200, data: settings }; }
   if (path === "/api/v1/admin/games" && method === "POST") { savedGame = body; return { status: 200, data: { ...body, id: item.id, version: 1 } }; }
@@ -86,10 +87,6 @@ test.beforeEach(async ({ page, context }) => {
   await context.addCookies([{ name: "croebet-session", value: "media-test", url: "http://127.0.0.1:3100" }]);
   await page.route("**/api/v1/**", async route => {
     const request = route.request(), url = new URL(request.url());
-    if (request.method() === "DELETE" && url.pathname.startsWith("/api/v1/admin/media/")) {
-      expect(request.headers()["content-type"]).toBeUndefined();
-      expect(request.postData()).toBeNull();
-    }
     if (url.pathname.startsWith("/api/v1/media/")) { await route.fulfill({ status: 200, contentType: "image/png", body: png }); return; }
     const body = request.headers()["content-type"]?.includes("application/json") ? request.postDataJSON() ?? {} : {};
     const result = respond(url.pathname + url.search, request.method(), body);
@@ -116,6 +113,37 @@ test("biblioteca envia, edita e informa a desvinculação antes de excluir image
   await page.getByRole("button", { name: "Excluir imagem", exact: true }).click();
   await page.getByRole("button", { name: "Confirmar exclusão" }).click();
   await expect(page.getByText("Nenhuma mídia enviada.")).toBeVisible();
+});
+
+test("biblioteca abre pastas pela URL e acompanha o histórico do navegador", async ({ page }) => {
+  const cards = { id: randomUUID(), name: "Cartas", parentId: null };
+  const dixit = { id: randomUUID(), name: "Dixit", parentId: cards.id };
+  folders = [cards, dixit];
+  items = [{ ...item, folderId: dixit.id }];
+
+  await page.goto("/admin/midia");
+  const gallery = page.getByRole("region", { name: "Grade de mídia" });
+  const breadcrumb = page.getByRole("navigation", { name: "Localização na biblioteca" });
+  await gallery.getByRole("button", { name: "Cartas", exact: true }).click();
+  await expect(page).toHaveURL(`/admin/midia?pasta=${cards.id}`);
+  await gallery.getByRole("button", { name: "Dixit", exact: true }).click();
+  await expect(page).toHaveURL(`/admin/midia?pasta=${dixit.id}`);
+  await expect(gallery.getByRole("checkbox", { name: "Selecionar capa.png" })).toBeVisible();
+
+  await page.getByRole("searchbox", { name: "Buscar imagens" }).fill("ausente");
+  await page.goBack();
+  await expect(breadcrumb.getByText("Cartas", { exact: true })).toHaveAttribute("aria-current", "location");
+  await expect(page.getByRole("searchbox", { name: "Buscar imagens" })).toHaveValue("");
+  await page.goForward();
+  await expect(gallery.getByRole("checkbox", { name: "Selecionar capa.png" })).toBeVisible();
+
+  await page.reload();
+  await expect(breadcrumb.getByText("Dixit", { exact: true })).toHaveAttribute("aria-current", "location");
+  await expect(gallery.getByRole("checkbox", { name: "Selecionar capa.png" })).toBeVisible();
+  await page.goto(`/admin/midia?pasta=${randomUUID()}`);
+  await expect(page.getByText("Pasta não encontrada. Mostrando todas as imagens.")).toBeVisible();
+  await breadcrumb.getByRole("button", { name: "Todas as imagens" }).click();
+  await expect(page).toHaveURL("/admin/midia");
 });
 
 test("biblioteca carrega mais imagens ao se aproximar do fim e mantém a seleção", async ({ page }) => {
@@ -370,7 +398,11 @@ test("usa a barra inferior para limpar e excluir uma seleção feita com Shift",
   const confirmation = page.getByRole("dialog", { name: "Excluir 2 imagens" });
   await expect(confirmation.getByText("Capa · Teste")).toHaveCount(2);
   await expect(choices).toHaveCount(5);
-  await confirmation.getByRole("button", { name: "Confirmar exclusão" }).click();
+  const [deletion] = await Promise.all([
+    page.waitForRequest(request => request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/admin/media/bulk-delete"),
+    confirmation.getByRole("button", { name: "Confirmar exclusão" }).click(),
+  ]);
+  expect(deletion.postDataJSON()).toEqual({ ids: fullGallery.slice(0, 2).map(item => item.id) });
   await expect(confirmation).toBeHidden();
   await expect(choices).toHaveCount(3);
 });

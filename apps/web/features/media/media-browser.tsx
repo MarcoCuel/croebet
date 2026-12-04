@@ -5,7 +5,7 @@ import Image from "next/image";
 import { ChevronRight, Ellipsis, Folder, FolderOpen, Plus, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import {
-  mediaContentTypes, mediaDeleteResultSchema, mediaFolderDeleteSchema, mediaFolderSchema, mediaFoldersSchema,
+  mediaContentTypes, mediaDeleteBatchSize, mediaDeleteResultSchema, mediaFolderDeleteSchema, mediaFolderSchema, mediaFoldersSchema,
   mediaItemSchema, mediaListSchema, mediaMaxBytes, mediaMoveResultSchema, mediaUsagesSchema,
   type MediaFolder, type MediaItem, type MediaUsages,
 } from "@croebet/shared";
@@ -43,9 +43,12 @@ type MediaList = {
 };
 const uploadLabels = { waiting: "Na fila", uploading: "Enviando…", done: "Enviada", failed: "Falhou" };
 
-export function MediaBrowser({ onSelect, onSelectMany }: {
+type FolderLocation = string | null | undefined;
+
+export function MediaBrowser({ onSelect, onSelectMany, folderNavigation }: {
   onSelect?: (item: MediaItem) => void;
   onSelectMany?: (items: MediaItem[]) => void;
+  folderNavigation?: { location: FolderLocation; onChange: (location: FolderLocation) => void };
 }) {
   const selecting = !!(onSelect || onSelectMany);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -56,7 +59,7 @@ export function MediaBrowser({ onSelect, onSelectMany }: {
   const [folders, setFolders] = useState<MediaFolder[] | null>(null);
   const [folderError, setFolderError] = useState(false);
   const [folderReload, setFolderReload] = useState(0);
-  const [location, setLocation] = useState<string | null | undefined>(undefined);
+  const [lastLocation, setLastLocation] = useState<FolderLocation>(folderNavigation?.location);
   const [folderAction, setFolderAction] = useState<MediaFolderAction | null>(null);
   const [q, setQ] = useState("");
   const [searchAll, setSearchAll] = useState(false);
@@ -75,6 +78,9 @@ export function MediaBrowser({ onSelect, onSelectMany }: {
   const [uploadStatus, setUploadStatus] = useState<UploadStatus[]>([]);
   const [usages, setUsages] = useState<UsageResult | null>(null);
   const [retryUsages, setRetryUsages] = useState(0);
+  const requestedLocation = folderNavigation ? folderNavigation.location : lastLocation;
+  const missingFolder = !!requestedLocation && !!folders && !folders.some(folder => folder.id === requestedLocation);
+  const location = missingFolder ? undefined : requestedLocation;
   const activeItem = selected.length === 1 ? selected[0] : undefined;
   const selectedFolder = folders?.find(folder => folder.id === selectedFolderId);
   const currentFolder = folders?.find(folder => folder.id === location);
@@ -149,14 +155,27 @@ export function MediaBrowser({ onSelect, onSelectMany }: {
   function navigate(next?: string | null) {
     if (busy) return;
     selectionAnchor.current = null;
-    setLocation(next);
+    if (folderNavigation && next !== requestedLocation) {
+      folderNavigation.onChange(next);
+      return;
+    }
+    setLastLocation(next);
+    resetFolderView();
+    if (onSelect) selectItems([]);
+    if (selecting) gallery.current?.scrollTo(0, 0);
+  }
+
+  function resetFolderView() {
     resetList();
     setQ("");
     setSearchAll(false);
     setFolderAction(null);
     setConfirm(false);
-    if (onSelect) selectItems([]);
-    if (selecting) gallery.current?.scrollTo(0, 0);
+  }
+
+  if (folderNavigation && requestedLocation !== lastLocation) {
+    setLastLocation(requestedLocation);
+    resetFolderView();
   }
 
   useLayoutEffect(() => {
@@ -318,17 +337,29 @@ export function MediaBrowser({ onSelect, onSelectMany }: {
   }
 
   async function removeSelected() {
+    if (busy || !selected.length) return;
     if (!confirm) { setConfirm(true); return; }
     setPending(true);
-    const remaining: MediaItem[] = [];
-    for (const item of selected) {
-      try { await managementRequest(`/admin/media/${item.id}`, mediaDeleteResultSchema, "DELETE"); }
-      catch (error) { remaining.push(item); toast.error(`${item.name}: ${error instanceof Error ? error.message : "não foi possível excluir."}`); }
+    let completed = 0;
+    try {
+      while (completed < selected.length) {
+        const batch = selected.slice(completed, completed + mediaDeleteBatchSize);
+        await managementRequest("/admin/media/bulk-delete", mediaDeleteResultSchema, "POST", {
+          ids: batch.map(item => item.id),
+        });
+        completed += batch.length;
+      }
+      toast.success("Exclusão concluída.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Não foi possível excluir.";
+      toast.error(completed ? `${completed} de ${selected.length} imagens processadas. ${message}` : message);
+    } finally {
+      if (completed) {
+        selectItems(selected.slice(completed));
+        resetList();
+      }
+      setPending(false);
     }
-    if (remaining.length < selected.length) toast.success("Exclusão concluída.");
-    selectItems(remaining);
-    resetList();
-    setPending(false);
   }
 
   const usageDetails = !!usageIds && <div className="grid gap-2 text-xs">
@@ -394,7 +425,7 @@ export function MediaBrowser({ onSelect, onSelectMany }: {
           className="size-8 shrink-0"
           onClick={() => setFolderAction({ type: "browse" })}><FolderOpen className="size-4" aria-hidden="true" /></Button>
         <nav aria-label="Localização na biblioteca" className="flex min-h-8 min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap text-sm text-muted">
-          {location === undefined ? <span aria-current="location" className="shrink-0 px-1.5 font-medium text-foreground">Todas as imagens</span> :
+          {requestedLocation === undefined ? <span aria-current="location" className="shrink-0 px-1.5 font-medium text-foreground">Todas as imagens</span> :
             <Button type="button" variant="ghost" size="sm" className="px-1.5 text-sm font-medium" disabled={busy} onClick={() => navigate()}>Todas as imagens</Button>}
           {location === null && <><ChevronRight className="size-3.5 shrink-0" aria-hidden="true" /><span aria-current="location" className="shrink-0 px-1.5 font-medium text-foreground">Sem pasta</span></>}
           {path.map(folder => <span key={folder.id} className="flex shrink-0 items-center gap-1">
@@ -418,6 +449,7 @@ export function MediaBrowser({ onSelect, onSelectMany }: {
       </div>
       {location !== undefined && q.trim() && <Button type="button" variant="ghost" size="sm" className="justify-self-start" disabled={busy}
         onClick={() => { setSearchAll(!searchAll); resetList(); }}>{searchAll ? "Buscar neste local" : "Buscar em toda a biblioteca"}</Button>}
+      {missingFolder && <p className="text-xs text-muted" role="status">Pasta não encontrada. Mostrando todas as imagens.</p>}
       {folderError && <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted" role="status">
         Não foi possível carregar as pastas.
         <Button type="button" variant="link" size="sm" onClick={() => setFolderReload(value => value + 1)}>Tentar novamente</Button>
@@ -456,7 +488,7 @@ export function MediaBrowser({ onSelect, onSelectMany }: {
             return <div key={folder.id} className="relative min-w-0">
               <Button variant="flat" title={folder.name} disabled={busy || confirm} onClick={() => navigate(folder.id)}
                 className={cn("grid w-full min-w-0 grid-cols-1 border p-2 text-left text-foreground focus-visible:border-brand",
-                  picked ? "border-brand bg-brand/10" : "border-transparent hover:bg-contrast/6")}>
+                  picked ? "border-brand bg-contrast/6" : "border-transparent hover:bg-contrast/6")}>
                 <span className="grid aspect-square w-full place-items-center rounded-panel bg-contrast/3">
                   <Folder className="size-16 text-muted" strokeWidth={1.5} aria-hidden="true" />
                 </span>
@@ -481,7 +513,7 @@ export function MediaBrowser({ onSelect, onSelectMany }: {
                   toggleImage(item, event.target.checked, shift);
                 }} />
               <div className={cn("grid min-w-0 gap-2 rounded-panel border p-2 group-has-disabled:opacity-50",
-                picked ? "border-brand bg-brand/10" : "border-transparent group-hover:bg-contrast/6")}>
+                picked ? "border-brand bg-contrast/6" : "border-transparent group-hover:bg-contrast/6")}>
                 <MediaPreview url={item.url} name={item.title || item.name} />
                 <span className="truncate text-sm font-medium">{item.title || item.name}</span>
                 {itemPath && <span className="truncate text-xs text-muted">{itemPath}</span>}
