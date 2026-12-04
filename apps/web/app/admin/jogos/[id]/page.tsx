@@ -17,5 +17,5 @@ export default async function EditGamePage({ params }: { params: Promise<{ id: s
   const dixitDeck = game?.moduleId === "dixit"
     ? await getManagement(`/admin/games/${game.id}/dixit-deck`, dixitDeckEditorSchema)
     : undefined;
-  return <AdminAccess section="games" content={game ? <AdminGameEditor key={`${game.id}:${game.version}`} game={game} dixitDeck={dixitDeck} /> : <ManagementUnavailable />} />;
+  return <AdminAccess section="games" content={game ? <AdminGameEditor key={game.id} game={game} dixitDeck={dixitDeck} /> : <ManagementUnavailable />} />;
 }

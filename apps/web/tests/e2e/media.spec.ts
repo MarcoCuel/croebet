@@ -71,6 +71,8 @@ function respond(path: string, method = "GET", body: Record<string, unknown> = {
   if (path === "/api/v1/admin/seo") { if (method === "PATCH") settings = { ...settings, ...body, version: settings.version + 1 }; return { status: 200, data: settings }; }
   if (path === "/api/v1/admin/games" && method === "POST") { savedGame = body; return { status: 200, data: { ...body, id: item.id, version: 1 } }; }
   if (path === "/api/v1/admin/games") return { status: 200, data: { items: [] } };
+  if (path === `/api/v1/admin/games/${item.id}` && savedGame) return { status: 200, data: { ...savedGame, id: item.id, version: 1 } };
+  if (path === `/api/v1/admin/games/${item.id}/matches`) return { status: 200, data: { items: [], hasMore: false } };
   return { status: 404, data: {} };
 }
 test.beforeAll(async () => {
@@ -437,7 +439,8 @@ test("capa de jogo reutiliza imagem e permite remover a seleção", async ({ pag
   await page.getByLabel("Nome do jogo", { exact: true }).fill("Teste");
   await page.getByLabel("Endereço do jogo", { exact: true }).fill("teste");
   await page.getByRole("button", { name: "Criar jogo", exact: true }).click();
-  await expect(page).toHaveURL("/admin/jogos"); expect(savedGame?.imageUrl).toBe(item.url);
+  await expect(page).toHaveURL(`/admin/jogos/${item.id}`);
+  expect(savedGame?.imageUrl).toBe(item.url);
 });
 
 test("mantém os detalhes acessíveis enquanto a grade do seletor rola", async ({ page }, testInfo) => {

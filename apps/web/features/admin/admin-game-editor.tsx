@@ -20,8 +20,9 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { commandResultSchema } from "@croebet/shared";
 import { managementRequest } from "@/features/admin/management-api";
 
-export function AdminGameEditor({ game, dixitDeck }: { game?: GameRecord; dixitDeck?: DixitDeckEditor | null }) {
+export function AdminGameEditor({ game: initialGame, dixitDeck }: { game?: GameRecord; dixitDeck?: DixitDeckEditor | null }) {
   const router = useRouter();
+  const [game, setGame] = useState(initialGame);
   const [imageUrl, setImageUrl] = useState(game?.imageUrl ?? "");
   const [seo, setSeo] = useState(game?.seo ?? seoFieldsSchema.parse({}));
   const [deleting, setDeleting] = useState(false);
@@ -39,8 +40,17 @@ export function AdminGameEditor({ game, dixitDeck }: { game?: GameRecord; dixitD
         if (!parsed.success) { toast.error(parsed.error.issues[0].message); return; }
         setPending(true);
         try {
-          await managementRequest(game ? `/admin/games/${game.id}` : "/admin/games", gameSchema, game ? "PATCH" : "POST", parsed.data);
-          toast.success(game ? "Jogo salvo." : "Jogo criado."); router.push("/admin/jogos"); router.refresh();
+          const saved = await managementRequest(game ? `/admin/games/${game.id}` : "/admin/games", gameSchema, game ? "PATCH" : "POST", parsed.data);
+          if (game) {
+            setGame(saved);
+            setCustomSlug(null);
+            setImageUrl(saved.imageUrl ?? "");
+            setSeo(saved.seo);
+          } else {
+            router.replace(`/admin/jogos/${saved.id}`);
+          }
+          toast.success(game ? "Jogo salvo." : "Jogo criado.");
+          router.refresh();
         } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível salvar o jogo."); }
         finally { setPending(false); }
       }}>
