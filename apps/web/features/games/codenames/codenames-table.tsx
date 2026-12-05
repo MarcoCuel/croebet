@@ -26,7 +26,7 @@ import { WordCard } from "./word-card";
 
 const centeredBoard = "mx-auto w-full max-w-(--game-table-center-width)";
 const maxClueQuantity = clueQuantitySchema.options[0].maxValue ?? 9;
-const clueLabel = "rounded-xl bg-contrast/6";
+const clueLabel = "rounded-xl bg-black/40";
 
 function WaitingForClue({ view, members }: { view: CodenamesView; members: MatchParticipant[] }) {
   const masters = view.players.flatMap((person, seat) =>
