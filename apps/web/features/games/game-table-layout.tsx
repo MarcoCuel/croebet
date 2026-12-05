@@ -91,6 +91,7 @@ export function GameTableLayout({
   const columns = centered
     ? "@3xl:grid-cols-[minmax(var(--history-width),1fr)_minmax(0,var(--game-table-center-width))_minmax(var(--history-width),1fr)]"
     : leftAside ? "@3xl:grid-cols-[var(--history-width)_minmax(0,1fr)_var(--history-width)]" : "@3xl:grid-cols-[minmax(0,1fr)_var(--history-width)]";
+  const fixedAside = fillViewport && pinned && "min-h-0 self-stretch overflow-y-auto overscroll-contain";
   return (
     <GameSidebarContext.Provider
       value={{
@@ -106,25 +107,29 @@ export function GameTableLayout({
             "relative -mr-(--page-gap) grid grid-cols-[minmax(0,1fr)] items-start overflow-x-clip pr-(--page-gap)",
             "[--history-width:clamp(8rem,25cqi,14rem)]",
             "@3xl:transition-[grid-template-columns,gap] duration-300 ease-in-out motion-reduce:transition-none",
-            fillViewport && "@3xl:min-h-[calc(100dvh-var(--header-height)-1rem)] @3xl:grid-rows-[auto_1fr]",
+            fillViewport && "h-[calc(100dvh-var(--header-height)-1rem)] grid-rows-[auto_minmax(0,1fr)] overflow-clip",
             pinned ? cn("gap-4", columns) : "gap-0 @3xl:grid-cols-[minmax(0,1fr)_0px]",
+            fillViewport && pinned && "@max-3xl:grid-cols-2 @max-3xl:grid-rows-[auto_minmax(0,1fr)_clamp(5rem,25dvh,16rem)] @max-3xl:gap-2",
           )}
         >
-          {topContent && <div className={cn("min-w-0 px-0.5", pinned && (leftAside ? "@3xl:col-start-2" : "@3xl:col-start-1"))}>{topContent}</div>}
+          {topContent && <div className={cn("min-w-0 px-0.5", pinned && (leftAside ? "@3xl:col-start-2" : "@3xl:col-start-1"),
+            fillViewport && pinned && "@max-3xl:col-span-2")}>{topContent}</div>}
           <div
             className={cn("min-w-0 px-0.5", topContent && !pinned && "col-start-1 row-start-2", leftAside && pinned && "@3xl:col-start-2", pinned && (leftAside || topContent) && (topContent ? "@3xl:row-start-2" : "@3xl:row-start-1"),
-              fillViewport && "@3xl:flex @3xl:flex-col @3xl:self-stretch")}
+              fillViewport && "flex min-h-0 flex-col self-stretch",
+              fillViewport && pinned && "@max-3xl:col-span-2")}
             data-game-table-content
           >
             {children}
           </div>
 
-          {leftAside && <div id={`${id}-left`} data-game-table-left-aside className={cn(
+          {leftAside && <div id={`${id}-left`} data-game-table-left-aside data-lenis-prevent={fixedAside ? "" : undefined} className={cn(
             "min-w-0",
             topContent && !pinned && "row-start-2",
             pinned && centered && "@3xl:w-(--history-width) @3xl:justify-self-center",
             pinned ? cn("@3xl:sticky @3xl:top-(--header-height) @3xl:col-start-1", topContent ? "@3xl:row-start-2" : "@3xl:row-start-1")
               : "pointer-events-none absolute top-0 left-0 z-10 w-[min(14rem,100%)] [&>*]:pointer-events-auto",
+            fixedAside,
           )}>
             <SidebarPanel pinned={pinned} left label="Espiar equipe à esquerda">
               <div className={cn(!pinned && panelInteraction)}>{leftAside}</div>
@@ -134,6 +139,7 @@ export function GameTableLayout({
           <div
             id={id}
             data-game-table-aside
+            data-lenis-prevent={fixedAside ? "" : undefined}
             className={cn(
               "flex min-w-0 flex-col gap-3",
               topContent && (pinned ? "@3xl:row-start-2" : "row-start-2"),
@@ -143,6 +149,7 @@ export function GameTableLayout({
                 ? cn(topContent ? "pb-0" : "pb-60 sm:pb-64", "@3xl:sticky @3xl:top-(--header-height) @3xl:w-(--history-width) @3xl:pb-0 @3xl:max-h-[calc(100dvh-var(--header-height)-1rem)]",
                   centered ? "@3xl:justify-self-center" : "@3xl:justify-self-end")
                 : "pointer-events-none absolute top-0 right-0 z-10 max-h-[calc(100dvh-var(--header-height)-1rem)] w-full max-w-[calc(14rem+var(--page-gap))] @3xl:w-[calc(var(--history-width)+var(--page-gap))] [&>*]:pointer-events-auto",
+              fixedAside,
             )}
           >
             {aside && <SidebarPanel pinned={pinned} label="Espiar jogadores" className="shrink-0">
@@ -154,7 +161,7 @@ export function GameTableLayout({
               </div>
             </SidebarPanel>}
 
-            {history && <SidebarPanel pinned={pinned} label="Espiar histórico" className="flex min-h-0">
+            {history && <SidebarPanel pinned={pinned} label="Espiar histórico" className={cn("flex min-h-0", fillViewport && pinned && "@max-3xl:shrink-0 @3xl:min-h-24")}>
               <div
                 role="complementary"
                 aria-label="Histórico da partida"

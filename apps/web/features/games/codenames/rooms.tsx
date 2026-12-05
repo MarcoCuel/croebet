@@ -13,7 +13,6 @@ import { ContinuousBoardStart } from "./continuous-board-start";
 import { GameOverview } from "../lobby-aside";
 import { GameTableLayout } from "../game-table-layout";
 import { CodenamesTable, CodenamesTeamPanel } from "./codenames-table";
-import { teamLabels } from "./labels";
 import { GameReplay } from "../game-replay";
 import { changeLobby, sendGameCommand } from "../match-api";
 import { useRoomLive } from "../use-room-live";
@@ -142,12 +141,35 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
     waitingMasters.filter(user => waitingTeams[user] === team).length));
   const setup = (label: string) => <ContinuousBoardStart onStart={start} onSlotsChange={changeMasterSlots} label={label}
     masterSlots={waitingSlots} minimumSlots={minimumSlots} guessSeconds={settings?.guessSeconds} disabled={busy || !connected} />;
+  const finished = view?.status === "finished";
   const waitingTeam = (team: CodenamesTeam) => room && <CodenamesTeamPanel team={team} members={room.participants}
     waitingTeams={waitingTeams} waitingMasters={waitingMasters} waitingSlots={waitingSlots} viewerId={userId ?? undefined}
+    remaining={finished ? settings?.remaining[team] : undefined}
     chooseTeam={chooseTeam} chooseMaster={chooseMaster} busy={busy || !connected} />;
-  const winner = view?.status === "finished" ? settings?.winner : null;
+  const nextRoundSettings = finished && inRoom && ownsRoom && <Dialog>
+    <DialogTrigger asChild><Button variant="secondary">Configurar próxima rodada</Button></DialogTrigger>
+    <DialogContent>
+      <DialogTitle>Configurar próxima rodada</DialogTitle>
+      <DialogDescription>Escolha o número de mestres e o tempo para palpites.</DialogDescription>
+      {setup("Jogar novamente")}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </DialogContent>
+  </Dialog>;
+  const nextRound = finished && view ? {
+    roster: waitingTeam,
+    controls: <>
+      {join}
+      {replayAvailable && <Button variant="secondary" onClick={() => setReplayCode(view.code)}>Replay</Button>}
+      {inRoom && ownsRoom && <Button className="bg-tertiary text-white" disabled={busy || !connected}
+        onClick={() => start(waitingSlots, settings?.guessSeconds ?? null)}>Jogar novamente</Button>}
+    </>,
+  } : undefined;
+  const notice = <>
+    {error && <p role="alert" className="text-center text-sm text-destructive">{error}</p>}
+    {userId && room && !connected && <p role="status" className="text-center text-xs text-muted">Reconectando…</p>}
+  </>;
   return <div className="grid min-w-0 content-start gap-4">
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {!view && notice}
     {!sessionReady && <p role="status" className="text-sm text-muted">Carregando sessão…</p>}
     {sessionReady && !userId && <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
       <GameOverview game={game} definition={definition} development />
@@ -156,21 +178,19 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
     {userId && !room && <p role="status" className="text-sm text-muted">Conectando à sala…</p>}
     {userId && room && <>
       {view && replayCode === view.code ? <GameReplay key={replayCode} game={game} code={replayCode} room={view} onClose={() => setReplayCode(null)} />
-        : view?.status === "playing" ? <CodenamesTable key={view.code} game={game} room={view} viewerId={userId}
-          busy={busy || !connected} play={play} chooseTeam={chooseTeam} controls={roomControls} exit={exit} audio={audio} resultControl={join} />
+        : view ? <CodenamesTable key={view.code} game={game} room={view} viewerId={userId}
+          busy={busy || !connected} play={play} chooseTeam={chooseTeam} controls={<>{nextRoundSettings}{roomControls}</>}
+          exit={exit} audio={audio} resultControl={join} nextRound={nextRound} notice={notice} />
         : <GameTableLayout alwaysShowSidebars centerWidth="66rem" leftAside={waitingTeam("brand")} aside={waitingTeam("secondary")}>
           <div className="grid min-h-[40dvh] content-center justify-items-center gap-4">
             <h1 className="text-3xl font-semibold">{options?.name}</h1>
-            {winner && <p role="status" className="font-semibold">{teamLabels[winner]} venceu a rodada</p>}
-            <p role="status" className="text-center text-sm text-muted">{winner ? "Host deve iniciar a próxima rodada" : "Host deve iniciar a partida"}</p>
-            {inRoom && ownsRoom && setup(winner ? "Próxima rodada" : "Iniciar partida")}
+            <p role="status" className="text-center text-sm text-muted">Host deve iniciar a partida</p>
+            {inRoom && ownsRoom && setup("Iniciar partida")}
             <div className="flex flex-wrap items-center justify-center gap-2">
-              {winner && replayAvailable && view && <Button variant="secondary" onClick={() => setReplayCode(view.code)}>Replay</Button>}
               {roomControls}{exit}
             </div>
           </div>
         </GameTableLayout>}
-      {!connected && <p role="status" className="text-center text-xs text-muted">Reconectando…</p>}
     </>}
   </div>;
 }

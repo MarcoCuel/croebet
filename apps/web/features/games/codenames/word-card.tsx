@@ -12,6 +12,13 @@ import { identityLabels } from "./labels";
 import { bebasNeue } from "./typography";
 import { useLeaving } from "./use-leaving";
 
+const revealedCardArt = {
+  secondary: "bg-[url('/games/codenames/azul.png')]",
+  brand: "bg-[url('/games/codenames/vermelho.png')]",
+  neutral: "bg-[url('/games/codenames/civil.png')]",
+  assassin: "bg-[url('/games/codenames/preto.png')]",
+};
+
 function CardSignals({ seats, players, members }: {
   seats: number[];
   players: CodenamesView["players"];
@@ -48,15 +55,19 @@ export function WordCard({ card, index, players, members, enabled, selected, clu
     data-word-card data-revealed={card.revealed} data-identity={card.identity ?? "hidden"}
     onChoose={onChoose} style={{ "--cell-index": index, "--word-length": card.word.length } as CSSProperties}
     className={cn(
-      "group/word-card relative h-full! min-h-15! w-full min-w-0 overflow-visible rounded-panel border-0 focus-visible:z-10 enabled:hover:ring-0! disabled:opacity-100",
+      "group/word-card relative h-full! min-h-0 w-full min-w-0 overflow-visible rounded-panel border-0 focus-visible:z-10 enabled:hover:ring-0! disabled:opacity-100",
       "motion-safe:animate-codenames-deal motion-safe:[animation-delay:calc(var(--cell-index)*13ms)]",
     )}>
     <Card asChild className={cn(
-      "absolute inset-0 flex items-end rounded-[inherit] p-2 inset-ring-6 sm:inset-ring-8",
+      "absolute inset-0 flex items-end rounded-[inherit] p-2",
       "motion-safe:[transition:background-color_210ms,color_210ms,box-shadow_170ms]",
-      clueSelected ? "inset-ring-tertiary" : "inset-ring-transparent",
-      enabled && onConfirm && "group-hover/word-card:inset-ring-tertiary",
+      card.revealed ? "inset-ring-2 inset-ring-contrast/20" : [
+        "inset-ring-6 sm:inset-ring-8",
+        clueSelected ? "inset-ring-tertiary" : "inset-ring-transparent",
+        enabled && onConfirm && "group-hover/word-card:inset-ring-tertiary",
+      ],
       identityBackgrounds[card.identity ?? "neutral"], revealMotion,
+      card.revealed && card.identity && [revealedCardArt[card.identity], "bg-cover bg-center"],
     )}>
       <span>
         {!card.revealed && <>
@@ -64,6 +75,7 @@ export function WordCard({ card, index, players, members, enabled, selected, clu
           <span data-word-label data-long-word={card.word.length > 12 || undefined} className={cn(
             bebasNeue.className,
             "absolute inset-x-2 bottom-2 block min-w-0 rounded-sm bg-codenames-word-strip px-0.5 py-1.5 sm:inset-x-3 sm:bottom-3 sm:py-2",
+            "[@media(max-height:40rem)]:bottom-1 [@media(max-height:40rem)]:py-1",
             "text-center text-[length:clamp(0.5625rem,calc(28cqi/var(--word-length)),2rem)] leading-[0.7] font-normal whitespace-nowrap text-white uppercase [[data-theme=light]_&]:text-black",
           )}>{card.word}</span>
           <CardSignals seats={card.signals} players={players} members={members} />

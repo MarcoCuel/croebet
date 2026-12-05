@@ -40,7 +40,7 @@ function WaitingForClue({ view, members }: { view: CodenamesView; members: Match
 }
 
 type Action = CodenamesAction extends infer T ? T extends CodenamesAction ? Omit<T, "game"> : never : never;
-export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingMasters, waitingSlots = 1, viewerId, chooseTeam, chooseMaster, play, busy }: {
+export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingMasters, waitingSlots = 1, viewerId, chooseTeam, chooseMaster, play, busy, remaining = view?.remaining[team] }: {
   team: CodenamesTeam; view?: CodenamesView; members: MatchParticipant[];
   waitingTeams?: Record<string, CodenamesTeam | null>;
   waitingMasters?: string[];
@@ -50,6 +50,7 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
   chooseMaster?: (claim: boolean) => void;
   play?: (action: Action) => void;
   busy: boolean;
+  remaining?: number;
 }) {
   const roster = view
     ? view.players.flatMap((person, seat) => person.present && person.team === team ? [{ ...person, seat }] : [])
@@ -80,7 +81,6 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
     </ul>
   );
   const actionClass = "w-full bg-white text-black";
-  const remaining = view?.remaining[team];
   const rolePanelClass = cn("grid h-41 grid-rows-[auto_minmax(0,1fr)] gap-2 rounded-panel px-2 py-2.5 text-center", identityBackgrounds[team]);
   const rosterClass = "grid content-center-safe overflow-y-auto overscroll-contain";
   return <GamePlayersPanel label={teamLabels[team]} className="overflow-visible [&>ul]:grid [&>ul]:gap-3 [&>ul]:space-y-0">
@@ -158,15 +158,17 @@ function CurrentClue({ view, showClock }: { view: CodenamesView; showClock: bool
 
 type CodenamesTableProps = GameTableProps & {
   chooseTeam?: (team: CodenamesTeam | null) => void;
+  notice?: ReactNode;
+  nextRound?: { roster: (team: CodenamesTeam) => ReactNode; controls: ReactNode };
 };
 
-export function CodenamesTable({ game, room, play, controls, exit, busy, resultControl, replayControls, audio, chooseTeam }: CodenamesTableProps) {
+export function CodenamesTable({ room, ...props }: CodenamesTableProps) {
   const state = room.state;
   const supported = "game" in state && state.game === "codenames" && "masterSlots" in state;
-  return supported ? <CodenamesTableView game={game} room={room} view={state} play={play} busy={busy} controls={controls} exit={exit} audio={audio} chooseTeam={chooseTeam} resultControl={resultControl} replayControls={replayControls} /> : null;
+  return supported ? <CodenamesTableView {...props} room={room} view={state} /> : null;
 }
 
-function CodenamesTableView({ game, room, view, play, controls, exit, busy, resultControl, replayControls, audio, chooseTeam }: Omit<CodenamesTableProps, "viewerId"> & { view: CodenamesView }) {
+function CodenamesTableView({ game, room, view, play, controls, exit, busy, resultControl, replayControls, audio, chooseTeam, notice, nextRound }: Omit<CodenamesTableProps, "viewerId"> & { view: CodenamesView }) {
   const viewer = view.viewer ? view.players[view.viewer.seat] : null;
   const active = !!viewer?.team && view.team === viewer.team && room.status === "playing";
   const live = !!view.viewer && room.status === "playing";
@@ -207,25 +209,30 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
   else status = "Palpites em andamento";
 
   const history = codenamesHistory(view, room.participants);
-  const roster = (team: CodenamesTeam) => <CodenamesTeamPanel team={team} view={view} members={room.participants} chooseTeam={chooseTeam} play={live ? act : undefined} busy={busy} />;
+  const roster = nextRound?.roster ?? ((team: CodenamesTeam) => <CodenamesTeamPanel team={team} view={view} members={room.participants} chooseTeam={chooseTeam} play={live ? act : undefined} busy={busy} />);
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>{room.development && <Badge>Desenvolvimento</Badge>}</>;
   const headerControls = <GameControls audio={audio} exit={exit}>{controls}</GameControls>;
   const displayTeam = view.winner ?? view.team;
   const showPass = guessing && !replayControls;
+  const fitViewport = !replayControls;
   return <div className="relative isolate">
-    <div className="pointer-events-none absolute inset-0 -z-10 overflow-clip" aria-hidden="true">
+    <div className={cn("pointer-events-none inset-0 -z-10 overflow-clip", fitViewport ? "fixed" : "absolute")} aria-hidden="true">
       <div data-codenames-ambient={displayTeam} className={cn(
         "absolute inset-x-[20%] top-[30%] h-[min(150dvh,60rem)] rounded-[50%] opacity-[0.5] blur-[clamp(2rem,10vw,10rem)]",
         "motion-safe:transition-[background-color] motion-safe:duration-420 motion-safe:ease-[ease]",
         identityBackgrounds[displayTeam],
       )} />
     </div>
-    <GameTableLayout centerWidth="66rem" fillViewport={!replayControls} topContent={<div className={cn(centeredBoard, "grid gap-2")}>
+    <GameTableLayout centerWidth="66rem" fillViewport={fitViewport} topContent={<div className={cn(centeredBoard, "grid gap-2")}>
       <MatchHeader identity={identity} controls={headerControls}><div className="flex flex-wrap items-center gap-2">{identity}{headerControls}</div></MatchHeader>
-      <div role="status" className={cn(clueLabel, "mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 p-4 text-center leading-tight font-bold")}>{status}</div>
+      {!nextRound && <div role="status" className={cn(clueLabel, "mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 p-4 text-center leading-tight font-bold",
+        fitViewport && "[@media(max-height:40rem)]:px-3 [@media(max-height:40rem)]:py-2")}>{status}</div>}
+      {notice}
     </div>} leftAside={roster("brand")} aside={roster("secondary")} history={history.length ? history : undefined}>
-      <div className={cn(centeredBoard, "@container/clue-bar flex min-w-0 flex-1 flex-col gap-3")} data-word-board>
-        <div className="@container/codenames grid shrink-0 grow grid-cols-5 grid-rows-[repeat(5,minmax(clamp(3.75rem,7cqi,5rem),1fr))] gap-1.5 perspective-[850px] sm:gap-3" key={room.code} aria-label="Tabuleiro">
+      <div className={cn(centeredBoard, "@container/clue-bar flex min-h-0 min-w-0 flex-1 flex-col gap-3",
+        fitViewport && "[@media(max-height:40rem)]:gap-1.5")} data-word-board>
+        <div className={cn("@container/codenames grid grid-cols-5 gap-1.5 perspective-[850px] sm:gap-3",
+          fitViewport ? "min-h-0 flex-1 grid-rows-5 [@media(max-height:40rem)]:gap-1.5" : "shrink-0 grow grid-rows-[repeat(5,minmax(clamp(3.75rem,7cqi,5rem),1fr))]")} key={room.code} aria-label="Tabuleiro">
           {view.cards.map((card, index) => {
             const ownClueCard = !!draftKey && card.identity === viewer?.team && !card.revealed;
             const marked = ownClueCard && draft.cells.includes(index);
@@ -237,14 +244,19 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
               onConfirm={guessing && !card.revealed ? () => act({ type: "word-guess", turn: view.round, guess: view.guesses, cell: index }) : undefined} />;
           })}
         </div>
-        <div data-codenames-clue-bar className={cn("relative mt-auto flex min-h-24 w-full flex-wrap items-center justify-center gap-2 py-2 [&_[data-game-actions]]:w-full [&_[data-game-action-panel]]:w-full",
+        <div data-codenames-clue-bar className={cn("relative mt-auto flex min-h-24 w-full shrink-0 flex-wrap items-center justify-center gap-2 py-2 [&_[data-game-actions]]:w-full [&_[data-game-action-panel]]:w-full",
+          fitViewport && "[@media(max-height:40rem)]:min-h-0 [@media(max-height:40rem)]:gap-1 [@media(max-height:40rem)]:py-0",
           showPass && "@min-[32rem]/clue-bar:px-32")}>
-        {!clue && <CurrentClue view={view} showClock={!replayControls} />}
+        {nextRound && <div className="grid justify-items-center gap-2 text-center">
+          <p role="status" className="font-bold">{status}</p>
+          <div className="flex flex-wrap justify-center gap-2">{nextRound.controls}</div>
+        </div>}
+        {!nextRound && !clue && <CurrentClue view={view} showClock={!replayControls} />}
         {showPass && <Button disabled={busy || !view.guesses}
           className="bg-tertiary @min-[32rem]/clue-bar:absolute @min-[32rem]/clue-bar:top-1/2 @min-[32rem]/clue-bar:right-0 @min-[32rem]/clue-bar:-translate-y-1/2"
           onClick={() => act({ type: "word-pass", turn: view.round, guess: view.guesses })}>Passar a vez</Button>}
         {replayControls}
-        {!replayControls && (clue || resultControl || (live && view.viewer?.exposed && !viewer?.master)) && <GameActionBar contained status={live && view.viewer?.exposed && !viewer?.master ? "Você está assistindo e pode voltar a jogar na próxima rodada." : undefined}>
+        {!nextRound && !replayControls && (clue || resultControl || (live && view.viewer?.exposed && !viewer?.master)) && <GameActionBar contained status={live && view.viewer?.exposed && !viewer?.master ? "Você está assistindo e pode voltar a jogar na próxima rodada." : undefined}>
           {resultControl}
           {clue && <form key={view.round} className="mx-auto flex w-full min-w-0 max-w-xl items-center justify-center gap-2" onSubmit={event => {
             event.preventDefault();
@@ -262,7 +274,7 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
               {Array.from({ length: maxClueQuantity + 1 }, (_, index) => <option key={index}>{index}</option>)}
               <option value="unlimited">∞</option>
             </Select>
-            <Button className="bg-tertiary" type="submit" disabled={busy}><ArrowBigUp></ArrowBigUp></Button>
+            <Button className="bg-tertiary" type="submit" aria-label="Enviar pista" disabled={busy}><ArrowBigUp /></Button>
           </form>}
         </GameActionBar>}
         </div>

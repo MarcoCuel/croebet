@@ -4525,7 +4525,8 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   await page.goto("/jogos/codenames?partida=123456789ABC");
   await expect(page.getByRole("status").filter({ hasText: "Envie uma pista para sua equipe" })).toBeVisible();
   const show = (seat: number | null) => {
-    wordBoard = gameMatchSchema.parse({ ...wordBoard, state: projectBoard(wordState!, seat), version: wordBoard!.version + 1 });
+    wordBoard = gameMatchSchema.parse({ ...wordBoard, status: wordState!.phase === "finished" ? "finished" : "playing",
+      state: projectBoard(wordState!, seat), version: wordBoard!.version + 1 });
     sockets.emit("room", { room: wordRoom, board: wordBoard, frames: [], reset: true });
   };
   show(1);
@@ -4550,6 +4551,7 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   const firstFace = ownCards.first().locator("[data-slot=card]");
   const redFace = page.locator('[data-word-card][data-identity="brand"]').first().locator("[data-slot=card]");
   await expect(redFace).toHaveCSS("background-color", "rgb(254, 79, 63)");
+  await expect(redFace).toHaveCSS("background-image", "none");
   const assassinFace = wordCards.and(page.locator('[data-identity="assassin"]')).locator("[data-slot=card]");
   await expect(assassinFace).toBeVisible();
   await expect(assassinFace.locator("svg")).toHaveCount(0);
@@ -4615,6 +4617,41 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   await expect(history.getByText("Cozinha", { exact: true })).toBeVisible();
   await page.locator("[data-word-board]").evaluate(async element => { await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)); });
   await page.screenshot({ path: testInfo.outputPath("codenames-spectator.png"), fullPage: true });
+  const neutralCell = wordState.cards.findIndex(card => card.identity === "neutral");
+  wordState = playBoard(wordState, 1, { game: "codenames", type: "word-guess", turn: 1, guess: 0, cell: neutralCell }, 1);
+  show(null);
+  const neutralFace = wordCards.nth(neutralCell).locator("[data-slot=card]");
+  await expect(neutralFace).toHaveCSS("background-image", /\/games\/codenames\/civil\.png/);
+
+  const assassinCell = wordState.cards.findIndex(card => card.identity === "assassin");
+  wordState = playBoard(wordState, 2, { game: "codenames", type: "word-clue", turn: 2, clue: { word: "Floresta", quantity: 1 } }, 1);
+  wordRoom = lobbySchema.parse({ ...wordRoom, hostId: matchId, version: wordRoom!.version + 1 });
+  show(null);
+  await expect(wordCards.nth(assassinCell)).toHaveAttribute("data-identity", "hidden");
+  wordState = playBoard(wordState, 3, { game: "codenames", type: "word-guess", turn: 2, guess: 0, cell: assassinCell }, 1);
+  show(null);
+  await expect(bar.getByRole("status").filter({ hasText: "Equipe Azul venceu a rodada" })).toBeVisible();
+  await expect(wordCards).toHaveCount(25);
+  await expect(wordCards.locator("[data-word-label]")).toHaveCount(23);
+  await expect(page.locator('[data-word-card][data-identity="hidden"], [data-word-card]:enabled')).toHaveCount(0);
+  await expect(wordCards.nth(assassinCell).locator("[data-slot=card]")).toHaveCSS("background-image", /\/games\/codenames\/preto\.png/);
+  await expect(wordCards.nth(assassinCell).locator("[data-word-label]")).toHaveCount(0);
+  await expect(neutralFace).toHaveCSS("background-image", /\/games\/codenames\/civil\.png/);
+  const redUnplayed = page.locator('[data-word-card][data-identity="brand"][data-revealed="false"]').first();
+  await expect(redUnplayed.locator("[data-slot=card]")).toHaveCSS("background-image", "none");
+  await expect(redUnplayed.locator("[data-slot=card]")).toHaveCSS("background-color", "rgb(254, 79, 63)");
+  await expect(redUnplayed.locator("[data-word-label]")).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Jogar novamente" })).toHaveCount(0);
+  await expect(page.getByLabel("Tempo para palpites")).toHaveCount(0);
+
+  wordRoom = lobbySchema.parse({ ...wordRoom, hostId: id, version: wordRoom.version + 1 });
+  await page.reload();
+  await expect(wordCards).toHaveCount(25);
+  await bar.getByRole("button", { name: "Jogar novamente" }).click();
+  await expect(wordCards).toHaveCount(25);
+  await expect(bar.getByText("Equipe Azul venceu a rodada")).toHaveCount(0);
+  await expect(page.locator('[data-word-card][data-identity="hidden"]')).toHaveCount(25);
+  await expect(page).toHaveURL(/partida=123456789ABC$/);
 });
 
 test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitário", async ({ page, isMobile }) => {
@@ -4645,7 +4682,7 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await expect(cards).toHaveCount(25);
   await expect(board).toHaveCSS("container-type", "inline-size");
   await expect(cards.nth(1)).toHaveCSS("animation-delay", "0.013s");
-  expect(await cards.first().evaluate(card => parseFloat(getComputedStyle(card).minHeight))).toBeGreaterThanOrEqual(60);
+  expect((await cards.first().boundingBox())!.height).toBeGreaterThanOrEqual(60);
   const red = page.locator("[data-game-table-left-aside]").getByRole("region", { name: "Equipe Vermelha" });
   const blue = page.locator("[data-game-table-aside]").getByRole("region", { name: "Equipe Azul" });
   await expect(red).toBeVisible();
@@ -4662,6 +4699,24 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   }
   const ambient = page.locator("[data-codenames-ambient]");
   await expect(ambient).toHaveAttribute("data-codenames-ambient", "secondary");
+  const assertViewportLayout = async () => {
+    const { width, height } = page.viewportSize()!;
+    await expect.poll(() => page.evaluate(() => {
+      const { scrollHeight, scrollWidth } = document.documentElement;
+      return { scrollHeight, scrollWidth };
+    })).toEqual({ scrollHeight: height, scrollWidth: width });
+    await expect.poll(() => ambient.locator("..").boundingBox()).toEqual({ x: 0, y: 0, width, height });
+    await expect(board).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("[data-codenames-clue-bar]")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("[data-game-table-left-aside]")).toBeInViewport();
+    await expect(page.locator("[data-game-table-aside]")).toBeInViewport();
+  };
+  await assertViewportLayout();
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize(isMobile ? { width: 390, height: 650 } : { width: 1280, height: 600 });
+  await assertViewportLayout();
+  await page.setViewportSize(viewport);
+  await assertViewportLayout();
   for (const [role, name] of [["Agentes", "Agente"], ["Mestres-espiões", "Mestre"]]) {
     const panel = blue.getByRole("region", { name: role });
     const player = panel.getByRole("link", { name });
@@ -4778,6 +4833,10 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await expect(cards.nth(1)).toHaveCSS("animation-name", "none");
   await expect(revealed.locator("[data-word-label]")).toHaveCount(0);
   await expect(revealedFace).toHaveCSS("background-color", "rgb(66, 192, 227)");
+  await expect(revealedFace).toHaveCSS("background-image", /\/games\/codenames\/azul\.png/);
+  await expect(revealedFace).toHaveCSS("background-size", "cover");
+  await expect(revealedFace).toHaveCSS("background-position", "50% 50%");
+  await expect(revealedFace).toHaveCSS("box-shadow", /\b2px inset\b/);
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   const unrevealedLabel = anotherCard.locator("[data-word-label]");
