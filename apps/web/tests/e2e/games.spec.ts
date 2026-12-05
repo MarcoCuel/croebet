@@ -4545,6 +4545,8 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(0);
   const before = await bar.boundingBox();
   const firstFace = wordCards.first().locator("[data-slot=card]");
+  const redFace = page.locator('[data-word-card][data-identity="brand"]').first().locator("[data-slot=card]");
+  await expect(redFace).toHaveCSS("background-color", "rgb(254, 79, 63)");
   const assassinFace = wordCards.and(page.locator('[data-identity="assassin"]')).locator("[data-slot=card]");
   await expect(assassinFace).toBeVisible();
   await expect(assassinFace.locator("svg")).toHaveCount(0);
@@ -4639,11 +4641,11 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   const red = page.locator("[data-game-table-left-aside]").getByRole("region", { name: "Equipe Vermelha" });
   const blue = page.locator("[data-game-table-aside]").getByRole("region", { name: "Equipe Azul" });
   await expect(red).toBeVisible();
-  for (const [team, color] of [[red, "brand"], [blue, "secondary"]] as const) {
+  for (const [team, color] of [[red, "rgb(254, 79, 63)"], [blue, "rgb(66, 192, 227)"]] as const) {
     const agents = team.getByRole("region", { name: "Agentes" });
     const count = team.getByRole("img", { name: /^\d+ palavras restantes$/ });
     const masters = team.getByRole("region", { name: "Mestres-espiões" });
-    for (const piece of [agents, count, masters]) await expect(piece).toHaveClass(new RegExp(`\\bbg-${color}\\b`));
+    for (const piece of [agents, count, masters]) await expect(piece).toHaveCSS("background-color", color);
     await expect(count).toHaveText(/^\d+$/);
     await expect(team.getByText("Palavras restantes", { exact: true })).toHaveCount(0);
     const [top, middle, bottom] = await Promise.all([agents.boundingBox(), count.boundingBox(), masters.boundingBox()]);
@@ -4762,11 +4764,12 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   for (const label of [revealedLabel, anotherCard.locator("[data-word-label]")]) {
     await expect(label).toHaveCSS("color", "rgb(255, 255, 255)");
-    await expect(label).toHaveCSS("background-color", "rgba(0, 0, 0, 0.2)");
+    await expect(label).toHaveCSS("background-color", /^rgba\(0, 0, 0, 0\.32\d*\)$/);
   }
   await expect(page.getByRole("button", { name: "Passar a vez" })).toBeEnabled();
   await page.getByRole("button", { name: "Passar a vez" }).click();
   await expect(ambient).toHaveAttribute("data-codenames-ambient", "brand");
+  await expect(ambient).toHaveCSS("background-color", "rgb(254, 79, 63)");
   wordState = playBoard(wordState!, 0, { game: "codenames", type: "word-team", team: "brand" }, 1);
   wordState = playBoard(wordState, 2, { game: "codenames", type: "word-clue", turn: 2, clue: { word: "Viagem", quantity: 2 } }, 1);
   wordBoard = gameMatchSchema.parse({ ...wordBoard, version: wordBoard!.version + 1, state: projectBoard(wordState, 0) });

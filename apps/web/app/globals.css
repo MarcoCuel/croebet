@@ -44,6 +44,7 @@
   --color-flip-card: #2c2c2c;
   --color-flip-card-back: #1e1e1e;
   --color-flip-card-inset: var(--color-flip-card);
+  --color-codenames-red: #FE4F3F;
   --color-codenames-word-strip: rgb(0 0 0 / 32%);
   --color-cover-krepinho: #411031;
   --color-cover-crystal: #231242;

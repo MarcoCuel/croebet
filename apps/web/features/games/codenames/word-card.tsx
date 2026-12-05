@@ -12,10 +12,10 @@ import { bebasNeue } from "./typography";
 import { useLeaving } from "./use-leaving";
 
 const faceColors = {
-  hidden: "bg-[#FFF4D1]",
+  hidden: "bg-[#FFE2CA]",
   secondary: "bg-secondary",
-  brand: "bg-brand",
-  neutral: "bg-[#FFF4D1]",
+  brand: "bg-codenames-red",
+  neutral: "bg-[#FFE2CA]",
   assassin: "bg-neutral-800",
 };
 

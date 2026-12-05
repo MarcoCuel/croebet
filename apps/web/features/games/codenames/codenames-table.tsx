@@ -22,9 +22,9 @@ import { bebasNeue } from "./typography";
 import { useLeaving } from "./use-leaving";
 import { WordCard } from "./word-card";
 
-const teamPanelColors = {
+const teamBackgrounds = {
   secondary: "bg-secondary",
-  brand: "bg-brand",
+  brand: "bg-codenames-red",
 };
 const centeredBoard = "mx-auto w-full max-w-(--game-table-center-width)";
 const maxClueQuantity = clueQuantitySchema.options[0].maxValue ?? 9;
@@ -83,7 +83,7 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
   );
   const actionClass = "w-full bg-white text-black";
   const remaining = view?.remaining[team];
-  const rolePanelClass = cn("grid h-41 grid-rows-[auto_minmax(0,1fr)] gap-2 rounded-panel px-2 py-2.5 text-center", teamPanelColors[team]);
+  const rolePanelClass = cn("grid h-41 grid-rows-[auto_minmax(0,1fr)] gap-2 rounded-panel px-2 py-2.5 text-center", teamBackgrounds[team]);
   const rosterClass = "grid content-center-safe overflow-y-auto overscroll-contain";
   return <GamePlayersPanel label={teamLabels[team]} className="overflow-visible [&>ul]:grid [&>ul]:gap-3 [&>ul]:space-y-0">
     <li>
@@ -105,7 +105,7 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
     </li>
     <li className="flex justify-center">
       <GameCard label={remaining === undefined ? "Palavras restantes após iniciar" : `${remaining} palavras restantes`}
-        className={cn("flex h-20 w-36 items-center justify-center rounded-xl px-2 text-white shadow-sm", teamPanelColors[team])}>
+        className={cn("flex h-20 w-36 items-center justify-center rounded-xl px-2 text-white shadow-sm", teamBackgrounds[team])}>
         <span aria-hidden="true" className="absolute inset-2 -z-10 rounded-lg bg-black/16" />
         <strong aria-hidden="true" className="text-5xl leading-none font-extrabold tabular-nums">{remaining ?? "—"}</strong>
       </GameCard>
@@ -225,7 +225,7 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
       <div data-codenames-ambient={displayTeam} className={cn(
         "absolute inset-x-[20%] top-[20%] h-[min(100dvh,60rem)] rounded-[50%] opacity-[0.6] blur-[clamp(2rem,10vw,10rem)]",
         "motion-safe:transition-[background-color] motion-safe:duration-420 motion-safe:ease-[ease]",
-        displayTeam === "brand" ? "bg-brand" : "bg-secondary",
+        teamBackgrounds[displayTeam],
       )} />
     </div>
     <GameTableLayout centerWidth="66rem" fillViewport={!replayControls} topContent={<div className={cn(centeredBoard, "grid gap-2")}>
