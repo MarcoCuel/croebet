@@ -213,7 +213,7 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
   const displayTeam = view.winner ?? view.team;
   const showPass = guessing && !replayControls;
   return <div className="relative isolate">
-    <div className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
+    <div className="pointer-events-none absolute inset-0 -z-10 overflow-clip" aria-hidden="true">
       <div data-codenames-ambient={displayTeam} className={cn(
         "absolute inset-x-[20%] top-[30%] h-[min(150dvh,60rem)] rounded-[50%] opacity-[0.5] blur-[clamp(2rem,10vw,10rem)]",
         "motion-safe:transition-[background-color] motion-safe:duration-420 motion-safe:ease-[ease]",
