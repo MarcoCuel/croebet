@@ -44,7 +44,7 @@
   --color-flip-card: #2c2c2c;
   --color-flip-card-back: #1e1e1e;
   --color-flip-card-inset: var(--color-flip-card);
-  --color-codenames-word-strip: rgb(10 12 18 / 80%);
+  --color-codenames-word-strip: rgb(0 0 0 / 32%);
   --color-cover-krepinho: #411031;
   --color-cover-crystal: #231242;
   --color-cover-roulette: #092e33;
@@ -204,6 +204,7 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
+  --color-codenames-word-strip: #fff;
   --color-flip-card: #fff;
   --color-flip-card-back: #fff;
   --color-flip-card-inset: #ededed;

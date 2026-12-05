@@ -28,7 +28,7 @@ const teamPanelColors = {
 };
 const centeredBoard = "mx-auto w-full max-w-(--game-table-center-width)";
 const maxClueQuantity = clueQuantitySchema.options[0].maxValue ?? 9;
-const clueLabel = "rounded-md bg-white text-neutral-950 shadow-sm";
+const clueLabel = "rounded-xl bg-white text-black";
 
 function WaitingForClue({ view, members }: { view: CodenamesView; members: MatchParticipant[] }) {
   const masters = view.players.flatMap((person, seat) =>
@@ -147,7 +147,7 @@ function CurrentClue({ view, showClock }: { view: CodenamesView; showClock: bool
         leaving ? "pointer-events-none absolute inset-0 content-center motion-safe:animate-codenames-depart motion-reduce:hidden" : "motion-safe:animate-codenames-arrive")}
         key={key} aria-hidden={leaving}>
         <div className={cn(bebasNeue.className, "flex max-w-full gap-1.5 text-3xl leading-none font-normal sm:text-4xl")}>
-          <span className={cn(clueLabel, "grid min-w-0 place-items-center px-3 py-1.5 wrap-anywhere uppercase")}>{word}</span>
+          <span className={cn(clueLabel, "grid min-w-0 place-items-center px-4 py-2 wrap-anywhere uppercase")}>{word}</span>
           <span className={cn(clueLabel, "grid min-w-10 shrink-0 place-items-center px-2 py-1.5 tabular-nums sm:min-w-11")} aria-label="Associações">{quantity === "unlimited" ? <InfinityIcon aria-label="Ilimitada" className="size-5" /> : quantity}</span>
         </div>
         {!leaving && showClock && view.guessDeadline !== null && (
@@ -230,7 +230,7 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
     </div>
     <GameTableLayout centerWidth="66rem" fillViewport={!replayControls} topContent={<div className={cn(centeredBoard, "grid gap-2")}>
       <MatchHeader identity={identity} controls={headerControls}><div className="flex flex-wrap items-center gap-2">{identity}{headerControls}</div></MatchHeader>
-      <div role="status" className={cn(clueLabel, "mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-3 py-1.5 text-center text-sm leading-tight font-bold")}>{status}</div>
+      <div role="status" className={cn(clueLabel, "mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-2 text-center text-sm leading-tight font-bold")}>{status}</div>
     </div>} leftAside={roster("brand")} aside={roster("secondary")} history={history.length ? history : undefined}>
       <div className={cn(centeredBoard, "@container/clue-bar flex min-w-0 flex-1 flex-col gap-3")} data-word-board>
         <div className="@container/codenames grid shrink-0 grow grid-cols-5 grid-rows-[repeat(5,minmax(clamp(3.75rem,7cqi,5rem),1fr))] gap-1.5 perspective-[850px] sm:gap-3" key={room.code} aria-label="Tabuleiro">
@@ -247,8 +247,8 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
         <div data-codenames-clue-bar className={cn("relative mt-auto flex min-h-24 w-full flex-wrap items-center justify-center gap-2 py-2 [&_[data-game-actions]]:w-full [&_[data-game-action-panel]]:w-full",
           showPass && "@min-[32rem]/clue-bar:px-32")}>
         {!clue && <CurrentClue view={view} showClock={!replayControls} />}
-        {showPass && <Button variant="secondary" disabled={busy || !view.guesses}
-          className="@min-[32rem]/clue-bar:absolute @min-[32rem]/clue-bar:top-1/2 @min-[32rem]/clue-bar:right-0 @min-[32rem]/clue-bar:-translate-y-1/2"
+        {showPass && <Button disabled={busy || !view.guesses}
+          className="bg-tertiary @min-[32rem]/clue-bar:absolute @min-[32rem]/clue-bar:top-1/2 @min-[32rem]/clue-bar:right-0 @min-[32rem]/clue-bar:-translate-y-1/2"
           onClick={() => act({ type: "word-pass", turn: view.round, guess: view.guesses })}>Passar a vez</Button>}
         {replayControls}
         {!replayControls && (clue || resultControl || (live && view.viewer?.exposed && !viewer?.master)) && <GameActionBar contained status={live && view.viewer?.exposed && !viewer?.master ? "Você está assistindo e pode voltar a jogar na próxima rodada." : undefined}>

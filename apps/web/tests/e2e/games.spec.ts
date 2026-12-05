@@ -4609,7 +4609,7 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
 
 test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitário", async ({ page, isMobile }) => {
   if (!isMobile) await page.setViewportSize({ width: 1920, height: 900 });
-  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
   upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Codenames" };
   const options = { mode: "codenames", name: "Mesa de palavras" };
   const people = [{ userId: id, username: "Admin", displayName: "Agente", avatarUrl: null, seat: 0 },
@@ -4756,7 +4756,14 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(revealedFace).toHaveCSS("animation-name", "none");
   await expect(cards.nth(1)).toHaveCSS("animation-name", "none");
-  await expect(revealed.locator("[data-word-label]")).toHaveCSS("color", "rgb(0, 0, 0)");
+  const revealedLabel = revealed.locator("[data-word-label]");
+  await expect(revealedLabel).toHaveCSS("color", "rgb(0, 0, 0)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  for (const label of [revealedLabel, anotherCard.locator("[data-word-label]")]) {
+    await expect(label).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(label).toHaveCSS("background-color", "rgba(0, 0, 0, 0.2)");
+  }
   await expect(page.getByRole("button", { name: "Passar a vez" })).toBeEnabled();
   await page.getByRole("button", { name: "Passar a vez" }).click();
   await expect(ambient).toHaveAttribute("data-codenames-ambient", "brand");

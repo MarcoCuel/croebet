@@ -68,8 +68,8 @@ export function WordCard({ card, index, players, members, showSignals, enabled, 
         <span aria-hidden="true" className="pointer-events-none absolute inset-1.5 rounded-[calc(var(--radius-panel)-0.375rem)] bg-black/12 sm:inset-2 sm:rounded-[calc(var(--radius-panel)-0.5rem)]" />
         <span data-word-label data-long-word={card.word.length > 12 || undefined} className={cn(
           bebasNeue.className,
-          "absolute inset-x-2 bottom-2 block min-w-0 rounded-sm bg-white px-0.5 py-1.5 sm:inset-x-3 sm:bottom-3 sm:py-2",
-          "text-center text-[length:clamp(0.5625rem,calc(28cqi/var(--word-length)),2rem)] leading-[0.7] font-normal whitespace-nowrap text-black uppercase",
+          "absolute inset-x-2 bottom-2 block min-w-0 rounded-sm bg-codenames-word-strip px-0.5 py-1.5 sm:inset-x-3 sm:bottom-3 sm:py-2",
+          "text-center text-[length:clamp(0.5625rem,calc(28cqi/var(--word-length)),2rem)] leading-[0.7] font-normal whitespace-nowrap text-white uppercase [[data-theme=light]_&]:text-black",
         )}>{card.word}</span>
         {showSignals && <CardSignals seats={card.signals} players={players} members={members} />}
       </span>

@@ -56,7 +56,7 @@ export function AvatarFallback({
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       className={cn(
-        "grid size-full place-items-center rounded-[inherit] bg-contrast/10 text-xs font-semibold inset-shadow-primary-button peer-data-[avatar-visible=true]:hidden",
+        "grid size-full place-items-center rounded-[inherit] bg-contrast/10 text-xs text-white font-semibold inset-shadow-primary-button peer-data-[avatar-visible=true]:hidden",
         className,
       )}
       {...props}

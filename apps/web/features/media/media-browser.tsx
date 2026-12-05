@@ -418,7 +418,7 @@ export function MediaBrowser({ onSelect, onSelectMany, onDelete, folderNavigatio
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
         <SearchInput placeholder="Buscar imagens" aria-label="Buscar imagens" value={q} maxLength={160} disabled={busy}
           onChange={event => { setQ(event.target.value); resetList(); if (!event.target.value.trim()) setSearchAll(false); }} />
-        <Button type="button" className="px-3 @min-[26rem]:px-4" disabled={busy || confirm} onClick={() => fileInput.current?.click()}>
+        <Button type="button" className="px-4 @min-[26rem]:px-4" disabled={busy || confirm} onClick={() => fileInput.current?.click()}>
           <Upload className="size-4" aria-hidden="true" />
           <span className="sr-only @min-[26rem]:not-sr-only">{uploading ? "Enviando…" : "Enviar imagens"}</span>
         </Button>
