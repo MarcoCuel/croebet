@@ -4535,6 +4535,9 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   const wordCards = page.locator("[data-word-card]");
   await expect(page.locator('[data-word-card]:enabled')).toHaveCount(0);
   show(0);
+  const ownCards = wordCards.and(page.locator('[data-identity="secondary"]'));
+  await expect(wordCards.and(page.locator('[data-identity="secondary"]:enabled'))).toHaveCount(9);
+  await expect(wordCards.and(page.locator(':not([data-identity="secondary"]):disabled'))).toHaveCount(16);
   const bar = page.locator("[data-codenames-clue-bar]");
   const quantity = bar.getByRole("combobox", { name: "Associações" });
   await expect(quantity).toHaveValue("1");
@@ -4544,7 +4547,7 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   expect((await status.boundingBox())!.width).toBeLessThan((await page.getByLabel("Tabuleiro", { exact: true }).boundingBox())!.width);
   await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(0);
   const before = await bar.boundingBox();
-  const firstFace = wordCards.first().locator("[data-slot=card]");
+  const firstFace = ownCards.first().locator("[data-slot=card]");
   const redFace = page.locator('[data-word-card][data-identity="brand"]').first().locator("[data-slot=card]");
   await expect(redFace).toHaveCSS("background-color", "rgb(254, 79, 63)");
   const assassinFace = wordCards.and(page.locator('[data-identity="assassin"]')).locator("[data-slot=card]");
@@ -4553,23 +4556,23 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   await expect(firstFace).toHaveCSS("box-shadow", /\b(?:6|8)px inset\b/);
   if (!isMobile) {
     const restingShadow = await firstFace.evaluate(element => getComputedStyle(element).boxShadow);
-    await wordCards.first().hover();
-    await expect(firstFace).not.toHaveCSS("box-shadow", restingShadow);
+    await ownCards.first().hover();
+    await expect(firstFace).toHaveCSS("box-shadow", restingShadow);
   }
-  await wordCards.first().click();
-  await wordCards.nth(1).click();
+  await ownCards.first().click();
+  await ownCards.nth(1).click();
   await expect(quantity).toHaveValue("2");
-  await expect(wordCards.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(ownCards.first()).toHaveAttribute("aria-pressed", "true");
   await expect(firstFace).toHaveClass(/\binset-ring-tertiary\b/);
-  await wordCards.first().click();
-  await expect(wordCards.first()).toHaveAttribute("aria-pressed", "false");
+  await ownCards.first().click();
+  await expect(ownCards.first()).toHaveAttribute("aria-pressed", "false");
   await expect(quantity).toHaveValue("1");
-  await wordCards.nth(1).click();
+  await ownCards.nth(1).click();
   await expect(quantity).toHaveValue("0");
   await quantity.selectOption("unlimited");
   await expect(quantity).toHaveValue("unlimited");
-  await wordCards.nth(1).click();
-  await wordCards.nth(2).click();
+  await ownCards.nth(1).click();
+  await ownCards.nth(2).click();
   await expect(quantity).toHaveValue("2");
   await page.getByRole("textbox", { name: "Pista", exact: true }).fill("Cozinha");
   await page.getByRole("button", { name: "Enviar pista" }).click();
@@ -4592,11 +4595,16 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   await expect(page.getByRole("status").filter({ hasText: "Confirme sua escolha" })).toBeVisible();
   show(3);
   await expect(page.getByRole("status").filter({ hasText: "A equipe adversária está escolhendo as palavras" })).toBeVisible();
+  const markedCard = wordCards.first();
+  await expect(markedCard.getByLabel("Beto", { exact: true })).toBeVisible();
+  await expect(markedCard).toBeDisabled();
   const guestSeat = wordState!.players.length;
   wordState = changeBoardMember(wordState!, guestSeat, "Visitante");
   wordState = changeBoardMember(wordState, guestSeat, null);
   show(null);
   await expect(page.getByRole("status").filter({ hasText: "Palpites em andamento" })).toBeVisible();
+  await expect(markedCard.getByLabel("Beto", { exact: true })).toBeVisible();
+  await expect(markedCard.locator("[data-slot=card]")).not.toHaveClass(/(?:^|\s)inset-ring-tertiary(?:\s|$)/);
   await expect(page.locator('[data-word-card][data-identity="hidden"]')).toHaveCount(25);
   await expect(page.locator('[data-word-card]:enabled')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(0);
@@ -4720,6 +4728,12 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   const initialCard = await board.getByRole("button", { name: ownWord, exact: true }).locator("..").boundingBox();
   const anotherWord = wordState.cards.find(card => card.word !== ownWord)!.word;
   const anotherCard = board.getByRole("button", { name: anotherWord, exact: true });
+  if (!isMobile) {
+    const face = anotherCard.locator("[data-slot=card]");
+    const restingShadow = await face.evaluate(element => getComputedStyle(element).boxShadow);
+    await anotherCard.hover();
+    await expect(face).not.toHaveCSS("box-shadow", restingShadow);
+  }
   wordSignalReceipts = [];
   await board.getByRole("button", { name: ownWord, exact: true }).click();
   await expect(board.locator("[data-word-card]:enabled")).toHaveCount(25);
@@ -4731,6 +4745,7 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await expect(marked).toHaveAttribute("aria-pressed", "true");
   const signal = marked.locator("[data-slot=card] [data-slot=avatar]");
   await expect(signal).toBeVisible();
+  await expect(marked.locator("[data-slot=card]")).not.toHaveClass(/(?:^|\s)inset-ring-tertiary(?:\s|$)/);
   await expect(signal).toHaveCSS("box-shadow", "none");
   await marked.evaluate(async element => { await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)); });
   const signalBox = await signal.boundingBox();
@@ -4747,6 +4762,9 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   wordSignalReceipts = null;
   await expect(anotherCard).toHaveAttribute("aria-pressed", "true");
   await expect(historyEntries).toHaveCount(1);
+  const firstGuess = historyEntries.first().getByRole("group", { name: "Cartas viradas" }).locator('[data-revealed-word="secondary"]');
+  await expect(firstGuess.getByText(ownWord, { exact: true })).toBeVisible();
+  await expect(firstGuess.getByRole("link", { name: "Agente" })).toBeVisible();
   const revealed = board.getByRole("button", { name: `${ownWord} · Equipe Azul` });
   await expect(revealed).toBeVisible();
   const revealedBox = await revealed.locator("..").boundingBox();
@@ -4758,14 +4776,17 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(revealedFace).toHaveCSS("animation-name", "none");
   await expect(cards.nth(1)).toHaveCSS("animation-name", "none");
-  const revealedLabel = revealed.locator("[data-word-label]");
-  await expect(revealedLabel).toHaveCSS("color", "rgb(0, 0, 0)");
+  await expect(revealed.locator("[data-word-label]")).toHaveCount(0);
+  await expect(revealedFace).toHaveCSS("background-color", "rgb(66, 192, 227)");
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  for (const label of [revealedLabel, anotherCard.locator("[data-word-label]")]) {
-    await expect(label).toHaveCSS("color", "rgb(255, 255, 255)");
-    await expect(label).toHaveCSS("background-color", /^rgba\(0, 0, 0, 0\.32\d*\)$/);
-  }
+  const unrevealedLabel = anotherCard.locator("[data-word-label]");
+  await expect(unrevealedLabel).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(unrevealedLabel).toHaveCSS("background-color", /^rgba\(0, 0, 0, 0\.32\d*\)$/);
+  const secondWord = wordState!.cards.find(card => card.identity === "secondary" && card.word !== ownWord)!.word;
+  await page.getByRole("button", { name: `Confirmar ${secondWord}`, exact: true }).click();
+  await expect(historyEntries.first().locator("[data-revealed-word]")).toHaveCount(2);
+  await expect(historyEntries.first().locator("[data-revealed-word]").last().getByText(secondWord, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Passar a vez" })).toBeEnabled();
   await page.getByRole("button", { name: "Passar a vez" }).click();
   await expect(ambient).toHaveAttribute("data-codenames-ambient", "brand");
@@ -4777,7 +4798,9 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   const assassin = wordState.cards.find(card => card.identity === "assassin")!.word;
   await expect(historyEntries).toHaveCount(2);
   await expect(historyEntries.first().getByText("Viagem", { exact: true })).toBeVisible();
+  await expect(historyEntries.first().getByRole("group", { name: "Cartas viradas" })).toHaveCount(0);
   await expect(historyEntries.last().getByText("Cozinha", { exact: true })).toBeVisible();
+  await expect(historyEntries.last().locator('[data-revealed-word="secondary"]').getByText(ownWord, { exact: true })).toBeVisible();
   await board.getByRole("button", { name: assassin, exact: true }).click();
   await page.getByRole("button", { name: `Confirmar ${assassin}` }).click();
   await expect(page.getByRole("status").filter({ hasText: "Equipe Azul venceu a rodada" })).toBeVisible();

@@ -162,13 +162,18 @@ test("mestres ficam fixos até saírem e não voltam como agentes no mesmo tabul
   assert.equal(projectBoard(newcomer, 3).viewer.exposed, false);
 });
 
-test("sinal transitório só aparece na equipe ativa e o cliente não pode forjar vaga/identidade", () => {
+test("sinal transitório aparece para todos ao vivo sem expor identidades nem entrar no replay", () => {
   const state = clue(setup(), "unlimited");
   const next = play(state, 1, { type: "word-signal", turn: 1, cell: 3 });
   assert.deepEqual(next.history, state.history);
-  assert.deepEqual(projectBoard(next, 1).cards[3].signals, [1]);
-  assert.deepEqual(projectBoard(next, 2).cards[3].signals, []);
-  assert.deepEqual(projectBoard(next, null).cards[3].signals, []);
+  assert.deepEqual(projectBoard(next, 0).cards[3].signals, [1]);
+  for (const seat of [1, 2, null]) {
+    const card = projectBoard(next, seat).cards[3];
+    assert.deepEqual(card.signals, [1]);
+    assert.equal(card.identity, null);
+  }
+  assert.deepEqual(codenamesDriver.project(next).cards[3].signals, []);
+  assert.equal(authorizeBoard(next, 2, { game, type: "word-signal", turn: 1, cell: 3 }), false);
   assert.equal(authorizeBoard(next, 1, { game, type: "word-signal", turn: 2, cell: 3 }), false);
   assert.equal(gameCommandSchema.safeParse({ commandId: crypto.randomUUID(), expectedVersion: 2, action: { game, type: "word-master", claim: true, seat: 0 } }).success, false);
 });

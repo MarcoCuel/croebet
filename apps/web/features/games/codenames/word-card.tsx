@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { Check } from "lucide-react";
+import { Hand } from "lucide-react";
 import type { CodenamesView, MatchParticipant } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -7,17 +7,10 @@ import { ProfileAvatar } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
 import { playerProfile } from "../player-name";
 import { GameCard } from "../table-2d/components";
+import { identityBackgrounds } from "./colors";
 import { identityLabels } from "./labels";
 import { bebasNeue } from "./typography";
 import { useLeaving } from "./use-leaving";
-
-const faceColors = {
-  hidden: "bg-[#FFE2CA]",
-  secondary: "bg-secondary",
-  brand: "bg-codenames-red",
-  neutral: "bg-[#FFE2CA]",
-  assassin: "bg-neutral-800",
-};
 
 function CardSignals({ seats, players, members }: {
   seats: number[];
@@ -35,14 +28,14 @@ function CardSignals({ seats, players, members }: {
   </span>;
 }
 
-export function WordCard({ card, index, players, members, showSignals, enabled, selected, onChoose, onConfirm }: {
+export function WordCard({ card, index, players, members, enabled, selected, clueSelected, onChoose, onConfirm }: {
   card: CodenamesView["cards"][number];
   index: number;
   players: CodenamesView["players"];
   members: MatchParticipant[];
-  showSignals: boolean;
   enabled: boolean;
   selected: boolean;
+  clueSelected: boolean;
   onChoose: () => void;
   onConfirm?: () => void;
 }) {
@@ -61,24 +54,27 @@ export function WordCard({ card, index, players, members, showSignals, enabled, 
     <Card asChild className={cn(
       "absolute inset-0 flex items-end rounded-[inherit] p-2 inset-ring-6 sm:inset-ring-8",
       "motion-safe:[transition:background-color_210ms,color_210ms,box-shadow_170ms]",
-      selected ? "inset-ring-tertiary" : "inset-ring-transparent group-[&:enabled:hover]/word-card:inset-ring-white/85 group-focus-visible/word-card:inset-ring-white/85",
-      faceColors[card.identity ?? "hidden"], revealMotion,
+      clueSelected ? "inset-ring-tertiary" : "inset-ring-transparent",
+      enabled && onConfirm && "group-hover/word-card:inset-ring-tertiary",
+      identityBackgrounds[card.identity ?? "neutral"], revealMotion,
     )}>
       <span>
-        <span aria-hidden="true" className="pointer-events-none absolute inset-1.5 rounded-[calc(var(--radius-panel)-0.375rem)] bg-black/12 sm:inset-2 sm:rounded-[calc(var(--radius-panel)-0.5rem)]" />
-        <span data-word-label data-long-word={card.word.length > 12 || undefined} className={cn(
-          bebasNeue.className,
-          "absolute inset-x-2 bottom-2 block min-w-0 rounded-sm bg-codenames-word-strip px-0.5 py-1.5 sm:inset-x-3 sm:bottom-3 sm:py-2",
-          "text-center text-[length:clamp(0.5625rem,calc(28cqi/var(--word-length)),2rem)] leading-[0.7] font-normal whitespace-nowrap text-white uppercase [[data-theme=light]_&]:text-black",
-        )}>{card.word}</span>
-        {showSignals && <CardSignals seats={card.signals} players={players} members={members} />}
+        {!card.revealed && <>
+          <span aria-hidden="true" className="pointer-events-none absolute inset-1.5 rounded-[calc(var(--radius-panel)-0.375rem)] bg-black/12 sm:inset-2 sm:rounded-[calc(var(--radius-panel)-0.5rem)]" />
+          <span data-word-label data-long-word={card.word.length > 12 || undefined} className={cn(
+            bebasNeue.className,
+            "absolute inset-x-2 bottom-2 block min-w-0 rounded-sm bg-codenames-word-strip px-0.5 py-1.5 sm:inset-x-3 sm:bottom-3 sm:py-2",
+            "text-center text-[length:clamp(0.5625rem,calc(28cqi/var(--word-length)),2rem)] leading-[0.7] font-normal whitespace-nowrap text-white uppercase [[data-theme=light]_&]:text-black",
+          )}>{card.word}</span>
+          <CardSignals seats={card.signals} players={players} members={members} />
+        </>}
       </span>
     </Card>
   </GameCard>
     {onConfirm && <Button type="button" size="icon-sm" aria-label={`Confirmar ${card.word}`} title={`Confirmar ${card.word}`}
       disabled={!enabled} onClick={onConfirm}
-      className="absolute top-1 right-1 z-10 size-[clamp(1.5rem,4cqi,2.25rem)] rounded-full sm:top-2 sm:right-2">
-      <Check aria-hidden="true" className="size-4" />
+      className="bg-tertiary absolute top-1 right-1 z-10 size-[clamp(1.5rem,4cqi,2.25rem)] rounded-full sm:top-2 sm:right-2">
+      <Hand aria-hidden="true" className="size-4" />
     </Button>}
   </div>;
 }

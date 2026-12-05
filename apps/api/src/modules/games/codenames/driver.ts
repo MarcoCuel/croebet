@@ -46,7 +46,7 @@ export const codenamesDriver: MatchDriver<GameView, GameEngineAction> = {
     return createBoard(words, setup.setup.map((person, seat) => ({ name: person.name, team: teams[seat] ?? null, master: masters[seat] })), masterSlots, undefined, guessSeconds);
   },
   parse: parseBoard,
-  project: state => projectBoard(state as State, null),
+  project: state => projectBoard(state as State, null, { includeSignals: false }),
   projectFor: (state, seat) => projectBoard(state as State, seat),
   membership: (state, seat, name) => changeBoardMember(state as State, seat, name),
   decision: () => null,

@@ -198,10 +198,10 @@ export function playBoard(state: State, seat: number, action: CodenamesAction, g
   return next;
 }
 
-export function projectBoard(state: State, seat: number | null): CodenamesView {
+export function projectBoard(state: State, seat: number | null, { includeSignals = true } = {}): CodenamesView {
   const viewer = seat === null ? null : state.players[seat];
   const master = !!viewer?.present && viewer.master;
-  const signals = viewer?.present && viewer.team === state.team && state.phase === "guess";
+  const signals = includeSignals && state.phase === "guess";
   return {
     game: state.game, round: state.round, team: state.team, phase: state.phase, masterSlots: state.masterSlots,
     winner: state.winner, remaining: state.remaining, clue: state.clue, guesses: state.guesses, limit: state.limit,

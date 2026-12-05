@@ -115,7 +115,11 @@ export async function checkContinuousRoom(pool) {
   const marked = (await sync(d)).board.state.cards;
   assert.equal(marked[cells[0]].signals.length, 2);
   assert.equal(marked[cells[1]].signals.length, 1);
-  assert.ok((await sync(host)).board.state.cards.every(card => !card.signals.length));
+  const spectator = (await sync(preselected)).board.state;
+  assert.equal(spectator.viewer, null);
+  assert.deepEqual(spectator.cards[cells[0]].signals, marked[cells[0]].signals);
+  assert.deepEqual(spectator.cards[cells[1]].signals, marked[cells[1]].signals);
+  assert.ok(spectator.cards.every(card => card.identity === null));
   const guesses = await Promise.allSettled([
     play(c, now, { type: "word-guess", turn: 1, guess: 0, cell: cells[0] }),
     play(d, now, { type: "word-guess", turn: 1, guess: 0, cell: cells[1] }),

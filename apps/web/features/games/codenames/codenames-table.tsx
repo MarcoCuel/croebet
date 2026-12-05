@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Infinity as InfinityIcon, LogOut } from "lucide-react";
+import { ArrowBigUp, Infinity as InfinityIcon, LogOut } from "lucide-react";
 import { clueQuantitySchema, codenamesClueSchema, type CodenamesAction, type CodenamesTeam, type CodenamesView, type MatchParticipant } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { Badge } from "@/components/ui/badge";
@@ -17,15 +17,13 @@ import type { GameTableProps } from "../game-module";
 import { GameTableLayout } from "../game-table-layout";
 import { playerProfile } from "../player-name";
 import { GameCard } from "../table-2d/components";
+import { identityBackgrounds } from "./colors";
+import { codenamesHistory } from "./history";
 import { teamLabels } from "./labels";
 import { bebasNeue } from "./typography";
 import { useLeaving } from "./use-leaving";
 import { WordCard } from "./word-card";
 
-const teamBackgrounds = {
-  secondary: "bg-secondary",
-  brand: "bg-codenames-red",
-};
 const centeredBoard = "mx-auto w-full max-w-(--game-table-center-width)";
 const maxClueQuantity = clueQuantitySchema.options[0].maxValue ?? 9;
 const clueLabel = "rounded-xl bg-contrast/6";
@@ -83,7 +81,7 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
   );
   const actionClass = "w-full bg-white text-black";
   const remaining = view?.remaining[team];
-  const rolePanelClass = cn("grid h-41 grid-rows-[auto_minmax(0,1fr)] gap-2 rounded-panel px-2 py-2.5 text-center", teamBackgrounds[team]);
+  const rolePanelClass = cn("grid h-41 grid-rows-[auto_minmax(0,1fr)] gap-2 rounded-panel px-2 py-2.5 text-center", identityBackgrounds[team]);
   const rosterClass = "grid content-center-safe overflow-y-auto overscroll-contain";
   return <GamePlayersPanel label={teamLabels[team]} className="overflow-visible [&>ul]:grid [&>ul]:gap-3 [&>ul]:space-y-0">
     <li>
@@ -105,7 +103,7 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
     </li>
     <li className="flex justify-center">
       <GameCard label={remaining === undefined ? "Palavras restantes após iniciar" : `${remaining} palavras restantes`}
-        className={cn("flex h-20 w-36 items-center justify-center rounded-xl px-2 text-white shadow-sm", teamBackgrounds[team])}>
+        className={cn("flex h-20 w-36 items-center justify-center rounded-xl px-2 text-white shadow-sm", identityBackgrounds[team])}>
         <span aria-hidden="true" className="absolute inset-2 -z-10 rounded-lg bg-black/16" />
         <strong aria-hidden="true" className="text-5xl leading-none font-extrabold tabular-nums">{remaining ?? "—"}</strong>
       </GameCard>
@@ -208,24 +206,18 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
   else if (viewer?.team) status = "A equipe adversária está escolhendo as palavras";
   else status = "Palpites em andamento";
 
-  const history = view.history.filter(event => event.kind === "clue").map(({ seat, clue }) => ({
-    player: playerProfile(room.participants, seat, view.players[seat]?.name ?? "Participante"),
-    message: <span className={cn(bebasNeue.className, "flex items-center gap-1.5 text-base leading-none font-normal sm:text-lg")}>
-      <span className="min-w-0 flex-1 rounded-md bg-contrast/8 px-2 py-0.5 text-center wrap-anywhere text-foreground uppercase">{clue.word}</span>
-      <span className="rounded-full bg-contrast/8 px-2 py-0.5 tabular-nums" aria-label="Associações">{clue.quantity === "unlimited" ? "∞" : clue.quantity}</span>
-    </span>,
-  }));
+  const history = codenamesHistory(view, room.participants);
   const roster = (team: CodenamesTeam) => <CodenamesTeamPanel team={team} view={view} members={room.participants} chooseTeam={chooseTeam} play={live ? act : undefined} busy={busy} />;
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>{room.development && <Badge>Desenvolvimento</Badge>}</>;
   const headerControls = <GameControls audio={audio} exit={exit}>{controls}</GameControls>;
   const displayTeam = view.winner ?? view.team;
   const showPass = guessing && !replayControls;
   return <div className="relative isolate">
-    <div className="pointer-events-none absolute inset-0 -z-10 overflow-clip mask-[linear-gradient(to_bottom,transparent,black_15%_75%,transparent)]" aria-hidden="true">
+    <div className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
       <div data-codenames-ambient={displayTeam} className={cn(
-        "absolute inset-x-[20%] top-[20%] h-[min(100dvh,60rem)] rounded-[50%] opacity-[0.6] blur-[clamp(2rem,10vw,10rem)]",
+        "absolute inset-x-[20%] top-[30%] h-[min(150dvh,60rem)] rounded-[50%] opacity-[0.5] blur-[clamp(2rem,10vw,10rem)]",
         "motion-safe:transition-[background-color] motion-safe:duration-420 motion-safe:ease-[ease]",
-        teamBackgrounds[displayTeam],
+        identityBackgrounds[displayTeam],
       )} />
     </div>
     <GameTableLayout centerWidth="66rem" fillViewport={!replayControls} topContent={<div className={cn(centeredBoard, "grid gap-2")}>
@@ -235,11 +227,12 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
       <div className={cn(centeredBoard, "@container/clue-bar flex min-w-0 flex-1 flex-col gap-3")} data-word-board>
         <div className="@container/codenames grid shrink-0 grow grid-cols-5 grid-rows-[repeat(5,minmax(clamp(3.75rem,7cqi,5rem),1fr))] gap-1.5 perspective-[850px] sm:gap-3" key={room.code} aria-label="Tabuleiro">
           {view.cards.map((card, index) => {
-            const marked = !!draftKey && draft.cells.includes(index);
-            const canMark = !!draftKey && (marked || draft.cells.length < maxClueQuantity);
+            const ownClueCard = !!draftKey && card.identity === viewer?.team && !card.revealed;
+            const marked = ownClueCard && draft.cells.includes(index);
+            const canMark = ownClueCard && (marked || draft.cells.length < maxClueQuantity);
             const signaled = viewerSeat !== undefined && card.signals.includes(viewerSeat);
             return <WordCard key={index} card={card} index={index} players={view.players} members={room.participants}
-              showSignals={!!view.viewer} enabled={!busy && !card.revealed && (guessing || canMark)} selected={marked || signaled}
+              enabled={!busy && !card.revealed && (guessing || canMark)} selected={marked || signaled} clueSelected={marked}
               onChoose={() => draftKey ? toggleClueCard(index) : act({ type: "word-signal", turn: view.round, cell: index })}
               onConfirm={guessing && !card.revealed ? () => act({ type: "word-guess", turn: view.round, guess: view.guesses, cell: index }) : undefined} />;
           })}
@@ -262,14 +255,14 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
             if (!parsed.success && input instanceof HTMLInputElement) { input.setCustomValidity(parsed.error.issues[0].message); input.reportValidity(); return; }
             if (parsed.success) act({ type: "word-clue", turn: view.round, clue: parsed.data });
           }}>
-            <Input aria-label="Pista" name="word" placeholder="Escreva uma pista" className="w-0 min-w-0 flex-1 text-center font-bold sm:text-xl" autoComplete="off" maxLength={24} required disabled={busy}
+            <Input aria-label="Pista" name="word" placeholder="SUA DICA" className="w-0 min-w-0 flex-1 text-center font-bold sm:text-xl" autoComplete="off" maxLength={24} required disabled={busy}
               onInput={event => event.currentTarget.setCustomValidity("")} />
             <Select aria-label="Associações" name="quantity" value={draft.quantity} disabled={busy} className="w-16 shrink-0"
               onChange={event => setDraft({ ...draft, quantity: event.currentTarget.value })}>
               {Array.from({ length: maxClueQuantity + 1 }, (_, index) => <option key={index}>{index}</option>)}
               <option value="unlimited">∞</option>
             </Select>
-            <Button type="submit" disabled={busy}>Enviar pista</Button>
+            <Button className="bg-tertiary" type="submit" disabled={busy}><ArrowBigUp></ArrowBigUp></Button>
           </form>}
         </GameActionBar>}
         </div>
