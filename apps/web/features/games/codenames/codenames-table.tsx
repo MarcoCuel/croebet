@@ -28,7 +28,7 @@ const teamPanelColors = {
 };
 const centeredBoard = "mx-auto w-full max-w-(--game-table-center-width)";
 const maxClueQuantity = clueQuantitySchema.options[0].maxValue ?? 9;
-const clueLabel = "rounded-xl bg-white text-black";
+const clueLabel = "rounded-xl bg-contrast/6";
 
 function WaitingForClue({ view, members }: { view: CodenamesView; members: MatchParticipant[] }) {
   const masters = view.players.flatMap((person, seat) =>
@@ -230,7 +230,7 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
     </div>
     <GameTableLayout centerWidth="66rem" fillViewport={!replayControls} topContent={<div className={cn(centeredBoard, "grid gap-2")}>
       <MatchHeader identity={identity} controls={headerControls}><div className="flex flex-wrap items-center gap-2">{identity}{headerControls}</div></MatchHeader>
-      <div role="status" className={cn(clueLabel, "mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-2 text-center text-sm leading-tight font-bold")}>{status}</div>
+      <div role="status" className={cn(clueLabel, "mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 p-4 text-center leading-tight font-bold")}>{status}</div>
     </div>} leftAside={roster("brand")} aside={roster("secondary")} history={history.length ? history : undefined}>
       <div className={cn(centeredBoard, "@container/clue-bar flex min-w-0 flex-1 flex-col gap-3")} data-word-board>
         <div className="@container/codenames grid shrink-0 grow grid-cols-5 grid-rows-[repeat(5,minmax(clamp(3.75rem,7cqi,5rem),1fr))] gap-1.5 perspective-[850px] sm:gap-3" key={room.code} aria-label="Tabuleiro">
