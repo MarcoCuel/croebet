@@ -38,7 +38,7 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
   const [replayCode, setReplayCode] = useState<string | null>(null);
-  const pending = useRef(false);
+  const pending = useRef({ room: false, decision: false });
   const connected = useRoomLive(code, snapshot?.data.room.version ?? 0, !!userId,
     sync => {
       if (!userId || sync.room.game !== "codenames") return;
@@ -66,14 +66,17 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
       cards: activeBoard.state.cards.map(card => ({ ...card, identity: card.revealed ? card.identity : null, signals: [] })) } }
     : activeBoard;
 
-  async function run(action: () => Promise<unknown>) {
-    if (pending.current) return;
-    pending.current = true;
-    setBusy(true);
+  async function run(action: () => Promise<unknown>, mode: "room" | "decision" | "signal" = "room") {
+    if (mode !== "signal" && pending.current[mode]) return;
+    if (mode !== "signal") pending.current[mode] = true;
+    if (mode === "room") setBusy(true);
     setError("");
     try { await action(); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível concluir a ação."); }
-    finally { pending.current = false; setBusy(false); }
+    finally {
+      if (mode !== "signal") pending.current[mode] = false;
+      if (mode === "room") setBusy(false);
+    }
   }
 
   const enter = () => room && void run(() => changeLobby(room.code, "join", crypto.randomUUID()));
@@ -100,7 +103,9 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
     matchAbandonSchema.parse({ commandId: crypto.randomUUID(), expectedVersion: room.version })));
   const play = async (action: GameAction) => {
     if (!activeBoard || !connected || !inRoom) return;
-    await run(() => sendGameCommand(activeBoard.code, { commandId: crypto.randomUUID(), expectedVersion: activeBoard.version, action }));
+    const mode = action.type === "word-signal" ? "signal"
+      : action.type === "word-guess" || action.type === "word-pass" ? "decision" : "room";
+    await run(() => sendGameCommand(activeBoard.code, { commandId: crypto.randomUUID(), expectedVersion: activeBoard.version, action }), mode);
   };
 
   const leaveLabel = inRoom ? "Sair da sala" : "Voltar às salas";

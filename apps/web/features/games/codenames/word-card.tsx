@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { Check, Fingerprint, X } from "lucide-react";
+import { Check } from "lucide-react";
 import type { CodenamesView, MatchParticipant } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -25,11 +25,11 @@ function CardSignals({ seats, players, members }: {
   members: MatchParticipant[];
 }) {
   const signals = useLeaving(seats.slice(0, 4));
-  return <span className="pointer-events-none absolute top-1.5 left-1.5 right-[clamp(2rem,5cqi,3rem)] flex items-center justify-start -space-x-1.5 self-center sm:-space-x-1"
+  return <span className="pointer-events-none absolute top-2 left-2 flex items-center -space-x-1.5 sm:top-3 sm:left-3 sm:-space-x-1"
     aria-label={seats.map(seat => players[seat]?.name).join(", ") || undefined}>
     {signals.map(({ key: seat, leaving }) =>
       <span className={cn("flex", leaving ? "motion-safe:animate-codenames-depart motion-reduce:hidden" : "motion-safe:animate-codenames-arrive")} key={seat} aria-hidden="true">
-        <ProfileAvatar profile={playerProfile(members, seat, players[seat]?.name ?? "Participante")} className="size-[clamp(0.82rem,2.8cqi,1.25rem)] ring-1 ring-background" />
+        <ProfileAvatar profile={playerProfile(members, seat, players[seat]?.name ?? "Participante")} className="size-[clamp(0.875rem,2.8cqi,1.375rem)]" />
       </span>)}
     {seats.length > 4 && <span className="rounded-full bg-surface px-1 text-[0.625rem]">+{seats.length - 4}</span>}
   </span>;
@@ -66,15 +66,11 @@ export function WordCard({ card, index, players, members, showSignals, enabled, 
     )}>
       <span>
         <span aria-hidden="true" className="pointer-events-none absolute inset-1.5 rounded-[calc(var(--radius-panel)-0.375rem)] bg-black/12 sm:inset-2 sm:rounded-[calc(var(--radius-panel)-0.5rem)]" />
-        <span className="pointer-events-none absolute inset-0 [container-type:size]">
-          <span data-word-label data-long-word={card.word.length > 12 || undefined} className={cn(
-            bebasNeue.className,
-            "absolute inset-x-2 bottom-2 block min-w-0 rounded-sm bg-white px-0.5 py-1.5 sm:inset-x-3 sm:bottom-3 sm:py-2",
-            "text-center text-[length:clamp(0.625rem,min(calc(160cqi/var(--word-length)),22cqi,29cqb),2.125rem)] leading-none font-normal wrap-anywhere whitespace-normal text-black uppercase",
-          )}>{card.word}</span>
-        </span>
-        {card.identity === "assassin" && <X aria-hidden="true" className="absolute top-1.5 right-1.5 size-3 text-white drop-shadow-sm" />}
-        {card.revealed && card.identity !== "assassin" && <Fingerprint aria-hidden="true" className="absolute top-1.5 right-1.5 hidden size-3 text-white/85 drop-shadow-sm sm:block" />}
+        <span data-word-label data-long-word={card.word.length > 12 || undefined} className={cn(
+          bebasNeue.className,
+          "absolute inset-x-2 bottom-2 block min-w-0 rounded-sm bg-white px-0.5 py-1.5 sm:inset-x-3 sm:bottom-3 sm:py-2",
+          "text-center text-[length:clamp(0.5625rem,calc(28cqi/var(--word-length)),2rem)] leading-[0.7] font-normal whitespace-nowrap text-black uppercase",
+        )}>{card.word}</span>
         {showSignals && <CardSignals seats={card.signals} players={players} members={members} />}
       </span>
     </Card>

@@ -83,6 +83,7 @@ let dixitMedia: { id: string; name: string; width: number; height: number; title
 let wordRoom: ReturnType<typeof lobbySchema.parse> | null = null;
 let wordBoard: ReturnType<typeof gameMatchSchema.parse> | null = null;
 let wordState: WordState | null = null;
+let wordSignalReceipts: (() => void)[] | null = null;
 let roomWatches: { code: string; afterVersion: number }[] = [];
 function respond(path: string, method: string, body: Record<string, unknown> = {}): { status: number; data: unknown } {
   const url=new URL(path,"http://fixture");
@@ -295,7 +296,9 @@ test.beforeAll(async () => {
         wordState = playBoard(wordState, 0, request.input.action, 1);
         wordBoard = gameMatchSchema.parse({ ...wordBoard, state: projectBoard(wordState, 0), version: wordBoard.version + 1,
           status: wordState.phase === "finished" ? "finished" : "playing" });
-        ack?.({ ok: true, data: { ok: true } });
+        const acknowledge = () => ack?.({ ok: true, data: { ok: true } });
+        if (request.input.action.type === "word-signal" && wordSignalReceipts) wordSignalReceipts.push(acknowledge);
+        else acknowledge();
         socket.emit("room", { room: wordRoom, board: wordBoard, frames: [], reset: true });
       }
       else if(request.type==="command"){gameCommands.push(request.input.action);ack?.({ok:true,data:{ok:true}});}
@@ -350,6 +353,7 @@ test.beforeEach(async ({ page, context }) => {
   dixitMedia = [];
   archivedReplay = null;
   wordRoom = null; wordBoard = null; wordState = null;
+  wordSignalReceipts = null;
   loveRoom = null;createRequest=undefined;roomWatches=[];gameCommands=[];personalMatches={items:[]};
   game = { id, seo: seoFieldsSchema.parse({}), slug: "flip7", name: "Flip 7", description: "", enabled: true, imageUrl: null, version: 1 }; failure = false; upcoming = null; sessionRole = "admin";
   await context.addCookies([{ name: "croebet-session", value: "games-test", url: "http://127.0.0.1:3100" }]);
@@ -4541,6 +4545,9 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   await expect(page.getByRole("button", { name: /^Confirmar / })).toHaveCount(0);
   const before = await bar.boundingBox();
   const firstFace = wordCards.first().locator("[data-slot=card]");
+  const assassinFace = wordCards.and(page.locator('[data-identity="assassin"]')).locator("[data-slot=card]");
+  await expect(assassinFace).toBeVisible();
+  await expect(assassinFace.locator("svg")).toHaveCount(0);
   await expect(firstFace).toHaveCSS("box-shadow", /\b(?:6|8)px inset\b/);
   if (!isMobile) {
     const restingShadow = await firstFace.evaluate(element => getComputedStyle(element).boxShadow);
@@ -4709,14 +4716,24 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await expect(historyEntries.first().getByLabel("Associações")).toHaveText("2");
   await expect(page.getByRole("button", { name: "Passar a vez" })).toBeDisabled();
   const initialCard = await board.getByRole("button", { name: ownWord, exact: true }).locator("..").boundingBox();
+  const anotherWord = wordState.cards.find(card => card.word !== ownWord)!.word;
+  const anotherCard = board.getByRole("button", { name: anotherWord, exact: true });
+  wordSignalReceipts = [];
   await board.getByRole("button", { name: ownWord, exact: true }).click();
+  await expect(board.locator("[data-word-card]:enabled")).toHaveCount(25);
+  await anotherCard.click();
+  await expect(anotherCard).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => wordSignalReceipts?.length).toBe(2);
   await expect(board.locator('[data-revealed="true"]')).toHaveCount(0);
   const marked = board.getByRole("button", { name: ownWord, exact: true });
   await expect(marked).toHaveAttribute("aria-pressed", "true");
-  await expect(marked.locator("[data-slot=card] [data-slot=avatar]")).toBeVisible();
+  const signal = marked.locator("[data-slot=card] [data-slot=avatar]");
+  await expect(signal).toBeVisible();
+  await expect(signal).toHaveCSS("box-shadow", "none");
   await marked.evaluate(async element => { await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)); });
-  const signalBox = await marked.locator("[data-slot=avatar]").boundingBox();
+  const signalBox = await signal.boundingBox();
   const labelBox = await wordLabel.boundingBox();
+  expect(Math.abs(signalBox!.x - labelBox!.x)).toBeLessThanOrEqual(1);
   expect(signalBox!.y + signalBox!.height).toBeLessThan(labelBox!.y);
   const confirmation = page.getByRole("button", { name: `Confirmar ${ownWord}` });
   const confirmBox = await confirmation.boundingBox();
@@ -4724,6 +4741,9 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   expect(confirmBox!.x).toBeGreaterThan(signalBox!.x);
   await confirmation.click();
   await expect(board.locator('[data-revealed="true"]')).toHaveCount(1);
+  for (const receipt of wordSignalReceipts) receipt();
+  wordSignalReceipts = null;
+  await expect(anotherCard).toHaveAttribute("aria-pressed", "true");
   await expect(historyEntries).toHaveCount(1);
   const revealed = board.getByRole("button", { name: `${ownWord} · Equipe Azul` });
   await expect(revealed).toBeVisible();
@@ -4731,6 +4751,7 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   expect(revealedBox!.height).toBe(initialCard!.height);
   expect(revealedBox!.width).toBe(initialCard!.width);
   const revealedFace = revealed.locator("[data-slot=card]");
+  await expect(revealedFace.locator("svg")).toHaveCount(0);
   await expect(revealedFace).toHaveCSS("animation-duration", "0.42s");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(revealedFace).toHaveCSS("animation-name", "none");

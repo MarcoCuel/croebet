@@ -107,8 +107,14 @@ export async function checkContinuousRoom(pool) {
   const now = (await sync(other)).board;
   const cells = now.state.cards.flatMap((card, cell) => card.identity === team ? [cell] : []);
   await assert.rejects(play(master, now, { type: "word-guess", turn: 1, guess: 0, cell: cells[0] }), { code: "NOT_YOUR_TURN" });
-  await play(c, now, { type: "word-signal", turn: 1, cell: cells[0] });
-  assert.equal((await sync(d)).board.state.cards[cells[0]].signals.length, 1);
+  await Promise.all([
+    play(c, now, { type: "word-signal", turn: 1, cell: cells[0] }),
+    play(c, now, { type: "word-signal", turn: 1, cell: cells[1] }),
+    play(d, now, { type: "word-signal", turn: 1, cell: cells[0] }),
+  ]);
+  const marked = (await sync(d)).board.state.cards;
+  assert.equal(marked[cells[0]].signals.length, 2);
+  assert.equal(marked[cells[1]].signals.length, 1);
   assert.ok((await sync(host)).board.state.cards.every(card => !card.signals.length));
   const guesses = await Promise.allSettled([
     play(c, now, { type: "word-guess", turn: 1, guess: 0, cell: cells[0] }),
@@ -117,6 +123,8 @@ export async function checkContinuousRoom(pool) {
   assert.equal(guesses.filter(item => item.status === "fulfilled").length, 1);
   const current = (await sync(other)).board;
   assert.equal(current.state.cards.filter(card => card.revealed).length, 1);
+  assert.equal(current.state.cards[cells[0]].signals.length, current.state.cards[cells[0]].revealed ? 0 : 2);
+  assert.equal(current.state.cards[cells[1]].signals.length, current.state.cards[cells[1]].revealed ? 0 : 1);
   await play(c, current, { type: "word-guess", turn: 1, guess: 1, cell: current.state.cards.findIndex(card => card.identity === "assassin") });
   const ended = (await sync(host)).board;
   assert.equal(ended.status, "finished");

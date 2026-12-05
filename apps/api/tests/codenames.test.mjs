@@ -172,3 +172,32 @@ test("sinal transitório só aparece na equipe ativa e o cliente não pode forja
   assert.equal(authorizeBoard(next, 1, { game, type: "word-signal", turn: 2, cell: 3 }), false);
   assert.equal(gameCommandSchema.safeParse({ commandId: crypto.randomUUID(), expectedVersion: 2, action: { game, type: "word-master", claim: true, seat: 0 } }).success, false);
 });
+
+test("marcações coexistem por carta e sobrevivem à revelação de outra palavra", () => {
+  let state = clue(setup(), "unlimited");
+  const cell = indexOf(state, state.team);
+  const another = state.cards.findIndex((card, index) => card.identity === state.team && index !== cell);
+  const third = state.cards.findIndex((_, index) => index !== cell && index !== another);
+  const legacy = structuredClone(state);
+  delete legacy.players[1].signals;
+  legacy.players[1].signal = cell;
+  state = parseBoard(legacy);
+  const agent = changeBoardMember(state, 3, "Novata");
+  state = play(agent, 3, { type: "word-team", team: state.team });
+  const signal = (seat, index) => { state = play(state, seat, { type: "word-signal", turn: 1, cell: index }); };
+  const signals = index => projectBoard(state, 1).cards[index].signals;
+  signal(1, another);
+  signal(1, third);
+  signal(3, another);
+  assert.deepEqual(signals(cell), [1]);
+  assert.deepEqual(signals(another), [1, 3]);
+  signal(1, another);
+  assert.deepEqual(signals(another), [3]);
+  assert.deepEqual(signals(third), [1]);
+  state = guess(state, cell);
+  assert.deepEqual(signals(cell), []);
+  assert.deepEqual(signals(another), [3]);
+  assert.deepEqual(signals(third), [1]);
+  state = play(state, 1, { type: "word-pass", turn: 1, guess: 1 });
+  assert.ok(state.players.every(person => person.signals.length === 0));
+});

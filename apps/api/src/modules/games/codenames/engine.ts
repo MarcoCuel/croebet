@@ -8,7 +8,16 @@ import {
 } from "@croebet/shared";
 import { shuffleItems } from "../cards.ts";
 
-const playerSchema = codenamesPlayerSchema.extend({ exposed: z.boolean(), grantedAt: z.number().int().nullable(), signal: z.number().int().min(0).max(24).nullable() });
+const cellIndex = z.number().int().min(0).max(24);
+const playerSchema = codenamesPlayerSchema.extend({
+  exposed: z.boolean(),
+  grantedAt: z.number().int().nullable(),
+  signal: cellIndex.nullable().optional(),
+  signals: z.array(cellIndex).max(25).optional(),
+}).transform(({ signal, signals, ...person }) => ({
+  ...person,
+  signals: signals ?? (signal == null ? [] : [signal]),
+}));
 const stateSchema = codenamesViewSchema.omit({ cards: true, players: true, viewer: true }).extend({
   players: z.array(playerSchema),
   cards: z.array(z.object({ word: communityWordSchema, identity: codenamesIdentitySchema, revealed: z.boolean() }).strict()).length(25),
@@ -35,7 +44,7 @@ const stateSchema = codenamesViewSchema.omit({ cards: true, players: true, viewe
 export type State = z.infer<typeof stateSchema>;
 export const parseBoard = (state: unknown) => stateSchema.parse(state);
 const player = (name: string, team: CodenamesTeam | null = null): State["players"][number] =>
-  ({ name, present: true, team, master: false, exposed: false, grantedAt: null, signal: null });
+  ({ name, present: true, team, master: false, exposed: false, grantedAt: null, signals: [] });
 export const otherTeam = (team: CodenamesTeam): CodenamesTeam => team === "brand" ? "secondary" : "brand";
 const addEvents = (state: State, ...events: CodenamesEvent[]) => { state.history = [...events.reverse(), ...state.history].slice(0, 100); };
 
@@ -68,7 +77,7 @@ function dropMaster(state: State, seat: number) {
   if (person.master) addEvents(state, { kind: "master", seat, claim: false });
   person.master = false;
   person.grantedAt = null;
-  person.signal = null;
+  person.signals = [];
 }
 export function changeBoardMember(state: State, seat: number, name: string | null): State {
   const next = structuredClone(state);
@@ -117,7 +126,7 @@ function nextTurn(state: State) {
   state.guesses = 0;
   state.limit = null;
   state.guessDeadline = null;
-  for (const person of state.players) person.signal = null;
+  for (const person of state.players) person.signals = [];
   addEvents(state, { kind: "turn", team: state.team });
 }
 
@@ -138,7 +147,7 @@ export function playBoard(state: State, seat: number, action: CodenamesAction, g
   const person = next.players[seat];
   switch (action.type) {
     case "word-team":
-      person.signal = null;
+      person.signals = [];
       person.team = action.team;
       addEvents(next, { kind: "team", seat, team: action.team });
       break;
@@ -146,7 +155,7 @@ export function playBoard(state: State, seat: number, action: CodenamesAction, g
       person.master = true;
       person.exposed = true;
       person.grantedAt = grantedAt;
-      person.signal = null;
+      person.signals = [];
       addEvents(next, { kind: "master", seat, claim: true });
       break;
     case "word-clue": {
@@ -159,7 +168,9 @@ export function playBoard(state: State, seat: number, action: CodenamesAction, g
       break;
     }
     case "word-signal":
-      person.signal = person.signal === action.cell ? null : action.cell;
+      person.signals = person.signals.includes(action.cell)
+        ? person.signals.filter(cell => cell !== action.cell)
+        : [...person.signals, action.cell];
       break;
     case "word-pass":
       nextTurn(next);
@@ -168,7 +179,7 @@ export function playBoard(state: State, seat: number, action: CodenamesAction, g
       const card = next.cards[action.cell];
       card.revealed = true;
       next.guesses++;
-      for (const candidate of next.players) if (candidate.signal === action.cell) candidate.signal = null;
+      for (const candidate of next.players) candidate.signals = candidate.signals.filter(cell => cell !== action.cell);
       addEvents(next, { kind: "reveal", seat, word: card.word, identity: card.identity, team: next.team });
       if (card.identity === "brand" || card.identity === "secondary") {
         next.remaining[card.identity]--;
@@ -178,7 +189,7 @@ export function playBoard(state: State, seat: number, action: CodenamesAction, g
       if (next.winner) {
         next.phase = "finished";
         next.guessDeadline = null;
-        for (const candidate of next.players) candidate.signal = null;
+        for (const candidate of next.players) candidate.signals = [];
         addEvents(next, { kind: "win", team: next.winner });
       } else if (card.identity !== next.team || next.guesses === next.limit) nextTurn(next);
       break;
@@ -201,7 +212,7 @@ export function projectBoard(state: State, seat: number | null): CodenamesView {
     cards: state.cards.map((card, index) => ({
       word: card.word, revealed: card.revealed,
       identity: master || card.revealed || state.phase === "finished" ? card.identity : null,
-      signals: signals ? state.players.flatMap((person, indexSeat) => person.signal === index ? [indexSeat] : []) : [],
+      signals: signals ? state.players.flatMap((person, indexSeat) => person.signals.includes(index) ? [indexSeat] : []) : [],
     })),
   };
 }

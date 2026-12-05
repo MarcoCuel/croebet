@@ -183,7 +183,8 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
     return { ...current, cells, quantity: String(cells.length) };
   });
   const guessing = active && !view.viewer?.exposed && view.phase === "guess";
-  const selected = view.viewer ? view.cards.findIndex(card => card.signals.includes(view.viewer!.seat)) : -1;
+  const viewerSeat = view.viewer?.seat;
+  const hasSignals = viewerSeat !== undefined && view.cards.some(card => card.signals.includes(viewerSeat));
   const turns = useRef({ revealed: 0, ready: false, code: "" });
   const revealed = view.cards.filter(card => card.revealed).length;
   useEffect(() => {
@@ -202,7 +203,7 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
   if (view.winner) status = `${teamLabels[view.winner]} venceu a rodada`;
   else if (clue) status = "Envie uma pista para sua equipe";
   else if (view.phase === "clue") status = <WaitingForClue view={view} members={room.participants} />;
-  else if (guessing) status = selected >= 0 ? "Confirme sua escolha" : "Selecione as palavras relacionadas à pista";
+  else if (guessing) status = hasSignals ? "Confirme sua escolha" : "Selecione as palavras relacionadas à pista";
   else if (active) status = "Sua equipe está escolhendo as palavras";
   else if (viewer?.team) status = "A equipe adversária está escolhendo as palavras";
   else status = "Palpites em andamento";
@@ -222,7 +223,7 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
   return <div className="relative isolate">
     <div className="pointer-events-none absolute inset-0 -z-10 overflow-clip mask-[linear-gradient(to_bottom,transparent,black_15%_75%,transparent)]" aria-hidden="true">
       <div data-codenames-ambient={displayTeam} className={cn(
-        "absolute inset-x-[8%] top-4 h-[min(70dvh,42rem)] rounded-[50%] opacity-[0.19] blur-[clamp(3rem,10vw,10rem)]",
+        "absolute inset-x-[20%] top-[20%] h-[min(100dvh,60rem)] rounded-[50%] opacity-[0.6] blur-[clamp(2rem,10vw,10rem)]",
         "motion-safe:transition-[background-color] motion-safe:duration-420 motion-safe:ease-[ease]",
         displayTeam === "brand" ? "bg-brand" : "bg-secondary",
       )} />
@@ -236,8 +237,9 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
           {view.cards.map((card, index) => {
             const marked = !!draftKey && draft.cells.includes(index);
             const canMark = !!draftKey && (marked || draft.cells.length < maxClueQuantity);
+            const signaled = viewerSeat !== undefined && card.signals.includes(viewerSeat);
             return <WordCard key={index} card={card} index={index} players={view.players} members={room.participants}
-              showSignals={!!view.viewer} enabled={!busy && !card.revealed && (guessing || canMark)} selected={marked || index === selected}
+              showSignals={!!view.viewer} enabled={!busy && !card.revealed && (guessing || canMark)} selected={marked || signaled}
               onChoose={() => draftKey ? toggleClueCard(index) : act({ type: "word-signal", turn: view.round, cell: index })}
               onConfirm={guessing && !card.revealed ? () => act({ type: "word-guess", turn: view.round, guess: view.guesses, cell: index }) : undefined} />;
           })}
