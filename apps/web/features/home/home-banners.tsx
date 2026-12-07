@@ -5,8 +5,8 @@ import { useEffect, useState, type ComponentProps } from "react";
 import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/shared/heading";
-import { CroinBanner } from "@/three/scenes/croin-banner";
 import { cn } from "@/lib/utils";
+import Image from "next/image";
 
 function Banner({ className, ...props }: ComponentProps<"div">) {
   return (
@@ -59,15 +59,55 @@ export function HomeBanners() {
           </Button>
         )}
       </Banner>
-      <Banner className="bg-radial-[circle_at_center_left] from-secondary to-surface">
-        <CroinBanner className="absolute -top-10 -right-24 -z-10 flex w-[80%] items-center justify-center xl:w-[60%]" />
-        <Heading variant="banner" className="text-white">
+      <Banner className="bg-radial-[circle_at_center_left] from-surface from-45% to-quaternary">
+        <Image src="/croinszinha.png" alt="" width={1754} height={897} unoptimized sizes="800px" className="absolute bottom-0 -right-4 -z-10 flex w-[80%] items-center justify-center xl:w-[70%]" />
+        <Heading variant="banner" className="text-foreground">
           Pegue seu <br />bônus diário
         </Heading>
-        {countdown}
-        <Button className="mt-5 bg-white/30" onClick={username && (!daily || !economy) ? refreshWallet : claimDaily} disabled={coolingDown} loading={claimingDaily}>
-          {coolingDown ? "Só amanhã" : username && (!daily || !economy) ? "Tentar novamente" : "Resgatar"}
-        </Button>
+
+        {daily && (
+          coolingDown ? (
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium text-muted">
+                Próximo bônus em
+              </span>
+
+              <div className="flex items-center gap-2" role="timer">
+                {countdown.split(":").map((value, index) => (
+                  <div key={index} className="flex items-center gap-2">
+                    {index > 0 && (
+                      <span className="text-xl text-muted">:</span>
+                    )}
+
+                    <div className="flex min-w-16 flex-col items-center rounded-xl bg-contrast/6 p-2">
+                      <span className="text-3xl font-semibold leading-none tracking-tight text-foreground tabular-nums">
+                        {value}
+                      </span>
+
+                      <span className="mt-2 text-xs font-medium uppercase tracking-wider text-muted">
+                        {["Horas", "Min", "Seg"][index]}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center mb-auto text-sm font-medium text-secondary">
+              Seu bônus diário está disponível!
+            </div>
+          )
+        )}
+
+        {!coolingDown && (
+          <Button
+            className="mt-4 bg-secondary"
+            onClick={username && (!daily || !economy) ? refreshWallet : claimDaily}
+            loading={claimingDaily}
+          >
+            {username && (!daily || !economy) ? "Tentar novamente" : "Resgatar"}
+          </Button>
+        )}
       </Banner>
     </section>
   );
