@@ -3,14 +3,15 @@ import { Bot } from "lucide-react";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
 import { PlayerTargetButton, type PlayerTargetSelection } from "./player-target-picker";
+import { Card } from "@/components/ui/card";
 
 export function GamePlayersPanel({ children, header, footer, className, label = "Jogadores da mesa", role }: { children: ReactNode; header?: ReactNode; footer?: ReactNode; className?: string; label?: string; role?: "group" }) {
-  return <section aria-label={label} role={role}
-    className={cn("min-w-0 shrink-0 overflow-y-auto overscroll-contain rounded-panel", className)} data-lenis-prevent>
+  return <Card aria-label={label} role={role}
+    className={cn("min-w-0 shrink-0 overflow-y-auto overscroll-contain p-2", className)} data-lenis-prevent>
     {header}
     <ul className="min-w-0 space-y-1">{children}</ul>
     {footer}
-  </section>;
+  </Card>;
 }
 
 export function GamePlayerRow({ profile, seat, current, inactive, compact, bot, avatarBadge, detail, summary, footer, targeting }: {
