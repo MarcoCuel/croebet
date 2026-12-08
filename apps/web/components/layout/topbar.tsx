@@ -246,21 +246,21 @@ export function Topbar({
           </div>
 
           <div className="topbar-actions flex shrink-0 items-center justify-self-end gap-2 md:col-start-3">
+            <Suspense>
+              <ActiveMatchesMenu />
+            </Suspense>
+
+            <div className="hidden md:contents">
+              <DailyBonusButton />
+            </div>
+
             <MatchNavbarControls />
 
             <div className="hidden lg:contents">
               <GeneralChat />
             </div>
 
-            <Suspense>
-              <ActiveMatchesMenu />
-            </Suspense>
-
             <AccountMenu name={username} />
-
-            <div className="hidden md:contents">
-              <DailyBonusButton />
-            </div>
           </div>
         </>
       ) : (

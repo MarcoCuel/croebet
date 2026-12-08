@@ -6,7 +6,6 @@ import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/shared/heading";
 import { cn } from "@/lib/utils";
-import Image from "next/image";
 
 function Banner({ className, ...props }: ComponentProps<"div">) {
   return (
@@ -39,7 +38,7 @@ export function HomeBanners() {
       className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]"
       aria-label="Destaques da Croebet"
     >
-      <Banner className="bg-brand">
+      <Banner className="bg-brand inset-shadow-[0_0_4rem_0] inset-shadow-white/30">
         <Heading asChild variant="banner">
           <h1 className="text-white">
             Jogue na
@@ -59,16 +58,15 @@ export function HomeBanners() {
           </Button>
         )}
       </Banner>
-      <Banner className="bg-radial-[circle_at_center_left] from-surface from-45% to-quaternary">
-        <Image src="/croinszinha.png" alt="" width={1754} height={897} unoptimized sizes="800px" className="absolute bottom-0 -right-4 -z-10 flex w-[80%] items-center justify-center xl:w-[70%]" />
+      <Banner className="text-center bg-radial-[circle_at_center_bottom] from-quaternary to-surface justify-center items-center inset-shadow-[0_0_4rem_0] inset-shadow-quaternary/50">
         <Heading variant="banner" className="text-foreground">
-          Pegue seu <br />bônus diário
+          Resgate seu <br />bônus diário
         </Heading>
 
         {daily && (
           coolingDown ? (
             <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium text-muted">
+              <span className="text-sm font-medium opacity-80">
                 Próximo bônus em
               </span>
 
@@ -76,15 +74,15 @@ export function HomeBanners() {
                 {countdown.split(":").map((value, index) => (
                   <div key={index} className="flex items-center gap-2">
                     {index > 0 && (
-                      <span className="text-xl text-muted">:</span>
+                      <span className="text-xl opacity-50">:</span>
                     )}
 
-                    <div className="flex min-w-16 flex-col items-center rounded-xl bg-contrast/6 p-2">
-                      <span className="text-3xl font-semibold leading-none tracking-tight text-foreground tabular-nums">
+                    <div className="flex min-w-16 flex-col items-center rounded-xl bg-contrast/12 py-2 px-4">
+                      <span className="text-3xl font-semibold leading-none tracking-tight tabular-nums">
                         {value}
                       </span>
 
-                      <span className="mt-2 text-xs font-medium uppercase tracking-wider text-muted">
+                      <span className="mt-2 text-xs font-medium uppercase tracking-wider opacity-60">
                         {["Horas", "Min", "Seg"][index]}
                       </span>
                     </div>
@@ -93,7 +91,7 @@ export function HomeBanners() {
               </div>
             </div>
           ) : (
-            <div className="flex items-center mb-auto text-sm font-medium text-secondary">
+            <div className="flex items-center -order-1 text-sm font-medium text-foreground/50">
               Seu bônus diário está disponível!
             </div>
           )
@@ -101,7 +99,7 @@ export function HomeBanners() {
 
         {!coolingDown && (
           <Button
-            className="mt-4 bg-secondary"
+            className="bg-white/20"
             onClick={username && (!daily || !economy) ? refreshWallet : claimDaily}
             loading={claimingDaily}
           >
