@@ -105,7 +105,7 @@ export function HomeBanners() {
 
         {!coolingDown && (
           <Button
-            className="bg-white/20"
+            className="bg-quaternary"
             onClick={username && (!daily || !economy) ? refreshWallet : claimDaily}
             loading={claimingDaily}
           >
