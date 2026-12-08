@@ -13,7 +13,7 @@ function Banner({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "relative isolate flex min-h-52 flex-col items-start justify-between gap-4 overflow-hidden rounded-panel p-banner @container sm:min-h-56 lg:min-h-banner-height",
+        "relative isolate flex min-h-74 flex-col items-start justify-between gap-4 overflow-hidden rounded-panel p-6",
         className,
       )}
       {...props}
@@ -37,7 +37,7 @@ export function HomeBanners() {
     .map(value => String(value).padStart(2, "0")).join(":");
   return (
     <section
-      className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]"
+      className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]"
       aria-label="Destaques da Croebet"
     >
       <Banner className="bg-brand inset-shadow-[0_0_4rem_0] inset-shadow-white/30">
