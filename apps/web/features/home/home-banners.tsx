@@ -40,7 +40,7 @@ export function HomeBanners() {
       aria-label="Destaques da Croebet"
     >
       <Banner className="bg-brand inset-shadow-[0_0_4rem_0] inset-shadow-white/30">
-        <CroinBanner className="w-[60%] h-full absolute right-0 top-0 -z-1" />
+        <CroinBanner className="w-[80%] h-full absolute -right-20 top-0 -z-1" />
         <Heading asChild variant="banner">
           <h1 className="text-white">
             Jogue na
