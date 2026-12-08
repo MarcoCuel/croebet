@@ -6,6 +6,7 @@ import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/shared/heading";
 import { cn } from "@/lib/utils";
+import { CroinBanner } from "@/three/scenes/croin-banner";
 
 function Banner({ className, ...props }: ComponentProps<"div">) {
   return (
@@ -35,10 +36,11 @@ export function HomeBanners() {
     .map(value => String(value).padStart(2, "0")).join(":");
   return (
     <section
-      className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]"
+      className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]"
       aria-label="Destaques da Croebet"
     >
       <Banner className="bg-brand inset-shadow-[0_0_4rem_0] inset-shadow-white/30">
+        <CroinBanner className="w-[60%] h-full absolute right-0 top-0 -z-1" />
         <Heading asChild variant="banner">
           <h1 className="text-white">
             Jogue na
@@ -58,7 +60,7 @@ export function HomeBanners() {
           </Button>
         )}
       </Banner>
-      <Banner className="text-center bg-radial-[circle_at_center_bottom] from-quaternary to-surface justify-center items-center inset-shadow-[0_0_4rem_0] inset-shadow-quaternary/50">
+      <Banner className="text-center bg-radial-[circle_at_center_bottom] from-quaternary to-surface justify-between items-center inset-shadow-[0_0_4rem_0] inset-shadow-quaternary/50">
         <Heading variant="banner" className="text-foreground">
           Resgate seu <br />bônus diário
         </Heading>
