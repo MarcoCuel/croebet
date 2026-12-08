@@ -15,9 +15,9 @@ import { cn } from "@/lib/utils";
 export const rankingTitles = { wins: "Mais vitoriosos", richest: "Mais ricos", losers: "Maiores perdedores" } as const;
 type GlobalRankingCategory = keyof typeof rankingTitles;
 const empty = {
-  wins: ["O trono está vago.", "Todo mundo tem potencial. Falta alguém ganhar uma partida."],
-  richest: ["A elite financeira ainda não chegou.", "Por enquanto, o patrimônio da comunidade é a amizade."],
-  losers: ["Ninguém perdeu ainda. Suspeito.", "Por enquanto, todo mundo pode dizer que sabe o que está fazendo."],
+  wins: ["Niguém ganhou ainda", "Isso é uma loucura!"],
+  richest: ["Não existe gente", "também não sei como isso é possível"],
+  losers: ["Ninguém perdeu ainda", "Muuuito suspeito!"],
 };
 const format = new Intl.NumberFormat("pt-BR");
 function Amount({ item, category }: { item: Ranking["items"][number]; category: GlobalRankingCategory }) {
