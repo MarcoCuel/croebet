@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/shared/heading";
 import { cn } from "@/lib/utils";
 import { CroinBanner } from "@/three/scenes/croin-banner";
+import CrystalBallBannerScene from "@/three/scenes/crystal-ball-banner-scene";
 
 function Banner({ className, ...props }: ComponentProps<"div">) {
   return (
@@ -60,7 +61,10 @@ export function HomeBanners() {
           </Button>
         )}
       </Banner>
-      <Banner className="text-center bg-radial-[circle_at_center_bottom] from-quaternary to-surface justify-between items-center inset-shadow-[0_0_4rem_0] inset-shadow-quaternary/50">
+      <Banner className="bg-radial-[circle_at_center_right] from-quaternary to-surface justify-between inset-shadow-[0_0_4rem_0] inset-shadow-quaternary/50">
+        <div className="pointer-events-none absolute -bottom-16 left-[50%] w-[22rem] h-[25rem] -z-1">
+          <CrystalBallBannerScene />
+        </div>
         <Heading variant="banner" className="text-foreground">
           Resgate seu <br />bônus diário
         </Heading>
@@ -79,7 +83,7 @@ export function HomeBanners() {
                       <span className="text-xl opacity-50">:</span>
                     )}
 
-                    <div className="flex min-w-16 flex-col items-center rounded-xl bg-contrast/12 py-2 px-4">
+                    <div className="flex min-w-16 flex-col items-center rounded-xl bg-contrast/6 py-4 px-6 backdrop-blur-3xl">
                       <span className="text-3xl font-semibold leading-none tracking-tight tabular-nums">
                         {value}
                       </span>
