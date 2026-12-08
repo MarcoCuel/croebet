@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Maximize2, MessageCircle, MoreHorizontal, X } from "lucide-react";
+import { MessageCircle, MoreHorizontal, RotateCcwSquare, X } from "lucide-react";
 import { toast } from "sonner";
 import type { ChatMessage } from "@croebet/shared";
 import { cn } from "@/lib/utils";
@@ -174,7 +174,7 @@ function ChatPanel({ page = false }: { page?: boolean }) {
       <div className="flex shrink-0 items-center gap-1 border-b border-contrast/6 p-2 pl-4">
         {!page && <h2 ref={heading} tabIndex={-1} id="general-chat-title" className="mr-auto text-sm font-semibold outline-none">Chat geral</h2>}
         {open && <OnlineUsersAvatars onNavigate={page ? undefined : close} />}
-        {!page && <div className="flex items-center gap-1"><Button asChild variant="ghost" size="icon"><Link href="/chat" aria-label="Expandir chat" onClick={() => changeOpen(false)}><Maximize2 className="size-6" aria-hidden="true" /></Link></Button><Button variant="ghost" size="icon" onClick={close} aria-label="Fechar chat"><X className="size-6" aria-hidden="true" /></Button></div>}
+        {!page && <div className="flex items-center gap-1"><Button asChild variant="ghost" size="icon"><Link href="/chat" aria-label="Expandir chat" onClick={() => changeOpen(false)}><RotateCcwSquare className="size-6" aria-hidden="true" /></Link></Button><Button variant="ghost" size="icon" onClick={close} aria-label="Fechar chat"><X className="size-6" aria-hidden="true" /></Button></div>}
       </div>
       <div ref={list} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-2" data-lenis-prevent aria-label="Mensagens do chat">
         {chat.hasMore && <Button variant="ghost" size="sm" className="mb-3 w-full" loading={loadingOlder} onClick={()=>void older()}>Carregar anteriores</Button>}
