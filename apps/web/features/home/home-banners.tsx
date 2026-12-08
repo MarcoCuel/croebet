@@ -97,7 +97,7 @@ export function HomeBanners() {
               </div>
             </div>
           ) : (
-            <div className="flex items-center -order-1 text-sm font-medium text-foreground/50">
+            <div className="flex items-center text-sm font-medium">
               Seu bônus diário está disponível!
             </div>
           )
