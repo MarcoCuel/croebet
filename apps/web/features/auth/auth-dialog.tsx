@@ -58,9 +58,9 @@ export function AuthDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus}>
-        <DialogTitle>
-          {isRegistering ? "Criar conta" : "Entrar na Croebet"}
+      <DialogContent aria-describedby={undefined} onCloseAutoFocus={onCloseAutoFocus} className={isRegistering ? "" : "inset-shadow-[0_0_1rem_0] inset-shadow-brand/50"}>
+        <DialogTitle className="text-center text-2xl p-4 max-w-70 mx-auto">
+          {isRegistering ? "Entre na comunidade e divirta-se!" : "Bem-vinde de volta. Entre para continuar."}
         </DialogTitle>
         <AuthForm
           key={isRegistering ? "register" : "login"}
@@ -69,14 +69,16 @@ export function AuthDialog({
           pending={pending}
           setPending={setPending}
         />
-        <Button
-          disabled={pending}
-          variant="secondary"
-          className="mt-3 w-full"
-          onClick={() => setIsRegistering(!isRegistering)}
-        >
-          {isRegistering ? "Entrar" : "Cadastre-se"}
-        </Button>
+        <div className="mt-8 flex items-center justify-center gap-2 text-center text-sm">
+          {isRegistering ? "Já tem uma conta?" : "Novo por aqui?"}
+          <Button
+            disabled={pending}
+            variant="secondary"
+            onClick={() => setIsRegistering(!isRegistering)}
+          >
+            {isRegistering ? "Entrar" : "Cadastre-se"}
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -204,7 +206,7 @@ function AuthForm({
   }
 
   return (
-    <form ref={formRef} className="mt-5 grid gap-4" noValidate onSubmit={submit}>
+    <form ref={formRef} className="mt-4 max-w-72 mx-auto grid gap-4" noValidate onSubmit={submit}>
       <div className="grid gap-2">
         <Field htmlFor="auth-username">Nome de usuário</Field>
         <div className="relative">
@@ -278,7 +280,7 @@ function AuthForm({
         </div>
       )}
       {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
-      <Button className={isRegistering ? "mt-1 bg-tertiary" : "mt-1"} type="submit" name="submitButton" loading={pending}>
+      <Button className={isRegistering ? "bg-tertiary" : ""} type="submit" name="submitButton" loading={pending}>
         {isRegistering ? "Criar conta" : "Entrar"}
       </Button>
     </form>

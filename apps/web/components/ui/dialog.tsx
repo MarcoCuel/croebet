@@ -82,7 +82,7 @@ export function DialogContent({
               className="absolute top-3 right-3 z-10"
               aria-label="Fechar"
             >
-              <X className="size-4" aria-hidden="true" />
+              <X className="size-6" aria-hidden="true" />
             </Button>
           </DialogPrimitive.Close>
         )}

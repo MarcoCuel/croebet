@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { CroinIcon } from "@/components/shared/croin-icon";
 import { formatBalance } from "@/features/wallet/wallet";
+import Image from "next/image";
 
 /** Only changes to an already displayed balance animate; SSR and first loads show the total. */
 export function BalanceValue({ value }: { value: number | null }) {
@@ -63,7 +64,15 @@ export function BalanceValue({ value }: { value: number | null }) {
 export function Balance({ value, showCurrency = false }: { value: number | null; showCurrency?: boolean }) {
   return (
     <span className="flex min-w-0 items-center gap-2 tabular-nums">
-      <CroinIcon />
+      <Image
+        src="/croin.png"
+        alt=""
+        width={24}
+        height={24}
+        unoptimized
+        sizes="24px"
+        className="w-6 h-6"
+      />
       <span className="inline-flex items-center gap-1 whitespace-nowrap">
         <BalanceValue value={value} />
         {showCurrency && <span aria-hidden="true">{value === 1 ? "Croin" : "Croins"}</span>}
