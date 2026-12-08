@@ -1,15 +1,32 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+
 import Image from "next/image";
 import { Download } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
 type InstallPrompt = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+  prompt: () => Promise<unknown>;
+  userChoice: Promise<{
+    outcome: "accepted" | "dismissed";
+  }>;
 };
 
 type AppInstallState = {
@@ -18,89 +35,236 @@ type AppInstallState = {
   install: () => Promise<void>;
 };
 
-const AppInstallContext = createContext<AppInstallState | null>(null);
-const defaultInstructions = "Abra a Croebet no Chrome, Edge ou Safari e use a opção de instalar app no menu do navegador.";
+type Environment =
+  | "pending"
+  | "app"
+  | "insecure"
+  | "ios"
+  | "mac-safari"
+  | "chromium-android"
+  | "chromium-desktop"
+  | "firefox-windows"
+  | "unsupported";
 
-export function AppInstallProvider({ children }: { children: ReactNode }) {
-  const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
-  const [instructions, setInstructions] = useState(defaultInstructions);
-  const [hidden, setHidden] = useState(false);
+const AppInstallContext = createContext<AppInstallState | null>(null);
+
+const DISPLAY_MODE_QUERY = [
+  "(display-mode: standalone)",
+  "(display-mode: minimal-ui)",
+  "(display-mode: window-controls-overlay)",
+].join(", ");
+
+const defaultInstructions =
+  "Abra o menu do navegador e procure pela opção de instalar o aplicativo.";
+
+const instructions: Partial<Record<Environment, string>> = {
+  ios: 'Toque em Compartilhar e escolha “Adicionar à Tela de Início”. Ative “Abrir como App da Web”, se aparecer. Caso não encontre essa opção, abra a Croebet no Safari.',
+
+  "mac-safari":
+    'No Safari, abra o menu Arquivo ou Compartilhar e escolha “Adicionar ao Dock”. Disponível no macOS Sonoma ou posterior.',
+
+  "chromium-android":
+    'Abra o menu do navegador e escolha “Instalar app” ou “Adicionar à tela inicial”, se disponível.',
+
+  "chromium-desktop":
+    'Clique no ícone de instalação na barra de endereço ou procure pela opção de instalar a Croebet no menu do navegador.',
+
+  "firefox-windows":
+    'Procure pelo ícone de aplicativos web na barra de endereço. Caso não apareça, atualize o Firefox ou utilize o Chrome ou Edge.',
+};
+
+function isStandalone() {
+  return Boolean(
+    window.matchMedia(DISPLAY_MODE_QUERY).matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone,
+  );
+}
+
+function getEnvironment(): Environment {
+  if (isStandalone()) return "app";
+  if (!window.isSecureContext) return "insecure";
+
+  const ua = navigator.userAgent;
+
+  const isIos =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === "MacIntel" &&
+      navigator.maxTouchPoints > 1);
+
+  const isAndroid = /Android/.test(ua);
+  const isMac = /Macintosh/.test(ua);
+  const isWindows = /Windows/.test(ua);
+
+  const isChromium = /Chrome\/|Chromium\/|Edg\/|EdgA\//.test(ua);
+
+  const isSafari =
+    /Version\/[\d.]+.*Safari/.test(ua) &&
+    !isChromium &&
+    !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+
+  const safariVersion = Number(
+    ua.match(/Version\/(\d+)/)?.[1] ?? 0,
+  );
+
+  const firefoxVersion = Number(
+    ua.match(/Firefox\/(\d+)/)?.[1] ?? 0,
+  );
+
+  const isEmbedded = /; wv\)|FBAN|FBAV|Instagram/.test(ua);
+
+  if (isIos) return "ios";
+
+  if (isEmbedded) return "unsupported";
+
+  if (isMac && isSafari && safariVersion >= 17) {
+    return "mac-safari";
+  }
+
+  if (isChromium) {
+    return isAndroid
+      ? "chromium-android"
+      : "chromium-desktop";
+  }
+
+  if (isWindows && firefoxVersion >= 143) {
+    return "firefox-windows";
+  }
+
+  return "unsupported";
+}
+
+function getServerEnvironment(): Environment {
+  return "pending";
+}
+
+function subscribeEnvironment(callback: () => void) {
+  const media = window.matchMedia(DISPLAY_MODE_QUERY);
+
+  media.addEventListener("change", callback);
+
+  return () => {
+    media.removeEventListener("change", callback);
+  };
+}
+
+export function AppInstallProvider({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const environment = useSyncExternalStore(
+    subscribeEnvironment,
+    getEnvironment,
+    getServerEnvironment,
+  );
+
+  const promptRef = useRef<InstallPrompt | null>(null);
+  const installingRef = useRef(false);
+
+  const [nativeSupported, setNativeSupported] = useState(false);
+  const [installed, setInstalled] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
-  useEffect(() => {
-    const standalone = window.matchMedia("(display-mode: standalone)");
-    const isApp = () => Boolean(standalone.matches || (navigator as Navigator & { standalone?: boolean }).standalone);
-    const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    const isSafari = /Version\/\d+.*Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(navigator.userAgent);
-    const isMacSafari = !isIos && /Macintosh/.test(navigator.userAgent) && isSafari && Number(navigator.userAgent.match(/Version\/(\d+)/)?.[1]) >= 17;
-    const manualInstructions = !window.isSecureContext
-      ? "Abra a Croebet pelo endereço HTTPS para instalar o app."
-      : isIos
-        ? 'No Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”. Ative “Abrir como App da Web”, se aparecer.'
-        : isMacSafari
-          ? 'No Safari, abra o menu Arquivo e escolha “Adicionar ao Dock”.'
-          : /Chrome\/|Chromium\/|Edg\//.test(navigator.userAgent)
-            ? /Android/.test(navigator.userAgent)
-              ? 'No menu do navegador, escolha “Instalar app” ou “Adicionar à tela inicial”.'
-              : 'Use o ícone de instalação na barra de endereço ou a opção de instalar no menu do navegador.'
-            : defaultInstructions;
+  const manualInstructions = instructions[environment];
 
-    const timer = window.setTimeout(() => {
-      setInstructions(manualInstructions);
-      setHidden(isApp());
-    }, 0);
-    const onPrompt = (event: Event) => {
+  const visible =
+    environment !== "pending" &&
+    environment !== "app" &&
+    environment !== "insecure" &&
+    !installed &&
+    (nativeSupported || Boolean(manualInstructions));
+
+  useEffect(() => {
+    function onPrompt(event: Event) {
       event.preventDefault();
-      if (isApp()) return;
-      setPrompt(event as InstallPrompt);
-    };
-    const onInstalled = () => {
-      window.clearTimeout(timer);
-      setHidden(true);
-      setPrompt(null);
+
+      if (isStandalone()) return;
+
+      promptRef.current = event as InstallPrompt;
+      setNativeSupported(true);
+    }
+
+    function onInstalled() {
+      promptRef.current = null;
+
+      setNativeSupported(false);
+      setInstalled(true);
       setHelpOpen(false);
-    };
-    const onDisplayChange = () => {
-      if (isApp()) onInstalled();
-      else setHidden(false);
-    };
+    }
+
+    function onDisplayChange() {
+      if (!isStandalone()) return;
+
+      promptRef.current = null;
+
+      setNativeSupported(false);
+      setHelpOpen(false);
+    }
+
+    const media = window.matchMedia(DISPLAY_MODE_QUERY);
+
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
-    standalone.addEventListener("change", onDisplayChange);
+    media.addEventListener("change", onDisplayChange);
+
     return () => {
-      window.clearTimeout(timer);
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
-      standalone.removeEventListener("change", onDisplayChange);
+      media.removeEventListener("change", onDisplayChange);
     };
   }, []);
 
   async function install() {
+    if (!visible || installingRef.current) return;
+
+    const prompt = promptRef.current;
+
     if (!prompt) {
       setHelpOpen(true);
       return;
     }
+
+    promptRef.current = null;
+    installingRef.current = true;
+
     setInstalling(true);
+    setHelpOpen(false);
+
     try {
       await prompt.prompt();
-      const choice = await prompt.userChoice;
-      if (choice.outcome === "accepted") setHidden(true);
+
+      const { outcome } = await prompt.userChoice;
+
+      if (outcome === "accepted") {
+        setInstalled(true);
+        setNativeSupported(false);
+        setHelpOpen(false);
+      }
     } catch {
       setHelpOpen(true);
     } finally {
-      setPrompt(null);
+      installingRef.current = false;
       setInstalling(false);
     }
   }
 
   return (
-    <AppInstallContext.Provider value={{ visible: !hidden, installing, install }}>
+    <AppInstallContext.Provider
+      value={{ visible, installing, install }}
+    >
       {children}
-      <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+
+      <Dialog
+        open={helpOpen && visible}
+        onOpenChange={setHelpOpen}
+      >
         <DialogContent>
           <DialogTitle>Baixar app</DialogTitle>
-          <DialogDescription>{instructions}</DialogDescription>
+
+          <DialogDescription>
+            {manualInstructions ?? defaultInstructions}
+          </DialogDescription>
         </DialogContent>
       </Dialog>
     </AppInstallContext.Provider>
@@ -109,15 +273,39 @@ export function AppInstallProvider({ children }: { children: ReactNode }) {
 
 export function AppInstall() {
   const state = useContext(AppInstallContext);
+
   if (!state?.visible) return null;
 
   return (
-    <aside aria-label="App do Croebet" className="shrink-0 @max-[8rem]/sidebar:hidden">
+    <aside
+      aria-label="App do Croebet"
+      className="shrink-0 @max-[8rem]/sidebar:hidden"
+    >
       <Card className="bg-linear-[-160deg] from-surface from-30% to-quaternary to-150% p-4 text-foreground relative z-1">
-        <p className="text-lg leading-tight font-extrabold tracking-tight max-w-26">Baixe o app se quiser</p>
-        <Image src="/orb.png" alt="" width={100} height={100} unoptimized sizes="100px" className="w-32 h-32 shrink-0 object-cover absolute right-0 -top-8 -z-1" />
-        <Button className="mt-4 w-full bg-quaternary" size="sm" loading={state.installing} onClick={state.install}>
-          <Download className="size-4" aria-hidden="true" />
+        <p className="text-lg leading-tight font-extrabold tracking-tight max-w-26">
+          Baixe o app se quiser
+        </p>
+
+        <Image
+          src="/orb.png"
+          alt=""
+          width={100}
+          height={100}
+          unoptimized
+          sizes="100px"
+          className="w-32 h-32 shrink-0 object-cover absolute right-0 -top-8 -z-1"
+        />
+
+        <Button
+          className="mt-4 w-full bg-quaternary"
+          size="sm"
+          loading={state.installing}
+          onClick={state.install}
+        >
+          <Download
+            className="size-4"
+            aria-hidden="true"
+          />
           Download
         </Button>
       </Card>

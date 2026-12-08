@@ -83,7 +83,7 @@ export function HomeBanners() {
                       <span className="text-xl opacity-50">:</span>
                     )}
 
-                    <div className="flex min-w-16 flex-col items-center rounded-xl bg-contrast/6 py-4 px-6 backdrop-blur-3xl">
+                    <div className="flex min-w-16 flex-col items-center rounded-xl bg-contrast/6 pt-4 px-6 pb-3 backdrop-blur-3xl">
                       <span className="text-3xl font-semibold leading-none tracking-tight tabular-nums">
                         {value}
                       </span>
