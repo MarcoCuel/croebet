@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import {
-  spyfallLocationEditorSchema, type spyfallLocationWriteSchema,
+  spyfallLocationEditorSchema, type SpyfallLocationImport, type SpyfallLocationImportResult, type spyfallLocationWriteSchema,
 } from "@croebet/shared";
 import type { z } from "zod";
 import { adminTransaction, audit, ManagementError } from "../../admin/service.ts";
@@ -25,6 +25,52 @@ export async function readSpyfallLocations(pool: Pool, gameId: string) {
   return catalog(pool);
 }
 
+async function validateLocationImage(client: PoolClient, imageUrl: string | null) {
+  if (imageUrl?.startsWith("/games/spyfall/")) {
+    throw new ManagementError(400, "INVALID_IMAGE", "Selecione a imagem na biblioteca de mídia.");
+  }
+  await validateMediaReferences(client, [imageUrl]);
+}
+
+async function insertLocation(client: PoolClient, { name, imageUrl, identities, active }: SpyfallLocationImport[number]) {
+  const { rows: [row] } = await client.query<{ id: string }>(`
+    insert into spyfall_locations(name,icon,image_url,identities,active)
+    values($1,'map-pin',$2,$3,$4) returning id`, [name, imageUrl, identities, active]);
+  return row.id;
+}
+
+export function importSpyfallLocations(pool: Pool, actor: string, hash: string, gameId: string, input: SpyfallLocationImport) {
+  return adminTransaction(pool, actor, hash, null, async client => {
+    await verifyGame(client, gameId);
+    const locations = await catalog(client);
+    const names = new Set(locations.map(location => location.name.toLowerCase()));
+    const result: SpyfallLocationImportResult = { locations, imported: [], ignored: [], errors: [] };
+
+    for (const location of input) {
+      const key = location.name.toLowerCase();
+      if (names.has(key)) {
+        result.ignored.push(location.name);
+        continue;
+      }
+      try {
+        await validateLocationImage(client, location.imageUrl);
+      } catch (error) {
+        if (!(error instanceof ManagementError)) throw error;
+        result.errors.push({ name: location.name, message: error.message });
+        continue;
+      }
+      const id = await insertLocation(client, location);
+      await audit(client, actor, id, "spyfall.location.create", "Importação de local do Spyfall",
+        { gameId, after: { ...location, id, version: 1 } });
+      names.add(key);
+      result.imported.push(location.name);
+    }
+
+    if (result.imported.length) result.locations = await catalog(client);
+    return result;
+  });
+}
+
 export function saveSpyfallLocation(pool: Pool, actor: string, hash: string, gameId: string, input: z.infer<typeof spyfallLocationWriteSchema>) {
   return adminTransaction(pool, actor, hash, null, async client => {
     await verifyGame(client, gameId);
@@ -42,19 +88,13 @@ export function saveSpyfallLocation(pool: Pool, actor: string, hash: string, gam
       await client.query("delete from spyfall_locations where id=$1", [locationId]);
     } else {
       const { name, imageUrl, identities, active } = input;
-      if (imageUrl?.startsWith("/games/spyfall/")) {
-        throw new ManagementError(400, "INVALID_IMAGE", "Selecione a imagem na biblioteca de mídia.");
-      }
-      await validateMediaReferences(client, [imageUrl]);
+      await validateLocationImage(client, imageUrl);
       if (locations.some(location => location.id !== before?.id && location.name.toLowerCase() === name.toLowerCase())) {
         throw new ManagementError(409, "SPYFALL_LOCATION_NAME", "Já existe um local com esse nome.");
       }
       const values = [name, imageUrl, identities, active];
       if (input.action === "create") {
-        const { rows: [row] } = await client.query<{ id: string }>(`
-          insert into spyfall_locations(name,icon,image_url,identities,active)
-          values($1,'map-pin',$2,$3,$4) returning id`, values);
-        locationId = row.id;
+        locationId = await insertLocation(client, input);
       } else {
         locationId = input.id;
         await client.query(`update spyfall_locations set name=$1,image_url=$2,identities=$3,active=$4,

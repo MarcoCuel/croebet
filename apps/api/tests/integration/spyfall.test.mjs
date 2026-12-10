@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
+import { spyfallLocationImportSchema } from "@croebet/shared";
 import { createDatabase } from "../../dist/db/client.js";
 import { tokenHash } from "../../dist/modules/auth/security.js";
 import { readMatchReplay } from "../../dist/modules/admin/match-history.js";
-import { readSpyfallLocations, saveSpyfallLocation } from "../../dist/modules/games/spyfall/catalog.js";
+import { importSpyfallLocations, readSpyfallLocations, saveSpyfallLocation } from "../../dist/modules/games/spyfall/catalog.js";
 import {
   addLocalSpyfallPlayer, advanceDeferredMatches, commandMatch, createMatch, getRoomSync, listLobbies, listPersonalMatches, lobbyAction, readSpyfallCard,
 } from "../../dist/modules/matches/service.js";
@@ -56,8 +57,21 @@ test("Spyfall persiste sala mista com cartas por sessão, host transferível e r
   assert.ok(started.state.locationCards.every(location => !("identities" in location)));
   assert.ok(locations.every(location => !("icon" in location)));
   const newLocation = { name: "Oficina de mapas", imageUrl: null, active: false, identities: ["cartógrafa"] };
-  const edited = await saveLocation({ action: "create", ...newLocation });
-  const candidate = edited.find(location => location.name === newLocation.name);
+  const batch = spyfallLocationImportSchema.parse([
+    { name: " estação de teste ", identities: ["guia"] },
+    newLocation,
+    { name: "oficina de mapas", identities: ["guia"] },
+    { name: "Local com imagem indisponível", identities: ["guia"], imageUrl: `/api/v1/media/${randomUUID()}.webp` },
+  ]);
+  await assert.rejects(importSpyfallLocations(pool, ...remote, game_id, batch), { code: "NOT_FOUND" });
+  const imported = await importSpyfallLocations(pool, ...host, game_id, batch);
+  assert.deepEqual(imported.imported, [newLocation.name]);
+  assert.deepEqual(imported.ignored, ["estação de teste", "oficina de mapas"]);
+  assert.deepEqual(imported.errors.map(error => error.name), ["Local com imagem indisponível"]);
+  assert.deepEqual(imported.locations.slice(0, 2), locations);
+  const candidate = imported.locations.find(location => location.name === newLocation.name);
+  assert.equal(candidate.imageUrl, null);
+  assert.deepEqual(candidate.identities, newLocation.identities);
   assert.equal(candidate.active, false);
   const { id: locationId, version: locationVersion } = candidate;
   const update = { action: "update", id: locationId, version: locationVersion, ...newLocation, active: true };

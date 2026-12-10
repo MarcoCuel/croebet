@@ -7,9 +7,10 @@ import { applySolo, createSolo, projectSolo, soloDeck } from "../../../api/src/m
 import { Server as SocketServer } from "socket.io";
 import { dixitDeckEditorSchema, dixitDeckWriteSchema, gameDefinitions, socialIds, socialSettings, socialViewSchema, gameReplaySchema, gameRoomSchema, gameMatchSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
 import { createServer, type Server } from "node:http";
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import type { GameRecord, LoveView, SoloAction, SoloCard } from "@croebet/shared";
-import { spyfallLocationWriteSchema, type SpyfallLocationEditor } from "@croebet/shared";
+import { spyfallLocationImportSchema, spyfallLocationWriteSchema, type SpyfallLocationEditor } from "@croebet/shared";
 
 async function openMatchOptions(page: Page) {
  const menu = page.locator('[data-slot="dropdown-menu-content"][data-state="open"]');
@@ -208,6 +209,19 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
   }
   if ((dixitDraft || spyfallLocations) && path === "/api/v1/admin/media") return { status: 200, data: { items: dixitMedia, hasMore: false } };
   if (spyfallLocations && path === "/api/v1/admin/media/folders") return { status: 200, data: [] };
+  if (upcoming && spyfallLocations && path === `/api/v1/admin/games/${upcoming.id}/spyfall-locations/import` && method === "POST") {
+    const imported: string[] = [];
+    const ignored: string[] = [];
+    for (const location of spyfallLocationImportSchema.parse(body)) {
+      if (spyfallLocations.some(existing => existing.name.toLowerCase() === location.name.toLowerCase())) {
+        ignored.push(location.name);
+      } else {
+        spyfallLocations.push({ ...location, id: crypto.randomUUID(), version: 1 });
+        imported.push(location.name);
+      }
+    }
+    return { status: 200, data: { locations: spyfallLocations, imported, ignored, errors: [] } };
+  }
   if (upcoming && spyfallLocations && path === `/api/v1/admin/games/${upcoming.id}/spyfall-locations`) {
     if (method === "PUT") {
       const input = spyfallLocationWriteSchema.parse(body);
@@ -4726,6 +4740,52 @@ test("Spyfall gerencia locais e seleciona a ilustração pela biblioteca de míd
   await editor.getByRole("button", { name: "Excluir local" }).click();
   await page.getByRole("button", { name: "Confirmar exclusão" }).click();
   await expect(row).toHaveCount(0);
+});
+
+test("Spyfall valida JSON e preserva locais ao importar e reimportar uma exportação", async ({ page }) => {
+  upcoming = { ...game, id: matchId, moduleId: "spyfall", slug: "spyfall", name: "Spyfall" };
+  spyfallLocations = [{ id, version: 1, name: "Biblioteca", identities: ["Guia"], active: false, imageUrl: null }];
+  await page.goto(`/admin/jogos/${matchId}`);
+  const region = page.getByRole("region", { name: "Locais do Spyfall" });
+  const dialog = page.getByRole("dialog", { name: "Importar locais do Spyfall" });
+  const importButton = dialog.getByRole("button", { name: "Importar locais" });
+  await region.getByRole("button", { name: "Importar JSON" }).click();
+  await dialog.getByLabel("Arquivo JSON").setInputFiles({
+    name: "invalid.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify([
+      { name: "Local válido", identities: ["Guia"] },
+      { name: "Local inválido", identities: [] },
+    ])),
+  });
+  await importButton.click();
+  await expect(dialog.getByRole("alert")).toContainText("Local 2 (identities)");
+  await expect(region.getByRole("button", { name: "Editar Local válido", includeHidden: true })).toHaveCount(0);
+
+  await dialog.getByLabel("Arquivo JSON").setInputFiles({
+    name: "locations.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify([
+      { name: " biblioteca ", identities: ["Visitante"] },
+      { name: "Observatório", identities: ["Visitante", "Astrônoma"] },
+    ])),
+  });
+  await importButton.click();
+  const summary = page.getByRole("dialog", { name: "Resultado da importação" });
+  await expect(summary.getByRole("status")).toContainText("Importados (1) · Observatório");
+  await expect(summary.getByRole("status")).toContainText("Ignorados (1) · biblioteca");
+  await summary.getByRole("button", { name: "Concluir" }).click();
+  await expect(region.getByRole("button", { name: "Editar Observatório" })).toBeVisible();
+
+  const downloadEvent = page.waitForEvent("download");
+  await region.getByRole("button", { name: "Exportar JSON" }).click();
+  const download = await downloadEvent;
+  const exported = (await download.path())!;
+  expect(JSON.parse(await readFile(exported, "utf8"))).toEqual([
+    { name: "Biblioteca", identities: ["Guia"], active: false, imageUrl: null },
+    { name: "Observatório", identities: ["Visitante", "Astrônoma"], active: true, imageUrl: null },
+  ]);
+  await region.getByRole("button", { name: "Importar JSON" }).click();
+  await dialog.getByLabel("Arquivo JSON").setInputFiles(exported);
+  await importButton.click();
+  await expect(summary.getByRole("status")).toContainText("Importados (0)");
+  await expect(summary.getByRole("status")).toContainText("Ignorados (2)");
 });
 
 test("Spyfall exibe pontuação e vitórias independentes no lobby, sem filtro de período", async ({ page }) => {

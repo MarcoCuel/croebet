@@ -2,8 +2,8 @@ import { wordAdminInputSchema, wordBankQuerySchema } from "@croebet/shared";
 import { manageWordBank, readWordBank, readWordVotes } from "../games/codenames/word-bank.ts";
 import { dixitDeckWriteSchema } from "@croebet/shared";
 import { readDixitDeck, saveDixitDeck } from "../games/dixit-deck.ts";
-import { spyfallLocationWriteSchema } from "@croebet/shared";
-import { readSpyfallLocations, saveSpyfallLocation } from "../games/spyfall/catalog.ts";
+import { spyfallLocationImportMaxBytes, spyfallLocationImportSchema, spyfallLocationWriteSchema } from "@croebet/shared";
+import { importSpyfallLocations, readSpyfallLocations, saveSpyfallLocation } from "../games/spyfall/catalog.ts";
 import { readEmblem, readEmblemCatalog, readEmblemCollection, readEmblemRecipients, readAchievementRecipients, saveEmblem, changeEmblemStatus, distributeEmblem, saveEmblemShowcase, markEmblemsSeen } from "../achievements/emblems.ts";
 import { tableVisualPresetSchema } from "@croebet/shared";
 import { readTableVisualSettings, saveTableVisualSettings } from "./table-visual-settings.ts";
@@ -198,6 +198,8 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
     readSpyfallLocations(pool, id(request))));
   app.put("/api/v1/admin/games/:id/spyfall-locations", (request, reply) => run(request, reply, true, (actor, hash) =>
     saveSpyfallLocation(pool, actor.id, hash, id(request), spyfallLocationWriteSchema.parse(request.body))));
+  app.post("/api/v1/admin/games/:id/spyfall-locations/import", { bodyLimit: spyfallLocationImportMaxBytes }, (request, reply) =>
+    run(request, reply, true, (actor, hash) => importSpyfallLocations(pool, actor.id, hash, id(request), spyfallLocationImportSchema.parse(request.body))));
   app.get("/api/v1/admin/games/:id/matches", (request, reply) => run(request, reply, true, async () => readGameHistory(pool, id(request), matchHistoryQuerySchema.parse(request.query))));
   app.get("/api/v1/admin/games/:id/matches/:matchId", (request, reply) => run(request, reply, true, async () => {
     const query = matchHistoryQuerySchema.parse(request.query);

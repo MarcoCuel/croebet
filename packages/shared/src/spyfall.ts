@@ -1,21 +1,33 @@
 import { z } from "zod";
 import { iconNameSchema } from "./icons.js";
 
+const noNullCharacter = (value: string) => !value.includes("\0");
 export const spyfallLocationCardSchema = z.object({
   id: z.uuid(),
-  name: z.string().trim().min(1, "Informe o nome do local.").max(80),
+  name: z.string().trim().min(1, "Informe o nome do local.").max(80).refine(noNullCharacter, "Nome inválido."),
   icon: iconNameSchema,
   imageUrl: z.string().regex(/^\/(?:games\/spyfall\/[0-9a-z-]+|api\/v1\/media\/[0-9a-f-]{36})\.webp$/).nullable(),
 });
 
 const locationFields = spyfallLocationCardSchema.omit({ id: true, icon: true }).extend({
-  identities: z.array(z.string().trim().min(1).max(80)).min(1, "Adicione pelo menos uma identidade.").max(24)
+  identities: z.array(z.string().trim().min(1).max(80).refine(noNullCharacter, "Identidade inválida.")).min(1, "Adicione pelo menos uma identidade.").max(24)
     .refine(items => new Set(items.map(item => item.toLowerCase())).size === items.length, "Cada identidade deve ser única."),
   active: z.boolean(),
 }).strict();
 const version = z.number().int().positive();
 const locationKey = { id: z.uuid(), version };
 export const spyfallLocationEditorSchema = z.array(locationFields.extend(locationKey));
+export const spyfallLocationImportMaxBytes = 1048576;
+export const spyfallLocationImportSchema = z.array(locationFields.extend({
+  imageUrl: locationFields.shape.imageUrl.default(null),
+  active: locationFields.shape.active.default(true),
+}));
+export const spyfallLocationImportResultSchema = z.object({
+  locations: spyfallLocationEditorSchema,
+  imported: z.array(z.string()),
+  ignored: z.array(z.string()),
+  errors: z.array(z.object({ name: z.string(), message: z.string() })),
+});
 export const spyfallLocationWriteSchema = z.discriminatedUnion("action", [
   locationFields.extend({ action: z.literal("create") }),
   locationFields.extend({ action: z.literal("update"), ...locationKey }),
@@ -23,6 +35,8 @@ export const spyfallLocationWriteSchema = z.discriminatedUnion("action", [
 ]);
 export type SpyfallLocationCard = z.infer<typeof spyfallLocationCardSchema>;
 export type SpyfallLocationEditor = z.infer<typeof spyfallLocationEditorSchema>;
+export type SpyfallLocationImport = z.infer<typeof spyfallLocationImportSchema>;
+export type SpyfallLocationImportResult = z.infer<typeof spyfallLocationImportResultSchema>;
 
 export const spyfallTableRulesVersion = 5;
 export const spyfallTableOptionsSchema = z.object({
