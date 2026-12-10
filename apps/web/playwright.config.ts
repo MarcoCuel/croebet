@@ -23,7 +23,8 @@ export default defineConfig({
   ],
   webServer: {
     env: { API_INTERNAL_URL: "http://127.0.0.1:3201", NEXT_DIST_DIR: ".next-e2e-main" },
-    command: "node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 3100",
+    gracefulShutdown: { signal: "SIGTERM", timeout: 20000 },
+    command: "exec node scripts/e2e-server.mjs dev",
     url: "http://127.0.0.1:3100",
     reuseExistingServer: false,
     timeout: 120000,

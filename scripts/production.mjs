@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, chmodSync, cpSync, lstatSync, openSync, closeSync, realpathSync, symlinkSync, renameSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, chmodSync, cpSync, lstatSync, openSync, closeSync, realpathSync, symlinkSync, renameSync, unlinkSync, readdirSync, rmSync } from 'node:fs';
 import { resolve, join, dirname, relative, isAbsolute } from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -13,10 +13,84 @@ const workspace = existsSync(marker) ? JSON.parse(readFileSync(join(shared, 'ins
 const configFile = join(shared, 'installation.json');
 const secret = () => randomBytes(32).toString('hex');
 const stamp = () => new Date().toISOString().replace(/[:.]/g,'-') + '-' + randomBytes(3).toString('hex');
+const releaseIdPattern = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{6}$/;
 const privateWrite = (path, value) => { writeFileSync(path, value, { mode:0o600 }); chmodSync(path,0o600); };
 const jsonWrite = (path, value) => privateWrite(path, JSON.stringify(value,null,2)+'\n');
 const installation = () => JSON.parse(readFileSync(configFile,'utf8'));
 const activeRelease = () => existsSync(current) ? realpathSync(current) : null;
+
+function readJson(path) {
+  if (!lstatSync(path, {throwIfNoEntry:false})?.isFile()) return null;
+  try { return JSON.parse(readFileSync(path, 'utf8')); }
+  catch (error) { if (error instanceof SyntaxError) return null; throw error; }
+}
+
+function migrationSignature(release) {
+  const directory = join(release, 'apps/api/drizzle');
+  const journal = readJson(join(directory, 'meta/_journal.json'));
+  if (!Array.isArray(journal?.entries)) return null;
+  const digest = createHash('sha256').update(JSON.stringify(journal.entries));
+  for (const {tag} of journal.entries) {
+    if (typeof tag !== 'string' || !/^\w+$/.test(tag)) return null;
+    const file = join(directory, tag + '.sql');
+    if (!lstatSync(file, {throwIfNoEntry:false})?.isFile()) return null;
+    digest.update(createHash('sha256').update(readFileSync(file)).digest());
+  }
+  return digest.digest('hex');
+}
+
+export function releaseRetention(root, active) {
+  const directory = join(root, 'releases');
+  if (!active || !existsSync(directory) || realpathSync(directory) !== directory) {
+    throw new Error('Diretório de releases ou release ativa inválida.');
+  }
+  const releases = readdirSync(directory, {withFileTypes:true})
+    .filter(entry => entry.isDirectory() && releaseIdPattern.test(entry.name))
+    .map(entry => join(directory, entry.name)).sort().reverse();
+  const hasBuild = release => readJson(join(release, 'release.json'))?.id === relative(directory, release)
+    && ['apps/api/dist/main.js', 'apps/web/.next/BUILD_ID', 'apps/web/node_modules/next/dist/bin/next']
+      .every(file => existsSync(join(release, file)));
+  const signature = releases.includes(active) && hasBuild(active) && migrationSignature(active);
+  if (!signature) throw new Error('Build ou migrations da release ativa inválidos.');
+
+  // Instalações anteriores ao registro de prontidão já gravavam a release ativa nos backups.
+  const backups = join(root, 'backups');
+  const published = new Set();
+  if (existsSync(backups)) {
+    for (const entry of readdirSync(backups, {withFileTypes:true})) {
+      if (!entry.isDirectory() || !releaseIdPattern.test(entry.name)) continue;
+      const manifest = readJson(join(backups, entry.name, 'manifest.json'));
+      if (/^[0-9a-f]{64}$/.test(manifest?.databaseSHA256 ?? '')) published.add(manifest.release);
+    }
+  }
+  const fallbacks = releases.filter(release => release < active
+    && hasBuild(release)
+    && (published.has(release) || lstatSync(join(release, '.release-ready'), {throwIfNoEntry:false})?.isFile())
+    && migrationSignature(release) === signature).slice(0, 2);
+  const keep = [active, ...fallbacks];
+  return {keep, remove: fallbacks.length === 2 ? releases.filter(release => !keep.includes(release)) : []};
+}
+
+async function pruneReleases() {
+  const active = activeRelease();
+  const status = await running(shared);
+  if (!status?.ready || status.release !== active || !await health(6767) || !await health(6768)) {
+    throw new Error('A limpeza exige web e API prontas na release apontada por current.');
+  }
+  const {keep, remove} = releaseRetention(home, active);
+  if (keep.length < 3) {
+    console.log('Limpeza adiada até haver duas releases válidas para rollback.');
+    return;
+  }
+  const previousFile = join(shared, 'previous-release');
+  if (existsSync(previousFile) && remove.includes(readFileSync(previousFile, 'utf8').trim())) {
+    privateWrite(previousFile, keep[1]+'\n');
+  }
+  for (const release of remove) {
+    rmSync(release, {recursive:true});
+    console.log(`Release removida: ${release}`);
+  }
+}
 function assertHome() {
   const within = (parent, child) => { const path = relative(parent,child); return path === '' || (!path.startsWith('..') && !isAbsolute(path)); };
   if (within(workspace,home) || within(home,workspace)) throw new Error('Produção e fonte precisam ser pastas independentes, sem aninhamento.');
@@ -101,26 +175,42 @@ async function backup() {
   for(const file of ['api.env','migration.env','postgres.env','web.env','installation.json'])cpSync(join(shared,file),join(dir,file));
   if(existsSync(join(shared,'tunnel-token')))cpSync(join(shared,'tunnel-token'),join(dir,'tunnel-token'));
   const c=await client(urls().migration.DATABASE_MIGRATION_URL);
-  try{jsonWrite(join(dir,'manifest.json'),{createdAt:new Date().toISOString(),release:activeRelease(),facts:await facts(c),activeMatchDigest:await activeMatchDigest(c),databaseSHA256:createHash('sha256').update(readFileSync(join(dir,'database.dump'))).digest('hex')});await verifyImages(c,join(dir,'images'));}finally{await c.end();}
+  try{
+    await verifyImages(c,join(dir,'images'));
+    jsonWrite(join(dir,'manifest.json'),{createdAt:new Date().toISOString(),release:activeRelease(),facts:await facts(c),activeMatchDigest:await activeMatchDigest(c),databaseSHA256:createHash('sha256').update(readFileSync(join(dir,'database.dump'))).digest('hex')});
+  }finally{await c.end();}
   console.log(`Backup completo: ${dir}`);return dir;
 }
+function discardUnpublishedRelease(release) {
+  try { rmSync(release, {recursive:true}); }
+  catch (error) { console.warn(`Build descartável em ${release}: ${error.message}`); }
+}
 async function snapshot() {
-  const id=stamp(),release=join(home,'releases',id);mkdirSync(release,{recursive:true,mode:0o700});
-  const files=(await run('git',['ls-files','--cached','--others','--exclude-standard','-z'],{cwd:workspace,capture:true})).split('\0').filter(Boolean);
-  for(const file of new Set(files)) {
-    if(file.split('/').some(part=>['.git','.data','node_modules','.next','dist','test-results','playwright-report'].includes(part)))continue;
-    if(file.split('/').some(part=>part.startsWith('.env')&&!part.endsWith('.example')))continue;
-    const src=join(workspace,file);if(!existsSync(src))continue;
-    if(lstatSync(src).isSymbolicLink())throw new Error(`Publicação recusa link simbólico na fonte: ${file}`);
-    const target=join(release,file);mkdirSync(dirname(target),{recursive:true});cpSync(src,target);
+  const directory=join(home,'releases');
+  mkdirSync(directory,{recursive:true,mode:0o700});
+  if(realpathSync(directory)!==directory)throw new Error('Diretório de releases inválido.');
+  const id=stamp(),release=join(directory,id);
+  mkdirSync(release,{mode:0o700});
+  try {
+    const files=(await run('git',['ls-files','--cached','--others','--exclude-standard','-z'],{cwd:workspace,capture:true})).split('\0').filter(Boolean);
+    for(const file of new Set(files)) {
+      if(file.split('/').some(part=>part.startsWith('.next-')||['.git','.data','node_modules','.next','dist','test-results','playwright-report'].includes(part)))continue;
+      if(file.split('/').some(part=>part.startsWith('.env')&&!part.endsWith('.example')))continue;
+      const src=join(workspace,file);if(!existsSync(src))continue;
+      if(lstatSync(src).isSymbolicLink())throw new Error(`Publicação recusa link simbólico na fonte: ${file}`);
+      const target=join(release,file);mkdirSync(dirname(target),{recursive:true});cpSync(src,target);
+    }
+    privateWrite(join(release,'.production-home'),home+'\n');
+    jsonWrite(join(release,'release.json'),{id,commit:(await run('git',['rev-parse','HEAD'],{cwd:workspace,capture:true})).trim(),workingTree:(await run('git',['status','--porcelain'],{cwd:workspace,capture:true})).trim(),createdAt:new Date().toISOString()});
+    console.log(`Preparando build independente: ${id}`);
+    await run('pnpm',['install','--frozen-lockfile','--package-import-method=copy'],{cwd:release});
+    const web=envFile(join(shared,'web.env'));
+    await run('pnpm',['build'],{cwd:release,env:{...web,NODE_ENV:'production',NEXT_PUBLIC_RELEASE_ID:id}});
+    return release;
+  } catch (error) {
+    discardUnpublishedRelease(release);
+    throw error;
   }
-  privateWrite(join(release,'.production-home'),home+'\n');
-  jsonWrite(join(release,'release.json'),{id,commit:(await run('git',['rev-parse','HEAD'],{cwd:workspace,capture:true})).trim(),workingTree:(await run('git',['status','--porcelain'],{cwd:workspace,capture:true})).trim(),createdAt:new Date().toISOString()});
-  console.log(`Preparando build independente: ${id}`);
-  await run('pnpm',['install','--frozen-lockfile','--package-import-method=copy'],{cwd:release});
-  const web=envFile(join(shared,'web.env'));
-  await run('pnpm',['build'],{cwd:release,env:{...web,NODE_ENV:'production',NEXT_PUBLIC_RELEASE_ID:id}});
-  return release;
 }
 async function grants(connection) {
   await connection.query('grant connect on database croebet_production to croebet_runtime');
@@ -191,13 +281,13 @@ function activate(release) {
 }
 async function publish() {
   const release=await snapshot();
-  const migrations=await import(pathToFileURL(join(release,'apps/api/dist/db/migrations.js')));
-  const {readConfig}=await import(pathToFileURL(join(release,'apps/api/dist/config.js')));
-  const {runtime,migration}=urls();
-  readConfig({...runtime,...migration});
-  const c=await client(migration.DATABASE_MIGRATION_URL,release);
-  let stopped=false, migrating=false, connectionClosed=false;
+  let c, stopped=false, migrating=false;
   try {
+    const migrations=await import(pathToFileURL(join(release,'apps/api/dist/db/migrations.js')));
+    const {readConfig}=await import(pathToFileURL(join(release,'apps/api/dist/config.js')));
+    const {runtime,migration}=urls();
+    readConfig({...runtime,...migration});
+    c=await client(migration.DATABASE_MIGRATION_URL,release);
     await identity(c,'production');await validateRelease(c,release);
     // Drain the old API before taking the lifecycle lock: an accepted start or
     // abandonment may itself need that lock to finish its transaction.
@@ -214,11 +304,20 @@ async function publish() {
     activate(release);
   }catch(error){
     // Before real migrations, the previous code/schema pair is still valid.
-    await c.end();connectionClosed=true;
-    if(stopped && !migrating && activeRelease())await background(shared,'production',activeRelease());
+    const connection=c;c=undefined;await connection?.end();
+    if(!migrating){
+      discardUnpublishedRelease(release);
+      const previous=activeRelease();
+      if(stopped && previous)await background(shared,'production',previous);
+    }
     throw error;
-  }finally{if(!connectionClosed)await c.end();}
+  }finally{await c?.end();}
   await background(shared,'production',release);
+  try {
+    privateWrite(join(release,'.release-ready'),new Date().toISOString()+'\n');
+    await pruneReleases();
+  }
+  catch (error) { console.warn(`Publicação concluída. Limpeza de releases pendente: ${error.message}`); }
 }
 async function setup() {
   if(existsSync(configFile))throw new Error('Produção já tem configuração. Use prod:deploy; setup nunca sobrescreve banco ou imagens.');
@@ -266,9 +365,13 @@ async function setup() {
   }finally{await c.end();}
   await publish();
 }
-async function stopOrBackup(wantBackup) {
+async function stopOrBackup(wantBackup, rollbackRelease) {
   const c=await client(urls().migration.DATABASE_MIGRATION_URL);
-  try{await identity(c,'production');await guardMatches(c);await stopRuntime();if(wantBackup)await backup();}
+  try{
+    await identity(c,'production');await guardMatches(c);
+    if(rollbackRelease)await validateRelease(c,rollbackRelease);
+    await stopRuntime();if(wantBackup)await backup();
+  }
   finally{await c.end();}
 }
 async function status() {
@@ -283,9 +386,18 @@ async function main() {
   assertHome();
   if(command==='status'){await status();return;}
   if(command==='logs'){logFiles(shared);return;}
+  if(command==='prune' && process.argv[3]==='--dry-run'){
+    if(installation().state!=='initialized')throw new Error('Instalação incompleta.');
+    console.log(JSON.stringify(releaseRetention(home, activeRelease()),null,2));
+    return;
+  }
+  if(command==='prune' && process.argv[3])throw new Error('Use prod:prune ou prod:prune --dry-run.');
   mkdirSync(home,{recursive:true,mode:0o700});
   const lock=join(home,'.operation-lock');
-  try{mkdirSync(lock);}catch{throw new Error('Outra operação está em andamento (ou restou .operation-lock após interrupção). Confira os processos antes de remover o lock.');}
+  try{mkdirSync(lock);}catch(error){
+    if(error.code!=='EEXIST')throw error;
+    throw new Error('Outra operação está em andamento (ou restou .operation-lock após interrupção). Confira os processos antes de remover o lock.');
+  }
   try {
     privateWrite(join(lock,'owner'),String(process.pid));
     if(command==='setup')await setup();
@@ -296,10 +408,15 @@ async function main() {
       else if(command==='start'){await docker(['up','-d','--wait','postgres']);const release=activeRelease();if(!release)throw new Error('Sem build publicado; execute prod:deploy.');await background(shared,'production',release);}
       else if(command==='stop')await stopOrBackup(false);
       else if(command==='backup')await stopOrBackup(true);
+      else if(command==='prune')await pruneReleases();
       else if(command==='rollback'){
-        const previous=readFileSync(join(shared,'previous-release'),'utf8').trim();
-        if(!previous.startsWith(join(home,'releases')+'/')||!existsSync(join(previous,'release.json')))throw new Error('Release anterior inválida.');
-        await stopOrBackup(true);activate(previous);await background(shared,'production',previous);
+        const active=activeRelease();
+        const {keep}=releaseRetention(home,active);
+        const position=process.argv[3] ?? '1';
+        if(!['1','2'].includes(position))throw new Error('Escolha a posição 1 ou 2 para rollback.');
+        const previous=keep[Number(position)];
+        if(!previous)throw new Error('Nenhuma release anterior válida nessa posição.');
+        await stopOrBackup(true,previous);activate(previous);await background(shared,'production',previous);
       }else throw new Error('Comando inválido.');
     }
   }finally{unlinkSync(join(lock,'owner'));const {rmdirSync}=await import('node:fs');rmdirSync(lock);}

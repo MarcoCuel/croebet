@@ -13,7 +13,7 @@ const nextConfig = {
     : undefined,
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   typescript: {
-    tsconfigPath: process.env.NEXT_DIST_DIR?.startsWith(".next-e2e") ? "tsconfig.e2e.json" : "tsconfig.json",
+    tsconfigPath: process.env.NEXT_TSCONFIG_PATH ?? (process.env.NEXT_DIST_DIR?.startsWith(".next-e2e") ? "tsconfig.e2e.json" : "tsconfig.json"),
   },
   async headers() {
     const security = [

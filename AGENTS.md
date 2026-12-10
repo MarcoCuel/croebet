@@ -30,5 +30,7 @@ O código descreve o que existe; a documentação registra decisões e limites. 
 
 - Código: execute `pnpm lint`, `pnpm typecheck`, `pnpm test` e `pnpm build`. Interações: acrescente o E2E pertinente. Banco/transações: integração em banco `test`. Preparação em [Validação](docs/backend-architecture.md#validação).
 - Documentação apenas: confira links, caminhos, consistência com o código e `git diff --check`; não exige repetir suítes funcionais.
+- E2E usa builds descartáveis por execução. Preserve `.next` e os processos ativos. Remova builds órfãos somente após confirmar que nenhum teste, build ou servidor os usa.
+- Em produção, simule a limpeza com `pnpm prod:prune --dry-run`. A retenção preserva a release ativa e duas releases anteriores compatíveis para rollback. Backups têm retenção independente e ficam fora da limpeza, conforme [Produção independente no Mac](docs/backend-architecture.md#produção-independente-no-mac).
 - Não ignore erros nem desative regras globalmente para passar checks. Relate o que executou, falhas e impedimentos reais da rodada.
 - Atualize a seção responsável pela mudança, substituindo o texto obsoleto. Não acrescente diário de entregas, contagens de testes, relatos de permissões do executor, cópias de contratos ou planos concorrentes. Prefira referências ao código e links entre documentos; crie outro documento somente se os existentes não comportarem o assunto.

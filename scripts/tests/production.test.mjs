@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { createServer } from 'node:net';
 import * as migrations from '../../apps/api/src/db/migrations.ts';
-import { applyDeploymentMigrations, guardMatches, lockDeploymentDatabase } from '../production.mjs';
+import { applyDeploymentMigrations, guardMatches, lockDeploymentDatabase, releaseRetention } from '../production.mjs';
 import { freePort, running } from '../runtime.mjs';
 
 test('parada manual adquire o lock de ciclo de vida antes de verificar partidas', async () => {
@@ -54,4 +54,49 @@ test('ausência de supervisor não é confundida com processo ativo', async t =>
   const root=mkdtempSync(join(tmpdir(),'croebet-control-'));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
   assert.equal(await running(root),null);
+});
+
+test('retenção preserva a release ativa e duas publicadas com as mesmas migrations', t => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'croebet-releases-')));
+  t.after(() => rmSync(root, {recursive:true, force:true}));
+  const id = number => `2026-12-01T00-00-0${number}-000Z-abcdef`;
+  const write = (file, content) => {
+    mkdirSync(dirname(file), {recursive:true});
+    writeFileSync(file, content);
+  };
+  function makeRelease(number, {ready = false, build = true, sql = 'select 1;'} = {}) {
+    const release = join(root, 'releases', id(number));
+    write(join(release, 'release.json'), JSON.stringify({id:basename(release)}));
+    write(join(release, 'apps/api/drizzle/meta/_journal.json'), '{"entries":[{"tag":"0000_initial"}]}');
+    write(join(release, 'apps/api/drizzle/0000_initial.sql'), sql);
+    if (ready) write(join(release, '.release-ready'), 'ready');
+    if (build) {
+      for (const file of ['apps/web/.next/BUILD_ID', 'apps/api/dist/main.js', 'apps/web/node_modules/next/dist/bin/next']) {
+        write(join(release, file), 'build');
+      }
+    }
+    return release;
+  }
+
+  const old = makeRelease(1, {ready:true});
+  const legacy = makeRelease(2);
+  const fallback = makeRelease(3, {ready:true});
+  const incompatible = makeRelease(4, {ready:true, sql:'select 2;'});
+  const active = makeRelease(5);
+  const failed = makeRelease(6);
+  const incomplete = makeRelease(7, {ready:true, build:false});
+  const newer = makeRelease(8, {ready:true});
+  const backup = join(root, 'backups', id(8), 'manifest.json');
+  write(backup, JSON.stringify({release:legacy, databaseSHA256:'a'.repeat(64)}));
+  symlinkSync(old, join(root, 'releases', id(9)));
+
+  assert.deepEqual(releaseRetention(root, active), {
+    keep:[active, fallback, legacy], remove:[newer, incomplete, failed, incompatible, old],
+  });
+  assert.deepEqual(releaseRetention(root, fallback), {
+    keep:[fallback, legacy, old], remove:[newer, incomplete, failed, active, incompatible],
+  });
+  assert.deepEqual(releaseRetention(root, legacy), {keep:[legacy, old], remove:[]});
+  assert.deepEqual(releaseRetention(root, incompatible), {keep:[incompatible], remove:[]});
+  assert.throws(() => releaseRetention(root, incomplete), /release ativa inválidos/);
 });
