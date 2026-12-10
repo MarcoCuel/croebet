@@ -26,7 +26,7 @@ O lobby oferece **Pontuação** e **Vitórias** para todo o histórico oficial. 
 
 A seção Locais do Spyfall em Admin → Jogos permite gerenciar nome, imagem e identidades. O catálogo começa vazio. O seletor usa a biblioteca de mídia e a prévia usa o card da mesa. É preciso cadastrar e ativar pelo menos dois locais para iniciar uma partida.
 
-Ao iniciar uma partida ou revanche, a API usa os locais ativos. A partida guarda uma cópia dos cards na mesma ordem dos palpites e guarda as identidades sorteadas no estado privado. Edições do catálogo se aplicam às partidas seguintes. Partidas da versão 5 que antecedem o catálogo continuam usando a ordem original. Excluir uma imagem pela biblioteca limpa sua referência no catálogo. Cards sem imagem exibem o nome do local.
+Ao iniciar uma partida ou revanche, a API usa os locais ativos. A partida guarda uma cópia dos cards na mesma ordem dos palpites e guarda as identidades sorteadas no estado privado. Edições do catálogo se aplicam às partidas seguintes. Excluir uma imagem pela biblioteca limpa sua referência no catálogo. Cards sem imagem exibem o nome do local.
 
 O [motor](../apps/api/src/modules/games/spyfall/table.ts) usa prazos do servidor e os locks e recibos da infraestrutura de partidas. As projeções públicas e o WebSocket omitem cartas alheias e votos individuais. Sessões com vagas locais consultam cartas específicas por uma rota autenticada, sem cache. O histórico administrativo preserva o resultado e os quadros públicos de cada partida e identifica os convidados locais sem vinculá-los a uma conta. Testes de desenvolvimento ficam nas estatísticas administrativas e não entram no ranking oficial.
 

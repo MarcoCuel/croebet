@@ -44,7 +44,7 @@ test("catálogo alterado preserva a partida iniciada e a revanche exclui o local
   const saved = { ...original, locationCards: original.locationCards.map(place => ({ ...place, category: "Lazer" })) };
   assert.deepEqual(driver.parse(saved).locationCards, original.locationCards);
   const previous = { ...original };
-  delete previous.locationCards; // Match persisted before the catalog migration.
+  assert.throws(() => driver.parse({ ...previous, locationCards: undefined }));
   const oldView = driver.project(driver.parse(previous));
   const places = oldView.locationCards.map(({ id, name, imageUrl }) => ({ id, name, imageUrl }));
   const picked = places[previous.location];

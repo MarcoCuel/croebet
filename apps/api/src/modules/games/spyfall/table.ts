@@ -8,12 +8,11 @@ import {
 } from "@croebet/shared";
 import type { GameSetup, MatchDriver } from "../../matches/driver.ts";
 import { shuffled } from "../social/common.ts";
-import { legacySpyfallCards } from "./locations.ts";
 
 const schema = z.object({
   players: spyfallTableViewSchema.shape.players,
   location: z.number().int().min(0),
-  locationCards: z.array(spyfallLocationCardSchema).min(2).optional(),
+  locationCards: z.array(spyfallLocationCardSchema).min(2),
   roles: spyfallResultSchema.shape.roles,
   duration: z.number().int().positive(),
   remaining: z.number().int().nonnegative(),
@@ -27,7 +26,7 @@ const schema = z.object({
   correctAccusers: z.array(spyfallSeatSchema).max(12).optional(),
   result: spyfallResultSchema.pick({ winner: true, reason: true, points: true }).nullable(),
   log: z.array(z.string()),
-}).strict().refine(state => state.location < (state.locationCards ?? legacySpyfallCards).length);
+}).strict().refine(state => state.location < state.locationCards.length);
 type State = z.infer<typeof schema>;
 const stateOf = (raw: unknown) => raw as State;
 const voteMs = 20_000;
@@ -41,7 +40,7 @@ function create(input: GameSetup): State {
   // Older releases still require an icon when parsing version-5 snapshots.
   const locationCards = catalog.map(({ id, name, imageUrl }) => ({ id, name, icon: "map-pin" as const, imageUrl }));
   const previous = input.previous && schema.parse(input.previous.state);
-  const previousId = previous && (previous.locationCards ?? legacySpyfallCards)[previous.location].id;
+  const previousId = previous && previous.locationCards[previous.location].id;
   const candidates = locationCards.flatMap((place, index) => place.id === previousId ? [] : [index]);
   const location = candidates[randomInt(candidates.length)];
   const identities = catalog[location].identities;
@@ -78,7 +77,7 @@ function canPlay(state: State, action: SpyfallTableAction, now: number) {
   }
   if (state.ballot || state.status === "ready" || remaining(state, now) === 0) return false;
   if (action.type === "spyfall-guess") return state.roles[action.seat] === null &&
-    action.location < (state.locationCards ?? legacySpyfallCards).length;
+    action.location < state.locationCards.length;
   return now >= state.accuseAfter && action.seat !== action.target &&
     !!state.players[action.target] && !state.players[action.target].eliminated;
 }
@@ -160,7 +159,7 @@ export function applySpyfallTable(state: State, action: GameEngineAction, now = 
 function project(state: State, seat: number | null): SpyfallTableView {
   const now = Date.now();
   const role = seat === null ? undefined : state.roles[seat];
-  const locationCards = state.locationCards ?? legacySpyfallCards;
+  const { locationCards } = state;
   const location = locationCards[state.location].name;
   const ballot = state.ballot;
   return {
