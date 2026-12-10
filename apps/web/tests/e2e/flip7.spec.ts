@@ -307,6 +307,35 @@ test("cartas e camadas de animação permanecem abaixo do navbar", async ({ page
     }
   } finally { await peer.context.close(); }
 });
+test("cartas da própria mão permanecem no lugar ao passar o cursor após estourar", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "O teste exige um ponteiro com hover.");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const code = "ABCDEF123456";
+  const participants = matchUsers.map((user, seat) => ({ userId: user.id, username: user.username, displayName: user.displayName, avatarUrl: null, seat }));
+  const options = { mode: "vengeance", brutal: true } as const;
+  const game = createGame(participants.map(user => ({ name: user.username, kind: "human" })), 42, options);
+  const deck = createDeck(options.mode);
+  const take = (value: number) => deck.splice(deck.findIndex(card => card.type === "number" && card.value === value), 1)[0];
+  const cards = [take(7), take(7)];
+  Object.assign(game.players[0], { cards, hasDrawn: true, status: "busted", bustedCards: cards.map(card => card.id) });
+  Object.assign(game.players[1], { cards: [take(3)], hasDrawn: true });
+  game.deck = deck;
+  game.turn = 1;
+  const room = matchSchema.parse({
+    id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", code, game: "flip7", rulesVersion: 1, version: 1,
+    status: "playing", state: flip7Driver.project(game), hostId: participants[0].userId, capacity: 2, options, participants,
+  });
+  fixture.states.set(code, { room, privateState: game, frames: [] });
+  await page.goto(`/jogos/flip7?partida=${code}`);
+
+  const hand = page.locator('[data-player-hand="0"]');
+  const card = hand.locator("[data-hand-card]").last();
+  await expect(card).toBeVisible();
+  const before = await card.boundingBox();
+  await card.hover();
+  await expect.poll(() => card.boundingBox()).toEqual(before);
+});
+
 test("barra de ações mantém o tamanho, fica centralizada e aplica atalhos personalizados", async ({ page }) => {
   const code = "ABCDEF123456";
   const participants = matchUsers.map((user, seat) => ({ userId: user.id, username: user.username, displayName: user.displayName, avatarUrl: null, seat }));

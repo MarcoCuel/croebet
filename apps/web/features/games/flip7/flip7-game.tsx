@@ -12,7 +12,7 @@ import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-act
 import { shortcutLabel, useGameActionBar } from "../use-game-action-bar";
 import { GameTableLayout } from "../game-table-layout";
 import { GamePlayersPanel } from "../game-players-panel";
-import { handCardFocus, handCardHoverHitbox, handCardMotion, hoveredHandCard, raisedHandCard } from "../table-2d/components";
+import { handCardFocus, handCardMotion, raisedHandCard } from "../table-2d/components";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { GameControls } from "../game-controls";
 import { useGameAudio } from "../use-game-audio";
@@ -840,10 +840,8 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                 && arrivedCards.some(card => card.id === numeric[sixIndex + 1].id);
               const renderCard = (card: Card) => {
                 const canChoose = !resolvingCardFinished && !flight && !movingCards && human && eligibleCards.includes(card.id);
-                const canHover = canChoose || (!flight && !movingCards && !replay && ownSeat === i);
                 return <div key={card.id} data-flight-card={card.id} data-hand-card={card.id} data-resolving-action={resolvingCard?.card.id === card.id || undefined}
                   className={cn("relative min-w-0", !movingCards && handCardMotion, selectingCards && selectedCards.includes(card.id) && raisedHandCard,
-                    canHover && hoveredHandCard, canHover && !canChoose && handCardHoverHitbox,
                     ((flight?.card.id === card.id && !landed) || movingCards?.some(m => m.card.id === card.id)) && "invisible")}>
                   <div className={cn(
                     sixSeven && card.type === "number" && (card.value === 6 || card.value === 7) && "motion-safe:animate-flip-six-seven",
@@ -853,7 +851,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
                   )} style={{ animationDelay: card.type === "number" && (card.value === 7 || (sixNine && card.value === 9)) ? "-1.2s" : undefined }}>
                     <PlayingCard card={card} flipped={flipped && card.id !== resolvingCard?.card.id && (game.mode !== "vengeance" || player.bustedCards?.includes(card.id) !== false)} sideways={sideways && (card.id === numeric[0]?.id || card.id === modifiers[0]?.id)} fluid />
                   </div>
-                  {canChoose && <Button variant="flat" aria-label={`Selecionar ${cardLabel(card)} de ${player.name}`} aria-pressed={selectedCards.includes(card.id)} className={cn("absolute inset-0 size-full rounded-2xl border-0 hover:bg-transparent", handCardFocus, handCardHoverHitbox)} onClick={() => {
+                  {canChoose && <Button variant="flat" aria-label={`Selecionar ${cardLabel(card)} de ${player.name}`} aria-pressed={selectedCards.includes(card.id)} className={cn("absolute inset-0 size-full rounded-2xl border-0 hover:bg-transparent", handCardFocus)} onClick={() => {
                     if (game.pending?.card.type === "swap") {
                       if (swapPreview) animateSwapPreview(swapPreview, true);
                       else if (selectedCards.includes(card.id)) setSelectedCards([]);

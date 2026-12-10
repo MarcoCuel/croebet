@@ -113,7 +113,7 @@ export function SpyfallTableBoard({ state, seconds = Math.ceil(state.clock.remai
       <Card className="min-h-36 content-start gap-4 flex justify-center items-center flex-col">
         {cardActions ?? <IdentityCard identity={identity} />}
       </Card>
-      <Card className="flex flex-col min-h-36 content-start gap-4 p-8">
+      <Card className="flex flex-col min-h-36 content-start gap-4">
         <p role="timer" aria-label="Tempo restante" className="text-center text-5xl my-auto tabular-nums">{time}</p>
         <progress aria-label="Progresso do cronômetro" max={state.clock.duration} value={Math.min(state.clock.duration, seconds * 1000)}
           className="h-1 w-full appearance-none overflow-hidden rounded-full bg-contrast/6 [&::-webkit-progress-bar]:bg-contrast/10 [&::-webkit-progress-value]:bg-brand [&::-moz-progress-bar]:bg-brand" />

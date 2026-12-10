@@ -46,7 +46,7 @@ O admin consulta as partidas dentro de cada jogo, incluindo participantes, pontu
 
 ## Apresentação
 
-- Partidas e replays usam a mesa 2D. O [Laboratório 3D](frontend-architecture.md#laboratório-de-jogos) fica no admin. Os cards de participantes no painel lateral e o seletor de alvos permitem a mesma ação. Escolhas individuais de cartas acontecem na mão exibida na mesa. A troca requer selecionar as duas cartas e confirmar. Cancelar limpa a seleção sem enviar comando.
+- Partidas e replays usam a mesa 2D. O [Laboratório 3D](frontend-architecture.md#laboratório-de-jogos) fica no admin. Os cards de participantes no painel lateral e o seletor de alvos permitem a mesma ação. Escolhas individuais de cartas acontecem na mão exibida na mesa. As cartas mantêm a posição ao passar o cursor e sobem quando selecionadas. A troca requer selecionar as duas cartas e confirmar. Cancelar limpa a seleção sem enviar comando.
 
 - Lobby, salas e mesa exibem o nome de exibição da conta, com nome de usuário como fallback. A apresentação associa participantes pela vaga, sem alterar estados ou históricos persistidos; replays também priorizam o nome atual da conta, preservando a identidade arquivada como fallback para contas excluídas.
 - O host é identificado pela coroa de `public/host.svg` sobre o avatar na sala e nos cards da listagem de lobbies, proporcional ao tamanho do avatar.
