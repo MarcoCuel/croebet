@@ -9,22 +9,40 @@ import { GameOverview } from "@/features/games/lobby-aside";
 import { PlaytestButton } from "@/features/games/playtest-button";
 import { getGameDefinition, gameIdSchema, matchCodeSchema, type GameRecord } from "@croebet/shared";
 import { gameServerLoaders } from "@/features/games/server-registry";
-import { publicMetadata } from "@/features/seo/metadata";
+import { publicMetadata, siteOrigin } from "@/features/seo/metadata";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { GameScreen } from "@/features/games/game-screen";
 import { PageShell } from "@/components/layout/page-shell";
-import { getInitialMatches, getInitialTestRoom } from "@/features/games/server-matches";
+import { getInitialMatches, getInitialTestRoom, getPublicLobbyHost } from "@/features/games/server-matches";
 import { getPublicGames } from "@/features/games/server-games";
 import { getGameRankings } from "@/features/rankings/server-rankings";
 import { ManagementUnavailable } from "@/features/admin/management-shared";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ partida?: string; teste?: string; aba?: string }> };
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
-  const { slug } = await params;
+  const [{ slug }, { partida, teste }] = await Promise.all([params, searchParams]);
   const data = await getPublicGames(slug);
-  if ((await searchParams).partida && !data?.items[0]) return { title: "Histórico da partida · Croebet", robots: { index: false, follow: false } };
-  return data ? data.items[0] ? await publicMetadata(`/jogos/${data.items[0].slug}`, data.items[0].name, data.items[0].seo, `/jogos/${encodeURIComponent(data.items[0].slug)}/og`) : { title: "Página não encontrada · Croebet", robots: { index: false } } : {};
+  const game = data?.items[0];
+  if (!game) {
+    if (partida) return { title: "Histórico da partida · Croebet", robots: { index: false, follow: false } };
+    return data ? { title: "Página não encontrada · Croebet", robots: { index: false } } : {};
+  }
+  const gamePath = gameUrl(encodeURIComponent(game.slug));
+  const [metadata, host] = await Promise.all([
+    publicMetadata(gamePath, game.name, game.seo, `${gamePath}/og?v=2`),
+    partida && teste !== "1" ? getPublicLobbyHost(partida, game.moduleId ?? game.slug) : null,
+  ]);
+  if (!host) return metadata;
+
+  const description = `${host} convidou você para jogar ${game.name}.`;
+  const url = new URL(gameUrl(encodeURIComponent(game.slug), { code: partida }), siteOrigin()).href;
+  return {
+    ...metadata,
+    description,
+    openGraph: { ...metadata.openGraph, description, url },
+    twitter: { ...metadata.twitter, description },
+  };
 }
 async function renderTestGame(game: GameRecord, code?: string) {
   const [room, rankings] = await Promise.all([

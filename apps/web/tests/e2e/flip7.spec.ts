@@ -1,4 +1,5 @@
-import { matchSchema } from "@croebet/shared";
+import { defaultSeoSettings, lobbySchema, matchSchema } from "@croebet/shared";
+import sharp from "sharp";
 import { createDeck, createGame, transition } from "../../../api/src/modules/games/flip7/engine";
 import { flip7Driver } from "../../../api/src/modules/games/flip7/driver";
 import { test, expect, type Page, type Browser } from "@playwright/test";
@@ -31,6 +32,46 @@ test.beforeEach(async({context})=>{
   await context.addCookies([{name:"croebet-session",value:"game-fixture-marco",url:"http://127.0.0.1:3100"}]);
 });
 test.afterEach(async({context})=>{try{await context.close();}finally{await close?.();}});
+
+test("prévia pública da mesa aberta usa o nome do host e a imagem escura", async ({ request }) => {
+  const code = "AABBCCDDEEFF";
+  const path = `/jogos/flip7?partida=${code}`;
+  const host = { userId: matchUsers[1].id, username: "Ana", displayName: "Ana Torres", avatarUrl: null, seat: 1 };
+  const room = lobbySchema.parse({
+    id: matchUsers[0].id, code, game: "flip7", rulesVersion: 1, version: 1, status: "lobby", state: null,
+    hostId: host.userId, capacity: 2, options: { mode: "classic", brutal: false },
+    participants: [{ userId: matchUsers[0].id, username: "Marco", displayName: "Marco", avatarUrl: null, seat: 0 }, host],
+  });
+  fixture.states.set(code, { room, frames: [] });
+
+  const headers = { "user-agent": "Discordbot/2.0" };
+  const preview = await request.get(path, { headers });
+  expect(preview.ok()).toBeTruthy();
+  const head = (await preview.text()).split("</head>")[0];
+  const description = "Ana Torres convidou você para jogar Flip da comunidade.";
+  expect(head).toContain(`name="description" content="${description}"`);
+  expect(head).toContain(`property="og:description" content="${description}"`);
+  expect(head).toContain(`name="twitter:description" content="${description}"`);
+  expect(head).toMatch(/property="og:url" content="[^"]+\/jogos\/flip7\?partida=AABBCCDDEEFF"/);
+  expect(head).toMatch(/property="og:image" content="[^"]+\/jogos\/flip7\/og\?v=2"/);
+
+  const image = await request.get("/jogos/flip7/og?v=2");
+  expect(image.ok()).toBeTruthy();
+  expect(image.headers()["content-type"]).toBe("image/png");
+  const png = sharp(await image.body());
+  expect(await png.metadata()).toMatchObject({ width: 1200, height: 630 });
+  const corner = await png.clone().extract({ left: 0, top: 0, width: 1, height: 1 }).removeAlpha().raw().toBuffer();
+  expect([...corner]).toEqual([16, 16, 16]);
+  for (const top of [60, 490]) {
+    const pixels = await png.clone().extract({ left: 60, top, width: 120, height: 80 }).removeAlpha().raw().toBuffer();
+    expect(pixels.includes(255)).toBeTruthy();
+  }
+
+  fixture.states.delete(code);
+  const closed = await request.get(path, { headers });
+  expect(await closed.text()).toContain(`property="og:description" content="${defaultSeoSettings.description}"`);
+});
+
 test("sidebar, criação em modal e card da sala preservam configuração e ações",async({page},testInfo)=>{
   await page.goto("/jogos/flip7");
   const aside=page.getByLabel("Apresentação do jogo"),list=page.getByLabel("Lobbies abertos");

@@ -49,7 +49,7 @@ export function GeneralChat() {
   const pathname = usePathname();
   if (!state || pathname === "/chat") return null;
   const { chat, open, changeOpen } = state;
-  return <Button className="fixed bottom-4 right-6" aria-controls="general-chat-sidebar" aria-expanded={open} aria-label={chat.unread ? `Chat geral, ${chat.unread} mensagens não lidas` : "Chat geral"} onClick={event => {
+  return <Button variant="secondary" className="fixed bottom-4 right-6" aria-controls="general-chat-sidebar" aria-expanded={open} aria-label={chat.unread ? `Chat geral, ${chat.unread} mensagens não lidas` : "Chat geral"} onClick={event => {
     changeOpen(!open, false, event.currentTarget);
   }}>
     <MessageCircle className="size-4" aria-hidden="true" /> Chat

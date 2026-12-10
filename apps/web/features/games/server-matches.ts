@@ -2,7 +2,25 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { matchCodeSchema, gameRoomSchema, matchListSchema, lobbyListSchema, type GameRoom, type MatchSummary, type Lobby, type LobbyList, gameReplaySchema, type GameId } from "@croebet/shared";
+import { matchCodeSchema, gameRoomSchema, matchListSchema, lobbySchema, lobbyListSchema, type GameRoom, type MatchSummary, type Lobby, type LobbyList, gameReplaySchema, type GameId } from "@croebet/shared";
+
+export async function getPublicLobbyHost(code: string, game: string): Promise<string | null> {
+  if (!matchCodeSchema.safeParse(code).success) return null;
+  try {
+    const response = await fetch(`${process.env.API_INTERNAL_URL ?? "http://127.0.0.1:3001"}/api/v1/matches/${code}`, {
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) return null;
+    const lobby = lobbySchema.safeParse(await response.json());
+    if (!lobby.success || lobby.data.development || lobby.data.game !== game) return null;
+    const { participants, hostId, lobbyExpiresAt } = lobby.data;
+    if (lobbyExpiresAt && Date.parse(lobbyExpiresAt) <= Date.now()) return null;
+    const host = participants.find(player => player.userId === hostId);
+    return host?.displayName.trim() || host?.username || null;
+  } catch {
+    return null;
+  }
+}
 
 export type InitialMatches = { replay?: ReturnType<typeof gameReplaySchema.parse>; revision: string; match: Exclude<GameRoom,{status:"lobby"}> | null; lobby: Lobby | null; directory: LobbyList; items: MatchSummary[]; error: string; unavailable: boolean };
 export async function getInitialMatches(code: string | undefined, game?:GameId): Promise<InitialMatches> {
