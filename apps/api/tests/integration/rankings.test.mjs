@@ -146,7 +146,7 @@ test('PostgreSQL: rankings agregam empates, bots, saldo e derrotas sem depender 
     const spyfallGame = '93089d02-0b34-4b78-9d3e-f2679c190b72';
     const soloGame = '93089d02-0b34-4b78-9d3e-f2679c190b73';
     await client.query("insert into games values($1,'spyfall','spyfall'),($2,'solo','solo')", [spyfallGame,soloGame]);
-    const spyfall = await archive(spyfallGame, {phase:'over',verdict:{winners:[0,2]},players:people.map(()=>({kind:'human'}))});
+    const spyfall = await archive(spyfallGame, {phase:'over',winners:[0,2],players:people.map(()=>({kind:'human'}))});
     await archive(soloGame, {phase:'over',winners:[1],players:[{kind:'human',points:25},{kind:'human',points:0},{kind:'human',points:12}]});
     await client.query('insert into game_test_archives select * from game_match_archives where id=$1', [spyfall]);
     const totals = async () => {

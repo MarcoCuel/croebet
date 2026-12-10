@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { gameIdSchema, gameOptionsSchema, gameActionSchema, gameViewSchema, gameEventActionSchema, gameDefinitions, gameDefinitionForVersion, legacyGameIdentity } from "./game-registry.js";
+import { gameIdSchema, gameOptionsSchema, gameActionSchema, gameViewSchema, gameEventActionSchema, gameDefinitions, getGameDefinition, legacyGameIdentity } from "./game-registry.js";
 
 import { codenamesGuessSecondsSchema, codenamesMasterSlotsSchema, codenamesTeamSchema } from "./codenames.js";
 
@@ -36,7 +36,7 @@ export const matchRoomFields = { cancellation:cancellationProposalSchema.nullabl
 export const lobbySchema = z.object({ ...matchRoomFields, status: z.literal("lobby"), state: z.null(), lobbyExpiresAt:z.iso.datetime().nullable().optional(), pendingInvitations: z.array(z.object({userId:z.uuid(),username:z.string(),displayName:z.string().optional(),avatarUrl:z.string().nullable()}).strict()).default([]), onlineUserIds:z.array(z.uuid()).default([]), confirmedUserIds:z.array(z.uuid()).default([]) }).strict();
 export type LobbyList = z.infer<typeof lobbyListSchema>;
 export const gameMatchSchema=z.object({...matchRoomFields,status:z.enum(["playing","finished","abandoned"]),participants:z.array(matchParticipantSchema),state:gameViewSchema,activeDurationSeconds: z.number().int().min(0).nullable().default(null), durationSeconds:integer.min(0).nullable().default(null)}).strict().superRefine((room,ctx)=>{
-  const definition=gameDefinitionForVersion(room.game, room.rulesVersion);
+  const definition=getGameDefinition(room.game)!;
   if (!definition.continuous && (room.participants.length > 12 || room.participants.some(person => person.seat > 11)))
     ctx.addIssue({code:"custom",path:["participants"],message:"Vagas inválidas para este jogo."});
   if(!definition.options.safeParse(room.options).success)ctx.addIssue({code:"custom",path:["options"],message:"Configuração inválida para este jogo."});
@@ -96,7 +96,3 @@ export type GameRoomSync=z.infer<typeof gameRoomSyncSchema>;
 export type GameCommand=z.infer<typeof gameCommandSchema>;
 
 export const lobbyActionResultSchema = z.union([gameRoomSchema,z.object({code:matchCodeSchema,status:z.literal("started")}).strict(), z.object({code:matchCodeSchema,status:z.literal("closed")}).strict()]);
-
-export const localPlayerInputSchema = z.object({ commandId: z.uuid(), name: z.string().trim().min(1).max(40) }).strict();
-export const localIdentityInputSchema = z.object({ seat, round: integer.positive() }).strict();
-export const localIdentitySchema = z.object({ notes: z.array(z.string()).max(3) }).strict();

@@ -1,13 +1,10 @@
 import { imageDeck } from "./fixtures/dixit.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gameDriver as currentGameDriver, gameDriverForVersion } from "../dist/modules/games/registry.js";
-import { socialIds, socialSettings, gameDefinitions, gameDefinitionForVersion, socialViewSchema } from "@croebet/shared";
-const gameDriver = id => {
-  if (id === "spyfall") return gameDriverForVersion(id, 2);
-  return currentGameDriver(id);
-};
-function setup(id, n = socialSettings[id].min, options = (id === "spyfall" ? gameDefinitionForVersion(id, 2) : gameDefinitions[id]).defaults) {
+import { gameDriver as currentGameDriver } from "../dist/modules/games/registry.js";
+import { socialIds, socialSettings, gameDefinitions, socialViewSchema } from "@croebet/shared";
+const gameDriver = currentGameDriver;
+function setup(id, n = socialSettings[id].min, options = gameDefinitions[id].defaults) {
   return gameDriver(id).create(
     {
       setup: Array.from({ length: n }, (_, i) => ({
@@ -745,70 +742,6 @@ test("Secret Hitler: eleição especial volta à sucessão original, caos ignora
   while (s.phase === "vote") s = act(s, id, "yes");
   assert.deepEqual(s.winners, [2, 3, 4]);
 });
-test("Spyfall: votação interrompe o relógio, espião não recebe local, servidor encerra perguntas atrasadas", () => {
-  const id = "spyfall",
-    d = gameDriver(id);
-  let s = setup(id, 4);
-  s.spies = [3];
-  s.place = 0;
-  assert.deepEqual(d.projectFor(s, 3).notes, [
-    "Você é o espião. Descubra o local.",
-  ]);
-  assert.match(d.projectFor(s, 0).notes[0], /Buteco/);
-  s = act(s, id, "ask:1", 0, "Como está o movimento?");
-  s = act(s, id, "accuse:2", 0);
-  assert.equal(d.project(s).deadline, null);
-  while (s.phase === "vote") s = act(s, id, "no");
-  assert.equal(s.phase, "answer");
-  s = act(s, id, "answer", 1, "Está tranquilo.");
-  assert.ok(!d.projectFor(s, 1).choices.some((o) => o.key === "ask:0"));
-  s.until = Date.now() - 1;
-  assert.deepEqual(d.projectFor(s, 1).choices, []);
-  s = d.apply(s, d.automatic(s));
-  assert.equal(s.phase, "final");
-});
-
-test("Spyfall Expandido identifica dois espiões antes de encerrar a rodada", () => {
-  const game = "spyfall";
-  const driver = gameDriver(game);
-  const options = { mode: "investigation-expanded" };
-  assert.equal(setup(game, 5, options).spies.length, 1);
-  assert.equal(new Set(setup(game, 12, options).spies).size, 2);
-  assert.throws(() => setup(game, 9), /Quantidade de jogadores/);
-  let state = setup(game, 6, options);
-  state.spies = [0, 5];
-  state.place = 0;
-  assert.match(driver.projectFor(state, 0).notes.join(" "), /Seu parceiro: Pessoa 5/);
-  assert.ok(!driver.projectFor(state, 0).notes.some(note => note.includes("Buteco")));
-  assert.ok(!driver.projectFor(state, 1).notes.some(note => note.includes("Seu parceiro")));
-
-  state = act(state, game, "accuse:0", 1);
-  while (state.phase === "vote") state = act(state, game, "yes");
-  assert.equal(state.phase, "ask");
-  assert.equal(state.players[0].active, false);
-  assert.equal(state.turn, 1);
-  assert.deepEqual(driver.projectFor(state, 0).choices, []);
-  assert.ok(driver.projectFor(state, 5).choices.some(choice => choice.key === "guess:0"));
-
-  state = act(state, game, "accuse:5", 2);
-  while (state.phase === "vote") state = act(state, game, "yes");
-  assert.equal(state.phase, "reveal");
-  assert.deepEqual(state.players.map(player => player.score), [0, 2, 2, 1, 1, 0]);
-  state = act(state, game, "next");
-  assert.equal(state.round, 2);
-  assert.ok(state.players.every(player => player.active));
-});
-
-test("Spyfall Clássico permite avançar quando o distribuidor é o espião identificado", () => {
-  let state = setup("spyfall");
-  state.spies = [0];
-  state = act(state, "spyfall", "accuse:0", 1);
-  state = act(state, "spyfall", "yes");
-  assert.equal(state.phase, "reveal");
-  state = act(state, "spyfall", "next");
-  assert.equal(state.round, 2);
-});
-
 function dixitSetup(playerCount, count, onlyBots = false) {
   const driver = currentGameDriver("dixit");
   const setup = Array.from({ length: playerCount }, (_, index) => ({ name: `Pessoa ${index}`, kind: "human" }));

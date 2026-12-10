@@ -7,7 +7,7 @@ import { GameReplay } from "@/features/games/game-replay";
 import { SoloTable } from "@/features/games/solo/solo-table";
 import { LoveTable } from "@/features/games/love-letter/love-table";
 import { SocialBoard } from "@/features/games/social/module";
-import { SpyfallBoard, SpyfallPlayers } from "@/features/games/spyfall/module";
+import { SpyfallTableBoard } from "@/features/games/spyfall/table";
 import { resultDuration } from "@/features/games/game-result";
 import { usesTable2D } from "@/features/games/game-module";
 import { useReplayMotion } from "@/features/games/table-2d/use-replay-motion";
@@ -102,7 +102,7 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
         {error ? <Card role="alert" className="grid justify-items-start gap-4 text-sm">{error}<Button variant="secondary" size="sm" onClick={() => { setError(""); setRetry(value => value + 1); }}>Tentar novamente</Button></Card> : loading || !frame ? <Card role="status" className="text-sm text-muted">Carregando jogadas…</Card> : loveState ? <LoveTable isReplay version={frame.version} motion={motion.options} onAnimating={setPresenting}
           state={loveState} busy play={async () => {}} participants={participants} replayControls={replayControls} />
           : "choices" in frame.state ? <SocialBoard state={frame.state} name={socialSettings[frame.state.game].title} participants={match.players} replaying replayDelay={delay} tableMotion={table2D ? motion.options : undefined} onAnimating={setPresenting}/> : <>
-          {"game" in frame.state && frame.state.game==="spyfall" ? <><SpyfallBoard state={frame.state} participants={match.players} /><SpyfallPlayers state={frame.state} participants={match.players} /></> : "game" in frame.state && frame.state.game==="solo" ? <SoloTable isReplay version={frame.version} motion={motion.options} onAnimating={setPresenting} state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={participants}/> : flipState ? <Card className="min-w-0">
+          {"clock" in frame.state ? <SpyfallTableBoard state={frame.state} /> : "game" in frame.state && frame.state.game==="solo" ? <SoloTable isReplay version={frame.version} motion={motion.options} onAnimating={setPresenting} state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={participants}/> : flipState ? <Card className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Rodada {frame.state.round}</h2><Badge variant="secondary">{frame.state.phase === "over" ? "Fim da partida" : frame.state.phase === "summary" ? "Fim da rodada" : `Vez de ${match.players.find(player => player.seat === flipState.turn)?.name ?? flipState.players[flipState.turn].name}`}</Badge></div>
             <div className="divide-y divide-contrast/6">{flipState.players.map((player, seat) => {
               const identity = match.players.find(person => person.seat === seat) ?? { name: player.name, avatarUrl: null };

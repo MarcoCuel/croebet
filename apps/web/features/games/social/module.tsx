@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { GameActionBar, GameActionPlayer } from "../game-action-bar";
 import { GameOptionButton } from "../game-option-button";
 import { GameControls } from "../game-controls";
@@ -19,8 +18,6 @@ import { playerProfile } from "../player-name";
 import type { PlayerTargetSelection } from "../player-target-picker";
 import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { CoupCoinCount, CoupTable, formatCoupHistory } from "./coup-table";
-import { SpyfallGroupDesk } from "./spyfall-group-desk";
-import { SpyfallDesk } from "./spyfall-desk";
 import { DixitCard } from "./face";
 import { DixitScoreboard, DixitTable } from "./dixit-table";
 import { useDixitReveal } from "./dixit-reveal";
@@ -42,11 +39,6 @@ const rules = {
     "O presidente indica o chanceler e a mesa vota no governo. Um governo aprovado promulga uma política a partir de três cartas.",
     "O tabuleiro indica os poderes liberados. Três eleições rejeitadas seguidas promulgam a política do topo do monte.",
     "Liberais vencem com cinco políticas liberais ou se eliminarem Hitler. Fascistas vencem com seis políticas fascistas ou se Hitler for eleito chanceler com três ou mais políticas fascistas promulgadas.",
-  ],
-  spyfall: [
-    "Conversem livremente pelo Discord. A interface não controla perguntas, respostas ou turnos. Marcações de locais e suspeitas são privadas e reiniciam a cada rodada.",
-    "Cada pessoa pode iniciar uma acusação durante o relógio. O acusado se abstém e a decisão exige unanimidade. Quando o tempo acaba, há uma última oportunidade de acusar.",
-    "Espiões também podem arriscar um palpite sobre o local. No Expandido com seis pessoas ou mais, os dois espiões se conhecem e a investigação segue enquanto um deles permanecer na rodada.",
   ],
 } satisfies Record<SocialView["game"], string[]>;
 
@@ -87,7 +79,7 @@ function Players({ state, participants, ownSeat, playing, targeting }: {
     {state.players.map((player, seat) => {
       const coupSeat = state.coup?.seats[seat];
       return <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
-        current={playing && !state.investigation && state.turn === seat} inactive={!player.active}
+        current={playing && state.turn === seat} inactive={!player.active}
         compact={state.game === "coup" && state.players.length > 6} targeting={targeting}
         bot={!coupSeat && player.kind !== "human"}
         detail={!coupSeat && <>{seat === ownSeat && "Você · "}{player.detail}</>}
@@ -100,25 +92,16 @@ function Players({ state, participants, ownSeat, playing, targeting }: {
 
 function TableChoices({ state, seat, busy, play }: { state: SocialView; seat: number; busy: boolean; play: GameTableProps["play"] }) {
   const [message, setMessage] = useState("");
-  const [selection, setSelection] = useState("");
-  const groups = state.game === "spyfall" ? [
-    { prefix: "ask:", label: "Perguntar a", action: "Perguntar" },
-    { prefix: "accuse:", label: "Acusar jogador", action: "Acusar" },
-    { prefix: "guess:", label: "Palpitar o local", action: "Palpitar" },
-  ] : [];
-  const isGrouped = (choice: Choice) => groups.some(group => choice.key.startsWith(group.prefix));
   const textLabel = state.choices.find(choice => choice.input)?.input;
   const cards = state.phase === "vote" ? [] : state.choices.filter(choice => choice.art !== undefined);
-  const options = state.choices.filter(choice => choice.art === undefined && !isGrouped(choice));
+  const options = state.choices.filter(choice => choice.art === undefined);
   const submit = (choice: Choice) => {
     if (busy || (choice.input && !message.trim())) return;
     void play({ type: "social-choice", game: state.game, seat, key: choice.key, ...(choice.input ? { text: message.trim() } : {}) });
   };
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const choice = state.choices.find(option => option.key === selection);
-    if (choice) submit(choice);
-    else if (options.length === 1 && options[0].input) submit(options[0]);
+    if (options.length === 1 && options[0].input) submit(options[0]);
   };
   return <form onSubmit={onSubmit} className="grid min-w-0 gap-4" aria-label="Ações da partida">
     {textLabel && <Input aria-label={textLabel} placeholder={textLabel} value={message} disabled={busy}
@@ -147,18 +130,6 @@ function TableChoices({ state, seat, busy, play }: { state: SocialView; seat: nu
       {options.map(choice => <Button key={choice.key} type="button" variant="secondary" onClick={() => submit(choice)} disabled={busy || (!!choice.input && !message.trim())}>
         {choice.label}
       </Button>)}
-      {groups.map(group => {
-        const choices = state.choices.filter(choice => choice.key.startsWith(group.prefix));
-        if (!choices.length) return null;
-        const selected = choices.find(choice => choice.key === selection);
-        return <div key={group.prefix} className="flex min-w-0 max-w-full gap-2">
-          <Select aria-label={group.label} value={selected?.key ?? ""} disabled={busy} onChange={event => setSelection(event.target.value)}>
-            <option value="">{group.label}</option>
-            {choices.map(choice => <option key={choice.key} value={choice.key}>{choice.label}</option>)}
-          </Select>
-          <Button type="submit" variant="secondary" disabled={busy || !selected || (!!selected.input && !message.trim())}>{group.action}</Button>
-        </div>;
-      })}
     </div>
   </form>;
 }
@@ -214,17 +185,6 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
     </section>
   </GameTableLayout>;
 
-  if (state.investigation) return <GameTableLayout aside={renderPlayers()} history={history}>
-    <section aria-label="Mesa de Spyfall" className="grid min-w-0 gap-4" data-testid="spyfall-table">
-      {header}
-      {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
-      {state.investigation.localControls && roomCode && playing && play
-        ? <SpyfallGroupDesk key={state.round} code={roomCode} state={state} busy={busy} play={play}/>
-        : <SpyfallDesk key={`${state.round}:${ownSeat}`} state={state} seat={ownSeat} busy={busy} play={playing ? play : undefined} /> }
-      {resultControl && <GameActionBar contained>{resultControl}</GameActionBar>}
-    </section>
-  </GameTableLayout>;
-
   return <GameTableLayout aside={renderPlayers()} history={history}>
     <section aria-label={`Mesa de ${name}`} className="grid min-w-0 gap-4" data-testid={`${state.game}-table`}>
       {header}
@@ -268,7 +228,7 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
 function Table({ game, room, viewerId, busy, controls, exit, play, replayControls, replayDelay, tableMotion, onAnimating, audio, resultControl }: GameTableProps) {
   const state = socialViewSchema.parse(room.state);
   const ownSeat = room.participants.find(person => person.userId === viewerId)?.seat;
-  const labels = gameSettingLabels(getGameDefinition(room.game, room.options)!, room.options);
+  const labels = gameSettingLabels(getGameDefinition(room.game)!, room.options);
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>
     {labels.map(label => <Badge key={label} variant="secondary">{label}</Badge>)}
     {room.development && <Badge>Desenvolvimento</Badge>}

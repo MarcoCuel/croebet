@@ -1,73 +1,67 @@
 import { z } from "zod";
 
-export const stationSignalSchema = z.enum(["wave", "pulse", "echo", "beam", "spark", "orbit"]);
-export const signalNames: Record<z.infer<typeof stationSignalSchema>, string> = {
-  wave: "Onda",
-  pulse: "Pulso",
-  echo: "Eco",
-  beam: "Feixe",
-  spark: "Faísca",
-  orbit: "Órbita",
-};
-
-export const signalSeatSchema = z.number().int().min(0).max(11);
-export const transmissionSchema = z.union([z.literal(1), z.literal(2), z.literal(3)]);
-export const signalPairSchema = z.tuple([stationSignalSchema, stationSignalSchema]);
-export const signalProtocolSchema = z.tuple([signalPairSchema, signalPairSchema, signalPairSchema]);
-export const signalFactionSchema = z.enum(["crew", "infiltrators"]);
-export const signalPlayerSchema = z.object({ name: z.string(), kind: z.enum(["human", "normal"]) }).strict();
-
-export const spyfallOptionsSchema = z.object({
-  mode: z.enum(["standard", "extended"]),
-  phaseSeconds: z.enum(["30", "60", "90"]).default("60"),
+export const spyfallTableRulesVersion = 5;
+export const spyfallTableOptionsSchema = z.object({
+  mode: z.enum(["investigation", "investigation-expanded"]),
+  minutes: z.enum(["3", "5", "8", "10", "15"]).default("8"),
 }).strict();
-export const spyfallActionSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("signal-send"), seat: signalSeatSchema, transmission: transmissionSchema, signal: stationSignalSchema }).strict(),
-  z.object({ type: z.literal("signal-vote"), seat: signalSeatSchema, target: signalSeatSchema.nullable() }).strict(),
+
+export const spyfallSeatSchema = z.number().int().min(0).max(11);
+export const spyfallTableActionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("spyfall-control"), control: z.enum(["start-timer", "pause-timer", "resume-timer", "cancel"]) }).strict(),
+  z.object({ type: z.literal("spyfall-accuse"), seat: spyfallSeatSchema, target: spyfallSeatSchema }).strict(),
+  z.object({ type: z.literal("spyfall-vote"), seat: spyfallSeatSchema, ballot: z.uuid(), yes: z.boolean() }).strict(),
+  z.object({ type: z.literal("spyfall-guess"), seat: spyfallSeatSchema, location: z.number().int().nonnegative() }).strict(),
+  z.object({ type: z.literal("spyfall-transfer"), target: spyfallSeatSchema }).strict(),
 ]);
 
-export const signalReportSchema = z.object({
-  transmission: transmissionSchema,
-  signals: z.array(stationSignalSchema.nullable()).min(3).max(12),
-  delivered: z.boolean(),
-}).strict();
-export const signalVerdictSchema = z.object({
-  detained: z.array(signalSeatSchema).max(2),
-  votes: z.array(z.number().int().min(0).max(11)).min(3).max(12),
-  crew: z.number().int().min(0).max(5),
-  infiltrators: z.number().int().min(0).max(5),
-  winningFaction: signalFactionSchema,
-  winners: z.array(signalSeatSchema).min(1).max(11),
+export const spyfallIdentitySchema = z.discriminatedUnion("spy", [
+  z.object({ spy: z.literal(true), seat: spyfallSeatSchema }).strict(),
+  z.object({ spy: z.literal(false), seat: spyfallSeatSchema, location: z.string(), role: z.string() }).strict(),
+]);
+export const spyfallResultSchema = z.object({
+  location: z.string(),
+  roles: z.array(z.string().nullable()).min(3).max(12),
+  winner: z.enum(["agents", "spies"]).nullable(),
+  reason: z.enum(["all-spies-out", "correct-guess", "time", "canceled"]),
 }).strict();
 
-export const spyfallViewSchema = z.object({
+export const spyfallTableViewSchema = z.object({
   game: z.literal("spyfall"),
-  mode: spyfallOptionsSchema.shape.mode,
-  phase: z.enum(["playing", "over"]),
-  stage: z.enum(["signal", "ballot", "result"]),
-  round: transmissionSchema,
-  turn: signalSeatSchema.nullable(),
-  deadline: z.number().int().positive().nullable(),
-  players: z.array(signalPlayerSchema).min(3).max(12),
-  submissions: z.array(signalSeatSchema).max(12),
-  reports: z.array(signalReportSchema).max(3),
-  verdict: signalVerdictSchema.nullable(),
-  log: z.array(z.string()).max(4),
-  briefing: z.object({ faction: signalFactionSchema, protocol: signalProtocolSchema.nullable() }).strict().nullable(),
-  legalActions: z.array(spyfallActionSchema).max(12),
+  phase: z.enum(["playing", "over", "canceled"]),
+  round: z.literal(1),
+  winners: z.array(spyfallSeatSchema),
+  players: z.array(z.object({
+    name: z.string(), kind: z.literal("human"), eliminated: z.boolean(),
+  }).strict()).min(3).max(12),
+  locations: z.array(z.string()),
+  clock: z.object({
+    status: z.enum(["ready", "running", "paused", "stopped"]),
+    remaining: z.number().int().nonnegative(),
+    deadline: z.number().int().nullable(),
+    duration: z.number().int().positive(),
+    serverNow: z.number().int(),
+  }).strict(),
+  ballot: z.object({
+    id: z.uuid(), target: spyfallSeatSchema, deadline: z.number().int(),
+    submitted: z.number().int().nonnegative(), eligible: z.number().int().positive(),
+  }).strict().nullable(),
+  accuseAfter: z.number().int(),
+  identity: spyfallIdentitySchema.nullable(),
+  voted: z.boolean(),
+  localSeats: z.array(spyfallSeatSchema).optional(),
+  localVoted: z.array(spyfallSeatSchema).optional(),
+  reveal: spyfallResultSchema.nullable(),
+  log: z.array(z.string()),
 }).strict();
 
-export type SpyfallOptions = z.infer<typeof spyfallOptionsSchema>;
-export type SpyfallAction = z.infer<typeof spyfallActionSchema>;
-export type SpyfallView = z.infer<typeof spyfallViewSchema>;
+export const spyfallLocalPlayerSchema = z.object({ commandId: z.uuid(), name: z.string().trim().min(1).max(40) }).strict();
+export const spyfallLocalSeatSchema = z.object({ matchId: z.uuid(), seat: spyfallSeatSchema }).strict();
+export const spyfallLocalCardSchema = z.object({ identity: spyfallIdentitySchema, voted: z.boolean() }).strict();
 
-export function spyfallInfiltrators(mode: SpyfallOptions["mode"], players: number) {
-  return mode === "extended" && players >= 6 ? 2 : 1;
-}
+export type SpyfallTableAction = z.infer<typeof spyfallTableActionSchema>;
+export type SpyfallTableView = z.infer<typeof spyfallTableViewSchema>;
 
-export function spyfallScore(verdict: SpyfallView["verdict"], seat: number) {
-  if (!verdict) return 0;
-  const faction = verdict.winners.includes(seat) ? verdict.winningFaction :
-    verdict.winningFaction === "crew" ? "infiltrators" : "crew";
-  return verdict[faction];
+export function spyfallMaxPlayers(mode: z.infer<typeof spyfallTableOptionsSchema>["mode"]) {
+  return mode === "investigation-expanded" ? 12 : 8;
 }

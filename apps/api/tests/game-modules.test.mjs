@@ -2,7 +2,7 @@ import {imageDeck} from "./fixtures/dixit.mjs";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {gameDefinitions,gameDefinitionForVersion,socialIds,createMatchSchema,gameRoomSchema,realtimeRequestSchema} from '@croebet/shared';
+import {gameDefinitions,socialIds,createMatchSchema,gameRoomSchema,realtimeRequestSchema} from '@croebet/shared';
 import {gameDriver,gameDriverForVersion} from '../dist/modules/games/registry.js';
 import {execute} from '../dist/modules/matches/execution.js';
 import {commandMatch,getRoomSync} from '../dist/modules/matches/service.js';
@@ -11,13 +11,14 @@ import {legalLove} from '../dist/modules/games/love-letter/engine.js';
 import {botAction} from '../dist/modules/games/flip7/engine.js';
 
 function fixture(game, rulesVersion=gameDriver(game).rulesVersion){
- const driver=gameDriverForVersion(game,rulesVersion),definition=gameDefinitionForVersion(game,rulesVersion),capacity=definition.minPlayers;
+ const driver=gameDriverForVersion(game,rulesVersion),definition=gameDefinitions[game],capacity=definition.minPlayers;
  const ids=Array.from({length:capacity},()=>randomUUID());
  const initial=driver.create({setup:ids.map((_,seat)=>({name:`Pessoa ${seat+1}`,kind:'human'})),options:definition.defaults,...(game==='dixit'&&{content:imageDeck()})},'Ana');
  const row={id:randomUUID(),game_id:randomUUID(),code:'ABCDEF123456',game_slug:game,rules_version:rulesVersion,version:1,status:'playing',state:execute(driver,initial,1).state,owner_id:ids[0],capacity,options:definition.defaults,development:true,bots:0,only_bots:false,entry_amount:'0'};
  const receipts=new Map(),events=[];
  const client={release(){},async query(sql,values=[]){
   if(sql.includes('select u.username from users'))return {rows:[{username:'Ana'}]};
+  if(sql.startsWith('select * from game_matches where continuous_room_id'))return {rows:[]};
   if(sql.startsWith('select * from game_matches'))return {rows:[row]};
   if(sql.startsWith('select p.match_id'))return {rows:ids.map((id,seat)=>({match_id:row.id,user_id:id,username:seat?'Beto':'Ana',display_name:seat?'Beto':'Ana',avatar_key:null,seat}))};
   if(sql.startsWith('select payload_hash,response'))return {rows:receipts.has(values[2])?[receipts.get(values[2])]:[]};
@@ -29,7 +30,7 @@ function fixture(game, rulesVersion=gameDriver(game).rulesVersion){
  }};
  return {driver,ids,row,events,receipts,pool:{connect:async()=>client}};
 }
-for(const game of Object.keys(gameDefinitions).filter(game => !gameDefinitions[game].continuous)){
+for(const game of Object.keys(gameDefinitions).filter(game => !gameDefinitions[game].continuous && game !== "spyfall")){
  test(`${game}: mesmo executor cria, automatiza e conclui bots sem alterar o estado inicial`,()=>{
   const definition=gameDefinitions[game],driver=gameDriver(game);
   const setup=Array.from({length:definition.minPlayers},(_,seat)=>({name:`Bot ${seat+1}`,kind:'normal'}));
@@ -66,7 +67,6 @@ for(const game of Object.keys(gameDefinitions).filter(game => !gameDefinitions[g
  });
  test(`${game}: abandono usa o mesmo comando e entrega a vaga ao bot`,async()=>{
   const f=fixture(game);
-  if(game==='spyfall'){await assert.rejects(commandMatch(f.pool,f.ids[0],'session',f.row.code,{commandId:randomUUID(),expectedVersion:f.row.version},true),{code:'HUMANS_REQUIRED'});assert.equal(f.driver.human(f.row.state,0),true);return;}
   await commandMatch(f.pool,f.ids[0],'session',f.row.code,{commandId:randomUUID(),expectedVersion:f.row.version},true);
   assert.equal(f.driver.human(f.row.state,0),false);
   const sync=await getRoomSync(f.pool,f.ids[0],f.row.code);
@@ -83,20 +83,19 @@ test('registro recusa configurações cruzadas e capacidade incompatível com o 
  assert.equal(createMatchSchema.safeParse({...base,game:'love-letter',capacity:6,options:{mode:'modern'}}).success,true);
 });
 
-test('Spyfall v1 aceita envios da mesma etapa com versão anterior e rejeita uma etapa encerrada',async()=>{
- const f=fixture('spyfall',1);
- const commands=f.ids.map((_,seat)=>({commandId:randomUUID(),expectedVersion:f.row.version,action:f.driver.projectFor(f.row.state,seat).legalActions[0]}));
- for(const [seat,command] of commands.entries()){
-  assert.deepEqual(await commandMatch(f.pool,f.ids[seat],'session',f.row.code,command),{ok:true});
- }
- assert.equal(f.row.state.round,2);
- await assert.rejects(commandMatch(f.pool,f.ids[0],'session',f.row.code,{...commands[0],commandId:randomUUID()}),{code:'VERSION_CONFLICT'});
- const sync=await getRoomSync(f.pool,f.ids[0],f.row.code,1);
- assert.equal(sync.reset,true);
- assert.deepEqual(sync.frames,[]);
- assert.ok(sync.room.state.briefing);
- assert.equal(sync.room.state.legalActions[0].transmission,2);
- assert.ok(f.events.every(event=>event.action.type==='step' && event.state.briefing===null));
+test("Spyfall autoriza controles do host e persiste o cancelamento uma única vez", async () => {
+ const f = fixture("spyfall");
+ const started = { commandId: randomUUID(), expectedVersion: 1, action: { type: "spyfall-control", control: "start-timer" } };
+ await assert.rejects(commandMatch(f.pool, f.ids[1], "session", f.row.code, started), { code: "HOST_ONLY" });
+ await commandMatch(f.pool, f.ids[0], "session", f.row.code, started);
+ const canceled = { commandId: randomUUID(), expectedVersion: 2, action: { type: "spyfall-control", control: "cancel" } };
+ await commandMatch(f.pool, f.ids[0], "session", f.row.code, canceled);
+ assert.deepEqual(await commandMatch(f.pool, f.ids[0], "session", f.row.code, canceled), { ok: true });
+ assert.equal(f.events.length, 2);
+ assert.equal(f.events[0].state.identity, null);
+ assert.equal(f.events[0].state.reveal, null);
+ assert.equal(f.events[1].state.reveal.reason, "canceled");
+ assert.deepEqual(f.events[1].state.winners, []);
 });
 test('adaptador recusa uma jogada ilegal mesmo ao validar cópias do snapshot',()=>{
  const f=fixture('flip7');

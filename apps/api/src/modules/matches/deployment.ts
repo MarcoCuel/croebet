@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from "pg";
-import { gameDefinitionForVersion, gameIdSchema } from "@croebet/shared";
+import { gameDefinitions, gameIdSchema } from "@croebet/shared";
 import { gameDriverForVersion } from "../games/registry.ts";
 
 /** Read-only gate: never reinterpret an active match with different rules. */
@@ -10,10 +10,10 @@ export async function validateDeploymentMatches(client: Pick<Pool | PoolClient, 
       const game = gameIdSchema.parse(row.game_slug);
       const driver = gameDriverForVersion(game, row.rules_version);
       if (!driver) throw Error("rules version");
-      gameDefinitionForVersion(game, row.rules_version).options.parse(row.options);
+      gameDefinitions[game].options.parse(row.options);
       if (row.status === "playing") {
         const state = driver.parse(row.state);
-        gameDefinitionForVersion(game, row.rules_version).view.parse(driver.projectFor(state, null));
+        gameDefinitions[game].view.parse(driver.projectFor(state, null));
       }
     } catch {
       // Do not expose private state, cards, session information or SQL errors.

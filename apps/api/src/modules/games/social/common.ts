@@ -74,7 +74,6 @@ export type Screen = {
   hand?: number[];
   coup?: SocialView["coup"];
   dixit?: SocialView["dixit"];
-  investigation?: SocialView["investigation"];
   deadline?: number | null;
   details?: string[];
 };
@@ -91,7 +90,6 @@ export interface Rules<S extends Base> {
     seat: number,
   ) => { key: string; text?: string };
   botSeat?: (s: S) => number;
-  expired?: (s: S) => boolean;
   systemAction?: (s: S) => string | undefined;
   concurrentAction?: (action: SocialAction) => boolean;
   decisionKey?: (s: S, seat: number) => string | null;

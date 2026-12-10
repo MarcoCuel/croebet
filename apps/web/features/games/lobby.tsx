@@ -439,7 +439,7 @@ export function LobbyScreen({
   );
 
   const settings = gameOptionsSchema.parse(
-    getGameDefinition(gameId, room?.options)!.options.parse(room?.options ?? options)
+    getGameDefinition(gameId)!.options.parse(room?.options ?? options)
   );
 
   const newSettings = gameOptionsSchema.parse(
@@ -992,10 +992,10 @@ export function LobbyScreen({
             );
 
           const allOnline =
-            pending.length === 0 &&
+            lobby.game === "spyfall" || (pending.length === 0 &&
             lobby.participants.every((p) =>
               onlineIds.includes(p.userId)
-            );
+            ));
 
           const enoughPlayers =
             lobby.participants.length + lobby.bots >=
@@ -1028,7 +1028,7 @@ export function LobbyScreen({
             : joined && cardHost
               ? deckWarning ?? (!enoughPlayers
                 ? "Aguardando jogadores"
-                : pending.length > 0
+                : lobby.game !== "spyfall" && pending.length > 0
                   ? "Aguardando convidados"
                   : !allOnline
                     ? "Jogadores offline"
@@ -1058,7 +1058,7 @@ export function LobbyScreen({
                   </Button>
                 )}
                 settings={gameSettingBadges(
-                  getGameDefinition(gameId, lobby.options)!,
+                  getGameDefinition(gameId)!,
                   lobby.options
                 ).map((badge) => (
                   <Badge key={badge.label} variant={badge.variant}>
@@ -1160,7 +1160,7 @@ export function LobbyScreen({
                                 />
                               )}
                           </span>
-                        ) : !continuous && !active && joined && (cardHost || game.slug === "spyfall") && i === nextSeat ? (
+                        ) : !continuous && !active && joined && (cardHost || lobby.game === "spyfall") && i === nextSeat ? (
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1340,7 +1340,7 @@ export function LobbyScreen({
                 titleText={`Sala de ${playerName(host)}`}
                 status="active"
                 settings={gameSettingBadges(
-                  getGameDefinition(gameId, match.options)!,
+                  getGameDefinition(gameId)!,
                   match.options
                 ).map((badge) => (
                   <Badge key={badge.label} variant={badge.variant}>{badge.label}</Badge>
@@ -1390,7 +1390,7 @@ export function LobbyScreen({
     : null;
 
   const setupEditing = setup === "edit" && !!editRoom;
-  const editDefinition = getGameDefinition(gameId, editRoom?.options)!;
+  const editDefinition = getGameDefinition(gameId)!;
 
   const editSettings = editRoom
     ? gameOptionsSchema.parse(
@@ -1466,6 +1466,7 @@ export function LobbyScreen({
         <InvitePlayers
           key={inviteCode}
           allowProfiles={inviteProfiles}
+          allowLocalPlayers={gameId === "spyfall"}
           gameSlug={game.slug}
           code={inviteCode}
           open

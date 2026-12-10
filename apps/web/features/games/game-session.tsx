@@ -16,7 +16,7 @@ import {useRoomLive} from "./use-room-live";
 import {gamePresentations} from "./registry";
 import {usesTable2D} from "./game-module";
 import {useGamePlayback} from "./use-game-playback";
-import {sendGameCommand,abandonGame} from "./match-api";
+import {sendGameCommand,abandonGame,changeLobby} from "./match-api";
 import {GameReplay} from "./game-replay";
 import {MatchResult} from "./match-result";
 import {useGameAudio} from "./use-game-audio";
@@ -50,7 +50,8 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
   notifyTurn(game.name,room.code,gameUrl(game.slug,{code:room.code}));
  },[replaying,room,ownSeat,decision?.seat,decision?.key,audio,game.name,game.slug]);
  useEffect(()=>{if(!code)return;let active=true;void managementRequest(`/matches/${code}`,gameRoomSchema).then(next=>{if(active)setRoom(next);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[code,setRoom]);
- const watchedCode=!replaying && (!development || userId) && room?.status==="playing" && !presentation.managesLive?room.code:undefined;
+ const simplifiedSpyfall=room?.game==="spyfall";
+ const watchedCode=!replaying && (!development || userId) && (room?.status==="playing" || (simplifiedSpyfall && room?.status==="finished")) && !presentation.managesLive?room.code:undefined;
  const tracksMotion=usesTable2D(room?.game) || room?.game==="dixit";
  const [connectionEpoch,setConnectionEpoch]=useState(-1);
  const connected=useRoomLive(watchedCode,room?.version ?? 0,!!watchedCode,sync=>playback.receive(sync),()=>{},message=>{setRunning(false);setError(message);},undefined,()=>{setError("");if(tracksMotion)setConnectionEpoch(epoch=>epoch+1);});
@@ -78,7 +79,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  async function play(action:GameAction){
   if(!room)return;
   // Card indices and target choices refer to the snapshot that rendered the controls.
-  const expectedVersion=room.game==="coup" || room.game==="solo"?room.version:playback.confirmed.current!.version;
+  const expectedVersion=room.game==="coup" || room.game==="solo" || room.game==="spyfall"?room.version:playback.confirmed.current!.version;
   if (room.game==="solo" && expectedVersion!==playback.confirmed.current?.version) return;
   await run(async()=>{
    const result=await sendGameCommand(code,{commandId:randomUUID(),expectedVersion,action});
@@ -94,12 +95,17 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  });;
  const canEnd=room?.status==="playing" && room.development && admin && room.hostId===userId;
  const backToLobby=()=>router.push(gameUrl(game.slug),{scroll:false});
- const exit=room?.status==="playing" && (canAbandon || canEnd)?<MatchExitControl match={room} onOpen={()=>setRunning(false)} onLeave={development?undefined:backToLobby} onIndividual={canAbandon?async()=>{await abandonGame(code,randomUUID(),playback.confirmed.current!.version);if(development)await refresh();else backToLobby();}:undefined} onEndTest={canEnd?async()=>{await managementRequest(`/matches/${code}/end-test`,commandResultSchema,"POST",{commandId:randomUUID(),expectedVersion:playback.confirmed.current!.version});setRoom(null);window.history.replaceState(null,"",gameUrl(game.slug,{development:admin}));}:undefined}/>:null;
+ const exit=simplifiedSpyfall ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : room?.status==="playing" && (canAbandon || canEnd)?<MatchExitControl match={room} onOpen={()=>setRunning(false)} onLeave={development?undefined:backToLobby} onIndividual={canAbandon?async()=>{await abandonGame(code,randomUUID(),playback.confirmed.current!.version);if(development)await refresh();else backToLobby();}:undefined} onEndTest={canEnd?async()=>{await managementRequest(`/matches/${code}/end-test`,commandResultSchema,"POST",{commandId:randomUUID(),expectedVersion:playback.confirmed.current!.version});setRoom(null);window.history.replaceState(null,"",gameUrl(game.slug,{development:admin}));}:undefined}/>:null;
  const controls=room?.development && admin && room.hostId===userId && room.status==="playing" && room.onlyBots?<div role="group" aria-label="Controles de desenvolvimento" className="flex items-center gap-1"><Button size="icon" variant="ghost" disabled={busy || waitForPresentation} aria-label={running?"Pausar teste":"Reproduzir teste"} title={running?"Pausar teste":"Reproduzir teste"} aria-pressed={running} onClick={()=>setRunning(!running)}>{running?<Pause className="size-4"/>:<Play className="size-4"/>}</Button><Button size="icon" variant="ghost" disabled={busy || running || waitForPresentation} aria-label="Avançar jogada" title="Avançar jogada" onClick={()=>void step()}><StepForward className="size-4"/></Button></div>:null;
  if(code && !room)return error?<div role="alert" className="space-y-4"><p>{error}</p><Button variant="secondary" onClick={()=>{setError("");void refresh().catch(e=>setError(e instanceof Error?e.message:"Não foi possível abrir a partida."));}}>Tentar novamente</Button></div>:<Skeleton className="min-h-96 w-full" aria-label="Carregando partida"/>;
  if(replaying && room && room.status!=="lobby")return <GameReplay game={game} code={room.code} room={room} onClose={()=>setReplaying(false)}/>;
  const disconnected=room?.status==="playing" && connectionEpoch>=0 && !connected;
- const result=room?.status==="finished" && !presentation.managesLive && !playback.animating
+ const rematch=simplifiedSpyfall && room?.status==="finished" && room.hostId===userId
+  ? <Button disabled={busy || !connected} onClick={()=>void run(async()=>{
+    await changeLobby(code,"start",randomUUID(),room.version);
+    await refresh();
+  })}>Jogar novamente</Button> : null;
+ const result=simplifiedSpyfall ? rematch : room?.status==="finished" && !presentation.managesLive && !playback.animating
   ? <MatchResult key={room.code} room={room} result={presentation.result(room)} onReplay={room.participants.some(person=>person.userId===userId) || (room.development && room.hostId===userId) ? ()=>setReplaying(true) : undefined}/>
   : null;
  return <div className="space-y-4">

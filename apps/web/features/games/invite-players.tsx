@@ -10,10 +10,11 @@ import { managementRequest } from "@/features/admin/management-api";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Field } from "@/components/ui/field";
 import { SearchInput } from "@/components/ui/search-input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
-export function InvitePlayers({gameSlug,code,open,onOpenChange,allowProfiles=true}:{allowProfiles?:boolean;gameSlug:string;code:string;open:boolean;onOpenChange:(open:boolean)=>void}) {
+export function InvitePlayers({gameSlug,code,open,onOpenChange,allowProfiles=true,allowLocalPlayers=false}:{allowProfiles?:boolean;allowLocalPlayers?:boolean;gameSlug:string;code:string;open:boolean;onOpenChange:(open:boolean)=>void}) {
   const [localName,setLocalName]=useState("");
   const [query,setQuery]=useState("");
   const [players,setPlayers]=useState<LobbyPlayers|null>(null);
@@ -49,12 +50,21 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange,allowProfiles=tru
     <DialogContent aria-describedby={undefined} className="overflow-visible">
       <DialogTitle>Convidar jogadores</DialogTitle>
       <div className="mt-5 space-y-4">
-        {gameSlug === "spyfall" && <form className="grid gap-2" onSubmit={async event => {
-          event.preventDefault(); if(sending || !localName.trim())return; setSending("local");
-          try { await managementRequest(`/matches/${code}/local-player`,commandResultSchema,"POST",{commandId:randomUUID(),name:localName.trim()}); setLocalName(""); toast.success("Pessoa adicionada neste aparelho."); }
-          catch(e) { toast.error(e instanceof Error ? e.message : "Não foi possível adicionar."); } finally { setSending(null); }
-        }}><label htmlFor="local-player-name" className="text-sm">Adicionar pessoa neste aparelho</label><Input id="local-player-name" maxLength={40} value={localName} onChange={event=>setLocalName(event.target.value)} placeholder="Nome da pessoa" /><Button disabled={sending!==null || !localName.trim()} type="submit">Adicionar pessoa local</Button><p className="text-xs text-muted">Cada pessoa ocupa uma vaga e consulta sua carta uma vez por rodada.</p></form>}
-
+        {allowLocalPlayers && <form className="grid gap-2" onSubmit={async event => {
+          event.preventDefault();
+          if (sending || !localName.trim()) return;
+          setSending("local");
+          try {
+            await managementRequest(`/matches/${code}/local-player`, commandResultSchema, "POST", { commandId: randomUUID(), name: localName.trim() });
+            setLocalName("");
+            toast.success("Jogador local adicionado.");
+          } catch (reason) {
+            toast.error(reason instanceof Error ? reason.message : "Não foi possível adicionar o jogador.");
+          } finally { setSending(null); }
+        }}>
+          <Field>Nome do jogador local<Input maxLength={40} value={localName} onChange={event => setLocalName(event.target.value)} /></Field>
+          <Button type="submit" variant="secondary" disabled={!!sending || !localName.trim()} loading={sending === "local"}>Adicionar neste aparelho</Button>
+        </form>}
         <Button className="w-full" onClick={async()=>{
           try{await navigator.clipboard.writeText(`${window.location.origin}${gameUrl(gameSlug,{code})}`);toast.success("Link de convite copiado.");}
           catch{toast.error("Não foi possível copiar o link.");}

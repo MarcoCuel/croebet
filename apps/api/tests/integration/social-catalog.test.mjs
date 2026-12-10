@@ -149,13 +149,6 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
     }
   }
   const driver = gameDriver(game);
-  if (game === "spyfall") {
-    await pool.query("update game_matches set state=jsonb_set(state,'{until}',to_jsonb(1)),updated_at=now()-interval '2 seconds' where id=$1", [lobby.id]);
-    await Promise.all([advanceDeferredMatches(pool), advanceDeferredMatches(pool)]);
-    const { room } = await getRoomSync(pool, host[0], lobby.code);
-    assert.equal(room.state.phase, "final");
-    assert.equal(room.version, started.version + 1);
-  }
   for (let step = 0; step < 600; step++) {
     const { rows: [{ state, version }] } = await pool.query("select state,version from game_matches where id=$1", [lobby.id]);
     if (driver.finished(state)) break;

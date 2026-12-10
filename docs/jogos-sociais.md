@@ -7,7 +7,7 @@ Coup, Dixit, Secret Hitler e [Spyfall](spyfall.md) usam a [base compartilhada de
 | Coup | 2–10 | Conservar a última influência |
 | Dixit | 3–6 | Ter o maior placar ao atingir 30 pontos ou esgotar o monte |
 | Secret Hitler | 5–10 | Cumprir a condição da facção |
-| Spyfall | 3–8 ou 3–12 | Ter o maior placar após cinco investigações |
+| Spyfall | 3–8 ou 3–12 | Descobrir todos os espiões ou adivinhar o local como espião |
 
 ## Coup
 

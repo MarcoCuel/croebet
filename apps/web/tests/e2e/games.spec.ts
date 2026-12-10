@@ -4,7 +4,6 @@ import { applyLove, createLove, projectLove } from "../../../api/src/modules/gam
 import { gameDriver, gameDriverForVersion } from "../../../api/src/modules/games/registry";
 import { flip7Driver } from "../../../api/src/modules/games/flip7/driver";
 import { applySolo, createSolo, projectSolo, soloDeck } from "../../../api/src/modules/games/solo/engine";
-import { applySpyfall, createSpyfall, legalSignals, projectSpyfall } from "../../../api/src/modules/games/spyfall/engine";
 import { Server as SocketServer } from "socket.io";
 import { dixitDeckEditorSchema, dixitDeckWriteSchema, gameDefinitions, socialIds, socialSettings, socialViewSchema, gameReplaySchema, gameRoomSchema, gameMatchSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
 import { createServer, type Server } from "node:http";
@@ -300,6 +299,15 @@ test.beforeAll(async () => {
         if (request.input.action.type === "word-signal" && wordSignalReceipts) wordSignalReceipts.push(acknowledge);
         else acknowledge();
         socket.emit("room", { room: wordRoom, board: wordBoard, frames: [], reset: true });
+      }
+      else if (request.type === "start" && loveRoom?.game === "spyfall" && loveRoom.status === "finished") {
+        const driver = gameDriver("spyfall");
+        const setup = loveRoom.participants.map(person => ({ name: person.displayName, kind: "human" as const }));
+        const state = driver.create({ setup, options: loveRoom.options }, "Ana");
+        loveRoom = gameRoomSchema.parse({ ...loveRoom, id: "93089d02-0b34-4b78-9d3e-f2679c190b70", status: "playing",
+          version: loveRoom.version + 1, state: driver.projectFor(state, 0) });
+        ack?.({ ok: true, data: { code: loveRoom.code, status: "started" } });
+        socket.emit("room", { room: loveRoom, frames: [], reset: true });
       }
       else if(request.type==="command"){gameCommands.push(request.input.action);ack?.({ok:true,data:{ok:true}});}
       else if(request.type==="abandon")ack?.({ok:true,data:{ok:true}});
@@ -2224,88 +2232,7 @@ test("Solo continua em breve para contas comuns e o lobby dev limita a dez pesso
  await expect(page.getByRole("dialog").getByLabel("Duração",{exact:true})).toBeVisible();
 });
 
-test("Spyfall abre as configurações novas e mantém a apresentação das salas de sinais já abertas", async ({ page }) => {
-  upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", moduleId: "spyfall", slug: "spyfall", name: "Spyfall" };
-  sessionRole = "user";
-  await page.goto("/jogos/spyfall");
-  await expect(page.getByRole("heading", { name: "Spyfall", exact: true })).toBeVisible();
-  await expect(page.getByText("Em breve", { exact: true })).toBeVisible();
-  sessionRole = "admin";
-  await page.goto("/jogos/spyfall");
-  await page.getByRole("button", { name: "Criar sala", exact: true }).click();
-  const settings = page.getByRole("dialog");
-  const count = settings.getByLabel("Número de jogadores");
-  await expect(count.locator("option").first()).toHaveText("3");
-  await count.selectOption("12");
-  await expect(settings.getByLabel("Modo", { exact: true })).toHaveValue("investigation-expanded");
-
-  const code = "ABCDEF654321";
-  const options = { mode: "standard", phaseSeconds: "60" };
-  const setup = [{ name: "Ana", kind: "human" as const }, { name: "Bot 1", kind: "normal" as const }, { name: "Bot 2", kind: "normal" as const }];
-  let state = createSpyfall({ setup, options }, () => 0);
-  state.infiltrators = [2];
-  const setRoom = (seat: number | null, version: number) => {
-    loveRoom = gameRoomSchema.parse({
-      id: matchId, code, game: "spyfall", rulesVersion: 1, version, capacity: 3, options, hostId: id,
-      participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
-      development: true, bots: 2, status: state.stage === "result" ? "finished" : "playing",
-      state: projectSpyfall(state, seat),
-    });
-  };
-  const url = `/jogos/spyfall?partida=${code}`;
-  setRoom(null, 2);
-  await page.goto(url);
-  const board = page.getByTestId("spyfall-table");
-  const sidebar = page.locator("[data-game-table-aside]").getByRole("region", { name: "Jogadores da mesa" });
-  await expect(sidebar.getByRole("listitem")).toHaveCount(setup.length);
-  await expect(board.getByText("Você está assistindo à partida.")).toBeVisible();
-  await expect(board.getByRole("heading", { name: "Equipe da estação" })).toHaveCount(0);
-  setRoom(0, 2);
-  await page.reload();
-  await expect(board.getByRole("heading", { name: "Equipe da estação" })).toBeVisible();
-  await expect(board.getByRole("timer")).toBeVisible();
-  await board.getByRole("button", { name: "Configurar barra de ações" }).click();
-  const actionSettings = page.getByRole("dialog", { name: "Barra de ações" });
-  await actionSettings.getByLabel("Enviar sinal", { exact: true }).click();
-  await page.keyboard.press("s");
-  await actionSettings.getByRole("button", { name: "Fechar", exact: true }).click();
-  await board.getByLabel("Escolha do sinal").selectOption("wave");
-  const sendSignal = board.getByRole("button", { name: "Enviar sinal" });
-  await expect(sendSignal).toHaveAttribute("aria-keyshortcuts", "S");
-  await sendSignal.focus();
-  await page.keyboard.press("s");
-  await expect.poll(() => gameCommands[0]).toEqual({ type: "signal-send", seat: 0, transmission: 1, signal: "wave" });
-
-  for (let index = 0; index < 3; index++) {
-    for (const seat of state.players.keys()) state = applySpyfall(state, legalSignals(state, seat)[0]);
-  }
-  setRoom(0, 11);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.reload();
-  await expect(board.getByRole("heading", { name: "Votação secreta" })).toBeVisible();
-  const vote = board.getByRole("button", { name: "Escolha do voto" });
-  await vote.click();
-  const optionsMenu = page.getByRole("menu", { name: "Escolha do voto" });
-  await expect(optionsMenu.getByRole("menuitemradio", { name: "Ana", exact: true })).toHaveCount(0);
-  const bot = optionsMenu.getByRole("menuitemradio", { name: "Bot 2", exact: true });
-  await expect(bot.locator('[data-slot="avatar-fallback"]')).toBeVisible();
-  await bot.click();
-  await expect(vote.locator('[data-slot="avatar-fallback"]')).toBeVisible();
-  await board.getByRole("button", { name: "Registrar voto" }).click();
-  await expect.poll(() => gameCommands[1]).toEqual({ type: "signal-vote", seat: 0, target: 2 });
-  for (const [seat, target] of [2, 2, null].entries()) state = applySpyfall(state, { type: "signal-vote", seat, target });
-  setRoom(0, 14);
-  await page.reload();
-  await expect(page.getByRole("dialog").getByText("Resultado da partida")).toBeVisible();
-  await page.getByRole("button", { name: "Fechar", exact: true }).last().click();
-  await expect(board.getByRole("heading", { name: "Placar final" })).toBeVisible();
-  await expect(sidebar.locator('[data-player-seat="2"]')).toContainText("2 votos · Detido");
-  await expect(board.getByLabel("Escolha do voto")).toHaveCount(0);
-  await page.locator("[data-game-actions]").getByRole("button", { name: "Ver resultado", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Resultado da partida" })).toBeVisible();
-});
-
-for (const moduleId of ["dixit", "secret-hitler", "spyfall"] as const) {
+for (const moduleId of ["dixit", "secret-hitler"] as const) {
   test(`${socialSettings[moduleId].title}: reabre o resultado pela barra da mesa`, async ({ page }) => {
     const name = socialSettings[moduleId].title;
     const { minPlayers, defaults: options } = gameDefinitions[moduleId];
@@ -2381,7 +2308,7 @@ for (const moduleId of socialIds) {
     const players = page.getByRole("region", { name: "Jogadores da mesa" });
     const history = page.getByRole("complementary", { name: "Histórico da partida" });
     await expect(players.getByRole("listitem")).toHaveCount(setup.length);
-    if (moduleId !== "coup") await expect(players.getByText(moduleId === "spyfall" ? /^Você ·/ : "você", { exact: true })).toBeVisible();
+    if (moduleId !== "coup") await expect(players.getByText("você", { exact: true })).toBeVisible();
     await expect(history).toContainText("Ana entrou na mesa.");
     if (moduleId === "coup") {
       const cards = history.getByRole("img");
@@ -2469,24 +2396,7 @@ for (const moduleId of socialIds) {
     const ownHand = board.getByRole("region", { name: "Sua mão" });
     let expectedKey = projection.choices[0].key;
     let text: string | undefined;
-    if (moduleId === "spyfall") {
-      await expect(board.getByRole("timer")).toBeVisible();
-      await expect(board.getByLabel("Pergunta", { exact: true })).toHaveCount(0);
-      const identity = board.getByLabel("Sua identidade", { exact: true });
-      await identity.getByRole("button", { name: "Esconder identidade" }).click();
-      await expect(identity).not.toContainText(projection.notes[0]);
-      await identity.getByRole("button", { name: "Revelar identidade" }).click();
-      await expect(identity).toContainText(projection.notes[0]);
-      const location = projection.locations[0];
-      await board.getByRole("button", { name: `${location}: normal`, exact: true }).click();
-      await board.getByRole("button", { name: `${location}: possível`, exact: true }).click();
-      await board.getByRole("button", { name: `${location}: descartado`, exact: true }).click();
-      await expect(board.getByRole("button", { name: `${location}: normal`, exact: true })).toBeVisible();
-      expect(gameCommands).toEqual([]);
-      expectedKey = "accuse:1";
-      await board.getByLabel("Acusar jogador", { exact: true }).selectOption(expectedKey);
-      await board.getByRole("button", { name: "Acusar", exact: true }).click();
-    } else if (moduleId === "dixit") {
+    if (moduleId === "dixit") {
       const card = choices.getByRole("button", { name: /Contar com esta imagem/ }).first();
       await expect(card).toBeDisabled();
       text = "Entre dois mundos";
@@ -3803,125 +3713,6 @@ test("Coup: termina a animação de prova e a perda antes de abrir o resultado",
   await expect(board).not.toHaveAttribute("data-coup-animating", "");
 });
 
-test("Spyfall: pausa, voto simultâneo, confirmação de palpite e reset privado", async ({ page }) => {
-  const driver = gameDriver("spyfall");
-  const options = gameDefinitions.spyfall.defaults;
-  const setup = Array.from({ length: 4 }, (_, seat) => ({ name: seat === 0 ? "Ana" : `Pessoa ${seat}`, kind: "human" as const }));
-  let state = driver.parse(driver.create({ setup, options }, "Ana"));
-  // The private snapshot belongs to this fixture only; select a deterministic spy.
-  const raw = state as typeof state & { spies: number[]; place: number };
-  raw.spies = [0];
-  upcoming = { ...game, moduleId: "spyfall", slug: "spyfall", name: "Spyfall" };
-  loveRoom = gameRoomSchema.parse({ id: matchId, code: "ABCDEF654321", game: "spyfall", rulesVersion: 3, version: 1, capacity: 4, options, hostId: id, development: true, status: "playing", participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }], state: driver.projectFor(state, 0) });
-  const publish = () => {
-    loveRoom = gameRoomSchema.parse({ ...loveRoom, version: loveRoom!.version + 1, state: driver.projectFor(state, 0) });
-    sockets.emit("room", { room: loveRoom, frames: [], reset: true });
-  };
-  const apply = (seat: number, key: string) => { state = driver.apply(state, { type: "social-choice", game: "spyfall", seat, key }); publish(); };
-  await page.goto("/jogos/spyfall?partida=ABCDEF654321");
-  const board = page.getByTestId("spyfall-table");
-  await expect(board.getByLabel("Sua identidade", { exact: true })).toContainText("Você é o espião");
-  await board.getByRole("button", { name: "Pausar", exact: true }).click();
-  await expect.poll(() => gameCommands.at(-1)).toMatchObject({ key: "pause" });
-  apply(0, "pause");
-  await expect(board.getByText("Pausado", { exact: true })).toBeVisible();
-  await expect(board.getByLabel("Adivinhar local", { exact: true })).toHaveCount(0);
-  await board.getByRole("button", { name: "Retomar", exact: true }).click();
-  await expect.poll(() => gameCommands.at(-1)).toMatchObject({ key: "resume" });
-  apply(0, "resume");
-  const guess = socialViewSchema.parse(driver.projectFor(state, 0)).choices.find(c => c.key.startsWith("guess:"))!;
-  await board.getByLabel("Adivinhar local", { exact: true }).selectOption(guess.key);
-  const count = gameCommands.length;
-  await board.getByRole("button", { name: "Confirmar palpite", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Confirmar palpite?" });
-  await expect(dialog).toBeVisible(); expect(gameCommands).toHaveLength(count);
-  await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
-  await board.getByLabel("Adivinhar local", { exact: true }).selectOption(guess.key);
-  await board.getByRole("button", { name: "Confirmar palpite", exact: true }).click();
-  await dialog.getByRole("button", { name: "Confirmar palpite", exact: true }).click();
-  await expect.poll(() => gameCommands.at(-1)).toMatchObject({ key: guess.key });
-  // Leave the submitted guess uncommitted to inspect an independent vote window.
-  apply(1, "accuse:2");
-  await expect(board.getByText("1 de 3 votos confirmados.", { exact: false })).toBeVisible();
-  const key = socialViewSchema.parse(driver.projectFor(state, 0)).choices.find(c => c.key.endsWith(":no"))!.key;
-  await board.getByRole("button", { name: "Discordo", exact: true }).click();
-  await expect.poll(() => gameCommands.at(-1)).toMatchObject({ key });
-  apply(0, key);
-  await expect(board.getByRole("button", { name: "Discordo", exact: true })).toHaveCount(0);
-  await expect(board.getByText("2 de 3 votos confirmados.", { exact: false })).toBeVisible();
-  const other = socialViewSchema.parse(driver.projectFor(state, 3)).choices.find(c => c.key.endsWith(":yes"))!.key;
-  apply(3, other);
-  const location = socialViewSchema.parse(driver.projectFor(state, 0)).locations[0];
-  await board.getByRole("button", { name: `${location}: normal`, exact: true }).click();
-  apply(2, "accuse:0");
-  for (const seat of [1, 3]) {
-    const yes = socialViewSchema.parse(driver.projectFor(state, seat)).choices.find(c => c.key.endsWith(":yes"))!.key;
-    apply(seat, yes);
-  }
-  const nextSeat = socialViewSchema.parse(driver.project(state)).turn;
-  apply(nextSeat, "next");
-  await expect(board.getByText("Rodada 2 de 5", { exact: true })).toBeVisible();
-  await expect(board.getByRole("button", { name: `${location}: normal`, exact: true })).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-});
-
-test("Spyfall misto mantém as cartas e os controles dentro da Croebet", async ({page})=>{
-  const driver=gameDriver("spyfall");
-  const options=gameDefinitions.spyfall.defaults;
-  const state=driver.create({setup:["Ana","Bia local","Caio local","Davi"].map(name=>({name,kind:"human" as const})),options},"Ana");
-  upcoming={...game,moduleId:"spyfall",slug:"spyfall",name:"Spyfall"};
-  const consumed=new Set<number>();
-  function projection(){
-    const view=socialViewSchema.parse(driver.project(state));
-    view.investigation!.localControls=[0,1,2].map(seat=>({seat,available:!consumed.has(seat),choices:socialViewSchema.parse(driver.projectFor(state,seat)).choices.filter(c=>!c.key.startsWith("guess:"))}));
-    return view;
-  }
-  loveRoom=gameRoomSchema.parse({id:matchId,code:"ABCDEF654321",game:"spyfall",rulesVersion:4,version:1,capacity:4,options,hostId:id,development:true,status:"playing",participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0},...[1,2].map((seat)=>({userId:`93089d02-0b34-4b78-9d3e-f2679c190b6${seat}`,username:"",displayName:seat===1?"Bia local":"Caio local",avatarUrl:null,seat,localControllerId:id}))],state:projection()});
-  let disclosures=0;
-  await page.route("**/api/v1/matches/ABCDEF654321/local-identity",async route=>{
-    const {seat}=route.request().postDataJSON();disclosures++;
-    if(consumed.has(seat))return route.fulfill({status:409,json:{error:{message:"Carta já consultada"}}});
-    consumed.add(seat);
-    loveRoom=gameRoomSchema.parse({...loveRoom,state:projection()});
-    await route.fulfill({json:{notes:["Identidade privada de Bia"]}});
-  });
-  await page.goto("/jogos/spyfall?partida=ABCDEF654321");
-  const table=page.getByTestId("spyfall-table");
-  await expect(page.getByRole("banner").getByText("Spyfall",{exact:true})).toBeVisible();
-  await table.getByRole("button",{name:"Bia local · Consultar carta",exact:true}).click();
-  const card=page.getByRole("dialog",{name:"Carta de Bia local"});
-  await expect(card.getByText("Identidade privada de Bia")).toHaveCount(0);
-  await card.getByRole("button",{name:"Revelar minha carta"}).click();
-  await expect(card.getByText("Identidade privada de Bia")).toBeVisible();
-  await card.getByRole("button",{name:"Esconder e devolver"}).click();
-  await expect(page.getByText("Identidade privada de Bia")).toHaveCount(0);
-  await expect(table.getByRole("button",{name:"Bia local · Carta consultada",exact:true})).toBeDisabled();
-  await page.reload();
-  await expect(table.getByRole("button",{name:"Bia local · Carta consultada",exact:true})).toBeDisabled();
-  expect(disclosures).toBe(1);
-  await table.getByLabel("Pessoa neste aparelho",{exact:true}).selectOption("2");
-  await table.getByRole("button",{name:"Pausar",exact:true}).click();
-  await expect.poll(()=>gameCommands.at(-1)).toEqual({type:"social-choice",game:"spyfall",seat:2,key:"pause"});
-  await expect(page).toHaveURL(/\/jogos\/spyfall\?partida=/);
-});
-
-test("Spyfall adiciona pessoa local no próprio modal de convite",async({page})=>{
-  upcoming={...game,moduleId:"spyfall",slug:"spyfall",name:"Spyfall"};
-  loveRoom=lobbySchema.parse({id:matchId,code:"ABCDEF654321",game:"spyfall",rulesVersion:4,version:1,capacity:6,options:gameDefinitions.spyfall.defaults,hostId:id,development:true,status:"lobby",state:null,participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0}],onlineUserIds:[id]});
-  let received:Record<string,unknown>|null=null;
-  await page.route("**/api/v1/matches/ABCDEF654321/local-player",async route=>{received=route.request().postDataJSON();await route.fulfill({json:{ok:true}});});
-  await page.route("**/api/v1/matches/ABCDEF654321/players?*",route=>route.fulfill({json:{items:[],hasMore:false}}));
-  await page.goto("/jogos/spyfall?partida=ABCDEF654321");
-  await page.getByRole("button",{name:"Convidar jogadores",exact:true}).click();
-  const modal=page.getByRole("dialog",{name:"Convidar jogadores"});
-  await modal.getByLabel("Adicionar pessoa neste aparelho",{exact:true}).fill("Bia local");
-  await modal.getByRole("button",{name:"Adicionar pessoa local",exact:true}).click();
-  await expect.poll(()=>received).toMatchObject({name:"Bia local"});
-  await expect(modal.getByLabel("Adicionar pessoa neste aparelho",{exact:true})).toHaveValue("");
-  await expect(page).toHaveURL(/\/jogos\/spyfall\?partida=/);
-});
-
 test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revelados apenas na apuração", async ({ page }) => {
   const driver = gameDriver("dixit");
   const options = gameDefinitions.dixit.defaults;
@@ -4871,4 +4662,98 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await page.goto("/jogos/codenames?aba=palavras");
   await expect(page.getByRole("link", { name: "Palavras" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("Girassol", { exact: true })).toBeVisible();
+});
+
+test("Spyfall em sala mista protege cartas, permite votar e redistribui na mesma URL", async ({ page }) => {
+  const driver = gameDriver("spyfall");
+  const options = gameDefinitions.spyfall.defaults;
+  const code = "ABCDEF654321";
+  const participants = [
+    { userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 },
+    { userId: "93089d02-0b34-4b78-9d3e-f2679c190b61", username: "", displayName: "Bia local", avatarUrl: null, seat: 1, localControllerId: id },
+    { userId: "93089d02-0b34-4b78-9d3e-f2679c190b62", username: "", displayName: "Caio local", avatarUrl: null, seat: 2, localControllerId: id },
+    { userId: "93089d02-0b34-4b78-9d3e-f2679c190b63", username: "Davi", displayName: "Davi", avatarUrl: null, seat: 3 },
+  ];
+  upcoming = { ...game, moduleId: "spyfall", slug: "spyfall", name: "Spyfall" };
+  let state = driver.create({ setup: participants.map(person => ({ kind: "human", name: person.displayName })), options }, "Ana");
+  (state as { roles: (string | null)[] }).roles = ["guia", null, "visitante", "recepcionista"];
+  let version = 0;
+  const publish = (status: "playing" | "finished" = "playing") => {
+    const view = driver.project(state);
+    if (!("clock" in view)) throw Error("Spyfall projection expected");
+    loveRoom = gameRoomSchema.parse({ id: matchId, code, game: "spyfall", rulesVersion: driver.rulesVersion, version: ++version,
+      capacity: 4, options, hostId: id, development: true, status, participants,
+      state: { ...view, ...(status === "playing" && { localSeats: [1, 2], localVoted: view.ballot ? [1] : [] }) } });
+    sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  };
+  let reads = 0;
+  await page.route("**/api/v1/matches/ABCDEF654321/local-identity", route => {
+    reads++;
+    const { seat } = route.request().postDataJSON();
+    const view = driver.projectFor(state, seat);
+    if (!("clock" in view)) throw Error("Spyfall projection expected");
+    return route.fulfill({ json: { identity: view.identity, voted: view.voted } });
+  });
+  publish();
+  await page.goto(`/jogos/spyfall?partida=${code}`);
+  const board = page.getByTestId("spyfall-table");
+  const actor = board.getByRole("combobox", { name: "Jogador neste aparelho" });
+  await expect(board.getByRole("timer", { name: "Tempo restante" })).toHaveText("08:00");
+  await expect(page.getByRole("banner")).toContainText("Desenvolvimento");
+  await expect(page.getByRole("banner")).not.toContainText("8 min");
+  await actor.selectOption("1");
+  await expect(page.getByRole("button", { name: "Adivinhar local" })).toHaveCount(0);
+  await board.getByRole("button", { name: "Revelar carta" }).click();
+  await expect(board.getByText("Espião", { exact: true })).toBeVisible();
+  await board.getByRole("button", { name: "Ocultar carta" }).click();
+  await expect(board.getByText("Espião", { exact: true })).toHaveCount(0);
+  await board.getByRole("button", { name: "Revelar carta" }).click();
+  await expect(board.getByText("Espião", { exact: true })).toBeVisible();
+  expect(reads).toBe(2);
+
+  const location = board.getByRole("button", { name: "Aquário", exact: true });
+  await location.click();
+  await expect(location).toHaveAttribute("aria-pressed", "true");
+  await actor.selectOption("2");
+  await expect(location).toHaveAttribute("aria-pressed", "false");
+  await actor.selectOption("1");
+  await expect(location).toHaveAttribute("aria-pressed", "true");
+  expect(gameCommands).toEqual([]);
+
+  await page.getByRole("button", { name: "Iniciar cronômetro" }).click();
+  await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "spyfall-control", control: "start-timer" });
+  state = driver.apply(state, { type: "spyfall-control", control: "start-timer" });
+  publish();
+  await page.getByRole("button", { name: "Acusar jogador" }).click();
+  const accusation = page.getByRole("dialog", { name: "Acusar jogador" });
+  await accusation.getByLabel("Suspeito").selectOption("3");
+  await accusation.getByRole("button", { name: "Confirmar" }).click();
+  await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "spyfall-accuse", seat: 1, target: 3 });
+  state = driver.apply(state, { type: "spyfall-accuse", seat: 1, target: 3 });
+  publish();
+  await actor.selectOption("2");
+  const ballot = page.getByRole("group", { name: "Votação" });
+  await expect(ballot).toContainText("Davi é espião?");
+  await expect(ballot).toContainText("1 de 3 votos");
+  await ballot.getByRole("button", { name: "Sim", exact: true }).click();
+  const ballotId = (state as { ballot: { id: string } }).ballot.id;
+  await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "spyfall-vote", seat: 2, ballot: ballotId, yes: true });
+  state = driver.apply(state, { type: "spyfall-vote", seat: 2, ballot: ballotId, yes: true });
+  publish();
+  await expect(ballot).toHaveCount(0);
+
+  await page.reload();
+  await expect(actor).toBeVisible();
+  await expect(board.getByText("Espião", { exact: true })).toHaveCount(0);
+  state = driver.apply(state, { type: "spyfall-guess", seat: 1, location: (state as { location: number }).location });
+  publish("finished");
+  const result = page.getByRole("dialog", { name: "Partida encerrada" });
+  await expect(result).toContainText("Vitória dos espiões");
+  await expect(result).toContainText("Bia local");
+  await result.getByRole("button", { name: "Jogar novamente" }).click();
+  await expect(result).toHaveCount(0);
+  await expect(board.getByRole("timer", { name: "Tempo restante" })).toHaveText("08:00");
+  await expect(page).toHaveURL(new RegExp(code));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

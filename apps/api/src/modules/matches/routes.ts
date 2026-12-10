@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { wordBankQuerySchema, wordSuggestionInputSchema, wordVoteSchema, continuousStartSchema, continuousTeamSchema, continuousMasterSchema, continuousMasterSlotsSchema, localPlayerInputSchema, localIdentityInputSchema, cancellationVoteSchema, gameCommandSchema, confirmEntrySchema, invitePlayerSchema, lobbyPlayersQuerySchema, createMatchSchema, matchAbandonSchema, matchCodeSchema, lobbyCommandSchema, updateLobbySchema, kickMatchSchema, pushSubscriptionSchema, pushUnsubscribeSchema } from "@croebet/shared";
+import { spyfallLocalPlayerSchema, spyfallLocalSeatSchema, wordBankQuerySchema, wordSuggestionInputSchema, wordVoteSchema, continuousStartSchema, continuousTeamSchema, continuousMasterSchema, continuousMasterSlotsSchema, cancellationVoteSchema, gameCommandSchema, confirmEntrySchema, invitePlayerSchema, lobbyPlayersQuerySchema, createMatchSchema, matchAbandonSchema, matchCodeSchema, lobbyCommandSchema, updateLobbySchema, kickMatchSchema, pushSubscriptionSchema, pushUnsubscribeSchema } from "@croebet/shared";
 import { matchLive } from "./live.ts";
 import { tokenHash } from "../auth/security.ts";
 import { PushError, type PushService } from "../push/service.ts";
-import { addLocalSpyfallPlayer, revealLocalSpyfallIdentity, trackTestPlayback, abandonLove, collectiveCancellation, endTest, stepTest, commandLove, declineInvitation, refreshPresence, listLobbyPlayers, inviteLobbyPlayer, MatchError, listMatches, getMatch, createMatch, commandMatch, listLobbies, lobbyAction, kickMatch } from "./service.ts";
+import { addLocalSpyfallPlayer, readSpyfallCard, trackTestPlayback, abandonLove, collectiveCancellation, endTest, stepTest, commandLove, declineInvitation, refreshPresence, listLobbyPlayers, inviteLobbyPlayer, MatchError, listMatches, getMatch, createMatch, commandMatch, listLobbies, lobbyAction, kickMatch } from "./service.ts";
 
 import { readWordBank, submitWordSuggestion, voteOnWord } from "../games/codenames/word-bank.ts";
 
@@ -57,8 +57,12 @@ export async function matchRoutes(app: FastifyInstance, options: Options) {
   app.post<{Params:{code:string}}>("/api/v1/matches/:code/love-command",(req,reply)=>run(req,reply,(id,hash)=>commandLove(pool,id,hash,matchCodeSchema.parse(req.params.code),gameCommandSchema.parse(req.body))));
   app.post("/api/v1/matches/presence",(req,reply)=>run(req,reply,(id,hash)=>refreshPresence(pool,id,hash)));
   app.get<{Params:{code:string}}>("/api/v1/matches/:code/players",(req,reply)=>run(req,reply,id=>listLobbyPlayers(pool,id,matchCodeSchema.parse(req.params.code),lobbyPlayersQuerySchema.parse(req.query).q)));
-  app.post<{Params:{code:string}}>("/api/v1/matches/:code/local-player",(req,reply)=>run(req,reply,(id,hash)=>addLocalSpyfallPlayer(pool,id,hash,matchCodeSchema.parse(req.params.code),localPlayerInputSchema.parse(req.body))));
-  app.post<{Params:{code:string}}>("/api/v1/matches/:code/local-identity",(req,reply)=>{ reply.header("Cache-Control","private, no-store"); return run(req,reply,(id,hash)=>revealLocalSpyfallIdentity(pool,id,hash,matchCodeSchema.parse(req.params.code),localIdentityInputSchema.parse(req.body))); });
+  app.post<{Params:{code:string}}>("/api/v1/matches/:code/local-player",(req,reply)=>
+    run(req,reply,(id,hash)=>addLocalSpyfallPlayer(pool,id,hash,matchCodeSchema.parse(req.params.code),spyfallLocalPlayerSchema.parse(req.body))));
+  app.post<{Params:{code:string}}>("/api/v1/matches/:code/local-identity",(req,reply)=>{
+    reply.header("Cache-Control","private, no-store");
+    return run(req,reply,(id,hash)=>readSpyfallCard(pool,id,hash,matchCodeSchema.parse(req.params.code),spyfallLocalSeatSchema.parse(req.body)));
+  });
   app.post<{Params:{code:string}}>("/api/v1/matches/:code/invite",(req,reply)=>run(req,reply,async(id,hash)=>{
     if(!await limit(`invitations:${id}`,30))return reply.code(429).send({error:{code:"RATE_LIMIT",message:"Muitos convites. Aguarde antes de enviar outros."}});
     return inviteLobbyPlayer(pool,id,hash,matchCodeSchema.parse(req.params.code),invitePlayerSchema.parse(req.body).targetUserId);
@@ -80,7 +84,7 @@ export async function matchRoutes(app: FastifyInstance, options: Options) {
     lobbyAction(pool,id,hash,matchCodeSchema.parse(req.params.code),"set-master-slots",continuousMasterSlotsSchema.parse(req.body))));
   for (const kind of ["join","leave","close","start","keep-open"] as const) app.post<{Params:{code:string}}>(`/api/v1/matches/:code/${kind}`,(req,reply)=>run(req,reply,(id,hash)=>lobbyAction(pool,id,hash,matchCodeSchema.parse(req.params.code),kind,kind==="start"||kind==="close"?matchAbandonSchema.parse(req.body):lobbyCommandSchema.parse(req.body))));
   app.get("/api/v1/matches", (req, reply) => view(req,reply,id => listMatches(pool,id)));
-  app.get<{ Params: { code: string } }>("/api/v1/matches/:code", (req, reply) => { reply.header("Cache-Control","private, no-store"); return view(req,reply,id => getMatch(pool,id,matchCodeSchema.parse(req.params.code))); });
+  app.get<{ Params: { code: string } }>("/api/v1/matches/:code", (req, reply) => { reply.header("Cache-Control","private, no-store"); return view(req,reply,id => getMatch(pool,id,matchCodeSchema.parse(req.params.code),req.cookies[sessionName] ? tokenHash(req.cookies[sessionName]) : undefined)); });
   app.post("/api/v1/matches", (req, reply) => run(req,reply,(id,hash) => createMatch(pool,id,hash,createMatchSchema.parse(req.body))));
   app.post<{ Params: { code: string } }>("/api/v1/matches/:code/commands", (req, reply) => run(req,reply,(id,hash) => commandMatch(pool,id,hash,matchCodeSchema.parse(req.params.code),gameCommandSchema.parse(req.body))));
   app.post<{ Params: { code: string } }>("/api/v1/matches/:code/abandon", (req, reply) => run(req,reply,(id,hash) => commandMatch(pool,id,hash,matchCodeSchema.parse(req.params.code),matchAbandonSchema.parse(req.body),true)));

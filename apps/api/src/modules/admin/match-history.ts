@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
-import { matchHistoryItemSchema, matchHistoryListSchema, gameReplaySchema, gameDefinitionForVersion, legacyGameIdentity, type matchHistoryQuerySchema } from "@croebet/shared";
+import { matchHistoryItemSchema, matchHistoryListSchema, gameReplaySchema, gameDefinitions, legacyGameIdentity, spyfallTableRulesVersion, type matchHistoryQuerySchema } from "@croebet/shared";
 import {gameDriver,gameDriverForVersion,archivedGame} from "../games/registry.ts";
 import { avatarUrl } from "../avatars/storage.ts";
 import { adminTransaction, audit, ManagementError } from "./service.ts";
@@ -45,7 +45,7 @@ const testSelection = `select m.id,m.game_id,m.code,m.owner_id,m.rules_version,m
   case when m.started_at is not null and m.ended_at is not null then floor(extract(epoch from (m.ended_at-m.started_at)))::int end as duration_seconds,
   case when m.started_at is not null and m.only_bots then floor(m.playback_milliseconds/1000.0)::int end as active_seconds,
   (select count(*)::int from game_test_archive_frames f where f.match_id=m.id) as frame_count
-  from game_test_archives m where true`;
+  from game_test_archives m where (m.rules_version>=${spyfallTableRulesVersion} or not exists (select 1 from games g where g.id=m.game_id and g.module_id='spyfall'))`;
 export async function readGameHistory(pool: Pool, gameId: string, query: z.infer<typeof matchHistoryQuerySchema>) {
   const development=query.source==="development";
   const source=development?`select * from (${testSelection}) a`:selection;
@@ -60,6 +60,7 @@ export async function readGameHistory(pool: Pool, gameId: string, query: z.infer
     avg(extract(epoch from (ended_at-started_at)))::float8 as "durationSeconds",
     case when only_bots then avg(playback_milliseconds/1000.0)::float8 end as "activeDurationSeconds"
     from game_test_archives a join games g on g.id=a.game_id where a.game_id=$1 and a.status='finished' and started_at is not null and ended_at is not null
+      and (g.module_id<>'spyfall' or (a.rules_version>=${spyfallTableRulesVersion} and a.state->'reveal'->>'winner' is not null))
     group by g.module_id,a.options,jsonb_array_length(state->'players'),only_bots order by a.options::text,players,only_bots`,[gameId])).rows:[];
   return matchHistoryListSchema.parse({ items: visible.map(row => historyItem(row, profiles)), hasMore: rows.rows.length>query.limit, averages });
 }
@@ -103,7 +104,7 @@ async function readReplay(pool: Pool, matchId: string, offset: number, limit: nu
     const frames = await client.query<{event: unknown}>(`select event from ${development?"game_test_archive_frames":"game_match_archive_frames"} where match_id=$1 order by version limit $2 offset $3`, [rows.rows[0].id,limit+1,offset]);
     const profiles = await readParticipantProfiles(client, rows.rows);
     const match = historyItem(rows.rows[0], profiles);
-    const definition = gameDefinitionForVersion(match.game ?? legacyGameIdentity.id, match.rulesVersion);
+    const definition = gameDefinitions[match.game ?? legacyGameIdentity.id];
     const result = gameReplaySchema.parse({ match, finalState: definition.view.parse(rows.rows[0].state), frames: frames.rows.slice(0,limit).map(f=>f.event), offset, hasMore: frames.rows.length>limit });
     await client.query("commit");
     return result;

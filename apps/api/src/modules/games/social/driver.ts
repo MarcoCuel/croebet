@@ -1,6 +1,6 @@
 import {
   socialActionSchema,
-  gameDefinitionForVersion,
+  gameDefinitions,
   socialViewSchema,
   type SocialAction,
   type GameView,
@@ -15,7 +15,7 @@ export function socialDriver<S extends Base>(
 ): MatchDriver<GameView, GameEngineAction> {
   const parse = (raw: unknown) => rules.schema.parse(raw);
   const { concurrentAction } = rules;
-  const systemAction = (s: S) => rules.systemAction?.(s) ?? (rules.expired?.(s) ? "timeout" : undefined);
+  const systemAction = (s: S) => rules.systemAction?.(s);
   const valid = (s: S, a: SocialAction) =>
     a.game === rules.id &&
     !!s.players[a.seat]?.active &&
@@ -40,7 +40,6 @@ export function socialDriver<S extends Base>(
       hand: v.hand ?? [],
       ...(v.dixit && { dixit: v.dixit }),
       ...(v.coup && { coup: v.coup }),
-      ...(v.investigation && { investigation: v.investigation }),
       choices:
         seat !== null && s.players[seat]?.active ? rules.choices(s, seat) : [],
       deadline: v.deadline ?? null,
@@ -65,7 +64,7 @@ export function socialDriver<S extends Base>(
       },
     }),
     create: (input) => {
-      const definition = gameDefinitionForVersion(rules.id, rulesVersion);
+      const definition = gameDefinitions[rules.id];
       const options = definition.options.parse(input.options);
       if (input.setup.length < definition.minPlayers || input.setup.length > definition.maxPlayers(options))
         throw Error("Quantidade de jogadores inválida.");

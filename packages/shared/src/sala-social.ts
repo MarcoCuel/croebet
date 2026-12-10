@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { dixitTableSchema } from "./dixit.js";
-export const socialIds = ["coup", "dixit", "secret-hitler", "spyfall"] as const;
+export const socialIds = ["coup", "dixit", "secret-hitler"] as const;
 export const socialIdSchema = z.enum(socialIds);
 export type SocialId = z.infer<typeof socialIdSchema>;
 export const coupActionLabels = {
@@ -35,13 +35,6 @@ export const socialSettings = {
     purpose:
       "Discuta as candidaturas, vote no governo e acompanhe as políticas. Sua condição de vitória depende do seu papel.",
   },
-  spyfall: {
-    min: 3,
-    max: 12,
-    title: "Spyfall",
-    purpose:
-      "Faça perguntas sobre o local sem entregá-lo. O espião tenta descobri-lo antes de ser identificado.",
-  },
 } as const;
 export const socialOptionsSchema = z
   .object({
@@ -53,18 +46,6 @@ export const coupReactionSecondsSchema = z.enum(["10", "15", "20", "30"]).defaul
 export const coupOptionsSchema = socialOptionsSchema.extend({
   reactionSeconds: coupReactionSecondsSchema,
 });
-export const investigationV2OptionsSchema = z.object({
-  mode: z.enum(["investigation", "investigation-expanded"]),
-  brutal: z.literal(false).default(false),
-}).strict();
-export const investigationOptionsSchema = investigationV2OptionsSchema.extend({
-  minutes: z.enum(["3", "5", "8", "10", "15"]).default("8"),
-  rounds: z.enum(["1", "3", "5", "10"]).default("5"),
-  roles: z.boolean().default(true),
-}).strict();
-export function investigationMaxPlayers(mode: z.infer<typeof investigationOptionsSchema>["mode"]) {
-  return mode === "investigation-expanded" ? 12 : 8;
-}
 const seat = z.number().int().min(0).max(11);
 export const coupReactionSchema = z.object({
   seat,
@@ -119,17 +100,6 @@ export const socialViewSchema = z
     notes: z.array(z.string()),
     hand: z.array(z.number().int()),
     dixit: dixitTableSchema.optional(),
-    investigation: z.object({
-      localControls: z.array(z.object({ seat, available: z.boolean(), choices: z.array(choiceSchema) }).strict()).optional(),
-      totalRounds: z.number().int().positive(),
-      remaining: z.number().nonnegative(),
-      serverNow: z.number(),
-      paused: z.boolean(),
-      accused: seat.nullable(),
-      submitted: z.array(seat),
-      eligible: z.number().int().nonnegative(),
-      expanded: z.boolean(),
-    }).strict().optional(),
     coup: z.object({
       deckCount: z.number().int().nonnegative(),
       ownHand: z.array(z.string()),

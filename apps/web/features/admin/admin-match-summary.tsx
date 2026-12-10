@@ -15,7 +15,7 @@ export function MatchBadges({ match }: { match: Pick<MatchHistoryItem, "status" 
   return <div className="flex flex-wrap items-center gap-2">
     <Badge variant="secondary" className={match.status === "playing" ? "bg-prediction-yes/10 text-prediction-yes" : undefined}>{matchStatusLabels[match.status]}</Badge>
     {match.validForStats === false && <Badge variant="secondary" className="bg-prediction-no/10 text-prediction-no">Inválida</Badge>}
-    {gameSettingBadges(getGameDefinition(match.game ?? legacyGameIdentity.id, match.options)!,match.options).map(badge=><Badge key={badge.label} variant={badge.variant}>{badge.label}</Badge>)}
+    {gameSettingBadges(getGameDefinition(match.game ?? legacyGameIdentity.id)!,match.options).map(badge=><Badge key={badge.label} variant={badge.variant}>{badge.label}</Badge>)}
   </div>;
 }
 

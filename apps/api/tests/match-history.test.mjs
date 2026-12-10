@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { historyItem, readGameHistory, readMatchReplay, readOwnMatchReplay } from "../dist/modules/admin/match-history.js";
 import { flip7Driver } from "../dist/modules/games/flip7/driver.js";
-import { gameDriverForVersion } from "../dist/modules/games/registry.js";
+import { gameDriver } from "../dist/modules/games/registry.js";
 import { managementRoutes } from "../dist/modules/admin/routes.js";
 import { tokenHash } from "../dist/modules/auth/security.js";
 import Fastify from "fastify";
@@ -32,25 +32,21 @@ test("replay restringe jogo/partida e reverte consulta em caso de ausência",asy
  await assert.rejects(readMatchReplay(pool,gameId,id,0,100),{code:"NOT_FOUND"});
  assert.deepEqual(calls[1][1],[gameId,id]);assert.equal(calls.at(-2)[0],"rollback");assert.equal(calls.at(-1)[0],"release");
 });
-test("replay do Spyfall usa a versão arquivada e mantém o estado público", async () => {
+test("replay do Spyfall usa apenas a projeção pública persistida", async () => {
+ const driver = gameDriver("spyfall");
  const setup = ["Ana", "Beto", "Clara"].map(name => ({ name, kind: "human" }));
- const optionsByVersion = [{ mode: "standard", phaseSeconds: "60" }, { mode: "investigation" }];
- for (const [index, options] of optionsByVersion.entries()) {
-   const rulesVersion = index + 1;
-   const driver = gameDriverForVersion("spyfall", rulesVersion);
-   const state = driver.project(driver.create({ setup, options }, "Ana"));
-   const saved = { ...row(), development: true, rules_version: rulesVersion, options, state, participants: [] };
-   const event = { version: 2, action: { type: "start" }, state };
-   const pool = { connect: async () => ({
-     query: async sql => ({ rows: sql.startsWith("select event from game_test_archive_frames") ? [{ event }] : sql.includes("from game_test_archives m") ? [saved] : [] }),
-     release() {},
-   }) };
-   const replay = await readMatchReplay(pool, gameId, id, 0, 100);
-   assert.equal(replay.match.game, "spyfall");
-   assert.equal(replay.match.rulesVersion, rulesVersion);
-   assert.deepEqual(replay.finalState, state);
-   assert.deepEqual(replay.frames, [event]);
- }
+ const options = { mode: "investigation" };
+ const state = driver.project(driver.create({ setup, options }, "Ana"));
+ const saved = { ...row(), development: true, rules_version: driver.rulesVersion, options, state, participants: [] };
+ const event = { version: 2, action: { type: "start" }, state };
+ const pool = { connect: async () => ({
+   query: async sql => ({ rows: sql.startsWith("select event from game_test_archive_frames") ? [{ event }] : sql.includes("from game_test_archives m") ? [saved] : [] }),
+   release() {},
+ }) };
+ const replay = await readMatchReplay(pool, gameId, id, 0, 100);
+ assert.equal(replay.match.game, "spyfall");
+ assert.equal(replay.finalState.identity, null);
+ assert.deepEqual(replay.frames, [event]);
 });
 test("visitantes e usuários comuns não acessam histórico administrativo",async()=>{
  for(const actor of [null,{id:randomUUID(),role:"user"}]) {

@@ -101,7 +101,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
     }
     if (flags.room && c.watching && c.code) {
       try {
-        const sync = await getRoomSync(pool, c.actor, c.code, c.version);
+        const sync = await getRoomSync(pool, c.actor, c.code, c.version, c.session);
         const signature = JSON.stringify([sync.room, sync.board]);
         if (signature !== c.signature || sync.room.version !== c.version) {
           socket.emit("room", sync);
@@ -228,7 +228,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
           await authorize(socket.data);
           if (!allowWatch(socket.data.actor ?? socket.data.address)) throw new MatchError("RATE_LIMIT", 429, "Muitas alterações de sala. Reconectando em até um minuto.");
           const input = matchWatchSchema.parse(value);
-          const initial = input.active && input.code ? await getRoomSync(pool, socket.data.actor, input.code, input.afterVersion) : null;
+          const initial = input.active && input.code ? await getRoomSync(pool, socket.data.actor, input.code, input.afterVersion, socket.data.session) : null;
           if (socket.data.code) await socket.leave(`match:${socket.data.code}`);
           socket.data.code = input.active ? input.code : undefined; socket.data.version = input.afterVersion; socket.data.signature = ""; socket.data.watching = input.active; socket.data.directoryWatching = input.active && input.directory;
           // A new subscriber has no snapshot, even when the shared transport

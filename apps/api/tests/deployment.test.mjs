@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { validateDeploymentMatches } from '../dist/modules/matches/deployment.js';
 import { matchDriver } from '../dist/modules/games/flip7/driver.js';
 import { loveDriver } from '../dist/modules/games/love-letter/driver.js';
-import { gameDriverForVersion } from '../dist/modules/games/registry.js';
+import { gameDriver } from '../dist/modules/games/registry.js';
 
 const setup = [{name:'Ana',kind:'human'},{name:'Beto',kind:'human'}];
 const row = (game_slug,driver,options,seats=setup) => ({game_slug,rules_version:driver.rulesVersion,status:'playing',options,state:driver.create({setup:seats,options},'Ana')});
@@ -27,10 +27,9 @@ test('deploy recusa regras, jogo, opções e estado incompatíveis sem expor dad
   }
 });
 
-test('deploy reconhece simultaneamente as duas versões persistidas do Spyfall', async () => {
-  const seats = [...setup, { name: 'Clara', kind: 'human' }];
-  const signals = row('spyfall', gameDriverForVersion('spyfall', 1), { mode: 'standard', phaseSeconds: '60' }, seats);
-  const investigation = row('spyfall', gameDriverForVersion('spyfall', 2), { mode: 'investigation' }, seats);
-  assert.equal(await validateDeploymentMatches(client([signals, investigation])), 2);
-  await assert.rejects(validateDeploymentMatches(client([{ ...investigation, state: signals.state }])), /não é compatível/);
+test('deploy valida apenas o contrato atual do Spyfall', async () => {
+  const driver = gameDriver("spyfall");
+  const table = row("spyfall", driver, { mode: "investigation" }, [...setup, { name: "Clara", kind: "human" }]);
+  assert.equal(await validateDeploymentMatches(client([table])), 1);
+  await assert.rejects(validateDeploymentMatches(client([{ ...table, rules_version: 4 }])), /não é compatível/);
 });
