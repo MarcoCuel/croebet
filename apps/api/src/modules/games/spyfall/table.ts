@@ -8,7 +8,7 @@ import {
 } from "@croebet/shared";
 import type { GameSetup, MatchDriver } from "../../matches/driver.ts";
 import { shuffled } from "../social/common.ts";
-import { legacySpyfallCards, legacySpyfallIdentities } from "./locations.ts";
+import { legacySpyfallCards } from "./locations.ts";
 
 const schema = z.object({
   players: spyfallTableViewSchema.shape.players,
@@ -36,15 +36,14 @@ function create(input: GameSetup): State {
   const { mode, minutes } = spyfallTableOptionsSchema.parse(input.options);
   const players = spyfallTableViewSchema.shape.players.parse(input.setup.map(person => ({ ...person, eliminated: false })));
   if (players.length > spyfallMaxPlayers(mode)) throw Error("Quantidade de jogadores inválida.");
-  const catalog = input.content === undefined ? undefined : spyfallLocationEditorSchema.parse(input.content);
-  const locationCards = catalog
-    ? catalog.map(({ id, name, category, icon, imageUrl }) => ({ id, name, category, icon, imageUrl }))
-    : legacySpyfallCards;
+  const catalog = spyfallLocationEditorSchema.min(2).parse(input.content);
+  // Older releases still require an icon when parsing version-5 snapshots.
+  const locationCards = catalog.map(({ id, name, category, imageUrl }) => ({ id, name, category, icon: "map-pin" as const, imageUrl }));
   const previous = input.previous && schema.parse(input.previous.state);
   const previousId = previous && (previous.locationCards ?? legacySpyfallCards)[previous.location].id;
   const candidates = locationCards.flatMap((place, index) => place.id === previousId ? [] : [index]);
   const location = candidates[randomInt(candidates.length)];
-  const identities = catalog ? catalog[location].identities : legacySpyfallIdentities[location];
+  const identities = catalog[location].identities;
   const spies = mode === "investigation-expanded" && players.length >= 6 ? 2 : 1;
   const roles = shuffled(players.map((_, seat) => seat < spies ? null : identities[(seat - spies) % identities.length]));
   const duration = Number(minutes) * 60_000;

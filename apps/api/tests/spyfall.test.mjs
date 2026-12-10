@@ -5,10 +5,13 @@ import { gameDriver } from "../dist/modules/games/registry.js";
 import { applySpyfallTable } from "../dist/modules/games/spyfall/table.js";
 import { getRoomSync } from "../dist/modules/matches/service.js";
 import { spyfallTableViewSchema } from "@croebet/shared";
+import { spyfallCatalog } from "./fixtures/spyfall.mjs";
 
 const driver = gameDriver("spyfall");
+const content = spyfallCatalog(30);
 const create = (size = 4, mode = "investigation") => driver.create({
   options: { mode, minutes: "3" },
+  content,
   setup: Array.from({ length: size }, (_, seat) => ({ name: `Pessoa ${seat}`, kind: "human" })),
 });
 const clock = (control) => ({ type: "spyfall-control", control });
@@ -17,11 +20,12 @@ const vote = (state, seat, yes) => ({ type: "spyfall-vote", seat, ballot: state.
 const guess = (seat, location) => ({ type: "spyfall-guess", seat, location });
 const timeout = { type: "spyfall-timeout" };
 
-test("sorteio conserva os 30 locais, capacidades e visões privadas", () => {
+test("sorteio usa o catálogo informado e preserva capacidades e visões privadas", () => {
+  assert.throws(() => driver.create({ options: { mode: "investigation" }, setup: create(3).players, content: [] }));
   for (const [count, mode, spies] of [[3, "investigation", 1], [8, "investigation", 1], [5, "investigation-expanded", 1], [6, "investigation-expanded", 2], [12, "investigation-expanded", 2]]) {
     const state = create(count, mode);
     const view = spyfallTableViewSchema.parse(driver.project(state));
-    assert.equal(view.locations.length, 30);
+    assert.deepEqual(view.locations, content.map(place => place.name));
     assert.equal(view.identity, null);
     assert.equal(view.reveal, null);
     assert.equal(view.clock.remaining, 180000);
@@ -40,8 +44,9 @@ test("catálogo alterado preserva a partida iniciada e a revanche exclui o local
   const previous = { ...original };
   delete previous.locationCards; // Match persisted before the catalog migration.
   const oldView = driver.project(driver.parse(previous));
-  const picked = oldView.locationCards[previous.location];
-  const other = oldView.locationCards.find(place => place.id !== picked.id);
+  const places = oldView.locationCards.map(({ id, name, category, imageUrl }) => ({ id, name, category, imageUrl }));
+  const picked = places[previous.location];
+  const other = places.find(place => place.id !== picked.id);
   const content = [
     { ...picked, name: "Local renomeado", active: true, version: 2, identities: ["atendente"] },
     { ...other, active: true, version: 1, identities: ["visitante"] },

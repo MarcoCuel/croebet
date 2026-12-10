@@ -80,6 +80,11 @@ let createRequest:((input:Record<string,unknown>)=>unknown)|undefined;
 let dixitPlayerLimit: number | undefined;
 let dixitDraft: ReturnType<typeof dixitDeckEditorSchema.parse> | null = null;
 let spyfallLocations: SpyfallLocationEditor | null = null;
+const spyfallMatchLocations: SpyfallLocationEditor = Array.from({ length: 30 }, (_, index) => {
+  const locationId = `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+  return { id: locationId, name: index === 0 ? "Aquário" : `Local ${index + 1}`, category: "Teste",
+    imageUrl: `/api/v1/media/${locationId}.webp`, active: true, version: 1, identities: ["visitante"] };
+});
 let dixitMedia: { id: string; name: string; width: number; height: number; title: string; description: string; url: string; bytes: number; createdAt: string }[] = [];
 let wordRoom: ReturnType<typeof lobbySchema.parse> | null = null;
 let wordBoard: ReturnType<typeof gameMatchSchema.parse> | null = null;
@@ -208,8 +213,8 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
       const input = spyfallLocationWriteSchema.parse(body);
       if (input.action === "delete") spyfallLocations = spyfallLocations.filter(location => location.id !== input.id);
       else {
-        const { name, category, icon, imageUrl, identities, active } = input;
-        const fields = { name, category, icon, imageUrl, identities, active };
+        const { name, category, imageUrl, identities, active } = input;
+        const fields = { name, category, imageUrl, identities, active };
         if (input.action === "create") spyfallLocations.push({ ...fields, id: matchId, version: 1 });
         else spyfallLocations = spyfallLocations.map(location => location.id === input.id
           ? { ...fields, id: input.id, version: input.version + 1 } : location);
@@ -320,7 +325,7 @@ test.beforeAll(async () => {
       else if (request.type === "start" && loveRoom?.game === "spyfall" && loveRoom.status === "finished") {
         const driver = gameDriver("spyfall");
         const setup = loveRoom.participants.map(person => ({ name: person.displayName, kind: "human" as const }));
-        const state = driver.create({ setup, options: loveRoom.options }, "Ana");
+        const state = driver.create({ setup, options: loveRoom.options, content: spyfallMatchLocations }, "Ana");
         loveRoom = gameRoomSchema.parse({ ...loveRoom, id: "93089d02-0b34-4b78-9d3e-f2679c190b70", status: "playing",
           version: loveRoom.version + 1, state: driver.projectFor(state, 0) });
         ack?.({ ok: true, data: { code: loveRoom.code, status: "started" } });
@@ -4687,11 +4692,13 @@ test("Spyfall gerencia locais e seleciona a ilustração pela biblioteca de míd
   spyfallLocations = [];
   dixitMedia = [{ id, name: "Ilustração.webp", width: 400, height: 400, title: "", description: "",
     url: `/api/v1/media/${id}.webp`, bytes: 10, createdAt: new Date().toISOString() }];
-  await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/spyfall/aquario.webp", contentType: "image/webp" }));
+  await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/dixit/card.png", contentType: "image/png" }));
   await page.goto(`/admin/jogos/${matchId}`);
   const region = page.getByRole("region", { name: "Locais do Spyfall" });
+  await expect(region.getByText("Cadastre e ative pelo menos dois locais para iniciar uma partida.")).toBeVisible();
   await region.getByRole("button", { name: "Cadastrar local" }).click();
   const dialog = page.getByRole("dialog", { name: "Cadastrar local" });
+  await expect(dialog.getByRole("button", { name: "Selecionar ícone" })).toHaveCount(0);
   await dialog.getByLabel("Nome", { exact: true }).fill("Aquário novo");
   await dialog.getByLabel("Categoria", { exact: true }).fill("Lazer");
   await dialog.getByLabel("Identidades (uma por linha)").fill("bióloga\nvisitante");
@@ -4715,7 +4722,8 @@ test("Spyfall gerencia locais e seleciona a ilustração pela biblioteca de míd
   await expect(row).toHaveCount(0);
 });
 
-test("Spyfall em sala mista protege cartas, permite votar e redistribui na mesma URL", async ({ page }) => {
+test("Spyfall em sala mista protege cartas, restaura descartes privados e redistribui na mesma URL", async ({ page, isMobile }) => {
+  if (!isMobile) await page.setViewportSize({ width: 1720, height: 920 });
   const driver = gameDriver("spyfall");
   const options = gameDefinitions.spyfall.defaults;
   const code = "ABCDEF654321";
@@ -4726,7 +4734,9 @@ test("Spyfall em sala mista protege cartas, permite votar e redistribui na mesma
     { userId: "93089d02-0b34-4b78-9d3e-f2679c190b63", username: "Davi", displayName: "Davi", avatarUrl: null, seat: 3 },
   ];
   upcoming = { ...game, moduleId: "spyfall", slug: "spyfall", name: "Spyfall" };
-  let state = driver.create({ setup: participants.map(person => ({ kind: "human", name: person.displayName })), options }, "Ana");
+  await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/dixit/card.png", contentType: "image/png" }));
+  let state = driver.create({ setup: participants.map(person => ({ kind: "human", name: person.displayName })),
+    options, content: spyfallMatchLocations }, "Ana");
   (state as { roles: (string | null)[] }).roles = ["guia", null, "visitante", "recepcionista"];
   let version = 0;
   const publish = (status: "playing" | "finished" = "playing") => {
@@ -4764,8 +4774,17 @@ test("Spyfall em sala mista protege cartas, permite votar e redistribui na mesma
 
   const location = board.getByRole("button", { name: "Aquário", exact: true });
   await expect(board.getByRole("heading", { name: "Locais", exact: true })).toBeVisible();
-  await expect(location).toContainText("Lazer");
-  await expect(location.locator('[style*="/games/spyfall/aquario.webp"]')).toHaveCount(1);
+  await expect(location).toHaveText("Aquário");
+  await expect(location.locator("svg")).toHaveCount(0);
+  await expect(location.locator(`[style*="${spyfallMatchLocations[0].imageUrl}"]`)).toHaveCount(1);
+  if (!isMobile) {
+    const first = await board.getByRole("listitem").first().boundingBox();
+    const last = await board.getByRole("listitem").last().boundingBox();
+    const actions = await page.locator("[data-game-actions]").boundingBox();
+    expect(first!.height).toBeCloseTo(last!.height, 0);
+    expect(last!.y + last!.height).toBeGreaterThan(810);
+    expect(last!.y + last!.height).toBeLessThanOrEqual(actions!.y);
+  }
   await location.click();
   await expect(location).toHaveAttribute("aria-pressed", "true");
   await expect(location).toHaveAttribute("data-discarded", "true");
@@ -4776,6 +4795,11 @@ test("Spyfall em sala mista protege cartas, permite votar e redistribui na mesma
   if (!("clock" in agent) || agent.identity?.spy !== false) throw Error("Agent expected");
   const artwork = agent.locationCards!.find(card => agent.identity?.spy === false && card.name === agent.identity.location)!.imageUrl;
   await expect(board.locator(`[style*="${artwork}"]`)).toHaveCount(2);
+  await actor.selectOption("1");
+  await expect(location).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await actor.selectOption("2");
+  await expect(location).toHaveAttribute("aria-pressed", "false");
   await actor.selectOption("1");
   await expect(location).toHaveAttribute("aria-pressed", "true");
   await location.click();
@@ -4807,6 +4831,9 @@ test("Spyfall em sala mista protege cartas, permite votar e redistribui na mesma
   await page.reload();
   await expect(actor).toBeVisible();
   await expect(board.getByText("Espião", { exact: true })).toHaveCount(0);
+  await actor.selectOption("0");
+  await location.click();
+  await expect(location).toHaveAttribute("aria-pressed", "true");
   state = driver.apply(state, { type: "spyfall-guess", seat: 1, location: (state as { location: number }).location });
   publish("finished");
   const result = page.getByRole("dialog", { name: "Partida encerrada" });
@@ -4815,6 +4842,7 @@ test("Spyfall em sala mista protege cartas, permite votar e redistribui na mesma
   await result.getByRole("button", { name: "Jogar novamente" }).click();
   await expect(result).toHaveCount(0);
   await expect(board.getByRole("timer", { name: "Tempo restante" })).toHaveText("08:00");
+  await expect(location).toHaveAttribute("aria-pressed", "false");
   await expect(page).toHaveURL(new RegExp(code));
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

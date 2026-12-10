@@ -9,7 +9,7 @@ export const spyfallLocationCardSchema = z.object({
   imageUrl: z.string().regex(/^\/(?:games\/spyfall\/[0-9a-z-]+|api\/v1\/media\/[0-9a-f-]{36})\.webp$/).nullable(),
 }).strict();
 
-const locationFields = spyfallLocationCardSchema.omit({ id: true }).extend({
+const locationFields = spyfallLocationCardSchema.omit({ id: true, icon: true }).extend({
   identities: z.array(z.string().trim().min(1).max(80)).min(1, "Adicione pelo menos uma identidade.").max(24)
     .refine(items => new Set(items.map(item => item.toLowerCase())).size === items.length, "Cada identidade deve ser única."),
   active: z.boolean(),

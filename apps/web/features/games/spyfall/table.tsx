@@ -20,7 +20,8 @@ import { GameTableLayout } from "../game-table-layout";
 import type { GamePresentation, GameTableProps } from "../game-module";
 import { playerProfile } from "../player-name";
 
-import { LocationArtwork, LocationCard, LocationIcon, type LocationAppearance } from "./location-card";
+import { LocationArtwork, LocationCard, type LocationAppearance } from "./location-card";
+import { useLocationMarks } from "./use-location-marks";
 
 const reasons = {
   "all-spies-out": "Todos os espiões foram descobertos ou eliminados.",
@@ -53,10 +54,9 @@ function Reveal({ reveal, players }: { reveal: NonNullable<SpyfallTableView["rev
 function IdentityCard({ identity, location }: { identity: SpyfallTableView["identity"]; location?: LocationAppearance }) {
   const Symbol = identity ? VenetianMask : CircleHelp;
   return <div className="relative flex min-w-0 items-center gap-4">
-    <div className={cn("grid size-12 shrink-0 place-items-center rounded-panel bg-secondary/12 text-secondary @lg:size-14",
-      location?.imageUrl && "bg-white/12 text-white")}>
-      {identity?.spy === false ? <LocationIcon icon={location?.icon} className="size-7" /> : <Symbol className="size-7" aria-hidden="true" />}
-    </div>
+    {identity?.spy !== false && <div className="grid size-12 shrink-0 place-items-center rounded-panel bg-secondary/12 text-secondary @lg:size-14">
+      <Symbol className="size-7" aria-hidden="true" />
+    </div>}
     {identity ? <div className="min-w-0">
       <p className="text-xl leading-tight font-semibold wrap-anywhere @lg:text-2xl">{identity.spy ? "Espião" : identity.location}</p>
       {!identity.spy && <p className={cn("text-sm font-medium text-muted capitalize", location?.imageUrl && "text-white/80")}>{identity.role}</p>}
@@ -81,17 +81,16 @@ function useElapsed(state: SpyfallTableView, live: boolean) {
   return live && sample.serverNow === serverNow ? sample.elapsed : 0;
 }
 
-export function SpyfallTableBoard({ state, seconds = Math.ceil(state.clock.remaining / 1000), viewerSeat, cardIdentity, canMark = false, cardActions, showReveal = true }: {
+export function SpyfallTableBoard({ state, seconds = Math.ceil(state.clock.remaining / 1000), viewerSeat, cardIdentity, markKey, cardActions, showReveal = true }: {
   state: SpyfallTableView;
   seconds?: number;
   viewerSeat?: number;
   cardIdentity?: SpyfallTableView["identity"];
-  canMark?: boolean;
+  markKey?: string;
   cardActions?: ReactNode;
   showReveal?: boolean;
 }) {
-  const [marks, setMarks] = useState<Record<number, string[]>>({});
-  const marked = viewerSeat === undefined ? [] : marks[viewerSeat] ?? [];
+  const { marked, toggle } = useLocationMarks(markKey);
   const time = [Math.floor(seconds / 60), seconds % 60].map(part => String(part).padStart(2, "0")).join(":");
   const candidate = cardIdentity ?? state.identity;
   const identity = candidate && candidate.seat === viewerSeat ? candidate : null;
@@ -99,7 +98,7 @@ export function SpyfallTableBoard({ state, seconds = Math.ceil(state.clock.remai
   const locations: LocationAppearance[] = state.locationCards ?? state.locations.map(name => ({ name }));
   const identityLocation = identity?.spy === false ? locations.find(location => location.name === identity.location) : undefined;
 
-  return <div className="@container grid min-w-0 gap-3" data-testid="spyfall-table" aria-label="Mesa de Spyfall">
+  return <div className="@container flex min-w-0 grow flex-col gap-3" data-testid="spyfall-table" aria-label="Mesa de Spyfall">
     <div className="grid gap-3 @lg:grid-cols-2">
       <Card className={cn("relative isolate flex min-h-28 min-w-0 flex-col justify-center gap-3 overflow-hidden px-4 @lg:px-6",
         identityLocation?.imageUrl && "bg-[#18181c] text-white")}>
@@ -113,21 +112,17 @@ export function SpyfallTableBoard({ state, seconds = Math.ceil(state.clock.remai
           className="h-1 w-full appearance-none overflow-hidden rounded-full bg-contrast/6 [&::-webkit-progress-bar]:bg-contrast/10 [&::-webkit-progress-value]:bg-brand [&::-moz-progress-bar]:bg-brand" />
       </Card>
     </div>
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-4 py-4">
+    <div className="flex min-w-0 grow flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-4 py-2">
         <h2 className="flex items-center gap-2 text-base font-semibold @xl:text-lg">Locais</h2>
         <span className="text-muted">
           {locations.length} locais
         </span>
       </div>
-      <ul className="grid grid-cols-1 gap-2 @xs:grid-cols-2 @xl:grid-cols-3 @3xl:grid-cols-4 @4xl:grid-cols-5 @6xl:grid-cols-6">
+      <ul className="grid grow auto-rows-[minmax(3.75rem,1fr)] grid-cols-1 gap-2 @xs:grid-cols-2 @xl:grid-cols-3 @3xl:grid-cols-4 @4xl:grid-cols-5 @5xl:grid-cols-6">
         {locations.map(location => <li key={location.name} className="min-w-0">
-          <LocationCard location={location} discarded={canMark && marked.includes(location.name)}
-            onToggle={canMark && viewerSeat !== undefined ? () => setMarks(current => {
-              const seatMarks = current[viewerSeat] ?? [];
-              return { ...current, [viewerSeat]: seatMarks.includes(location.name)
-                ? seatMarks.filter(name => name !== location.name) : [...seatMarks, location.name] };
-            }) : undefined} />
+          <LocationCard location={location} discarded={marked.includes(location.name)}
+            onToggle={markKey ? () => toggle(location.name) : undefined} />
         </li>)}
       </ul>
     </div>
@@ -157,6 +152,7 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
   const localSeats = state.localSeats;
   const viewerSeat = localSeats?.length ? localSeat : ownSeat;
   const ownsSeat = viewerSeat !== undefined && (viewerSeat === ownSeat || localSeats?.includes(viewerSeat));
+  const markKey = live && ownsSeat && viewerId ? `croebet:spyfall:marks:${viewerId}:${room.id}:${viewerSeat}` : undefined;
   const elapsed = useElapsed(state, live);
   const now = state.clock.serverNow + elapsed;
   const seconds = Math.ceil(Math.max(0, state.clock.deadline === null ? state.clock.remaining : state.clock.deadline - now) / 1000);
@@ -221,15 +217,21 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
       profile={playerProfile(participants, seat, player.name)} detail={detail} />;
   })}</GamePlayersPanel>;
 
+  const showActions = live && (ballot || host || canAccuse || canGuess);
+
   return <GameTableLayout aside={players} history={state.log.toReversed().map(message => ({ message }))}>
-    <section ref={sectionRef} className={cn("grid min-w-0 gap-3", !replayControls && "pb-20")}>
+    <section ref={sectionRef} className={cn(
+      "flex min-w-0 flex-col gap-3",
+      !replayControls && "min-h-[calc(100dvh-var(--header-height)-1rem)]",
+      (showActions || state.reveal && !replayControls) && "pb-[calc(4.5rem+env(safe-area-inset-bottom))] max-sm:pb-[calc(6rem+env(safe-area-inset-bottom))]",
+    )}>
       <MatchHeader identity={header} controls={headerControls}>
         <div className="flex flex-wrap items-center gap-2">{header}{headerControls}</div>
       </MatchHeader>
       <SpyfallTableBoard state={state} seconds={seconds} viewerSeat={viewerSeat} cardIdentity={localIdentity}
-        canMark={live && ownsSeat} cardActions={localCards} showReveal={!!replayControls} />
+        markKey={markKey} cardActions={localCards} showReveal={!!replayControls} />
       {replayControls && <GameActionBar contained>{replayControls}</GameActionBar>}
-      {live && (ballot || host || canAccuse || canGuess) && <GameActionBar anchor={sectionRef} above={ballot && <Card
+      {showActions && <GameActionBar anchor={sectionRef} above={ballot && <Card
         className="grid gap-2 border border-contrast/10 p-3 text-center text-sm shadow-lg" role="group" aria-label="Votação">
         <p className="font-semibold">{state.players[ballot.target].name} é espião?</p>
         <p className="text-muted"><span role="timer" aria-label="Tempo da votação">{voteTime}s</span> · {ballot.submitted} de {ballot.eligible} votos</p>

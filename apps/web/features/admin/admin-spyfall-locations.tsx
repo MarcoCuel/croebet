@@ -9,17 +9,16 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
-import { IconPicker } from "@/components/ui/icon-picker";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { LocationCard, LocationIcon } from "@/features/games/spyfall/location-card";
+import { LocationCard } from "@/features/games/spyfall/location-card";
 import { ImagePicker } from "@/features/media/image-picker";
 import { managementRequest } from "./management-api";
 
 type Location = SpyfallLocationEditor[number];
 type Draft = Omit<Location, "id" | "version" | "identities"> & { identities: string; id?: string; version?: number };
-const emptyDraft: Draft = { name: "", category: "", icon: "map-pin", imageUrl: null, identities: "", active: true };
+const emptyDraft: Draft = { name: "", category: "", imageUrl: null, identities: "", active: true };
 
 export function AdminSpyfallLocations({ gameId, initial }: { gameId: string; initial: SpyfallLocationEditor }) {
   const [locations, setLocations] = useState(initial);
@@ -67,20 +66,19 @@ export function AdminSpyfallLocations({ gameId, initial }: { gameId: string; ini
       </div>
       <Button size="sm" onClick={() => edit()}><Plus aria-hidden="true" className="size-4" />Cadastrar local</Button>
     </div>
-    <ul className="grid gap-x-5 sm:grid-cols-2">
+    {locations.length === 0 ? <p className="text-sm text-muted">Cadastre e ative pelo menos dois locais para iniciar uma partida.</p>
+    : <ul className="grid gap-x-5 sm:grid-cols-2">
       {locations.map(location => <li key={location.id} className="min-w-0 border-b border-contrast/10">
         <Button type="button" variant="flat" onClick={() => edit(location)}
           aria-label={`Editar ${location.name}`}
           className="h-auto w-full justify-start gap-3 rounded-lg px-2 py-2 text-left hover:bg-contrast/5">
-          <LocationIcon icon={location.icon} className="size-4 shrink-0 text-brand" />
-          <span className="grid min-w-0 flex-1 text-sm">
-            <span className="truncate font-medium">{location.name}</span>
-            <span className="truncate text-xs text-muted">{location.category}</span>
-          </span>
+          {location.imageUrl && <span aria-hidden="true" className="size-9 shrink-0 rounded-md bg-contrast/6 bg-cover bg-center"
+            style={{ backgroundImage: `url("${location.imageUrl}")` }} />}
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{location.name}</span>
           {!location.active && <Badge variant="secondary">Inativo</Badge>}
         </Button>
       </li>)}
-    </ul>
+    </ul>}
     <Dialog open={draft !== null} onOpenChange={open => { if (!open && !saving) setDraft(null); }}>
       {draft && <DialogContent className="max-h-[90dvh] overflow-y-auto" data-lenis-prevent>
         <DialogTitle>{deleting ? `Excluir ${draft.name}?` : draft.id ? "Editar local" : "Cadastrar local"}</DialogTitle>
@@ -92,11 +90,7 @@ export function AdminSpyfallLocations({ gameId, initial }: { gameId: string; ini
             <div className="grid gap-3 sm:grid-cols-2">
               <Field>Nome<Input required maxLength={80} value={draft.name} onChange={event => update({ name: event.target.value })} /></Field>
               <Field>Categoria<Input required maxLength={50} value={draft.category} onChange={event => update({ category: event.target.value })} /></Field>
-              <div className="grid content-start gap-2">
-                <span className="text-sm font-medium">Ícone</span>
-                <IconPicker value={draft.icon} disabled={saving} onValueChange={icon => update({ icon: icon ?? "map-pin" })} />
-              </div>
-              <div className="grid content-start gap-2">
+              <div className="grid content-start gap-2 sm:col-span-2">
                 <span className="text-sm font-medium">Imagem</span>
                 <ImagePicker value={draft.imageUrl ?? ""} disabled={saving} compact onChange={url => update({ imageUrl: url || null })} />
               </div>

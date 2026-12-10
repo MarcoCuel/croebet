@@ -40,15 +40,22 @@ test("Spyfall persiste sala mista com cartas por sessão, host transferível e r
   await addLocalSpyfallPlayer(pool, ...host, lobby.code, { commandId: randomUUID(), name: "Local dois" });
   await lobbyMove(remote, "join");
   const read = async ([actor, hash], afterVersion = 0) => (await getRoomSync(pool, actor, lobby.code, afterVersion, hash)).room;
+  const { rows: [{ game_id }] } = await pool.query("select game_id from game_matches where id=$1", [lobby.id]);
+  const saveLocation = input => saveSpyfallLocation(pool, ...host, game_id, input);
+  assert.deepEqual(await readSpyfallLocations(pool, game_id), []);
+  const version = (await read(host)).version;
+  await assert.rejects(lobbyMove(host, "start", version), { code: "SPYFALL_LOCATIONS_TOO_FEW" });
+  for (const name of ["Estação de teste", "Mirante de teste"]) {
+    await saveLocation({ action: "create", name, category: "Teste", imageUrl: null, active: true, identities: ["visitante"] });
+  }
   const started = await lobbyMove(host, "start", (await read(host)).version);
   assert.equal(started.state.identity, null);
-  const { rows: [{ game_id }] } = await pool.query("select game_id from game_matches where id=$1", [started.id]);
   const locations = await readSpyfallLocations(pool, game_id);
-  assert.equal(locations.length, 30);
+  assert.equal(locations.length, 2);
   assert.deepEqual(started.state.locations, locations.map(location => location.name));
-  assert.ok(started.state.locationCards.every(location => !("identities" in location) && location.imageUrl));
-  const saveLocation = input => saveSpyfallLocation(pool, ...host, game_id, input);
-  const newLocation = { name: "Oficina de mapas", category: "Serviços", icon: "map-pin", imageUrl: null, active: false, identities: ["cartógrafa"] };
+  assert.ok(started.state.locationCards.every(location => !("identities" in location)));
+  assert.ok(locations.every(location => !("icon" in location)));
+  const newLocation = { name: "Oficina de mapas", category: "Serviços", imageUrl: null, active: false, identities: ["cartógrafa"] };
   const edited = await saveLocation({ action: "create", ...newLocation });
   const candidate = edited.find(location => location.name === newLocation.name);
   assert.equal(candidate.active, false);
@@ -118,7 +125,8 @@ test("Spyfall persiste sala mista com cartas por sessão, host transferível e r
   assert.equal(rematch.participants.length, 4);
   assert.ok(rematch.state.locationCards.some(location => location.id === locationId));
   await saveLocation({ action: "delete", id: locationId, version: locationVersion + 1 });
-  assert.equal((await readSpyfallLocations(pool, game_id)).length, 30);
+  for (const { id, version } of locations) await saveLocation({ action: "delete", id, version });
+  assert.deepEqual(await readSpyfallLocations(pool, game_id), []);
   assert.deepEqual((await read(host)).state.locationCards, rematch.state.locationCards);
   assert.equal((await listLobbies(pool, host[0])).testMatches.find(match => match.code === lobby.code).id, rematch.id);
   assert.ok((await listPersonalMatches(pool, host[0])).items.some(match => match.code === lobby.code && match.status === "playing"));

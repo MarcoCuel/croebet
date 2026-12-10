@@ -4,7 +4,7 @@ O Spyfall está em Desenvolvimento. A sala usa o lobby padrão da Croebet e admi
 
 ## Mesa
 
-O início distribui as cartas e deixa o cronômetro pronto. Enquanto o relógio está em jogo, os participantes conversam e perguntam livremente. A mesa mostra a carta do jogador, o relógio, a grade ilustrada de locais possíveis, os participantes e o histórico. Clicar em um card descarta ou restaura o local. As marcações ficam na aba, separadas por vaga, e são limpas em uma nova partida. A carta privada do agente usa a mesma ilustração do local.
+O início distribui as cartas e deixa o cronômetro pronto. Enquanto o relógio está em jogo, os participantes conversam e perguntam livremente. A mesa mostra a carta do jogador, o relógio, a grade de locais com nome e ilustração, os participantes e o histórico. Clicar em um card descarta ou restaura o local. O navegador salva as marcações por conta, partida e vaga, inclusive para quem sai e volta à mesma partida. Uma nova partida começa com a grade limpa. A carta privada do agente usa a mesma ilustração do local.
 
 A opção de convidar no lobby aceita jogadores por nome, sem criar contas. Aparelhos com vagas locais podem selecionar quem está usando a mesa e revelar ou ocultar a carta correspondente quantas vezes precisarem. A autorização usa a sessão que cadastrou a vaga local. Outra sessão da mesma conta continua podendo consultar a própria carta de perfil.
 
@@ -18,9 +18,9 @@ O resultado revela o local, as identidades e o motivo do encerramento. Jogar nov
 
 ## Persistência
 
-A seção Locais do Spyfall em Admin → Jogos permite gerenciar nome, categoria, ícone Lucide, imagem e identidades. O seletor usa a biblioteca de mídia e a prévia usa o card da mesa. A migration `0064_spyfall_locations` cadastra os 30 locais originais com suas identidades e ilustrações padrão. O catálogo precisa manter pelo menos dois locais ativos.
+A seção Locais do Spyfall em Admin → Jogos permite gerenciar nome, categoria, imagem e identidades. O catálogo começa vazio. O seletor usa a biblioteca de mídia e a prévia usa o card da mesa. É preciso cadastrar e ativar pelo menos dois locais para iniciar uma partida.
 
-Ao iniciar uma partida ou revanche, a API usa os locais ativos. A partida guarda uma cópia dos cards na mesma ordem dos palpites e guarda as identidades sorteadas no estado privado. Edições do catálogo se aplicam às partidas seguintes. Partidas da versão 5 que antecedem o catálogo continuam usando a ordem original. Excluir uma imagem pela biblioteca limpa sua referência no catálogo. Cards sem imagem exibem o nome, a categoria e o ícone.
+Ao iniciar uma partida ou revanche, a API usa os locais ativos. A partida guarda uma cópia dos cards na mesma ordem dos palpites e guarda as identidades sorteadas no estado privado. Edições do catálogo se aplicam às partidas seguintes. Partidas da versão 5 que antecedem o catálogo continuam usando a ordem original. Excluir uma imagem pela biblioteca limpa sua referência no catálogo. Cards sem imagem exibem o nome do local.
 
 O [motor](../apps/api/src/modules/games/spyfall/table.ts) usa prazos do servidor e os locks e recibos da infraestrutura de partidas. As projeções públicas e o WebSocket omitem cartas alheias e votos individuais. Sessões com vagas locais consultam cartas específicas por uma rota autenticada, sem cache. O histórico administrativo preserva o resultado e os quadros públicos de cada partida e identifica os convidados locais sem vinculá-los a uma conta. Testes de desenvolvimento ficam nas estatísticas administrativas e não entram no ranking oficial.
 

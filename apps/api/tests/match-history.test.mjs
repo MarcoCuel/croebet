@@ -8,6 +8,7 @@ import { managementRoutes } from "../dist/modules/admin/routes.js";
 import { tokenHash } from "../dist/modules/auth/security.js";
 import Fastify from "fastify";
 import cookie from "@fastify/cookie";
+import { spyfallCatalog } from "./fixtures/spyfall.mjs";
 const gameId=randomUUID(),id=randomUUID();
 function row(status="finished") {
  const state=flip7Driver.project(flip7Driver.create({setup:[{name:"Um",kind:"human"},{name:"Dois",kind:"human"}],options:{mode:"classic",brutal:false}},"Um"));
@@ -36,7 +37,7 @@ test("replay do Spyfall usa apenas a projeção pública persistida", async () =
  const driver = gameDriver("spyfall");
  const setup = ["Ana", "Beto", "Clara"].map(name => ({ name, kind: "human" }));
  const options = { mode: "investigation" };
- const state = driver.project(driver.create({ setup, options }, "Ana"));
+ const state = driver.project(driver.create({ setup, options, content: spyfallCatalog() }, "Ana"));
  const saved = { ...row(), development: true, rules_version: driver.rulesVersion, options, state, participants: [] };
  const event = { version: 2, action: { type: "start" }, state };
  const pool = { connect: async () => ({
