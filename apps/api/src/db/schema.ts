@@ -294,7 +294,6 @@ export const spyfallLocations = pgTable("spyfall_locations", {
   id: uuid("id").primaryKey().defaultRandom(),
   position: integer("position").generatedAlwaysAsIdentity().notNull(),
   name: text("name").notNull(),
-  category: text("category").notNull(),
   icon: text("icon").notNull(),
   imageUrl: text("image_url"),
   identities: text("identities").array().notNull(),
@@ -303,7 +302,7 @@ export const spyfallLocations = pgTable("spyfall_locations", {
 }, table => [
   uniqueIndex("spyfall_location_name").on(sql`lower(${table.name})`),
   check("spyfall_location_fields", sql`char_length(btrim(${table.name})) between 1 and 80 and
-    char_length(btrim(${table.category})) between 1 and 50 and cardinality(${table.identities}) between 1 and 24 and ${table.version}>0`),
+    cardinality(${table.identities}) between 1 and 24 and ${table.version}>0`),
 ]);
 
 export const dixitDecks = pgTable("dixit_decks", {

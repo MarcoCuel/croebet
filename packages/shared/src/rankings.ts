@@ -2,7 +2,7 @@ import { z } from "zod";
 import { gameSlugSchema } from "./games.js";
 
 export const rankingQuerySchema = z.object({
-  category: z.enum(["wins", "richest", "losers", "flip7s"]).default("wins"),
+  category: z.enum(["wins", "richest", "losers", "flip7s", "spyfall-points", "spyfall-wins"]).default("wins"),
   period: z.enum(["month", "all"]).default("month"),
   page: z.coerce.number().int().min(1).max(10000).default(1),
   limit: z.coerce.number().int().min(1).max(100).optional(),
@@ -20,3 +20,7 @@ export const rankingSchema = z.object({
 });
 export type RankingQuery = z.infer<typeof rankingQuerySchema>;
 export type Ranking = z.infer<typeof rankingSchema>;
+
+export function isSpyfallRanking(category: RankingQuery["category"]) {
+  return category === "spyfall-points" || category === "spyfall-wins";
+}

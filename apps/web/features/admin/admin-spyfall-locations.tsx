@@ -18,7 +18,7 @@ import { managementRequest } from "./management-api";
 
 type Location = SpyfallLocationEditor[number];
 type Draft = Omit<Location, "id" | "version" | "identities"> & { identities: string; id?: string; version?: number };
-const emptyDraft: Draft = { name: "", category: "", imageUrl: null, identities: "", active: true };
+const emptyDraft: Draft = { name: "", imageUrl: null, identities: "", active: true };
 
 export function AdminSpyfallLocations({ gameId, initial }: { gameId: string; initial: SpyfallLocationEditor }) {
   const [locations, setLocations] = useState(initial);
@@ -87,10 +87,9 @@ export function AdminSpyfallLocations({ gameId, initial }: { gameId: string; ini
           : "As alterações valem para as próximas partidas."}</DialogDescription>
         <form className="mt-3 grid gap-4" onSubmit={event => { event.preventDefault(); void save(); }}>
           {!deleting && <>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3">
               <Field>Nome<Input required maxLength={80} value={draft.name} onChange={event => update({ name: event.target.value })} /></Field>
-              <Field>Categoria<Input required maxLength={50} value={draft.category} onChange={event => update({ category: event.target.value })} /></Field>
-              <div className="grid content-start gap-2 sm:col-span-2">
+              <div className="grid content-start gap-2">
                 <span className="text-sm font-medium">Imagem</span>
                 <ImagePicker value={draft.imageUrl ?? ""} disabled={saving} compact onChange={url => update({ imageUrl: url || null })} />
               </div>

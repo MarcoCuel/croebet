@@ -4,16 +4,15 @@ import { iconNameSchema } from "./icons.js";
 export const spyfallLocationCardSchema = z.object({
   id: z.uuid(),
   name: z.string().trim().min(1, "Informe o nome do local.").max(80),
-  category: z.string().trim().min(1, "Informe a categoria.").max(50),
   icon: iconNameSchema,
   imageUrl: z.string().regex(/^\/(?:games\/spyfall\/[0-9a-z-]+|api\/v1\/media\/[0-9a-f-]{36})\.webp$/).nullable(),
-}).strict();
+});
 
 const locationFields = spyfallLocationCardSchema.omit({ id: true, icon: true }).extend({
   identities: z.array(z.string().trim().min(1).max(80)).min(1, "Adicione pelo menos uma identidade.").max(24)
     .refine(items => new Set(items.map(item => item.toLowerCase())).size === items.length, "Cada identidade deve ser única."),
   active: z.boolean(),
-});
+}).strict();
 const version = z.number().int().positive();
 const locationKey = { id: z.uuid(), version };
 export const spyfallLocationEditorSchema = z.array(locationFields.extend(locationKey));
@@ -48,7 +47,8 @@ export const spyfallResultSchema = z.object({
   location: z.string(),
   roles: z.array(z.string().nullable()).min(3).max(12),
   winner: z.enum(["agents", "spies"]).nullable(),
-  reason: z.enum(["all-spies-out", "correct-guess", "time", "canceled"]),
+  reason: z.enum(["all-spies-out", "correct-guess", "civilian-convicted", "time", "canceled"]),
+  points: z.array(z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(4)])).min(3).max(12).optional(),
 }).strict();
 
 export const spyfallTableViewSchema = z.object({

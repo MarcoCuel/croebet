@@ -24,7 +24,8 @@ const schema = z.object({
     votes: z.array(z.object({ seat: spyfallSeatSchema, yes: z.boolean() })).max(11),
   }).nullable(),
   accuseAfter: z.number().int(),
-  result: spyfallResultSchema.pick({ winner: true, reason: true }).nullable(),
+  correctAccusers: z.array(spyfallSeatSchema).max(12).optional(),
+  result: spyfallResultSchema.pick({ winner: true, reason: true, points: true }).nullable(),
   log: z.array(z.string()),
 }).strict().refine(state => state.location < (state.locationCards ?? legacySpyfallCards).length);
 type State = z.infer<typeof schema>;
@@ -38,7 +39,7 @@ function create(input: GameSetup): State {
   if (players.length > spyfallMaxPlayers(mode)) throw Error("Quantidade de jogadores inválida.");
   const catalog = spyfallLocationEditorSchema.min(2).parse(input.content);
   // Older releases still require an icon when parsing version-5 snapshots.
-  const locationCards = catalog.map(({ id, name, category, imageUrl }) => ({ id, name, category, icon: "map-pin" as const, imageUrl }));
+  const locationCards = catalog.map(({ id, name, imageUrl }) => ({ id, name, icon: "map-pin" as const, imageUrl }));
   const previous = input.previous && schema.parse(input.previous.state);
   const previousId = previous && (previous.locationCards ?? legacySpyfallCards)[previous.location].id;
   const candidates = locationCards.flatMap((place, index) => place.id === previousId ? [] : [index]);
@@ -87,8 +88,13 @@ function addLog(state: State, message: string): State {
 }
 
 function finish(state: State, winner: NonNullable<State["result"]>["winner"], reason: NonNullable<State["result"]>["reason"], now: number): State {
+  const points = state.roles.map((role, seat) => {
+    if (winner === "spies" && role === null) return reason === "time" ? 2 : 4;
+    if (winner === "agents" && role !== null) return state.correctAccusers?.includes(seat) ? 2 : 1;
+    return 0;
+  });
   return addLog({ ...state, status: "stopped", remaining: remaining(state, now), deadline: null, ballot: null,
-    result: { winner, reason } }, reason === "canceled" ? "Partida cancelada." : "Partida encerrada.");
+    result: { winner, reason, ...(winner && { points }) } }, reason === "canceled" ? "Partida cancelada." : "Partida encerrada.");
 }
 
 function eliminate(state: State, seat: number, now: number) {
@@ -110,6 +116,12 @@ function resolveBallot(state: State, now: number): State {
     discovered ? `${target} foi descoberto como espião.` : `Acusação aprovada. ${target} não era espião.`;
   const next = addLog({ ...state, ballot: null, accuseAfter: now + accusationCooldownMs,
     status: ballot.resume ? "running" : "paused", deadline: ballot.resume ? now + state.remaining : null }, `${message} ${yes} de ${count} votos a favor.`);
+  if (approved && !discovered) return finish(next, "spies", "civilian-convicted", now);
+  // Opening an accusation always inserts the first vote.
+  const accuser = ballot.votes[0]?.seat;
+  if (discovered && accuser !== undefined && state.roles[accuser] != null) {
+    next.correctAccusers = [...new Set([...(state.correctAccusers ?? []), accuser])];
+  }
   const resolved = discovered ? eliminate(next, ballot.target, now) : next;
   return !resolved.result && remaining(resolved, now) === 0 ? finish(resolved, "spies", "time", now) : resolved;
 }
@@ -199,7 +211,7 @@ export const spyfallTableDriver: MatchDriver<GameView, GameEngineAction> = {
   summarize(raw) {
     const view = spyfallTableViewSchema.parse(raw);
     const result = view.reveal;
-    return view.players.map((player, seat) => ({ name: player.name, score: 0, bot: false,
+    return view.players.map((player, seat) => ({ name: player.name, score: result?.points?.[seat] ?? 0, bot: false,
       winner: !!result?.winner && result.winner === (result.roles[seat] === null ? "spies" : "agents"),
     }));
   },

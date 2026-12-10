@@ -19,10 +19,19 @@ export async function getRanking(query: RankingQuery) {
 }
 
 export async function getGameRankings(game: GameRecord): Promise<GameRankings> {
-  const query = { period: "all", page: 1, limit: 100, game: game.slug } as const;
+  const moduleId = game.moduleId ?? game.slug;
+  const options = { period: "all", page: 1, limit: 100 } as const;
+  if (moduleId === "spyfall") {
+    const [points, wins] = await Promise.all([
+      getRanking({ ...options, category: "spyfall-points" }),
+      getRanking({ ...options, category: "spyfall-wins" }),
+    ]);
+    return { points, wins };
+  }
+  const query = { ...options, game: game.slug };
   const [wins, flip7s] = await Promise.all([
     getRanking({ ...query, category: "wins" }),
-    (game.moduleId ?? game.slug) === "flip7" ? getRanking({ ...query, category: "flip7s" }) : undefined,
+    moduleId === "flip7" ? getRanking({ ...query, category: "flip7s" }) : undefined,
   ]);
   return { wins, flip7s };
 }

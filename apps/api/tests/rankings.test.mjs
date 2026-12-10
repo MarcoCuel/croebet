@@ -34,3 +34,20 @@ test('ranking do lobby retorna até 100 contas e preserva a posição do visitan
   assert.equal(result.hasMore,true);
   assert.equal(result.own.position,105);
 });
+
+test('os dois rankings do Spyfall são gerais e usam apenas o arquivo oficial do jogo', async () => {
+  for (const category of ['spyfall-points', 'spyfall-wins']) {
+    const query = rankingQuerySchema.parse({category,period:'month'});
+    const result = await readRanking({query:async (sql, params) => {
+      assert.equal(params[0], 'all');
+      assert.match(sql, /module_id='spyfall'/);
+      assert.match(sql, /a\.valid_for_stats/);
+      assert.match(sql, /seat\.player->>'kind'='human'/);
+      assert.doesNotMatch(sql, /game_test_archives/);
+      if (category === 'spyfall-points') assert.match(sql, /sum\(coalesce\(\(a.state->'reveal'->'points'/);
+      else assert.match(sql, /count\(\*\) filter \(where outcome\.won is true\)/);
+      return {rows:[]};
+    }}, query);
+    assert.equal(result.period, 'all');
+  }
+});

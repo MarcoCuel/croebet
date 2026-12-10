@@ -46,7 +46,7 @@ test("Spyfall persiste sala mista com cartas por sessão, host transferível e r
   const version = (await read(host)).version;
   await assert.rejects(lobbyMove(host, "start", version), { code: "SPYFALL_LOCATIONS_TOO_FEW" });
   for (const name of ["Estação de teste", "Mirante de teste"]) {
-    await saveLocation({ action: "create", name, category: "Teste", imageUrl: null, active: true, identities: ["visitante"] });
+    await saveLocation({ action: "create", name, imageUrl: null, active: true, identities: ["visitante"] });
   }
   const started = await lobbyMove(host, "start", (await read(host)).version);
   assert.equal(started.state.identity, null);
@@ -55,7 +55,7 @@ test("Spyfall persiste sala mista com cartas por sessão, host transferível e r
   assert.deepEqual(started.state.locations, locations.map(location => location.name));
   assert.ok(started.state.locationCards.every(location => !("identities" in location)));
   assert.ok(locations.every(location => !("icon" in location)));
-  const newLocation = { name: "Oficina de mapas", category: "Serviços", imageUrl: null, active: false, identities: ["cartógrafa"] };
+  const newLocation = { name: "Oficina de mapas", imageUrl: null, active: false, identities: ["cartógrafa"] };
   const edited = await saveLocation({ action: "create", ...newLocation });
   const candidate = edited.find(location => location.name === newLocation.name);
   assert.equal(candidate.active, false);
@@ -108,7 +108,9 @@ test("Spyfall persiste sala mista com cartas por sessão, host transferível e r
   room = await read(remote);
   assert.equal(room.status, "finished");
   assert.equal(room.state.reveal.winner, "spies");
+  assert.deepEqual(room.state.reveal.points, room.state.reveal.roles.map(role => role === null ? 2 : 0));
   const replay = await readMatchReplay(pool, game_id, room.id, 0, 100);
+  assert.deepEqual(replay.match.players.map(player => player.score), room.state.reveal.points);
   assert.equal(replay.frames.filter(frame => frame.state.reveal).length, 1);
   assert.ok(replay.frames.every(frame => frame.state.identity === null && !("localSeats" in frame.state)));
   assert.ok(replay.match.players.filter(person => person.userId === null).length === 2);

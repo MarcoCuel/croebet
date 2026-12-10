@@ -1,4 +1,5 @@
 import {imageDeck} from "./fixtures/dixit.mjs";
+import {spyfallCatalog} from "./fixtures/spyfall.mjs";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -13,7 +14,8 @@ import {botAction} from '../dist/modules/games/flip7/engine.js';
 function fixture(game, rulesVersion=gameDriver(game).rulesVersion){
  const driver=gameDriverForVersion(game,rulesVersion),definition=gameDefinitions[game],capacity=definition.minPlayers;
  const ids=Array.from({length:capacity},()=>randomUUID());
- const initial=driver.create({setup:ids.map((_,seat)=>({name:`Pessoa ${seat+1}`,kind:'human'})),options:definition.defaults,...(game==='dixit'&&{content:imageDeck()})},'Ana');
+ const content=game==='dixit'?imageDeck():game==='spyfall'?spyfallCatalog():undefined;
+ const initial=driver.create({setup:ids.map((_,seat)=>({name:`Pessoa ${seat+1}`,kind:'human'})),options:definition.defaults,content},'Ana');
  const row={id:randomUUID(),game_id:randomUUID(),code:'ABCDEF123456',game_slug:game,rules_version:rulesVersion,version:1,status:'playing',state:execute(driver,initial,1).state,owner_id:ids[0],capacity,options:definition.defaults,development:true,bots:0,only_bots:false,entry_amount:'0'};
  const receipts=new Map(),events=[];
  const client={release(){},async query(sql,values=[]){

@@ -2,7 +2,7 @@ import { readEmblemShowcase, readPublicEmblemGallery } from "../achievements/emb
 import { chatRoutes } from "../chat/routes.ts";
 import { readRanking } from "../rankings/service.ts";
 import { createRankingCache } from "../rankings/cache.ts";
-import { rankingQuerySchema } from "@croebet/shared";
+import { isSpyfallRanking, rankingQuerySchema } from "@croebet/shared";
 import { refundAccountMatches } from "../matches/economy.ts";
 import { matchLifecycleLock } from "../matches/service.ts";
 import { matchRoutes } from "../matches/routes.ts";
@@ -83,10 +83,13 @@ export const authRoutes: FastifyPluginAsync<{ pool: Pool; config: ReturnType<typ
     const input = rankingQuerySchema.safeParse(request.query);
     if (!input.success) return reply.code(400).send({ error: { code: "INVALID_REQUEST", message: "Filtros de ranking inválidos." } });
     if (input.data.game && input.data.category === "richest") return reply.code(400).send({ error: { code: "INVALID_REQUEST", message: "O ranking de saldo não é filtrado por jogo." } });
+    const spyfall = isSpyfallRanking(input.data.category);
+    if (spyfall && input.data.game) return reply.code(400).send({ error: { code: "INVALID_REQUEST", message: "Este ranking já está vinculado ao Spyfall." } });
+    const query = { ...input.data, period: spyfall ? "all" as const : input.data.period };
     const user = await current(request.cookies[sessionName]);
-    if (user) return readRanking(pool, input.data, user.id);
-    const key = `${input.data.category}:${input.data.period}:${input.data.page}:${input.data.limit ?? ""}:${input.data.game ?? ""}`;
-    return publicRanking(key, () => readRanking(pool, input.data, null));
+    if (user) return readRanking(pool, query, user.id);
+    const key = `${query.category}:${query.period}:${query.page}:${query.limit ?? ""}:${query.game ?? ""}`;
+    return publicRanking(key, () => readRanking(pool, query, null));
   });
   await chatRoutes(app, { pool, current, sessionName, limit });
   await managementRoutes(app, { pool, current, sessionName, limit, mediaStorage });

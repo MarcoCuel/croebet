@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { gameDefinitions, getGameDefinition, rankingSchema, type RankingQuery } from "@croebet/shared";
+import { gameDefinitions, getGameDefinition, isSpyfallRanking, rankingSchema, type RankingQuery } from "@croebet/shared";
 import { avatarUrl } from "../avatars/storage.ts";
 import { finalMatchSeats, finishedMatchForStats, humanMatchSeat } from "../matches/statistics.ts";
 
@@ -7,18 +7,21 @@ const unrankedGames = Object.keys(gameDefinitions).filter(id => getGameDefinitio
 
 // One snapshot ranks every eligible account before applying pagination or selecting the viewer.
 export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery, viewer: string | null = null) {
-  const period = query.category === "richest" ? "all" : query.period;
-  // Saldo pertence à carteira, não a um jogo; a rota rejeita essa combinação.
-  const game = query.category === "richest" ? null : query.game ?? null;
+  const spyfall = isSpyfallRanking(query.category);
+  const period = query.category === "richest" || spyfall ? "all" : query.period;
+  const game = query.category === "richest" || spyfall ? null : query.game ?? null;
   const gameFilter = game ? "and a.game_id=(select id from games where slug=$5)" : "";
   const limit = query.limit ?? 10;
   const offset = (query.page - 1) * limit;
   const end = offset + limit;
   const params: (string | number | null | string[])[] = [period, offset, viewer, end + 1];
   if (game) params.push(game);
-  const rankedGamesOnly = query.category !== "richest" && query.category !== "flip7s"
+  const rankedGamesOnly = !spyfall && query.category !== "richest" && query.category !== "flip7s"
     ? `and not exists (select 1 from games g where g.id=a.game_id and g.module_id=any($${params.push(unrankedGames)}::text[]))`
     : "";
+  const value = query.category === "spyfall-points"
+    ? "sum(coalesce((a.state->'reveal'->'points'->>seat.seat_index)::int,0))"
+    : `count(*) filter (where outcome.won is ${query.category === "losers" ? "false" : "true"})`;
   const result = await pool.query(`with bounds as (
     select case when $1='month' then date_trunc('month',now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo' else '-infinity'::timestamptz end as since
   ), metrics as (${query.category === "richest" ? `
@@ -41,12 +44,13 @@ export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery
     group by person->>'userId'
   ` : `
     select person->>'userId' as user_id,
-      count(*) filter (where outcome.won is ${query.category === "wins" ? "true" : "false"}) as value,
+      ${value} as value,
       count(*) as games
     from game_match_archives a cross join bounds
     ${finalMatchSeats}
     where ${finishedMatchForStats} and ${humanMatchSeat}
       and a.ended_at>=bounds.since ${gameFilter} ${rankedGamesOnly}
+      ${spyfall ? "and a.game_id in (select id from games where module_id='spyfall') and person->>'userId' is not null" : ""}
     group by person->>'userId'
   `}), ranked as (
     select u.id as "userId",u.username,u.display_name as "displayName",u.avatar_key,

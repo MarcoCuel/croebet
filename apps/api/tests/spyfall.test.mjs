@@ -41,10 +41,12 @@ test("sorteio usa o catálogo informado e preserva capacidades e visões privada
 
 test("catálogo alterado preserva a partida iniciada e a revanche exclui o local anterior pelo ID", () => {
   const original = create(3);
+  const saved = { ...original, locationCards: original.locationCards.map(place => ({ ...place, category: "Lazer" })) };
+  assert.deepEqual(driver.parse(saved).locationCards, original.locationCards);
   const previous = { ...original };
   delete previous.locationCards; // Match persisted before the catalog migration.
   const oldView = driver.project(driver.parse(previous));
-  const places = oldView.locationCards.map(({ id, name, category, imageUrl }) => ({ id, name, category, imageUrl }));
+  const places = oldView.locationCards.map(({ id, name, imageUrl }) => ({ id, name, imageUrl }));
   const picked = places[previous.location];
   const other = places.find(place => place.id !== picked.id);
   const content = [
@@ -88,7 +90,7 @@ test("acusação pausa o relógio, rejeita duplicatas e resolve a maioria imedia
   assert.throws(() => applySpyfallTable(state, accuse(0, 5), now + 3001), /ILLEGAL_ACTION/);
   assert.throws(() => applySpyfallTable(state, second, now + 3001), /ILLEGAL_ACTION/);
   state = applySpyfallTable(state, guess(5, (state.location + 1) % 30), now + 3500);
-  assert.deepEqual(state.result, { winner: "agents", reason: "all-spies-out" });
+  assert.deepEqual(state.result, { winner: "agents", reason: "all-spies-out", points: [2, 1, 1, 1, 0, 0] });
   assert.deepEqual(driver.outcome(state).winners, [0, 1, 2, 3]);
 });
 
@@ -107,16 +109,40 @@ test("voto rejeita cedo quando a maioria fica impossível ou no prazo por absten
   assert.equal(state.deadline, now + 180020);
 });
 
-test("acusação aprovada contra inocente preserva todos os jogadores", () => {
+test("condenar um civil encerra a partida com quatro pontos para o espião", () => {
   const now = Date.now();
   let state = create();
   state.roles = ["guia", "guia", null, "guia"];
   state = applySpyfallTable(state, clock("start-timer"), now);
   state = applySpyfallTable(state, accuse(0, 1), now);
   state = applySpyfallTable(state, vote(state, 2, true), now);
-  assert.equal(state.result, null);
-  assert.ok(state.players.every(player => !player.eliminated));
-  assert.match(state.log.at(-1), /não era espião/);
+  assert.deepEqual(state.result, { winner: "spies", reason: "civilian-convicted", points: [0, 0, 4, 0] });
+  assert.equal(state.ballot, null);
+  assert.equal(state.status, "stopped");
+  assert.deepEqual(driver.summarize(driver.project(state)).map(player => player.score), [0, 0, 4, 0]);
+});
+
+test("modo expandido bonifica autores de acusações corretas uma única vez e pontua os dois espiões quando a equipe vence", () => {
+  const now = Date.now();
+  let state = create(6, "investigation-expanded");
+  state.roles = ["guia", "guia", "guia", "guia", null, null];
+  state = applySpyfallTable(state, clock("start-timer"), now);
+  state = applySpyfallTable(state, accuse(0, 4), now);
+  state = applySpyfallTable(state, vote(state, 1, true), now);
+  state = applySpyfallTable(state, vote(state, 2, true), now);
+  const publicState = driver.project(state);
+  assert.equal(publicState.reveal, null);
+  assert.equal("correctAccusers" in publicState, false);
+  const spyWin = applySpyfallTable(state, guess(5, state.location), now);
+  assert.deepEqual(spyWin.result.points, [0, 0, 0, 0, 4, 4]);
+  assert.deepEqual(driver.outcome(spyWin).winners, [4, 5]);
+  assert.deepEqual(applySpyfallTable(state, timeout, now + 180000).result.points, [0, 0, 0, 0, 2, 2]);
+  for (const accuser of [0, 1]) {
+    let second = applySpyfallTable(state, accuse(accuser, 5), now + 10000);
+    second = applySpyfallTable(second, vote(second, 2, true), now + 10000);
+    second = applySpyfallTable(second, vote(second, 3, true), now + 10000);
+    assert.deepEqual(second.result.points, [2, accuser === 1 ? 2 : 1, 1, 1, 0, 0]);
+  }
 });
 
 test("palpite correto, expiração e cancelamento produzem um único resultado", () => {
@@ -125,13 +151,16 @@ test("palpite correto, expiração e cancelamento produzem um único resultado",
   const spy = state.roles.indexOf(null);
   assert.throws(() => applySpyfallTable(state, guess((spy + 1) % 4, state.location), now), /ILLEGAL_ACTION/);
   const finished = applySpyfallTable(state, guess(spy, state.location), now);
-  assert.equal(driver.project(finished).reveal.winner, "spies");
+  assert.equal(driver.project(finished).reveal.points[spy], 4);
   assert.deepEqual(driver.outcome(finished).winners, [spy]);
   assert.throws(() => applySpyfallTable(finished, clock("cancel"), now), /ILLEGAL_ACTION/);
-  assert.deepEqual(applySpyfallTable(state, timeout, now + 180000).result, { winner: "spies", reason: "time" });
+  const expired = applySpyfallTable(state, timeout, now + 180000);
+  assert.equal(expired.result.reason, "time");
+  assert.equal(expired.result.points[spy], 2);
   const canceled = applySpyfallTable(state, clock("cancel"), now);
   assert.deepEqual(driver.outcome(canceled).winners, []);
   assert.equal(driver.project(canceled).reveal.reason, "canceled");
+  assert.equal(driver.project(canceled).reveal.points, undefined);
 });
 
 test("uma votação aberta é resolvida antes do resultado por tempo", () => {

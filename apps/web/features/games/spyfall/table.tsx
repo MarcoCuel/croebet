@@ -26,6 +26,7 @@ import { useLocationMarks } from "./use-location-marks";
 const reasons = {
   "all-spies-out": "Todos os espiões foram descobertos ou eliminados.",
   "correct-guess": "Um espião acertou o local.",
+  "civilian-convicted": "A votação condenou um civil.",
   time: "O tempo acabou com espiões ainda em jogo.",
   canceled: "O host cancelou a partida.",
 };
@@ -44,7 +45,10 @@ function Reveal({ reveal, players }: { reveal: NonNullable<SpyfallTableView["rev
       {reveal.roles.map((role, seat) => (
         <div key={seat} className="flex justify-between gap-4 py-2 text-sm">
           <dt className="wrap-anywhere">{players[seat].name}</dt>
-          <dd className={cn("text-right capitalize", role ? "text-muted" : "font-semibold text-brand")}>{role ?? "Espião"}</dd>
+          <dd className="flex items-center justify-end gap-3 text-right">
+            <span className={cn("capitalize", role ? "text-muted" : "font-semibold text-brand")}>{role ?? "Espião"}</span>
+            {reveal.points && <span className="shrink-0 font-semibold tabular-nums">{reveal.points[seat]} pts</span>}
+          </dd>
         </div>
       ))}
     </dl>

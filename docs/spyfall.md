@@ -12,13 +12,19 @@ A opção de convidar no lobby aceita jogadores por nome, sem criar contas. Apar
 
 Uma acusação abre uma votação de até 20 segundos e congela o relógio principal. A pessoa que acusa já conta como voto Sim. O acusado fica de fora. A maioria absoluta dos demais jogadores ativos aprova a acusação. A votação termina quando a maioria é alcançada, quando fica impossível alcançá-la ou quando o prazo expira. Votos ausentes contam como abstenções. A mesa aguarda 10 segundos após cada votação para abrir outra.
 
-Uma acusação aprovada elimina o espião acusado. Um palpite incorreto elimina o espião que o fez e um palpite correto dá a vitória aos espiões. Os agentes vencem ao eliminar todos os espiões. Quando o relógio principal chega a zero com espiões ativos, eles vencem. Uma votação pendente é resolvida antes do resultado pelo relógio. O host pode pausar ou retomar o relógio, transferir a sala para outro perfil ativo e cancelar uma partida sem resultado competitivo.
+Uma acusação aprovada elimina o espião acusado ou, se condenar um civil, encerra a partida com vitória dos espiões. Um palpite incorreto elimina o espião que o fez e um palpite correto dá a vitória aos espiões. Os civis vencem ao eliminar todos os espiões. Quando o relógio principal chega a zero com espiões ativos, eles vencem. Uma votação pendente é resolvida antes do resultado pelo relógio. O host pode pausar ou retomar o relógio, transferir a sala para outro perfil ativo e cancelar uma partida sem resultado competitivo.
 
-O resultado revela o local, as identidades e o motivo do encerramento. Jogar novamente distribui cartas com outro local, mantém o elenco disponível e deixa o cronômetro pronto no mesmo endereço de sala.
+O resultado revela o local, as identidades, o motivo do encerramento e os pontos de cada vaga. Jogar novamente distribui cartas com outro local, mantém o elenco disponível e deixa o cronômetro pronto no mesmo endereço de sala.
+
+## Pontuação e rankings
+
+Cada espião recebe 2 pontos pela vitória por tempo e 4 pela vitória por palpite correto ou condenação de um civil. No Expandido, a vitória vale para os dois espiões, inclusive quem já foi eliminado. Civis vencedores recebem 1 ponto. Um civil vencedor que abriu ao menos uma acusação aprovada contra um espião recebe 2 pontos no total. Derrotas valem 0 e cancelamentos ficam fora das classificações.
+
+O lobby oferece **Pontuação** e **Vitórias** para todo o histórico oficial. Pontuação soma os pontos registrados e Vitórias conta partidas ganhas por qualquer papel. As duas listas usam partidas oficiais finalizadas e válidas e vagas humanas com conta. Convidados locais e participantes de testes veem os pontos no resultado da mesa. Os pontos são registrados com o resultado e independem de Croins.
 
 ## Persistência
 
-A seção Locais do Spyfall em Admin → Jogos permite gerenciar nome, categoria, imagem e identidades. O catálogo começa vazio. O seletor usa a biblioteca de mídia e a prévia usa o card da mesa. É preciso cadastrar e ativar pelo menos dois locais para iniciar uma partida.
+A seção Locais do Spyfall em Admin → Jogos permite gerenciar nome, imagem e identidades. O catálogo começa vazio. O seletor usa a biblioteca de mídia e a prévia usa o card da mesa. É preciso cadastrar e ativar pelo menos dois locais para iniciar uma partida.
 
 Ao iniciar uma partida ou revanche, a API usa os locais ativos. A partida guarda uma cópia dos cards na mesma ordem dos palpites e guarda as identidades sorteadas no estado privado. Edições do catálogo se aplicam às partidas seguintes. Partidas da versão 5 que antecedem o catálogo continuam usando a ordem original. Excluir uma imagem pela biblioteca limpa sua referência no catálogo. Cards sem imagem exibem o nome do local.
 

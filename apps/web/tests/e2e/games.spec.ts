@@ -82,7 +82,7 @@ let dixitDraft: ReturnType<typeof dixitDeckEditorSchema.parse> | null = null;
 let spyfallLocations: SpyfallLocationEditor | null = null;
 const spyfallMatchLocations: SpyfallLocationEditor = Array.from({ length: 30 }, (_, index) => {
   const locationId = `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
-  return { id: locationId, name: index === 0 ? "Aquário" : `Local ${index + 1}`, category: "Teste",
+  return { id: locationId, name: index === 0 ? "Aquário" : `Local ${index + 1}`,
     imageUrl: `/api/v1/media/${locationId}.webp`, active: true, version: 1, identities: ["visitante"] };
 });
 let dixitMedia: { id: string; name: string; width: number; height: number; title: string; description: string; url: string; bytes: number; createdAt: string }[] = [];
@@ -213,8 +213,8 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
       const input = spyfallLocationWriteSchema.parse(body);
       if (input.action === "delete") spyfallLocations = spyfallLocations.filter(location => location.id !== input.id);
       else {
-        const { name, category, imageUrl, identities, active } = input;
-        const fields = { name, category, imageUrl, identities, active };
+        const { name, imageUrl, identities, active } = input;
+        const fields = { name, imageUrl, identities, active };
         if (input.action === "create") spyfallLocations.push({ ...fields, id: matchId, version: 1 });
         else spyfallLocations = spyfallLocations.map(location => location.id === input.id
           ? { ...fields, id: input.id, version: input.version + 1 } : location);
@@ -260,6 +260,12 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
   if ((path === `/api/v1/games/${game.slug}` || path === "/api/v1/games/flip7") && game.enabled) return { status: 200, data: game };
   if (path === "/api/v1/rankings") {
     const category = url.searchParams.get("category") ?? "wins";
+    if (category === "spyfall-points" || category === "spyfall-wins") {
+      const winner = category === "spyfall-wins";
+      const items = [{ userId: winner ? id : matchId, username: winner ? "Admin" : "Beto",
+        displayName: winner ? "Admin" : "Beto", avatarUrl: null, position: 1, value: winner ? 3 : 8, games: 4 }];
+      return { status: 200, data: { category, period: "all", page: 1, hasMore: false, own: null, items } };
+    }
     if (url.searchParams.get("game") === "coup" && category === "wins") {
       const items = [{ userId: matchId, username: "Beto", displayName: "Beto", avatarUrl: null, position: 1, value: 2, games: 4 }];
       return { status: 200, data: { category, period: "all", page: 1, hasMore: false, own: null, items } };
@@ -4700,7 +4706,7 @@ test("Spyfall gerencia locais e seleciona a ilustração pela biblioteca de míd
   const dialog = page.getByRole("dialog", { name: "Cadastrar local" });
   await expect(dialog.getByRole("button", { name: "Selecionar ícone" })).toHaveCount(0);
   await dialog.getByLabel("Nome", { exact: true }).fill("Aquário novo");
-  await dialog.getByLabel("Categoria", { exact: true }).fill("Lazer");
+  await expect(dialog.getByLabel("Categoria", { exact: true })).toHaveCount(0);
   await dialog.getByLabel("Identidades (uma por linha)").fill("bióloga\nvisitante");
   await dialog.getByRole("button", { name: "Selecionar imagem" }).click();
   const picker = page.getByRole("dialog", { name: "Selecionar imagem" });
@@ -4720,6 +4726,21 @@ test("Spyfall gerencia locais e seleciona a ilustração pela biblioteca de míd
   await editor.getByRole("button", { name: "Excluir local" }).click();
   await page.getByRole("button", { name: "Confirmar exclusão" }).click();
   await expect(row).toHaveCount(0);
+});
+
+test("Spyfall exibe pontuação e vitórias independentes no lobby, sem filtro de período", async ({ page }) => {
+  upcoming = { ...game, moduleId: "spyfall", slug: "spyfall", name: "Spyfall" };
+  await page.goto("/jogos/spyfall?teste=1");
+  const ranking = page.getByRole("region", { name: "Ranking", exact: true });
+  const categories = ranking.getByRole("group", { name: "Categoria do ranking" });
+  await expect(categories.getByRole("button")).toHaveCount(2);
+  await expect(categories.getByRole("button", { name: "Pontuação" })).toHaveAttribute("aria-pressed", "true");
+  const points = ranking.getByRole("list", { name: "Ranking de pontuação em Spyfall" });
+  await expect(points.getByRole("listitem")).toHaveText("1Beto8");
+  await categories.getByRole("button", { name: "Vitórias" }).click();
+  const wins = ranking.getByRole("list", { name: "Ranking de vitórias em Spyfall" });
+  await expect(wins.getByRole("listitem")).toHaveText("1Admin3");
+  await expect(ranking.getByRole("navigation")).toHaveCount(0);
 });
 
 test("Spyfall em sala mista protege cartas, restaura descartes privados e redistribui na mesma URL", async ({ page, isMobile }) => {
@@ -4821,10 +4842,15 @@ test("Spyfall em sala mista protege cartas, restaura descartes privados e redist
   const ballot = page.getByRole("group", { name: "Votação" });
   await expect(ballot).toContainText("Davi é espião?");
   await expect(ballot).toContainText("1 de 3 votos");
-  await ballot.getByRole("button", { name: "Sim", exact: true }).click();
+  await ballot.getByRole("button", { name: "Não", exact: true }).click();
   const ballotId = (state as { ballot: { id: string } }).ballot.id;
-  await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "spyfall-vote", seat: 2, ballot: ballotId, yes: true });
-  state = driver.apply(state, { type: "spyfall-vote", seat: 2, ballot: ballotId, yes: true });
+  await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "spyfall-vote", seat: 2, ballot: ballotId, yes: false });
+  state = driver.apply(state, { type: "spyfall-vote", seat: 2, ballot: ballotId, yes: false });
+  publish();
+  await actor.selectOption("0");
+  await ballot.getByRole("button", { name: "Não", exact: true }).click();
+  await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "spyfall-vote", seat: 0, ballot: ballotId, yes: false });
+  state = driver.apply(state, { type: "spyfall-vote", seat: 0, ballot: ballotId, yes: false });
   publish();
   await expect(ballot).toHaveCount(0);
 
@@ -4839,6 +4865,7 @@ test("Spyfall em sala mista protege cartas, restaura descartes privados e redist
   const result = page.getByRole("dialog", { name: "Partida encerrada" });
   await expect(result).toContainText("Vitória dos espiões");
   await expect(result).toContainText("Bia local");
+  await expect(result.getByText("4 pts", { exact: true })).toBeVisible();
   await result.getByRole("button", { name: "Jogar novamente" }).click();
   await expect(result).toHaveCount(0);
   await expect(board.getByRole("timer", { name: "Tempo restante" })).toHaveText("08:00");

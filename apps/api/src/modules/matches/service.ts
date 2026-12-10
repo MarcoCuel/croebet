@@ -615,8 +615,8 @@ async function restartSpyfall(client: PoolClient, room: Row, actor: string, expe
   const version = current.version + 1;
   await client.query(`insert into game_matches(id,code,game_id,game_slug,owner_id,created_by,rules_version,version,status,state,capacity,options,
     creation_request_id,creation_hash,creation_response,development,continuous_room_id)
-    values($1,$2,$3,$4,$5,$5,$6,$7,'playing',$8,$9,$10,$1,'continuous-board','{}',true,$11)`,
-  [id,code,room.game_id,room.game_slug,actor,room.rules_version,version,JSON.stringify(state),room.capacity,JSON.stringify(room.options),room.id]);
+    values($1,$2,$3,$4,$5,$5,$6,$7,'playing',$8,$9,$10,$1,'continuous-board','{}',$11,$12)`,
+  [id,code,room.game_id,room.game_slug,actor,room.rules_version,version,JSON.stringify(state),room.capacity,JSON.stringify(room.options),room.development,room.id]);
   await client.query(`insert into game_match_players(match_id,seat,user_id,controller_id,name,kind,local_session_hash)
     select $1,ordered.ordinality-1,p.user_id,p.controller_id,p.name,p.kind,p.local_session_hash
     from unnest($2::integer[]) with ordinality ordered(seat,ordinality)

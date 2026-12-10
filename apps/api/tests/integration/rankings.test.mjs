@@ -165,6 +165,26 @@ test('PostgreSQL: rankings agregam empates, bots, saldo e derrotas sem depender 
     assert.deepEqual(await totals(), {games:4,wins:3});
     await setMatchValidity(transactionPool, actor, hash, spyfallGame, spyfall, true);
     assert.deepEqual(await totals(), {games:5,wins:4});
+
+    const scored = (winners, points, players = people.map(() => ({ kind: 'human' }))) =>
+      ({ phase: 'over', winners, players, reveal: { points } });
+    const olderSpyfall = await archive(spyfallGame, scored([0, 1], [4, 4, 0]), 'finished', true);
+    await archive(spyfallGame, scored([2], [0, 0, 2]));
+    await archive(spyfallGame, scored([0], [4, 0, 0], [{ kind: 'normal' }, { kind: 'human' }, { kind: 'human' }]));
+    await client.query("update games set slug='infiltrados' where id=$1", [spyfallGame]);
+    await client.query("insert into game_test_archives select * from game_match_archives where id=$1", [olderSpyfall]);
+    const ranks = async category => {
+      const { items, period } = await readRanking(client, { category, period: 'month', page: 1 });
+      assert.equal(period, 'all');
+      return items.map(item => [item.userId, item.value, item.position]);
+    };
+    assert.deepEqual(await ranks('spyfall-points'), [[ids[0],4,1],[ids[1],4,1],[ids[2],2,3]]);
+    assert.deepEqual(await ranks('spyfall-wins'), [[ids[0],2,1],[ids[2],2,1],[ids[1],1,3]]);
+    await setMatchValidity(transactionPool, actor, hash, spyfallGame, olderSpyfall, false);
+    assert.deepEqual(await ranks('spyfall-points'), [[ids[2],2,1]]);
+    assert.deepEqual(await ranks('spyfall-wins'), [[ids[2],2,1],[ids[0],1,2]]);
+    await setMatchValidity(transactionPool, actor, hash, spyfallGame, olderSpyfall, true);
+    assert.deepEqual(await ranks('spyfall-points'), [[ids[0],4,1],[ids[1],4,1],[ids[2],2,3]]);
     await client.query('delete from users');
     for(const category of ['wins','richest','losers','flip7s']) assert.deepEqual((await readRanking(client,{category,period:'all',page:1})).items,[]);
   } finally { await client.query('rollback'); client.release(); }
