@@ -66,7 +66,7 @@ export type MatchParticipant = z.infer<typeof matchParticipantSchema>;
 export const invitePlayerSchema = z.object({ targetUserId: z.uuid() }).strict();
 export const lobbyPlayersQuerySchema = z.object({ q: z.string().trim().max(80).default("") }).strict();
 export const lobbyPlayersSchema = z.object({ items: z.array(z.object({
-  userId: z.uuid(), username: z.string(), avatarUrl: z.string().nullable(), online: z.boolean(), invited: z.boolean(),
+  userId: z.uuid(), username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(), online: z.boolean(), invited: z.boolean(),
 }).strict()), hasMore: z.boolean() }).strict();
 export const lobbyInvitationsSchema = z.object({ items: z.array(z.object({
   code: matchCodeSchema, username: z.string(), avatarUrl: z.string().nullable(), game:gameIdSchema.default(legacyGameIdentity.id), gameName:z.string().default(legacyGameIdentity.name), development:z.boolean().default(false),

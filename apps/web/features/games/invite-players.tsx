@@ -69,7 +69,7 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange,allowProfiles=tru
           try{await navigator.clipboard.writeText(`${window.location.origin}${gameUrl(gameSlug,{code})}`);toast.success("Link de convite copiado.");}
           catch{toast.error("Não foi possível copiar o link.");}
         }}><Copy className="size-4" aria-hidden="true"/>Copiar link de convite</Button>
-        {allowProfiles && <SearchInput aria-label="Encontrar jogadores" placeholder="Pesquisar…" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/>}
+        {allowProfiles && <SearchInput aria-label="Encontrar jogadores" placeholder="Buscar por nome ou usuário…" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {allowProfiles && !players && !error && <p role="status" className="text-sm text-muted">Buscando jogadores…</p>}
         {allowProfiles && players && <div aria-busy={loading} className="max-h-[min(20rem,55dvh)] space-y-4 overflow-y-auto" data-lenis-prevent>
@@ -78,9 +78,12 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange,allowProfiles=tru
             return <details key={String(online)} open>
               <summary className="cursor-pointer text-sm font-medium">{online?"Online":"Offline"} <span className="text-muted">({group.length})</span></summary>
               {group.length===0?<p className="text-sm text-muted text-center p-4 rounded-xl border border-contrast/6 mt-2">Nenhum jogador {online?"online":"offline"} encontrado.</p>:<ul className="mt-2 space-y-1">{group.map(person=><li key={person.userId} className="flex items-center gap-4 py-2">
-                <ProfileLink profile={{ ...person, name: person.username }} onNavigate={() => onOpenChange(false)} className="flex min-w-0 flex-1 items-center gap-4">
-                  <ProfileAvatar profile={{ ...person, name: person.username }} className="size-10" />
-                  <span data-profile-name className="truncate text-sm">{person.username}</span>
+                <ProfileLink profile={{ ...person, name: person.displayName }} onNavigate={() => onOpenChange(false)} className="flex min-w-0 flex-1 items-center gap-4">
+                  <ProfileAvatar profile={{ ...person, name: person.displayName }} className="size-10 shrink-0" />
+                  <span className="min-w-0">
+                    <span data-profile-name className="block truncate text-sm">{person.displayName}</span>
+                    <span className="block truncate text-xs text-muted">@{person.username}</span>
+                  </span>
                 </ProfileLink>
                 <Button size="icon" variant="secondary" aria-label={person.invited?`Convite enviado para ${person.username}`:`Convidar ${person.username}`} disabled={person.invited || sending!==null} loading={sending===person.userId} onClick={()=>void invite(person.userId)}>{person.invited?<Check className="size-4" aria-hidden="true"/>:<UserPlus className="size-4" aria-hidden="true"/>}</Button>
               </li>)}</ul>}

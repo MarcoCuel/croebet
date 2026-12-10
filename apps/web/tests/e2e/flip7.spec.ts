@@ -1004,9 +1004,15 @@ test("vagas ficam lado a lado e apenas a próxima permite convidar Online e Offl
   await dialog.getByRole("button",{name:"Convidar Beto",exact:true}).click();
   await expect(dialog.getByRole("button",{name:"Convite enviado para Beto",exact:true})).toBeDisabled();
   expect([...fixture.states.values()][0].room.participants).toHaveLength(1);
-  await dialog.getByLabel("Encontrar jogadores").fill("Ana");
-  await expect(dialog.getByRole("button",{name:"Convidar Ana",exact:true})).toBeVisible();
+  const search = dialog.getByLabel("Encontrar jogadores");
+  await search.fill("ribeiro");
+  const ana = dialog.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Convidar Ana", exact: true }) });
+  await expect(ana.getByText("Ana Ribeiro", { exact: true })).toBeVisible();
+  await expect(ana.getByText("@Ana", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("button",{name:"Convite enviado para Beto",exact:true})).toHaveCount(0);
+  await search.fill("Beto");
+  await expect(dialog.getByRole("button",{name:"Convite enviado para Beto",exact:true})).toBeVisible();
+  await expect(ana).toHaveCount(0);
 });
 test("convite reserva vaga, alerta permite recusar e aceitar libera o início",async({page,browser})=>{
   await lobby(page);

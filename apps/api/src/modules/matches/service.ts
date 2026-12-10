@@ -896,14 +896,25 @@ export async function listLobbyPlayers(pool: Pool, actor: string, code: string, 
   return read(pool, async client => {
     const room=await client.query("select m.id from game_matches m join games g on g.id=m.game_id where m.code=$1 and m.owner_id=$2 and m.status='lobby' and g.enabled",[code,actor]);
     if(!room.rows[0])throw new MatchError("HOST_ONLY",403,"Somente o host pode convidar para uma sala aberta.");
-    const rows=await client.query<{id:string;username:string;avatar_key:string|null;online:boolean;invited:boolean}>(`
-      select u.id,u.username,u.avatar_key,coalesce(p.expires_at>clock_timestamp(),false) as online,
+    const rows=await client.query<{id:string;username:string;display_name:string;avatar_key:string|null;online:boolean;invited:boolean}>(`
+      select u.id,u.username,u.display_name,u.avatar_key,coalesce(p.expires_at>clock_timestamp(),false) as online,
         exists(select 1 from game_match_invitations i where i.match_id=$1 and i.recipient_id=u.id and i.expires_at>clock_timestamp()) as invited
       from users u left join user_presence p on p.user_id=u.id
-      where u.status='active' and u.id<>$2 and strpos(lower(u.username),lower($3))>0
+      where u.status='active' and u.id<>$2
+      and (strpos(lower(u.username),lower($3))>0 or strpos(lower(u.display_name),lower($3))>0)
       and not exists(select 1 from game_match_players member where member.match_id=$1 and member.user_id=u.id)
       order by online desc,lower(u.username),u.id limit 101`,[room.rows[0].id,actor,q]);
-    return lobbyPlayersSchema.parse({items:rows.rows.slice(0,100).map(row=>({userId:row.id,username:row.username,avatarUrl:avatarUrl(row.avatar_key),online:row.online,invited:row.invited})),hasMore:rows.rows.length>100});
+    return lobbyPlayersSchema.parse({
+      items: rows.rows.slice(0,100).map(row => ({
+        userId: row.id,
+        username: row.username,
+        displayName: row.display_name,
+        avatarUrl: avatarUrl(row.avatar_key),
+        online: row.online,
+        invited: row.invited,
+      })),
+      hasMore: rows.rows.length > 100,
+    });
   });
 }
 export async function inviteLobbyPlayer(pool: Pool, actor: string, sessionHash: string, code: string, target: string) {

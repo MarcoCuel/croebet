@@ -553,6 +553,13 @@ test("Socket.IO: contagem e diretório online são únicos por conta e chegam a 
 test("PostgreSQL: convites autorizados, presença, repetição e reserva de vaga, recusa e entrada",async t=>{
   const {refreshPresence,listLobbyPlayers,inviteLobbyPlayer}=await import("../../dist/modules/matches/service.js");
   const {pool,actors,sessions,create,lobby}=await environment(t),room=await create(2);
+  const surname = `Ribeiro_${randomBytes(6).toString("hex")}`;
+  const displayName = `Ana ${surname}`;
+  const { rows: [{ username }] } = await pool.query("update users set display_name=$1 where id=$2 returning username", [displayName, actors[1]]);
+  const byName = await listLobbyPlayers(pool, actors[0], room.code, surname.toUpperCase());
+  assert.deepEqual(byName.items.map(person => [person.userId, person.displayName]), [[actors[1], displayName]]);
+  const byUsername = await listLobbyPlayers(pool, actors[0], room.code, username.toLowerCase());
+  assert.deepEqual(byUsername.items, byName.items);
   let players=await listLobbyPlayers(pool,actors[0],room.code,"");
   assert.equal(players.items.some(p=>p.userId===actors[0]),false);
   assert.equal(players.items.find(p=>p.userId===actors[1]).online,false);

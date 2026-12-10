@@ -71,7 +71,7 @@ export function IdentityCard({ identity }: { identity: SpyfallTableView["identit
     </div>
     {identity ? <div className="min-w-0">
       <p className="text-2xl leading-tight font-semibold wrap-anywhere">{identity.spy ? "Espião" : identity.location}</p>
-      {!identity.spy && <p className="mt-1 text-sm font-medium text-muted capitalize">{identity.role}</p>}
+      {!identity.spy && <p className="text-sm font-medium text-muted capitalize">{identity.role}</p>}
     </div> : <p className="text-sm text-muted">Carta privada</p>}
   </div>;
 }
@@ -110,19 +110,16 @@ export function SpyfallTableBoard({ state, seconds = Math.ceil(state.clock.remai
 
   return <div className="@container grid min-w-0 gap-4" data-testid="spyfall-table" aria-label="Mesa de Spyfall">
     <div className="grid gap-4 @lg:grid-cols-2">
-      <Card className="grid min-h-36 content-start gap-4 border border-brand/25 bg-linear-to-br from-brand/18 to-surface p-5">
-        <h2 className="font-semibold">Sua carta</h2>
+      <Card className="min-h-36 content-start gap-4 flex justify-center items-center flex-col">
         {cardActions ?? <IdentityCard identity={identity} />}
       </Card>
-      <Card className="grid min-h-36 content-start gap-3 border border-contrast/10 p-5">
-        <h2 className="flex items-center gap-2 font-semibold"><Timer className="size-5 text-brand" aria-hidden="true" />Cronômetro</h2>
-        <p role="timer" aria-label="Tempo restante" className="text-center text-5xl font-bold tracking-tight tabular-nums">{time}</p>
+      <Card className="flex flex-col min-h-36 content-start gap-4 p-8">
+        <p role="timer" aria-label="Tempo restante" className="text-center text-5xl my-auto tabular-nums">{time}</p>
         <progress aria-label="Progresso do cronômetro" max={state.clock.duration} value={Math.min(state.clock.duration, seconds * 1000)}
-          className="h-1 w-full appearance-none overflow-hidden rounded-full bg-contrast/10 [&::-webkit-progress-bar]:bg-contrast/10 [&::-webkit-progress-value]:bg-brand [&::-moz-progress-bar]:bg-brand" />
+          className="h-1 w-full appearance-none overflow-hidden rounded-full bg-contrast/6 [&::-webkit-progress-bar]:bg-contrast/10 [&::-webkit-progress-value]:bg-brand [&::-moz-progress-bar]:bg-brand" />
       </Card>
     </div>
-    <Card className="min-w-0 border border-contrast/10 p-5">
-      <h2 className="mb-3 flex items-center gap-2 font-semibold"><MapPin className="size-5 text-brand" aria-hidden="true" />Locais possíveis</h2>
+    <Card className="min-w-0 border border-contrast/6 p-4">
       <ul className="columns-1 gap-x-6 @xs:columns-2 @2xl:columns-3 @4xl:columns-4">
         {state.locations.map(location => {
           const crossed = marked.includes(location);
@@ -201,15 +198,15 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
     }
   }
 
-  const localCards = live && localSeats?.length ? <div className="grid gap-2">
+  const localCards = live && localSeats?.length ? <div className="flex gap-4">
     <Select aria-label="Jogador neste aparelho" value={viewerSeat ?? ""} onChange={event => selectSeat(event.target.value ? Number(event.target.value) : undefined)}>
       <option value="">Selecione um jogador</option>
       {[...(ownSeat === undefined ? [] : [ownSeat]), ...localSeats].map(seat => <option key={seat} value={seat}>{state.players[seat].name}</option>)}
     </Select>
     {ownsSeat && (localIdentity ? <>
       <IdentityCard identity={localIdentity} />
-      <Button variant="secondary" size="sm" className="justify-self-start" onClick={() => setLocalIdentity(null)}>Ocultar carta</Button>
-    </> : <Button variant="secondary" size="sm" loading={loadingCard} disabled={busy} className="justify-self-start"
+      <Button variant="secondary" onClick={() => setLocalIdentity(null)}>Ocultar carta</Button>
+    </> : <Button variant="secondary" loading={loadingCard} disabled={busy}
       onClick={() => void revealCard(viewerSeat)}>Revelar carta</Button>)}
     {cardError && <p role="alert" className="text-sm text-destructive">{cardError}</p>}
   </div> : undefined;

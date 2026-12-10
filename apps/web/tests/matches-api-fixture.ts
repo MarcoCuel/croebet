@@ -104,8 +104,16 @@ export function matchesFixture() {
     if(path==="/api/v1/matches/presence")return send({items:[...invitations.values()].filter(i=>i.target===actor.id && states.get(i.code)?.room.status==="lobby" && !states.get(i.code)?.room.participants.some(p=>p.userId===actor.id)).map(i=>({code:i.code,username:matchUsers.find(u=>u.id===i.sender)!.username,avatarUrl:null}))});
     if(path.endsWith("/players")){
       const room=states.get(path.split("/")[4])?.room;
-      const candidates=[...matchUsers.map(user=>({userId:user.id,username:user.username,avatarUrl:null,online:true})),{userId:"93089d02-0b34-4b78-9d3e-f2679c190b5e",username:"Ana",avatarUrl:null,online:false}];
-      return send({items:candidates.filter(u=>!room?.participants.some(p=>p.userId===u.userId) && u.username.toLowerCase().includes((url.searchParams.get("q") ?? "").toLowerCase())).map(u=>({...u,invited:invitations.has(`${room?.code}:${u.userId}`)})),hasMore:false});
+      const candidates=[
+        ...matchUsers.map(user=>({userId:user.id,username:user.username,displayName:user.displayName,avatarUrl:null,online:true})),
+        {userId:"93089d02-0b34-4b78-9d3e-f2679c190b5e",username:"Ana",displayName:"Ana Ribeiro",avatarUrl:null,online:false},
+      ];
+      const query = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+      const items = candidates
+        .filter(user => !room?.participants.some(person => person.userId === user.userId)
+          && [user.username, user.displayName].some(value => value.toLowerCase().includes(query)))
+        .map(user => ({ ...user, invited: invitations.has(`${room?.code}:${user.userId}`) }));
+      return send({items,hasMore:false});
     }
 
     if(request.method==="GET" && path==="/api/v1/matches")return send({items:matchSummaries()});
