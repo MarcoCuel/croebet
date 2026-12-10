@@ -4922,10 +4922,12 @@ test("Spyfall em sala mista protege cartas, restaura descartes privados e redist
   await expect(location).toHaveAttribute("aria-pressed", "true");
   state = driver.apply(state, { type: "spyfall-guess", seat: 1, location: (state as { location: number }).location });
   publish("finished");
-  const result = page.getByRole("dialog", { name: "Partida encerrada" });
-  await expect(result).toContainText("Vitória dos espiões");
-  await expect(result).toContainText("Bia local");
-  await expect(result.getByText("4 pts", { exact: true })).toBeVisible();
+  const result = page.getByRole("dialog", { name: "Vitória dos espiões" });
+  await expect(result.locator("[data-spyfall-secret-location]")).toHaveCSS("background-image", new RegExp(artwork!));
+  const winner = result.getByRole("listitem").first();
+  await expect(winner).toContainText("Bia local");
+  await expect(winner.getByRole("img", { name: "Vencedor" })).toBeVisible();
+  await expect(winner.getByText("4 pontos", { exact: true })).toBeAttached();
   await result.getByRole("button", { name: "Jogar novamente" }).click();
   await expect(result).toHaveCount(0);
   await expect(board.getByRole("timer", { name: "Tempo restante" })).toHaveText("08:00");

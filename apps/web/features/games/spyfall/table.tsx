@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CircleHelp, Pause, Play, Square, VenetianMask } from "lucide-react";
+import { CircleHelp, Pause, Play, Shield, Square, Trophy, VenetianMask } from "lucide-react";
 import { spyfallLocalCardSchema, type SpyfallTableAction, type SpyfallTableView } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { ProfileAvatar } from "@/features/profile/profile-link";
 import { Select } from "@/components/ui/select";
 import { Field } from "@/components/ui/field";
 import { managementRequest } from "@/features/admin/management-api";
@@ -52,6 +53,78 @@ function Reveal({ reveal, players }: { reveal: NonNullable<SpyfallTableView["rev
         </div>
       ))}
     </dl>
+  </div>;
+}
+
+function ResultDetails({ state, reveal, participants }: {
+  state: SpyfallTableView;
+  reveal: NonNullable<SpyfallTableView["reveal"]>;
+  participants: GameTableProps["room"]["participants"];
+}) {
+  const [elapsed, setElapsed] = useState(0);
+  const scores = reveal.points;
+  const hasScores = scores !== undefined;
+  const rows = reveal.roles.map((role, seat) => ({ role, seat, won: state.winners.includes(seat) }))
+    .sort((a, b) => Number(b.won) - Number(a.won));
+  const image = state.locationCards?.find(location => location.name === reveal.location)?.imageUrl;
+  const title = reveal.winner === "spies" ? "Vitória dos espiões"
+    : reveal.winner === "agents" ? "Vitória dos civis" : "Partida cancelada";
+
+  useEffect(() => {
+    if (!hasScores || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const duration = 420 + (rows.length - 1) * 25;
+    const start = performance.now();
+    let frame = requestAnimationFrame(function tick(now) {
+      setElapsed(Math.min(duration, now - start));
+      if (now - start < duration) frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hasScores, rows.length]);
+
+  return <div className="grid gap-4">
+    <header className="px-9 text-center">
+      {reveal.winner && <Trophy aria-hidden="true" className={cn("mx-auto mb-2 size-6",
+        reveal.winner === "spies" ? "text-brand" : "text-secondary")} />}
+      <DialogTitle className="p-0 text-2xl font-bold leading-tight">{title}</DialogTitle>
+      <DialogDescription className="mt-1">{reasons[reveal.reason]}</DialogDescription>
+    </header>
+
+    <div className={cn("relative isolate flex min-h-20 flex-col justify-end overflow-hidden rounded-panel bg-contrast/6 px-4 py-3",
+      image && "min-h-28 bg-cover bg-center text-white")} data-spyfall-secret-location
+      style={image ? { backgroundImage: `linear-gradient(to top, rgb(0 0 0 / 85%), rgb(0 0 0 / 10%)), url("${image}")` } : undefined}>
+      <span className={cn("text-xs font-medium text-muted", image && "text-white/85")}>Local secreto</span>
+      <span className="text-lg font-semibold wrap-anywhere">{reveal.location}</span>
+    </div>
+
+    <ul aria-label="Jogadores e papéis" className="grid gap-2">
+      {rows.map(({ role, seat, won }, index) => {
+        const profile = playerProfile(participants, seat, state.players[seat].name);
+        const RoleIcon = role === null ? VenetianMask : Shield;
+        const points = scores?.[seat];
+        const progress = Math.max(0, Math.min(1, (elapsed - index * 25) / 420));
+        return <li key={seat} data-winner={won || undefined}
+          className={cn("flex min-w-0 items-center gap-2.5 rounded-xl border border-transparent bg-contrast/4 px-2.5 py-2 motion-safe:animate-dialog-overlay-in",
+            won && (role === null ? "border-brand/35 bg-brand/8" : "border-secondary/35 bg-secondary/10"))}
+          style={{ animationDelay: `${index * 25}ms` }}>
+          <ProfileAvatar profile={profile} className="size-8 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold leading-tight wrap-anywhere">{profile.name}</p>
+            <p className="mt-0.5 flex items-start gap-1 text-xs leading-tight text-muted">
+              <RoleIcon aria-hidden="true" className={cn("size-3.5 shrink-0", role === null ? "text-brand" : "text-secondary")} />
+              <span className="wrap-anywhere">{role === null ? "Espião" : `Civil · ${role}`}</span>
+            </p>
+          </div>
+          {won && <span role="img" aria-label="Vencedor" className={role === null ? "text-brand" : "text-secondary"}>
+            <Trophy aria-hidden="true" className="size-4" />
+          </span>}
+          {points !== undefined && <span className="shrink-0 text-right text-sm font-semibold tabular-nums">
+            <span className="sr-only">{points} {points === 1 ? "ponto" : "pontos"}</span>
+            <span aria-hidden="true" className="motion-reduce:hidden">{Math.round(points * progress)} pts</span>
+            <span aria-hidden="true" className="hidden motion-reduce:inline">{points} pts</span>
+          </span>}
+        </li>;
+      })}
+    </ul>
   </div>;
 }
 
@@ -268,9 +341,9 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
           <DialogTrigger asChild><Button variant="secondary">Ver resultado</Button></DialogTrigger>
           {resultControl}
         </GameActionBar>
-        <DialogContent aria-describedby={undefined} footer={resultControl}>
-          <DialogTitle>{state.reveal.reason === "canceled" ? "Partida cancelada" : "Partida encerrada"}</DialogTitle>
-          <Reveal reveal={state.reveal} players={state.players} />
+        <DialogContent className="w-[min(28rem,calc(100%-2rem))] [&>[data-slot=dialog-footer]>button]:w-full"
+          footer={resultControl}>
+          <ResultDetails state={state} reveal={state.reveal} participants={participants} />
         </DialogContent>
       </Dialog>}
     </section>

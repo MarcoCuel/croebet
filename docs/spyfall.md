@@ -14,7 +14,7 @@ Uma acusação abre uma votação de até 20 segundos e congela o relógio princ
 
 Uma acusação aprovada elimina o espião acusado ou, se condenar um civil, encerra a partida com vitória dos espiões. Um palpite incorreto elimina o espião que o fez e um palpite correto dá a vitória aos espiões. Os civis vencem ao eliminar todos os espiões. Quando o relógio principal chega a zero com espiões ativos, eles vencem. Uma votação pendente é resolvida antes do resultado pelo relógio. O host pode pausar ou retomar o relógio, transferir a sala para outro perfil ativo e cancelar uma partida sem resultado competitivo.
 
-O resultado revela o local, as identidades, o motivo do encerramento e os pontos de cada vaga. Jogar novamente distribui cartas com outro local, mantém o elenco disponível e deixa o cronômetro pronto no mesmo endereço de sala.
+O modal de resultado destaca a equipe vencedora, mostra o nome e a imagem cadastrada do local secreto e lista avatares, papéis e pontos, com os vencedores primeiro. A revelação e a contagem respeitam a preferência por movimento reduzido. Jogar novamente distribui cartas com outro local, mantém o elenco disponível e deixa o cronômetro pronto no mesmo endereço de sala.
 
 ## Pontuação e rankings
 
