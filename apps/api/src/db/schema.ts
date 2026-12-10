@@ -290,6 +290,22 @@ export const mediaAssets = pgTable("media_assets", {
   index("media_listing").on(table.state, table.createdAt, table.id),
   index("media_folder_listing").on(table.folderId, table.state, table.createdAt, table.id)]);
 
+export const spyfallLocations = pgTable("spyfall_locations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  position: integer("position").generatedAlwaysAsIdentity().notNull(),
+  name: text("name").notNull(),
+  category: text("category").notNull(),
+  icon: text("icon").notNull(),
+  imageUrl: text("image_url"),
+  identities: text("identities").array().notNull(),
+  active: boolean("active").notNull().default(true),
+  version: integer("version").notNull().default(1),
+}, table => [
+  uniqueIndex("spyfall_location_name").on(sql`lower(${table.name})`),
+  check("spyfall_location_fields", sql`char_length(btrim(${table.name})) between 1 and 80 and
+    char_length(btrim(${table.category})) between 1 and 50 and cardinality(${table.identities}) between 1 and 24 and ${table.version}>0`),
+]);
+
 export const dixitDecks = pgTable("dixit_decks", {
   version: integer("version").primaryKey(),
   revision: integer("revision").notNull().default(0),

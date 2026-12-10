@@ -35,6 +35,31 @@ test("sorteio conserva os 30 locais, capacidades e visões privadas", () => {
   assert.throws(() => create(9));
 });
 
+test("catálogo alterado preserva a partida iniciada e a revanche exclui o local anterior pelo ID", () => {
+  const original = create(3);
+  const previous = { ...original };
+  delete previous.locationCards; // Match persisted before the catalog migration.
+  const oldView = driver.project(driver.parse(previous));
+  const picked = oldView.locationCards[previous.location];
+  const other = oldView.locationCards.find(place => place.id !== picked.id);
+  const content = [
+    { ...picked, name: "Local renomeado", active: true, version: 2, identities: ["atendente"] },
+    { ...other, active: true, version: 1, identities: ["visitante"] },
+  ];
+  const next = driver.create({ options: { mode: "investigation" }, setup: previous.players,
+    previous: { state: previous, seats: [0, 1, 2] }, content });
+  // The driver setup accepts name and kind; player elimination flags are reset at creation.
+  assert.equal(next.locationCards[next.location].id, other.id);
+  assert.deepEqual(next.roles.filter(Boolean), ["visitante", "visitante"]);
+  const view = driver.project(next);
+  assert.equal(view.identity, null);
+  assert.ok(view.locationCards.every(place => !("identities" in place)));
+  const now = Date.now();
+  const running = applySpyfallTable(next, clock("start-timer"), now);
+  assert.throws(() => applySpyfallTable(running, guess(next.roles.indexOf(null), 2), now), /ILLEGAL_ACTION/);
+  assert.equal(driver.project(driver.parse(previous)).locations[previous.location], picked.name);
+});
+
 test("acusação pausa o relógio, rejeita duplicatas e resolve a maioria imediatamente", () => {
   const now = Date.now();
   let state = create(6, "investigation-expanded");

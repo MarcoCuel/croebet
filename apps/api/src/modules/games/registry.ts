@@ -4,6 +4,7 @@ import { matchDriver as flip7 } from "./flip7/driver.ts";
 import { soloDriver } from "./solo/driver.ts";
 import { loveDriver } from "./love-letter/driver.ts";
 import { spyfallTableDriver } from "./spyfall/table.ts";
+import { prepareSpyfallSetup } from "./spyfall/catalog.ts";
 import { socialDriver } from "./social/driver.ts";
 import { coup } from "./social/coup.ts";
 import { dixit } from "./social/dixit.ts";
@@ -17,7 +18,7 @@ const drivers: Record<GameId,MatchDriver<GameView,GameEngineAction>> = {
   codenames: codenamesDriver,
   solo:soloDriver,
   "love-letter":loveDriver,
-  spyfall:spyfallTableDriver,
+  spyfall: { ...spyfallTableDriver, prepareSetup: prepareSpyfallSetup },
   coup:socialDriver(coup),
   // Keep the persisted rules ID for existing illustrated matches.
   dixit: { ...socialDriver(dixit, 2), prepareSetup: prepareDixitSetup },

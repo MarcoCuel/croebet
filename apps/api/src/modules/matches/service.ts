@@ -599,11 +599,17 @@ async function restartSpyfall(client: PoolClient, room: Row, actor: string, expe
   if (roster.length < definition.minPlayers)
     throw new MatchError("NOT_ENOUGH_PLAYERS", 409, `A sala precisa de pelo menos ${definition.minPlayers} jogadores.`);
   const driver = resolveDriver(room);
-  const state = driver.create({
+  let setup: GameSetup = {
     options: room.options,
     setup: roster.map(person => ({ kind: "human", name: person.displayName || person.username })),
     previous: { state: current.state, seats: roster.map(person => person.seat) },
-  }, "");
+  };
+  try { if (driver.prepareSetup) setup = await driver.prepareSetup(client, setup); }
+  catch (error) {
+    if (error instanceof SetupUnavailable) throw new MatchError(error.code, 409, error.message);
+    throw error;
+  }
+  const state = driver.create(setup, "");
   const id = randomUUID();
   const code = randomBytes(6).toString("hex").toUpperCase();
   const version = current.version + 1;

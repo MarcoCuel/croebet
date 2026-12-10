@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { AdminAccess } from "@/features/admin/admin-access";
-import { dixitDeckEditorSchema, gameSchema, resourceIdSchema } from "@croebet/shared";
+import { dixitDeckEditorSchema, gameSchema, resourceIdSchema, spyfallLocationEditorSchema } from "@croebet/shared";
 import { getManagement } from "@/features/admin/server-management";
 import { AdminGameEditor } from "@/features/admin/admin-game-editor";
 import { ManagementUnavailable } from "@/features/admin/management-shared";
@@ -17,5 +17,10 @@ export default async function EditGamePage({ params }: { params: Promise<{ id: s
   const dixitDeck = game?.moduleId === "dixit"
     ? await getManagement(`/admin/games/${game.id}/dixit-deck`, dixitDeckEditorSchema)
     : undefined;
-  return <AdminAccess section="games" content={game ? <AdminGameEditor key={game.id} game={game} dixitDeck={dixitDeck} /> : <ManagementUnavailable />} />;
+  const spyfallLocations = game?.moduleId === "spyfall"
+    ? await getManagement(`/admin/games/${game.id}/spyfall-locations`, spyfallLocationEditorSchema)
+    : undefined;
+  return <AdminAccess section="games" content={game
+    ? <AdminGameEditor key={game.id} game={game} dixitDeck={dixitDeck} spyfallLocations={spyfallLocations} />
+    : <ManagementUnavailable />} />;
 }

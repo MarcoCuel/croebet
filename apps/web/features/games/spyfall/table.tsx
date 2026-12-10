@@ -1,12 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  Aperture, Brush, Bike, Binoculars, BookOpen, Bus, CircleHelp, Drum, FerrisWheel,
-  Fish, Flower, GlassWater, GraduationCap, Hotel, MapPin, MoonStar, Pause, Plane, Play, Radio,
-  Rocket, Scissors, Ship, ShoppingBasket, Shirt, Square, Store, Theater, Timer, TrainFront, Trophy,
-  Umbrella, VenetianMask, type LucideIcon,
-} from "lucide-react";
+import { CircleHelp, Pause, Play, Square, VenetianMask } from "lucide-react";
 import { spyfallLocalCardSchema, type SpyfallTableAction, type SpyfallTableView } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { Badge } from "@/components/ui/badge";
@@ -25,15 +20,7 @@ import { GameTableLayout } from "../game-table-layout";
 import type { GamePresentation, GameTableProps } from "../game-module";
 import { playerProfile } from "../player-name";
 
-const icons: Record<string, LucideIcon> = {
-  "Buteco da praça": GlassWater, "Rádio comunitária": Radio, Brechó: Shirt, Rodoviária: Bus,
-  "Cinema de rua": Aperture, "Feira livre": ShoppingBasket, Biblioteca: BookOpen, Aquário: Fish,
-  Circo: VenetianMask, Museu: GraduationCap, Hotel, Observatório: MoonStar, Estádio: Trophy,
-  Teatro: Theater, Padaria: Store, "Escola de samba": Drum, Estaleiro: Ship, "Parque de diversões": FerrisWheel,
-  Aeroporto: Plane, Praia: Umbrella, Balsa: Ship, "Oficina de bicicletas": Bike, Sebo: BookOpen,
-  "Salão de beleza": Scissors, Planetário: Rocket, "Estúdio de dança": Theater, "Mercado de flores": Flower,
-  "Ateliê de cerâmica": Brush, Mirante: Binoculars, "Estação de trem": TrainFront,
-};
+import { LocationArtwork, LocationCard, LocationIcon, type LocationAppearance } from "./location-card";
 
 const reasons = {
   "all-spies-out": "Todos os espiões foram descobertos ou eliminados.",
@@ -63,15 +50,16 @@ function Reveal({ reveal, players }: { reveal: NonNullable<SpyfallTableView["rev
   </div>;
 }
 
-export function IdentityCard({ identity }: { identity: SpyfallTableView["identity"] }) {
-  const LocationIcon = !identity ? CircleHelp : identity.spy ? VenetianMask : icons[identity.location] ?? MapPin;
-  return <div className="flex min-w-0 items-center gap-4">
-    <div className="grid size-14 shrink-0 place-items-center rounded-panel bg-secondary/12 text-secondary">
-      <LocationIcon className="size-7" aria-hidden="true" />
+function IdentityCard({ identity, location }: { identity: SpyfallTableView["identity"]; location?: LocationAppearance }) {
+  const Symbol = identity ? VenetianMask : CircleHelp;
+  return <div className="relative flex min-w-0 items-center gap-4">
+    <div className={cn("grid size-12 shrink-0 place-items-center rounded-panel bg-secondary/12 text-secondary @lg:size-14",
+      location?.imageUrl && "bg-white/12 text-white")}>
+      {identity?.spy === false ? <LocationIcon icon={location?.icon} className="size-7" /> : <Symbol className="size-7" aria-hidden="true" />}
     </div>
     {identity ? <div className="min-w-0">
-      <p className="text-2xl leading-tight font-semibold wrap-anywhere">{identity.spy ? "Espião" : identity.location}</p>
-      {!identity.spy && <p className="text-sm font-medium text-muted capitalize">{identity.role}</p>}
+      <p className="text-xl leading-tight font-semibold wrap-anywhere @lg:text-2xl">{identity.spy ? "Espião" : identity.location}</p>
+      {!identity.spy && <p className={cn("text-sm font-medium text-muted capitalize", location?.imageUrl && "text-white/80")}>{identity.role}</p>}
     </div> : <p className="text-sm text-muted">Carta privada</p>}
   </div>;
 }
@@ -108,36 +96,41 @@ export function SpyfallTableBoard({ state, seconds = Math.ceil(state.clock.remai
   const candidate = cardIdentity ?? state.identity;
   const identity = candidate && candidate.seat === viewerSeat ? candidate : null;
 
-  return <div className="@container grid min-w-0 gap-4" data-testid="spyfall-table" aria-label="Mesa de Spyfall">
-    <div className="grid gap-4 @lg:grid-cols-2">
-      <Card className="min-h-36 content-start gap-4 flex justify-center items-center flex-col">
-        {cardActions ?? <IdentityCard identity={identity} />}
+  const locations: LocationAppearance[] = state.locationCards ?? state.locations.map(name => ({ name }));
+  const identityLocation = identity?.spy === false ? locations.find(location => location.name === identity.location) : undefined;
+
+  return <div className="@container grid min-w-0 gap-3" data-testid="spyfall-table" aria-label="Mesa de Spyfall">
+    <div className="grid gap-3 @lg:grid-cols-2">
+      <Card className={cn("relative isolate flex min-h-28 min-w-0 flex-col justify-center gap-3 overflow-hidden px-4 @lg:px-6",
+        identityLocation?.imageUrl && "bg-[#18181c] text-white")}>
+        <LocationArtwork imageUrl={identityLocation?.imageUrl} />
+        <IdentityCard identity={identity} location={identityLocation} />
+        {cardActions && <div className="relative">{cardActions}</div>}
       </Card>
-      <Card className="flex flex-col min-h-36 content-start gap-4">
-        <p role="timer" aria-label="Tempo restante" className="text-center text-5xl my-auto tabular-nums">{time}</p>
+      <Card className="flex min-h-24 flex-col gap-3 @lg:min-h-28">
+        <p role="timer" aria-label="Tempo restante" className="my-auto text-center text-5xl tabular-nums">{time}</p>
         <progress aria-label="Progresso do cronômetro" max={state.clock.duration} value={Math.min(state.clock.duration, seconds * 1000)}
           className="h-1 w-full appearance-none overflow-hidden rounded-full bg-contrast/6 [&::-webkit-progress-bar]:bg-contrast/10 [&::-webkit-progress-value]:bg-brand [&::-moz-progress-bar]:bg-brand" />
       </Card>
     </div>
-    <Card className="min-w-0 border border-contrast/6 p-4">
-      <ul className="columns-1 gap-x-6 @xs:columns-2 @2xl:columns-3 @4xl:columns-4">
-        {state.locations.map(location => {
-          const crossed = marked.includes(location);
-          return <li key={location} className="break-inside-avoid border-b border-contrast/10">
-            {canMark ? <Button variant="flat" aria-pressed={crossed} className={cn(
-              "min-h-10 w-full justify-start rounded-lg px-2 text-left font-normal whitespace-normal",
-              crossed ? "text-muted line-through" : "text-foreground",
-            )} onClick={() => {
-              if (viewerSeat !== undefined) setMarks(current => ({
-                ...current, [viewerSeat]: marked.includes(location) ? marked.filter(item => item !== location) : [...marked, location],
-              }));
-            }}>
-              {location}
-            </Button> : <span className={cn("block px-2 py-2 text-sm", crossed && "text-muted line-through")}>{location}</span>}
-          </li>;
-        })}
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-4 py-4">
+        <h2 className="flex items-center gap-2 text-base font-semibold @xl:text-lg">Locais</h2>
+        <span className="text-muted">
+          {locations.length} locais
+        </span>
+      </div>
+      <ul className="grid grid-cols-1 gap-2 @xs:grid-cols-2 @xl:grid-cols-3 @3xl:grid-cols-4 @4xl:grid-cols-5 @6xl:grid-cols-6">
+        {locations.map(location => <li key={location.name} className="min-w-0">
+          <LocationCard location={location} discarded={canMark && marked.includes(location.name)}
+            onToggle={canMark && viewerSeat !== undefined ? () => setMarks(current => {
+              const seatMarks = current[viewerSeat] ?? [];
+              return { ...current, [viewerSeat]: seatMarks.includes(location.name)
+                ? seatMarks.filter(name => name !== location.name) : [...seatMarks, location.name] };
+            }) : undefined} />
+        </li>)}
       </ul>
-    </Card>
+    </div>
     {state.reveal && showReveal && <Card><Reveal reveal={state.reveal} players={state.players} /></Card>}
   </div>;
 }
@@ -198,15 +191,13 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
     }
   }
 
-  const localCards = live && localSeats?.length ? <div className="flex gap-4">
-    <Select aria-label="Jogador neste aparelho" value={viewerSeat ?? ""} onChange={event => selectSeat(event.target.value ? Number(event.target.value) : undefined)}>
+  const localCards = live && localSeats?.length ? <div className="flex flex-wrap items-center gap-2">
+    <Select className="w-auto max-w-full" aria-label="Jogador neste aparelho" value={viewerSeat ?? ""} onChange={event => selectSeat(event.target.value ? Number(event.target.value) : undefined)}>
       <option value="">Selecione um jogador</option>
       {[...(ownSeat === undefined ? [] : [ownSeat]), ...localSeats].map(seat => <option key={seat} value={seat}>{state.players[seat].name}</option>)}
     </Select>
-    {ownsSeat && (localIdentity ? <>
-      <IdentityCard identity={localIdentity} />
-      <Button variant="secondary" onClick={() => setLocalIdentity(null)}>Ocultar carta</Button>
-    </> : <Button variant="secondary" loading={loadingCard} disabled={busy}
+    {ownsSeat && (localIdentity ? <Button size="sm" variant="secondary" onClick={() => setLocalIdentity(null)}>Ocultar carta</Button>
+    : <Button size="sm" variant="secondary" loading={loadingCard} disabled={busy}
       onClick={() => void revealCard(viewerSeat)}>Revelar carta</Button>)}
     {cardError && <p role="alert" className="text-sm text-destructive">{cardError}</p>}
   </div> : undefined;
@@ -231,7 +222,7 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
   })}</GamePlayersPanel>;
 
   return <GameTableLayout aside={players} history={state.log.toReversed().map(message => ({ message }))}>
-    <section ref={sectionRef} className="grid min-w-0 gap-4 pb-24">
+    <section ref={sectionRef} className={cn("grid min-w-0 gap-3", !replayControls && "pb-20")}>
       <MatchHeader identity={header} controls={headerControls}>
         <div className="flex flex-wrap items-center gap-2">{header}{headerControls}</div>
       </MatchHeader>

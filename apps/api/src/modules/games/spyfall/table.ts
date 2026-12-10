@@ -1,17 +1,19 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
+  spyfallLocationCardSchema, spyfallLocationEditorSchema,
   spyfallMaxPlayers, spyfallResultSchema, spyfallSeatSchema, spyfallTableActionSchema, spyfallTableOptionsSchema,
   spyfallTableRulesVersion, spyfallTableViewSchema, type GameEngineAction, type GameView, type SpyfallTableAction,
   type SpyfallTableView,
 } from "@croebet/shared";
 import type { GameSetup, MatchDriver } from "../../matches/driver.ts";
 import { shuffled } from "../social/common.ts";
-import { spyfallPlaces } from "./locations.ts";
+import { legacySpyfallCards, legacySpyfallIdentities } from "./locations.ts";
 
 const schema = z.object({
   players: spyfallTableViewSchema.shape.players,
-  location: z.number().int().min(0).max(spyfallPlaces.length - 1),
+  location: z.number().int().min(0),
+  locationCards: z.array(spyfallLocationCardSchema).min(2).optional(),
   roles: spyfallResultSchema.shape.roles,
   duration: z.number().int().positive(),
   remaining: z.number().int().nonnegative(),
@@ -24,7 +26,7 @@ const schema = z.object({
   accuseAfter: z.number().int(),
   result: spyfallResultSchema.pick({ winner: true, reason: true }).nullable(),
   log: z.array(z.string()),
-}).strict();
+}).strict().refine(state => state.location < (state.locationCards ?? legacySpyfallCards).length);
 type State = z.infer<typeof schema>;
 const stateOf = (raw: unknown) => raw as State;
 const voteMs = 20_000;
@@ -34,14 +36,19 @@ function create(input: GameSetup): State {
   const { mode, minutes } = spyfallTableOptionsSchema.parse(input.options);
   const players = spyfallTableViewSchema.shape.players.parse(input.setup.map(person => ({ ...person, eliminated: false })));
   if (players.length > spyfallMaxPlayers(mode)) throw Error("Quantidade de jogadores inválida.");
-  const previous = input.previous ? schema.parse(input.previous.state).location : null;
-  const pick = randomInt(spyfallPlaces.length - (previous === null ? 0 : 1));
-  const location = previous !== null && pick >= previous ? pick + 1 : pick;
-  const [, ...identities] = spyfallPlaces[location];
+  const catalog = input.content === undefined ? undefined : spyfallLocationEditorSchema.parse(input.content);
+  const locationCards = catalog
+    ? catalog.map(({ id, name, category, icon, imageUrl }) => ({ id, name, category, icon, imageUrl }))
+    : legacySpyfallCards;
+  const previous = input.previous && schema.parse(input.previous.state);
+  const previousId = previous && (previous.locationCards ?? legacySpyfallCards)[previous.location].id;
+  const candidates = locationCards.flatMap((place, index) => place.id === previousId ? [] : [index]);
+  const location = candidates[randomInt(candidates.length)];
+  const identities = catalog ? catalog[location].identities : legacySpyfallIdentities[location];
   const spies = mode === "investigation-expanded" && players.length >= 6 ? 2 : 1;
   const roles = shuffled(players.map((_, seat) => seat < spies ? null : identities[(seat - spies) % identities.length]));
   const duration = Number(minutes) * 60_000;
-  return { players, roles, location, duration, remaining: duration, deadline: null, status: "ready",
+  return { players, roles, location, locationCards, duration, remaining: duration, deadline: null, status: "ready",
     ballot: null, accuseAfter: 0, result: null, log: ["Partida iniciada."] };
 }
 
@@ -70,7 +77,8 @@ function canPlay(state: State, action: SpyfallTableAction, now: number) {
       !ballot.votes.some(vote => vote.seat === action.seat);
   }
   if (state.ballot || state.status === "ready" || remaining(state, now) === 0) return false;
-  if (action.type === "spyfall-guess") return state.roles[action.seat] === null && action.location < spyfallPlaces.length;
+  if (action.type === "spyfall-guess") return state.roles[action.seat] === null &&
+    action.location < (state.locationCards ?? legacySpyfallCards).length;
   return now >= state.accuseAfter && action.seat !== action.target &&
     !!state.players[action.target] && !state.players[action.target].eliminated;
 }
@@ -141,12 +149,13 @@ export function applySpyfallTable(state: State, action: GameEngineAction, now = 
 function project(state: State, seat: number | null): SpyfallTableView {
   const now = Date.now();
   const role = seat === null ? undefined : state.roles[seat];
-  const location = spyfallPlaces[state.location][0];
+  const locationCards = state.locationCards ?? legacySpyfallCards;
+  const location = locationCards[state.location].name;
   const ballot = state.ballot;
   return {
     game: "spyfall", phase: state.result?.reason === "canceled" ? "canceled" : state.result ? "over" : "playing",
     round: 1, players: state.players, winners: winners(state),
-    locations: spyfallPlaces.map(place => place[0]),
+    locations: locationCards.map(place => place.name), locationCards,
     clock: { status: state.status, remaining: remaining(state, now), deadline: state.deadline, duration: state.duration, serverNow: now },
     ballot: ballot ? { id: ballot.id, target: ballot.target, deadline: ballot.deadline, submitted: ballot.votes.length,
       eligible: eligible(state, ballot.target) } : null,

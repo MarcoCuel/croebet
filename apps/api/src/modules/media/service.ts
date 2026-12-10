@@ -67,6 +67,7 @@ async function findMediaReferences(db: Pool | PoolClient, ids: string[]) {
   const { rows } = await db.query<{ url: string; label: string }>(`
     with candidates(url,label) as (
       select image_url, 'Capa · ' || name from games
+      union all select image_url, 'Spyfall · ' || name from spyfall_locations
       union all select seo->>'image', 'Compartilhamento · ' || name from games
       union all select image_url, 'Emblema · ' || name from emblems
       union all select image_url, 'Conquista · ' || name from achievement_definitions
@@ -115,6 +116,8 @@ async function unlinkMedia(client: PoolClient, id: string) {
         seo=case when seo->>'image'=any($1) then seo - 'image' - 'imageAlt' else seo end,
         version=version+1
       where image_url=any($1) or seo->>'image'=any($1) returning id
+    ), changed_spyfall as (
+      update spyfall_locations set image_url=null,version=version+1 where image_url=any($1) returning id
     ), changed_emblems as (
       update emblems set image_url='',version=version+1 where image_url=any($1) returning id
     ), changed_levels as (
@@ -151,7 +154,8 @@ async function unlinkMedia(client: PoolClient, id: string) {
     select array(select id from changed_games) as games, array(select id from changed_emblems) as emblems,
       array(select id from changed_achievements) as achievements, array(select id from changed_levels) as levels,
       array(select id from changed_pages) as pages, exists(select 1 from changed_seo) as seo,
-      array(select location from changed_menus) as menus`, [urls]);
+      array(select location from changed_menus) as menus,
+      array(select id from changed_spyfall) as spyfall_locations`, [urls]);
   return references;
 }
 

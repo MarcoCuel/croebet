@@ -449,6 +449,13 @@
       "when": 1796936315860,
       "tag": "0063_spyfall_table",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796941679429,
+      "tag": "0064_spyfall_locations",
+      "breakpoints": true
     }
   ]
 }

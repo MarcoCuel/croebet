@@ -1,4 +1,29 @@
 import { z } from "zod";
+import { iconNameSchema } from "./icons.js";
+
+export const spyfallLocationCardSchema = z.object({
+  id: z.uuid(),
+  name: z.string().trim().min(1, "Informe o nome do local.").max(80),
+  category: z.string().trim().min(1, "Informe a categoria.").max(50),
+  icon: iconNameSchema,
+  imageUrl: z.string().regex(/^\/(?:games\/spyfall\/[0-9a-z-]+|api\/v1\/media\/[0-9a-f-]{36})\.webp$/).nullable(),
+}).strict();
+
+const locationFields = spyfallLocationCardSchema.omit({ id: true }).extend({
+  identities: z.array(z.string().trim().min(1).max(80)).min(1, "Adicione pelo menos uma identidade.").max(24)
+    .refine(items => new Set(items.map(item => item.toLowerCase())).size === items.length, "Cada identidade deve ser única."),
+  active: z.boolean(),
+});
+const version = z.number().int().positive();
+const locationKey = { id: z.uuid(), version };
+export const spyfallLocationEditorSchema = z.array(locationFields.extend(locationKey));
+export const spyfallLocationWriteSchema = z.discriminatedUnion("action", [
+  locationFields.extend({ action: z.literal("create") }),
+  locationFields.extend({ action: z.literal("update"), ...locationKey }),
+  z.object({ action: z.literal("delete"), ...locationKey }).strict(),
+]);
+export type SpyfallLocationCard = z.infer<typeof spyfallLocationCardSchema>;
+export type SpyfallLocationEditor = z.infer<typeof spyfallLocationEditorSchema>;
 
 export const spyfallTableRulesVersion = 5;
 export const spyfallTableOptionsSchema = z.object({
@@ -35,6 +60,7 @@ export const spyfallTableViewSchema = z.object({
     name: z.string(), kind: z.literal("human"), eliminated: z.boolean(),
   }).strict()).min(3).max(12),
   locations: z.array(z.string()),
+  locationCards: z.array(spyfallLocationCardSchema).optional(),
   clock: z.object({
     status: z.enum(["ready", "running", "paused", "stopped"]),
     remaining: z.number().int().nonnegative(),

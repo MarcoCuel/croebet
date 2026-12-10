@@ -1,10 +1,11 @@
 "use client";
 import { WordBank } from "@/features/games/codenames/word-bank";
 import { AdminDixitDeck, type DixitDeckEditor } from "./admin-dixit-deck";
+import { AdminSpyfallLocations } from "./admin-spyfall-locations";
 import { ImagePicker } from "@/features/media/image-picker";
 import { AdminGameHistory } from "./admin-game-history";
 import { SeoEditor } from "./seo-fields";
-import { normalizeSlug, seoFieldsSchema } from "@croebet/shared";
+import { normalizeSlug, seoFieldsSchema, type SpyfallLocationEditor } from "@croebet/shared";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -21,7 +22,11 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { commandResultSchema } from "@croebet/shared";
 import { managementRequest } from "@/features/admin/management-api";
 
-export function AdminGameEditor({ game: initialGame, dixitDeck }: { game?: GameRecord; dixitDeck?: DixitDeckEditor | null }) {
+export function AdminGameEditor({ game: initialGame, dixitDeck, spyfallLocations }: {
+  game?: GameRecord;
+  dixitDeck?: DixitDeckEditor | null;
+  spyfallLocations?: SpyfallLocationEditor | null;
+}) {
   const router = useRouter();
   const [game, setGame] = useState(initialGame);
   const [imageUrl, setImageUrl] = useState(game?.imageUrl ?? "");
@@ -63,6 +68,8 @@ export function AdminGameEditor({ game: initialGame, dixitDeck }: { game?: GameR
       </form>
       {game && dixitDeck && <AdminDixitDeck gameId={game.id} initial={dixitDeck} />}
       {dixitDeck === null && <Card role="alert">Não foi possível carregar o baralho. Atualize a página para tentar novamente.</Card>}
+      {game && spyfallLocations && <AdminSpyfallLocations gameId={game.id} initial={spyfallLocations} />}
+      {spyfallLocations === null && <Card role="alert">Não foi possível carregar os locais do Spyfall. Atualize a página para tentar novamente.</Card>}
       {game?.moduleId === "codenames" && <Card><WordBank admin /></Card>}
       {game && <AdminGameHistory gameId={game.id} development={game.moduleId === "codenames"} />}
     </div>

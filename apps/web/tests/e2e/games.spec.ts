@@ -9,6 +9,7 @@ import { dixitDeckEditorSchema, dixitDeckWriteSchema, gameDefinitions, socialIds
 import { createServer, type Server } from "node:http";
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import type { GameRecord, LoveView, SoloAction, SoloCard } from "@croebet/shared";
+import { spyfallLocationWriteSchema, type SpyfallLocationEditor } from "@croebet/shared";
 
 async function openMatchOptions(page: Page) {
  const menu = page.locator('[data-slot="dropdown-menu-content"][data-state="open"]');
@@ -78,6 +79,7 @@ let gameCommands:unknown[]=[];
 let createRequest:((input:Record<string,unknown>)=>unknown)|undefined;
 let dixitPlayerLimit: number | undefined;
 let dixitDraft: ReturnType<typeof dixitDeckEditorSchema.parse> | null = null;
+let spyfallLocations: SpyfallLocationEditor | null = null;
 let dixitMedia: { id: string; name: string; width: number; height: number; title: string; description: string; url: string; bytes: number; createdAt: string }[] = [];
 let wordRoom: ReturnType<typeof lobbySchema.parse> | null = null;
 let wordBoard: ReturnType<typeof gameMatchSchema.parse> | null = null;
@@ -199,7 +201,22 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
     }
     return { status: 200, data: { items: [game, ...(upcoming ? [upcoming] : [])] } };
   }
-  if (dixitDraft && path === "/api/v1/admin/media") return { status: 200, data: { items: dixitMedia, hasMore: false } };
+  if ((dixitDraft || spyfallLocations) && path === "/api/v1/admin/media") return { status: 200, data: { items: dixitMedia, hasMore: false } };
+  if (spyfallLocations && path === "/api/v1/admin/media/folders") return { status: 200, data: [] };
+  if (upcoming && spyfallLocations && path === `/api/v1/admin/games/${upcoming.id}/spyfall-locations`) {
+    if (method === "PUT") {
+      const input = spyfallLocationWriteSchema.parse(body);
+      if (input.action === "delete") spyfallLocations = spyfallLocations.filter(location => location.id !== input.id);
+      else {
+        const { name, category, icon, imageUrl, identities, active } = input;
+        const fields = { name, category, icon, imageUrl, identities, active };
+        if (input.action === "create") spyfallLocations.push({ ...fields, id: matchId, version: 1 });
+        else spyfallLocations = spyfallLocations.map(location => location.id === input.id
+          ? { ...fields, id: input.id, version: input.version + 1 } : location);
+      }
+    }
+    return { status: 200, data: spyfallLocations };
+  }
   if (upcoming && dixitDraft && path === `/api/v1/admin/games/${upcoming.id}/dixit-deck`) {
     if (method === "PUT") {
       const input = dixitDeckWriteSchema.parse(body);
@@ -357,6 +374,7 @@ test.beforeEach(async ({ page, context }) => {
   validForStats = true;
   expandedRankings = false;
   dixitDraft = null;
+  spyfallLocations = null;
   dixitPlayerLimit = undefined;
   dixitMedia = [];
   archivedReplay = null;
@@ -4664,6 +4682,39 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await expect(page.getByText("Girassol", { exact: true })).toBeVisible();
 });
 
+test("Spyfall gerencia locais e seleciona a ilustração pela biblioteca de mídia", async ({ page }) => {
+  upcoming = { ...game, id: matchId, moduleId: "spyfall", slug: "spyfall", name: "Spyfall" };
+  spyfallLocations = [];
+  dixitMedia = [{ id, name: "Ilustração.webp", width: 400, height: 400, title: "", description: "",
+    url: `/api/v1/media/${id}.webp`, bytes: 10, createdAt: new Date().toISOString() }];
+  await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/spyfall/aquario.webp", contentType: "image/webp" }));
+  await page.goto(`/admin/jogos/${matchId}`);
+  const region = page.getByRole("region", { name: "Locais do Spyfall" });
+  await region.getByRole("button", { name: "Cadastrar local" }).click();
+  const dialog = page.getByRole("dialog", { name: "Cadastrar local" });
+  await dialog.getByLabel("Nome", { exact: true }).fill("Aquário novo");
+  await dialog.getByLabel("Categoria", { exact: true }).fill("Lazer");
+  await dialog.getByLabel("Identidades (uma por linha)").fill("bióloga\nvisitante");
+  await dialog.getByRole("button", { name: "Selecionar imagem" }).click();
+  const picker = page.getByRole("dialog", { name: "Selecionar imagem" });
+  await picker.getByRole("checkbox", { name: "Selecionar Ilustração.webp" }).click();
+  await picker.getByRole("button", { name: "Usar imagem" }).click();
+  await expect(dialog.getByText("Aquário novo", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Salvar local" }).click();
+  const row = region.getByRole("button", { name: "Editar Aquário novo" });
+  await expect(row).toBeVisible();
+  await row.click();
+  const editor = page.getByRole("dialog", { name: "Editar local" });
+  await expect(editor.getByLabel("Identidades (uma por linha)")).toHaveValue("bióloga\nvisitante");
+  await editor.getByRole("switch", { name: "Local ativo" }).uncheck();
+  await editor.getByRole("button", { name: "Salvar local" }).click();
+  await expect(row).toContainText("Inativo");
+  await row.click();
+  await editor.getByRole("button", { name: "Excluir local" }).click();
+  await page.getByRole("button", { name: "Confirmar exclusão" }).click();
+  await expect(row).toHaveCount(0);
+});
+
 test("Spyfall em sala mista protege cartas, permite votar e redistribui na mesma URL", async ({ page }) => {
   const driver = gameDriver("spyfall");
   const options = gameDefinitions.spyfall.defaults;
@@ -4712,12 +4763,23 @@ test("Spyfall em sala mista protege cartas, permite votar e redistribui na mesma
   expect(reads).toBe(2);
 
   const location = board.getByRole("button", { name: "Aquário", exact: true });
+  await expect(board.getByRole("heading", { name: "Locais", exact: true })).toBeVisible();
+  await expect(location).toContainText("Lazer");
+  await expect(location.locator('[style*="/games/spyfall/aquario.webp"]')).toHaveCount(1);
   await location.click();
   await expect(location).toHaveAttribute("aria-pressed", "true");
+  await expect(location).toHaveAttribute("data-discarded", "true");
   await actor.selectOption("2");
   await expect(location).toHaveAttribute("aria-pressed", "false");
+  await board.getByRole("button", { name: "Revelar carta" }).click();
+  const agent = driver.projectFor(state, 2);
+  if (!("clock" in agent) || agent.identity?.spy !== false) throw Error("Agent expected");
+  const artwork = agent.locationCards!.find(card => agent.identity?.spy === false && card.name === agent.identity.location)!.imageUrl;
+  await expect(board.locator(`[style*="${artwork}"]`)).toHaveCount(2);
   await actor.selectOption("1");
   await expect(location).toHaveAttribute("aria-pressed", "true");
+  await location.click();
+  await expect(location).toHaveAttribute("aria-pressed", "false");
   expect(gameCommands).toEqual([]);
 
   await page.getByRole("button", { name: "Iniciar cronômetro" }).click();
