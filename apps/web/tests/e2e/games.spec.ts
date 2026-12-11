@@ -3000,6 +3000,12 @@ test("Coup: declara a ação ao clicar na própria influência", async ({ page }
   const seats = board.getByRole("list", { name: "Assentos da mesa" });
   const duque = hand.getByRole("button", { name: "Duque · Imposto", exact: true });
   const capitao = hand.getByRole("button", { name: "Capitão · Roubar", exact: true });
+  const localSeat = hand.getByRole("group", { name: "Jogador Ana" });
+  const nextSeat = seats.getByRole("group", { name: "Jogador Beto" });
+  await expect(localSeat).toHaveAttribute("aria-current", "true");
+  await expect(localSeat).toHaveCSS("box-shadow", /0px 0px 0px 2px/);
+  await expect(localSeat.locator('[data-slot="avatar"]')).not.toHaveClass(/\bring-brand\b/);
+  await expect(nextSeat).toHaveCSS("box-shadow", "none");
   await expect(duque).toBeEnabled();
   await expect(duque).toHaveAttribute("aria-keyshortcuts", "I");
   await expect(capitao).toHaveAttribute("aria-keyshortcuts", "R");
@@ -3043,6 +3049,14 @@ test("Coup: declara a ação ao clicar na própria influência", async ({ page }
   await page.reload();
   await hand.getByRole("button", { name: "Assassino · Assassinar", exact: true }).click();
   await expect(bar.getByRole("status")).toHaveText(/^Quem vai ser o alvo\? · Assassinar/);
+
+  state = deal([["Assassino", "Condessa"], ["Duque", "Capitão"], ["Embaixador", "Duque"]], { turn: 1 });
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 5, state: driver.projectFor(state, 0) });
+  await page.reload();
+  await expect(nextSeat).toHaveAttribute("aria-current", "true");
+  await expect(nextSeat).toHaveCSS("box-shadow", /0px 0px 0px 2px/);
+  await expect(nextSeat.locator('[data-slot="avatar"]')).not.toHaveClass(/\bring-brand\b/);
+  await expect(localSeat).toHaveCSS("box-shadow", "none");
 });
 
 test("Coup público: uma conta comum cria, inicia e retoma a mesa gratuita", async ({ page }) => {

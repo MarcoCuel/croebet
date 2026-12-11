@@ -280,7 +280,7 @@ function CoupSeat({ state, participants, seat, coins, playing, play, targeting, 
   const Seat = local ? LocalPlayerSeat : PlayerSeat;
   return (
     <Seat label="Sua mão" regionClassName="max-sm:[--table-card-width:clamp(3.5rem,17cqi,4.5rem)]"
-      profile={profile} seat={seat} current={current} inactive={!player.active} number
+      profile={profile} seat={seat} current={current} turnHighlight="seat" inactive={!player.active} number
       chosen={targeting?.selected === seat} choose={target ? () => target.choose(seat) : undefined}
       className={compact ? "w-full max-w-48 gap-1 p-1" : undefined}
       identityClassName="[contain:inline-size] max-sm:[&>span]:leading-4"

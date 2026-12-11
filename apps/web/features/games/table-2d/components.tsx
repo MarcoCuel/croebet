@@ -117,10 +117,11 @@ export function SeatSpeech({ compact, children }: { compact?: boolean; children:
   </div>;
 }
 
-export function PlayerSeat({ profile, seat, current, inactive, chosen, choose, targetLabel, number, summary, speech, className, identityClassName, avatarClassName, children }: {
+export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", inactive, chosen, choose, targetLabel, number, summary, speech, className, identityClassName, avatarClassName, children }: {
   profile: ComponentProps<typeof ProfileAvatar>["profile"];
   seat: number;
   current?: boolean;
+  turnHighlight?: "avatar" | "seat";
   inactive?: boolean;
   chosen?: boolean;
   choose?: () => void;
@@ -134,13 +135,18 @@ export function PlayerSeat({ profile, seat, current, inactive, chosen, choose, t
   children: ReactNode;
 }) {
   return <div role="group" aria-label={`Jogador ${profile.name}`} aria-current={current || undefined} data-table-seat={seat} data-target-preview={chosen || undefined}
-    className={cn("relative grid min-w-0 justify-items-center gap-2 p-2 max-sm:gap-1 max-sm:p-0", className)}>
+    className={cn(
+      "relative grid min-w-0 justify-items-center gap-2 p-2 max-sm:gap-1 max-sm:p-0",
+      turnHighlight === "seat" && "rounded-panel transition-shadow duration-300 ease-in-out motion-reduce:transition-none",
+      current && turnHighlight === "seat" && "shadow-[0_0_0_2px_var(--color-brand)]",
+      className,
+    )}>
     {speech}
     <div className={cn("flex w-full min-w-0 items-center justify-between gap-1 sm:gap-2", identityClassName)}>
       <div className="flex min-w-0 items-center gap-1 sm:gap-2">
         <ProfileAvatar profile={profile} className={cn(
           "size-6 shrink-0 transition-[box-shadow,opacity] duration-300 motion-reduce:transition-none sm:size-8",
-          current && "ring-2 ring-brand", inactive && "opacity-50", avatarClassName,
+          current && turnHighlight === "avatar" && "ring-2 ring-brand", inactive && "opacity-50", avatarClassName,
         )} />
         {number && choose && <span className="shrink-0 text-xs text-muted tabular-nums">#{seat + 1}</span>}
         <p className="truncate text-xs font-semibold sm:text-sm" title={profile.name}>{profile.name}</p>
