@@ -17,6 +17,7 @@ const create = (size = 4, mode = "investigation") => driver.create({
 const clock = (control) => ({ type: "spyfall-control", control });
 const accuse = (seat, target) => ({ type: "spyfall-accuse", seat, target });
 const vote = (state, seat, yes) => ({ type: "spyfall-vote", seat, ballot: state.ballot.id, yes });
+const revealSpy = seat => ({ type: "spyfall-reveal-spy", seat });
 const guess = (seat, location) => ({ type: "spyfall-guess", seat, location });
 const timeout = { type: "spyfall-timeout" };
 
@@ -63,7 +64,8 @@ test("catálogo alterado preserva a partida iniciada e a revanche exclui o local
   assert.ok(view.locationCards.every(place => !("identities" in place)));
   const now = Date.now();
   const running = applySpyfallTable(next, clock("start-timer"), now);
-  assert.throws(() => applySpyfallTable(running, guess(next.roles.indexOf(null), 2), now), /ILLEGAL_ACTION/);
+  const guessing = applySpyfallTable(running, revealSpy(next.roles.indexOf(null)), now);
+  assert.throws(() => applySpyfallTable(guessing, guess(next.roles.indexOf(null), 2), now), /ILLEGAL_ACTION/);
   assert.equal(driver.project(driver.parse(previous)).locations[previous.location], picked.name);
 });
 
@@ -72,6 +74,14 @@ test("acusação pausa o relógio, rejeita duplicatas e resolve a maioria imedia
   let state = create(6, "investigation-expanded");
   state.roles = ["guia", "visitante", "guia", "guia", null, null];
   state = applySpyfallTable(state, clock("start-timer"), now);
+  const guessing = applySpyfallTable(state, revealSpy(4), now + 1000);
+  assert.throws(() => applySpyfallTable(guessing, revealSpy(5), now + 1000), /ILLEGAL_ACTION/);
+  const incorrect = (state.location + 1) % state.locationCards.length;
+  const continued = applySpyfallTable(guessing, guess(4, incorrect), now + 2000);
+  assert.equal(continued.result, null);
+  assert.equal(continued.players[4].eliminated, true);
+  assert.equal(driver.project(continued).guessingSeat, undefined);
+  assert.equal(continued.deadline, now + 181000);
   state = applySpyfallTable(state, accuse(0, 4), now + 1000);
   assert.equal(state.remaining, 179000);
   assert.equal(state.deadline, null);
@@ -89,6 +99,7 @@ test("acusação pausa o relógio, rejeita duplicatas e resolve a maioria imedia
   assert.equal(state.result, null);
   assert.throws(() => applySpyfallTable(state, accuse(0, 5), now + 3001), /ILLEGAL_ACTION/);
   assert.throws(() => applySpyfallTable(state, second, now + 3001), /ILLEGAL_ACTION/);
+  state = applySpyfallTable(state, revealSpy(5), now + 3500);
   state = applySpyfallTable(state, guess(5, (state.location + 1) % 30), now + 3500);
   assert.deepEqual(state.result, { winner: "agents", reason: "all-spies-out", points: [2, 1, 1, 1, 0, 0] });
   assert.deepEqual(driver.outcome(state).winners, [0, 1, 2, 3]);
@@ -133,7 +144,7 @@ test("modo expandido bonifica autores de acusações corretas uma única vez e p
   const publicState = driver.project(state);
   assert.equal(publicState.reveal, null);
   assert.equal("correctAccusers" in publicState, false);
-  const spyWin = applySpyfallTable(state, guess(5, state.location), now);
+  const spyWin = applySpyfallTable(applySpyfallTable(state, revealSpy(5), now), guess(5, state.location), now);
   assert.deepEqual(spyWin.result.points, [0, 0, 0, 0, 4, 4]);
   assert.deepEqual(driver.outcome(spyWin).winners, [4, 5]);
   assert.deepEqual(applySpyfallTable(state, timeout, now + 180000).result.points, [0, 0, 0, 0, 2, 2]);
@@ -149,8 +160,23 @@ test("palpite correto, expiração e cancelamento produzem um único resultado",
   const now = Date.now();
   const state = applySpyfallTable(create(), clock("start-timer"), now);
   const spy = state.roles.indexOf(null);
-  assert.throws(() => applySpyfallTable(state, guess((spy + 1) % 4, state.location), now), /ILLEGAL_ACTION/);
-  const finished = applySpyfallTable(state, guess(spy, state.location), now);
+  assert.throws(() => applySpyfallTable(state, revealSpy((spy + 1) % 4), now), /ILLEGAL_ACTION/);
+  assert.throws(() => applySpyfallTable(state, guess(spy, state.location), now), /ILLEGAL_ACTION/);
+  const guessing = applySpyfallTable(state, revealSpy(spy), now + 1000);
+  const restored = driver.parse(JSON.parse(JSON.stringify(guessing)));
+  const projection = spyfallTableViewSchema.parse(driver.project(restored));
+  assert.equal(projection.guessingSeat, spy);
+  assert.equal(projection.clock.remaining, 179000);
+  assert.equal(projection.clock.status, "paused");
+  assert.equal(projection.clock.deadline, null);
+  assert.equal(projection.identity, null);
+  assert.equal(projection.reveal, null);
+  assert.equal(driver.automatic(restored), null);
+  const others = [clock("resume-timer"), clock("cancel"), accuse((spy + 1) % 4, spy),
+    revealSpy(spy), guess((spy + 1) % 4, state.location), { type: "spyfall-transfer", target: (spy + 1) % 4 }, timeout];
+  for (const action of others) assert.throws(() => applySpyfallTable(restored, action, now + 180000), /ILLEGAL_ACTION/);
+  const finished = applySpyfallTable(restored, guess(spy, state.location), now + 180000);
+  assert.equal(driver.project(finished).guessingSeat, undefined);
   assert.equal(driver.project(finished).reveal.points[spy], 4);
   assert.deepEqual(driver.outcome(finished).winners, [spy]);
   assert.throws(() => applySpyfallTable(finished, clock("cancel"), now), /ILLEGAL_ACTION/);
@@ -185,6 +211,8 @@ test("snapshot de reconexão restringe vagas locais e preserva a carta pessoal e
     bots: 0, only_bots: false, entry_amount: "0", state: create(3),
   };
   row.state.roles = ["guia", null, "visitante"];
+  const now = Date.now();
+  row.state = applySpyfallTable(applySpyfallTable(row.state, clock("start-timer"), now), revealSpy(1), now);
   const people = [host, randomUUID(), remote].map((userId, seat) => ({
     match_id: row.id, user_id: userId, username: "", display_name: `Pessoa ${seat}`, avatar_key: null, seat,
     ...(seat === 1 && { local_controller_id: host }),
@@ -207,13 +235,17 @@ test("snapshot de reconexão restringe vagas locais e preserva a carta pessoal e
   assert.deepEqual(sameDevice.frames, []);
   assert.equal(sameDevice.room.state.identity, null);
   assert.deepEqual(sameDevice.room.state.localSeats, [1]);
+  assert.equal(sameDevice.room.state.guessingSeat, 1);
   assert.equal("local_session_hash" in sameDevice.room.participants[1], false);
 
   const anotherDevice = await getRoomSync(pool, host, row.code, 2, "different-device");
   assert.equal(anotherDevice.room.state.identity.seat, 0);
   assert.equal(anotherDevice.room.state.localSeats, undefined);
+  assert.equal(anotherDevice.room.state.guessingSeat, 1);
   const remoteView = await getRoomSync(pool, remote, row.code, 2, "remote-device");
   assert.equal(remoteView.room.state.identity.seat, 2);
   assert.equal(remoteView.room.state.localSeats, undefined);
+  assert.equal(remoteView.room.state.guessingSeat, 1);
+  assert.equal(remoteView.room.state.clock.status, "paused");
   assert.equal(remoteView.room.state.reveal, null);
 });

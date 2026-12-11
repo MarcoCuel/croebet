@@ -158,16 +158,18 @@ function useElapsed(state: SpyfallTableView, live: boolean) {
   return live && sample.serverNow === serverNow ? sample.elapsed : 0;
 }
 
-export function SpyfallTableBoard({ state, seconds = Math.ceil(state.clock.remaining / 1000), viewerSeat, cardIdentity, markKey, cardActions, showReveal = true }: {
+export function SpyfallTableBoard({ state, seconds = Math.ceil(state.clock.remaining / 1000), viewerSeat, cardIdentity, markKey, cardActions, guess, showReveal = true }: {
   state: SpyfallTableView;
   seconds?: number;
   viewerSeat?: number;
   cardIdentity?: SpyfallTableView["identity"];
   markKey?: string;
   cardActions?: ReactNode;
+  guess?: { selected?: number; select: (location: number) => void };
   showReveal?: boolean;
 }) {
   const { marked, toggle } = useLocationMarks(markKey);
+  const guessing = state.guessingSeat !== undefined;
   const time = [Math.floor(seconds / 60), seconds % 60].map(part => String(part).padStart(2, "0")).join(":");
   const candidate = cardIdentity ?? state.identity;
   const identity = candidate && candidate.seat === viewerSeat ? candidate : null;
@@ -189,6 +191,10 @@ export function SpyfallTableBoard({ state, seconds = Math.ceil(state.clock.remai
           className="h-1 w-full appearance-none overflow-hidden rounded-full bg-contrast/6 [&::-webkit-progress-bar]:bg-contrast/10 [&::-webkit-progress-value]:bg-brand [&::-moz-progress-bar]:bg-brand" />
       </Card>
     </div>
+    {state.guessingSeat !== undefined && <div role="status" className="space-y-1 text-sm">
+      <p className="font-semibold">{state.players[state.guessingSeat].name} se revelou como espião e está tentando adivinhar o local</p>
+      <p className="text-muted">{guess ? "Selecione uma carta e confirme seu palpite." : "Aguarde a confirmação do palpite."}</p>
+    </div>}
     <div className="flex min-w-0 grow flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-4 py-2">
         <h2 className="flex items-center gap-2 text-base font-semibold @xl:text-lg">Locais</h2>
@@ -197,9 +203,10 @@ export function SpyfallTableBoard({ state, seconds = Math.ceil(state.clock.remai
         </span>
       </div>
       <ul className="grid grow auto-rows-[minmax(3.75rem,1fr)] grid-cols-1 gap-2 @xs:grid-cols-2 @xl:grid-cols-3 @3xl:grid-cols-4 @4xl:grid-cols-5 @5xl:grid-cols-6">
-        {locations.map(location => <li key={location.name} className="min-w-0">
-          <LocationCard location={location} discarded={marked.includes(location.name)}
-            onToggle={markKey ? () => toggle(location.name) : undefined} />
+        {locations.map((location, index) => <li key={location.name} className="min-w-0">
+          <LocationCard location={location} discarded={!guess && marked.includes(location.name)}
+            selected={guess ? guess.selected === index : undefined}
+            onToggle={guess ? () => guess.select(index) : !guessing && markKey ? () => toggle(location.name) : undefined} />
         </li>)}
       </ul>
     </div>
@@ -221,6 +228,7 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
   const [localIdentity, setLocalIdentity] = useState<SpyfallTableView["identity"]>(null);
   const [loadingCard, setLoadingCard] = useState(false);
   const [cardError, setCardError] = useState("");
+  const [guessSelection, setGuessSelection] = useState<{ seat: number; location: number }>();
   const sectionRef = useRef<HTMLElement>(null);
   const cardRequest = useRef(0);
   const live = room.status === "playing" && !replayControls;
@@ -236,10 +244,14 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
   const ballot = state.ballot;
   const voteTime = ballot ? Math.max(0, Math.ceil((ballot.deadline - now) / 1000)) : 0;
   const actingSeat = live && ownsSeat && !state.players[viewerSeat]?.eliminated ? viewerSeat : undefined;
+  const guessingSeat = state.guessingSeat;
+  const isGuessing = guessingSeat !== undefined;
+  const canConfirmGuess = guessingSeat !== undefined && guessingSeat === actingSeat;
+  const selectedGuess = guessSelection && guessSelection.seat === guessingSeat ? guessSelection.location : undefined;
   const voted = localSeats?.length ? state.localVoted?.includes(viewerSeat ?? -1) : state.voted;
   const options = state.players.flatMap((player, seat) => !player.eliminated && seat !== actingSeat ? [{ value: seat, label: player.name }] : []);
-  const hasPlay = actingSeat !== undefined && !ballot && seconds > 0 && state.clock.status !== "ready";
-  const canGuess = hasPlay && (localSeats?.length ? localIdentity : state.identity)?.spy === true;
+  const hasPlay = actingSeat !== undefined && !ballot && !isGuessing && seconds > 0 && state.clock.status !== "ready";
+  const canGuess = hasPlay && !room.cancellation && (localSeats?.length ? localIdentity : state.identity)?.spy === true;
   const canAccuse = hasPlay && now >= state.accuseAfter && options.length > 0;
 
   function selectSeat(seat: number | undefined) {
@@ -283,18 +295,18 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
     .map(person => ({ label: state.players[person.seat].name, value: person.seat }));
   const header = <><span data-game-title className="text-sm font-medium">{game.name}</span>{room.development && <Badge>Desenvolvimento</Badge>}</>;
   const headerControls = <GameControls exit={exit} developmentControls={controls}>
-    {host && live && transferOptions.length > 0 && <ChooseAction key="transfer" title="Transferir host" label="Novo host"
+    {host && live && !isGuessing && transferOptions.length > 0 && <ChooseAction key="transfer" title="Transferir host" label="Novo host"
       options={transferOptions} busy={busy} inMenu confirm={target => void play({ type: "spyfall-transfer", target })} />}
   </GameControls>;
   const players = <GamePlayersPanel header={<h2 className="px-2 pt-2 font-semibold">Jogadores</h2>}>{state.players.map((player, seat) => {
     const person = participants.find(member => member.seat === seat);
     const detail = [viewerSeat === seat && "Você", person?.userId === room.hostId && "Host", person?.localControllerId && "Local",
-      player.eliminated && "Espião eliminado"].filter(Boolean).join(" · ");
+      player.eliminated && "Espião eliminado", guessingSeat === seat && "Espião revelado"].filter(Boolean).join(" · ");
     return <GamePlayerRow key={seat} seat={seat} inactive={player.eliminated}
       profile={playerProfile(participants, seat, player.name)} detail={detail} />;
   })}</GamePlayersPanel>;
 
-  const showActions = live && (ballot || host || canAccuse || canGuess);
+  const showActions = live && (isGuessing ? canConfirmGuess : ballot || host || canAccuse || canGuess);
 
   return <GameTableLayout aside={players} history={state.log.toReversed().map(message => ({ message }))}>
     <section ref={sectionRef} className={cn(
@@ -306,7 +318,8 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
         <div className="flex flex-wrap items-center gap-2">{header}{headerControls}</div>
       </MatchHeader>
       <SpyfallTableBoard state={state} seconds={seconds} viewerSeat={viewerSeat} cardIdentity={localIdentity}
-        markKey={markKey} cardActions={localCards} showReveal={!!replayControls} />
+        markKey={markKey} cardActions={localCards} showReveal={!!replayControls}
+        guess={canConfirmGuess ? { selected: selectedGuess, select: location => setGuessSelection({ seat: guessingSeat, location }) } : undefined} />
       {replayControls && <GameActionBar contained>{replayControls}</GameActionBar>}
       {showActions && <GameActionBar anchor={sectionRef} above={ballot && <Card
         className="grid gap-2 border border-contrast/10 p-3 text-center text-sm shadow-lg" role="group" aria-label="Votação">
@@ -319,10 +332,24 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
       </Card>} aboveClassName="pointer-events-auto w-fit max-w-full">
         {canAccuse && <ChooseAction key={`accuse:${actingSeat}`} title="Acusar jogador" label="Suspeito"
           options={options} busy={busy} confirm={target => void play({ type: "spyfall-accuse", seat: actingSeat, target })} />}
-        {canGuess && <ChooseAction key={`guess:${actingSeat}`} title="Adivinhar local" label="Local"
-          options={state.locations.map((label, value) => ({ label, value }))} busy={busy}
-          confirm={location => void play({ type: "spyfall-guess", seat: actingSeat, location })} />}
-        {host && <>
+        {canGuess && <Dialog key={`guess:${actingSeat}`}>
+          <DialogTrigger asChild><Button variant="secondary" disabled={busy}>Adivinhar local</Button></DialogTrigger>
+          <DialogContent>
+            <DialogTitle>Adivinhar local</DialogTitle>
+            <DialogDescription>Você vai revelar sua identidade de espião para todos. Após confirmar, você não poderá desistir.</DialogDescription>
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <DialogClose asChild><Button variant="secondary">Voltar</Button></DialogClose>
+              <DialogClose asChild><Button disabled={busy} onClick={() => void play({ type: "spyfall-reveal-spy", seat: actingSeat })}>
+                Revelar identidade
+              </Button></DialogClose>
+            </div>
+          </DialogContent>
+        </Dialog>}
+        {canConfirmGuess && <Button disabled={busy || selectedGuess === undefined}
+          onClick={() => { if (selectedGuess !== undefined) void play({ type: "spyfall-guess", seat: guessingSeat, location: selectedGuess }); }}>
+          Confirmar palpite
+        </Button>}
+        {host && !isGuessing && <>
           {!ballot && state.clock.status === "ready" && <Button disabled={busy} onClick={() => hostControl("start-timer")}><Play className="size-4" aria-hidden="true" />Iniciar cronômetro</Button>}
           {!ballot && state.clock.status === "running" && seconds > 0 && <Button variant="secondary" disabled={busy} onClick={() => hostControl("pause-timer")}><Pause className="size-4" aria-hidden="true" />Pausar</Button>}
           {!ballot && state.clock.status === "paused" && seconds > 0 && <Button disabled={busy} onClick={() => hostControl("resume-timer")}><Play className="size-4" aria-hidden="true" />Retomar</Button>}

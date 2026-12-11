@@ -93,9 +93,10 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
    const player = room.state.players[p.seat];
    return p.userId===userId && player && "kind" in player && player.kind==="human";
  });
- const canEnd=room?.status==="playing" && room.development && admin && room.hostId===userId;
+ const spyfallGuessing=room?.status==="playing" && "clock" in room.state && room.state.guessingSeat!==undefined;
+ const canEnd=room?.status==="playing" && room.development && admin && room.hostId===userId && !spyfallGuessing;
  const backToLobby=()=>router.push(gameUrl(game.slug),{scroll:false});
- const canPropose=!!room && !room.development && (canAbandon || (simplifiedSpyfall && ownSeat!==undefined));
+ const canPropose=!!room && !room.development && !spyfallGuessing && (canAbandon || (simplifiedSpyfall && ownSeat!==undefined));
  const exit=room?.status==="playing" && (canAbandon || canEnd || simplifiedSpyfall)
   ? <MatchExitControl
     match={room}

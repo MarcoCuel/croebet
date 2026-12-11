@@ -6,6 +6,7 @@ import type { Pool, PoolClient } from "pg";
 import { codenamesOptionsSchema, codenamesTeamSchema, type CodenamesTeam, lobbyPlayersSchema, lobbyInvitationsSchema, lobbySchema, lobbyListSchema, lobbyActionResultSchema, updateLobbySchema, gameExecutionResultSchema, matchListSchema,  type CreateMatch, type GameCommand, type GameView, type GameEngineAction, type GameId, type GameRoom, type MatchParticipant, type Room, type UpdateLobby, type KickMatch } from "@croebet/shared";
 import { gameDriver, gameDriverForVersion, gameDriverVersions } from "../games/registry.ts";
 import { publishedDixitPlayerLimit } from "../games/dixit-deck.ts";
+import { isSpyfallGuessing } from "../games/spyfall/table.ts";
 import { cancellationProposalSchema, createMatchSchema, dixitMinimumCards, gameRoomSchema, gameRoomSyncSchema, gameMatchResultSchema, onlineUsersSchema, personalMatchesSchema, presenceSnapshotSchema, gameDefinitions, getGameDefinition, spyfallLocalCardSchema, spyfallTableRulesVersion } from "@croebet/shared";
 
 import { avatarUrl } from "../avatars/storage.ts";
@@ -35,6 +36,11 @@ type Client = Pool | PoolClient;
 type Frame = {version:number;state:GameView;action:GameEngineAction|{type:"start"}|{type:"replace";seat:number}};
 function isSpyfallTable(row: Row) {
   return row.game_slug === "spyfall" && row.rules_version === spyfallTableRulesVersion;
+}
+
+function requireNoSpyfallGuess(row: Row) {
+  if (row.status === "playing" && isSpyfallTable(row) && isSpyfallGuessing(row.state))
+    throw new MatchError("ACTION_UNAVAILABLE", 409, "Aguarde o espião confirmar o palpite.");
 }
 
 function resolveDriver(row:Row) {
@@ -846,6 +852,8 @@ export async function commandMatch(pool: Pool, actor: string, sessionHash: strin
       row.owner_id = target.userId;
     }
     await checkCancellationDeadline(client,row);
+    if (move?.type === "spyfall-reveal-spy" && !row.development && await readCancellation(client, row.id))
+      throw new MatchError("ACTION_UNAVAILABLE", 409, "Aguarde a votação de abandono coletivo.");
     const action = "action" in input
       ? (driver.prepareCommand ? await driver.prepareCommand(client, row.id, state, member.seat, input.action) : input.action)
       : undefined;
@@ -1013,6 +1021,7 @@ export async function endTest(pool:Pool,actor:string,sessionHash:string,code:str
  // Spyfall reuses the public URL for rematches. Require its current revision so an older
  // cancellation cannot end a new deal; other tests accept revisions from before a move.
  if(input.expectedVersion>row.version || (isSpyfallTable(row) && input.expectedVersion!==row.version))throw new MatchError("VERSION_CONFLICT",409,"A partida mudou.");
+ requireNoSpyfallGuess(row);
  await client.query("update game_matches set status='abandoned',lobby_closed_reason=case when status='lobby' then 'host-closed' else lobby_closed_reason end,version=version+1,updated_at=clock_timestamp() where id=$1",[row.id]);
  if(row.status==="lobby")await clearClosedLobby(client,row.id);
  return {ok:true as const};
@@ -1038,6 +1047,7 @@ export async function collectiveCancellation(pool:Pool,actor:string,sessionHash:
  const receipt=await client.query("select payload_hash,response from game_match_commands where match_id=$1 and actor_id=$2 and command_id=$3",[row.id,actor,input.commandId]);
  if(receipt.rows[0]){if(receipt.rows[0].payload_hash!==digest)throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Comando já utilizado.");return {ok:true as const};}
  if(row.status!=="playing" || (!input.proposalId && row.version!==input.expectedVersion) || input.expectedVersion>row.version)throw new MatchError("VERSION_CONFLICT",409,"A partida mudou. Tente novamente.");
+ requireNoSpyfallGuess(row);
  const controlled=await client.query<{controller_id:string}>("select controller_id from game_match_players where match_id=$1 and controller_id is not null order by seat",[row.id]);
  const eligible=[...new Set(controlled.rows.map(p=>p.controller_id))];
  if(!eligible.includes(actor))throw new MatchError("NOT_A_PARTICIPANT",403,"Somente jogadores na partida podem propor ou votar.");

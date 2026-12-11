@@ -22,6 +22,7 @@ const schema = z.object({
     id: z.uuid(), target: spyfallSeatSchema, deadline: z.number().int(), resume: z.boolean(),
     votes: z.array(z.object({ seat: spyfallSeatSchema, yes: z.boolean() })).max(11),
   }).nullable(),
+  guessing: z.object({ seat: spyfallSeatSchema, resume: z.boolean() }).strict().optional(),
   accuseAfter: z.number().int(),
   correctAccusers: z.array(spyfallSeatSchema).max(12).optional(),
   result: spyfallResultSchema.pick({ winner: true, reason: true, points: true }).nullable(),
@@ -31,6 +32,10 @@ type State = z.infer<typeof schema>;
 const stateOf = (raw: unknown) => raw as State;
 const voteMs = 20_000;
 const accusationCooldownMs = 10_000;
+
+export function isSpyfallGuessing(raw: unknown) {
+  return stateOf(raw).guessing !== undefined;
+}
 
 function create(input: GameSetup): State {
   const { mode, minutes } = spyfallTableOptionsSchema.parse(input.options);
@@ -61,6 +66,9 @@ function eligible(state: State, target: number) {
 
 function canPlay(state: State, action: SpyfallTableAction, now: number) {
   if (state.result) return false;
+  if (state.guessing) return action.type === "spyfall-guess" && action.seat === state.guessing.seat &&
+    action.location < state.locationCards.length;
+  if (action.type === "spyfall-guess") return false;
   if (action.type === "spyfall-transfer") return !!state.players[action.target];
   if (action.type === "spyfall-control") {
     if (action.control === "cancel") return state.status !== "running" || remaining(state, now) > 0;
@@ -76,8 +84,7 @@ function canPlay(state: State, action: SpyfallTableAction, now: number) {
       !ballot.votes.some(vote => vote.seat === action.seat);
   }
   if (state.ballot || state.status === "ready" || remaining(state, now) === 0) return false;
-  if (action.type === "spyfall-guess") return state.roles[action.seat] === null &&
-    action.location < state.locationCards.length;
+  if (action.type === "spyfall-reveal-spy") return state.roles[action.seat] === null;
   return now >= state.accuseAfter && action.seat !== action.target &&
     !!state.players[action.target] && !state.players[action.target].eliminated;
 }
@@ -147,10 +154,18 @@ export function applySpyfallTable(state: State, action: GameEngineAction, now = 
       }, `${state.players[move.seat].name} acusou ${state.players[move.target].name}.`), now);
     case "spyfall-vote":
       return resolveBallot({ ...state, ballot: { ...state.ballot!, votes: [...state.ballot!.votes, { seat: move.seat, yes: move.yes }] } }, now);
-    case "spyfall-guess":
-      return move.location === state.location
-        ? finish(addLog(state, `${state.players[move.seat].name} acertou o local.`), "spies", "correct-guess", now)
-        : eliminate(addLog(state, `${state.players[move.seat].name} errou o local e saiu das ações.`), move.seat, now);
+    case "spyfall-reveal-spy":
+      return addLog({ ...state, remaining: remaining(state, now), status: "paused", deadline: null,
+        guessing: { seat: move.seat, resume: state.status === "running" } },
+      `${state.players[move.seat].name} se revelou como espião e está tentando adivinhar o local`);
+    case "spyfall-guess": {
+      const { guessing, ...next } = state;
+      if (move.location === state.location)
+        return finish(addLog(next, `${state.players[move.seat].name} acertou o local.`), "spies", "correct-guess", now);
+      const resolved = eliminate(addLog(next, `${state.players[move.seat].name} errou o local e saiu das ações.`), move.seat, now);
+      return !resolved.result && guessing?.resume
+        ? { ...resolved, status: "running", deadline: now + resolved.remaining } : resolved;
+    }
     case "spyfall-transfer":
       return addLog(state, `${state.players[move.target].name} assumiu como host.`);
   }
@@ -169,6 +184,7 @@ function project(state: State, seat: number | null): SpyfallTableView {
     clock: { status: state.status, remaining: remaining(state, now), deadline: state.deadline, duration: state.duration, serverNow: now },
     ballot: ballot ? { id: ballot.id, target: ballot.target, deadline: ballot.deadline, submitted: ballot.votes.length,
       eligible: eligible(state, ballot.target) } : null,
+    ...(state.guessing && { guessingSeat: state.guessing.seat }),
     accuseAfter: state.accuseAfter,
     identity: state.result || seat === null || role === undefined ? null : role === null ? { spy: true, seat } : { spy: false, seat, location, role },
     voted: !!ballot?.votes.some(vote => vote.seat === seat),

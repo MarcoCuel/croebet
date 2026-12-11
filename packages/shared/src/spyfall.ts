@@ -49,6 +49,7 @@ export const spyfallTableActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("spyfall-control"), control: z.enum(["start-timer", "pause-timer", "resume-timer", "cancel"]) }).strict(),
   z.object({ type: z.literal("spyfall-accuse"), seat: spyfallSeatSchema, target: spyfallSeatSchema }).strict(),
   z.object({ type: z.literal("spyfall-vote"), seat: spyfallSeatSchema, ballot: z.uuid(), yes: z.boolean() }).strict(),
+  z.object({ type: z.literal("spyfall-reveal-spy"), seat: spyfallSeatSchema }).strict(),
   z.object({ type: z.literal("spyfall-guess"), seat: spyfallSeatSchema, location: z.number().int().nonnegative() }).strict(),
   z.object({ type: z.literal("spyfall-transfer"), target: spyfallSeatSchema }).strict(),
 ]);
@@ -86,6 +87,7 @@ export const spyfallTableViewSchema = z.object({
     id: z.uuid(), target: spyfallSeatSchema, deadline: z.number().int(),
     submitted: z.number().int().nonnegative(), eligible: z.number().int().positive(),
   }).strict().nullable(),
+  guessingSeat: spyfallSeatSchema.optional(),
   accuseAfter: z.number().int(),
   identity: spyfallIdentitySchema.nullable(),
   voted: z.boolean(),
