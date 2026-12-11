@@ -261,12 +261,12 @@ export function CoupCoinCount({ coins }: { coins: number }) {
 
 const coinArtwork = "/games/coup/coin.png";
 
-function CoupSeat({ state, participants, seat, coins, playing, play, targeting, compact, local, children }: {
+function CoupSeat({ state, participants, seat, coins, current, play, targeting, compact, local, children }: {
   state: SocialView;
   participants: Parameters<typeof playerProfile>[0];
   seat: number;
   coins: number;
-  playing: boolean;
+  current: boolean;
   play?: LastPlay;
   targeting?: PlayerTargetSelection;
   compact?: boolean;
@@ -274,7 +274,6 @@ function CoupSeat({ state, participants, seat, coins, playing, play, targeting, 
   children: ReactNode;
 }) {
   const player = state.players[seat];
-  const current = playing && state.turn === seat;
   const profile = playerProfile(participants, seat, player.name);
   const target = targeting?.seats.includes(seat) ? targeting : undefined;
   const Seat = local ? LocalPlayerSeat : PlayerSeat;
@@ -318,7 +317,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   header?: ReactNode;
   onAnimating?: GameTableProps["onAnimating"];
   motion: TableMotionOptions;
-  renderPlayers: (targeting?: PlayerTargetSelection) => ReactNode;
+  renderPlayers: (currentSeat: number | undefined, targeting?: PlayerTargetSelection) => ReactNode;
 }) {
   const guideId = useId();
   const [guideReduced, setGuideReduced] = useStoredFlag("croebet:coup:guide-reduced", false);
@@ -357,6 +356,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
     : answeringChallenge || state.phase === "loss" ? choices
     : choices.filter(choice => !choice.key.startsWith("card:"));
   const pending = court.pending;
+  const currentSeat = playing && state.phase !== "over" ? pending?.actor ?? state.turn : undefined;
   const visiblePlay = pending
     ? court.lastPlay ?? { ...pending, reactions: [] }
     : playing && bubbleStep.showCompleted ? court.lastPlay : undefined;
@@ -452,7 +452,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   };
   const ownPlayer = ownSeat === undefined ? undefined : court.seats[ownSeat];
   const hand = ownSeat !== undefined && ownPlayer ? (
-    <CoupSeat local state={state} participants={participants} seat={ownSeat} coins={ownPlayer.coins} playing={playing} play={visiblePlay}>
+    <CoupSeat local state={state} participants={participants} seat={ownSeat} coins={ownPlayer.coins} current={currentSeat === ownSeat} play={visiblePlay}>
       {court.ownHand.map((role, index) => {
         const choice = choices.find(option => option.key === `card:${index}`);
         if (choice) {
@@ -516,7 +516,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
             seat={(seat, expanded) => {
               const { coins, hiddenCount, revealed } = court.seats[seat];
               return (
-                <CoupSeat state={state} participants={participants} seat={seat} coins={coins} playing={playing} play={visiblePlay} targeting={targeting} compact={expanded}>
+                <CoupSeat state={state} participants={participants} seat={seat} coins={coins} current={currentSeat === seat} play={visiblePlay} targeting={targeting} compact={expanded}>
                   {Array.from({ length: hiddenCount }, (_, index) => <GameCard key={index} label="Oculta" data-coup-hidden data-table-stacked className={cardShape}>
                     <InfluenceArt />
                   </GameCard>)}
@@ -623,7 +623,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
 
   if (tableOnly) return table;
   return (
-    <GameTableLayout aside={renderPlayers(targeting)} history={history}>
+    <GameTableLayout aside={renderPlayers(currentSeat, targeting)} history={history}>
       <section aria-label={`Mesa de ${name}`} className="grid min-w-0 gap-4" data-testid="coup-table">
         {header}
         {table}

@@ -71,15 +71,15 @@ function PhaseClock({ deadline }: { deadline: number }) {
   </span>;
 }
 
-function Players({ state, participants, ownSeat, playing, targeting }: {
+function Players({ state, participants, ownSeat, currentSeat, targeting }: {
   targeting?: PlayerTargetSelection;
-  state: SocialView; participants: readonly { seat: number; username?: string; avatarUrl: string | null }[]; ownSeat?: number; playing: boolean;
+  state: SocialView; participants: readonly { seat: number; username?: string; avatarUrl: string | null }[]; ownSeat?: number; currentSeat?: number;
 }) {
   return <GamePlayersPanel>
     {state.players.map((player, seat) => {
       const coupSeat = state.coup?.seats[seat];
       return <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
-        current={playing && state.turn === seat} inactive={!player.active}
+        current={currentSeat === seat} inactive={!player.active}
         compact={state.game === "coup" && state.players.length > 6} targeting={targeting}
         bot={!coupSeat && player.kind !== "human"}
         detail={!coupSeat && <>{seat === ownSeat && "Você · "}{player.detail}</>}
@@ -163,8 +163,8 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
   const court = state.game === "coup" ? state.coup : undefined;
   const votingWithCards = hasChoices && state.game === "dixit" && state.phase === "vote";
 
-  const renderPlayers = (targeting?: PlayerTargetSelection) => (
-    <Players state={state} participants={participants} ownSeat={ownSeat} playing={playing} targeting={targeting} />
+  const renderPlayers = (currentSeat: number | undefined, targeting?: PlayerTargetSelection) => (
+    <Players state={state} participants={participants} ownSeat={ownSeat} currentSeat={currentSeat} targeting={targeting} />
   );
   if (court) {
     return <CoupTable state={state} court={court} name={name} participants={participants} ownSeat={ownSeat} playing={playing}
@@ -185,7 +185,7 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
     </section>
   </GameTableLayout>;
 
-  return <GameTableLayout aside={renderPlayers()} history={history}>
+  return <GameTableLayout aside={renderPlayers(playing ? state.turn : undefined)} history={history}>
     <section aria-label={`Mesa de ${name}`} className="grid min-w-0 gap-4" data-testid={`${state.game}-table`}>
       {header}
       {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}

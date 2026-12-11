@@ -2808,6 +2808,12 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   const tableSeats = board.getByRole("list", { name: "Assentos da mesa" });
   const sidebar = page.getByRole("region", { name: "Jogadores da mesa" });
   const cancel = bar.getByRole("button", { name: "Cancelar" });
+  const activeHand = board.locator('[data-table-seat][aria-current="true"]');
+  const activePlayer = sidebar.locator('[data-player-seat][aria-current="true"]');
+  const expectTurn = async (seat: number) => {
+    await expect(activeHand).toHaveAttribute("data-table-seat", String(seat));
+    await expect(activePlayer).toHaveAttribute("data-player-seat", String(seat));
+  };
   await steal.click();
   await expect(bar.getByRole("status")).toHaveText(/^Quem vai ser o alvo\? · Roubar/);
   await expect(bar.getByRole("button", { name: /Beto|Caio/ })).toHaveCount(0);
@@ -2877,6 +2883,7 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   await page.reload();
   const timer = bar.getByRole("timer", { name: "Tempo restante" });
   await expect(timer).toHaveText("0:08");
+  await expectTurn(0);
   await expect(bar.getByRole("button", { name: "Eu duvido que você tenha um Capitão!" })).toBeEnabled();
   await expect(bar.getByRole("button", { name: "Eu bloqueio com Embaixador" })).toBeEnabled();
   move(1, "pass");
@@ -2885,6 +2892,7 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   await page.reload();
   await expect(bar.getByRole("button", { name: "Eu duvido que você tenha um Capitão!" })).toBeEnabled();
   await expect(timer).toHaveText("0:03");
+  await expectTurn(0);
   // O relógio fixo congela o ticker do GSAP; libere o tempo real antes das animações de prova.
   await page.clock.setSystemTime(Date.now());
 
@@ -2922,6 +2930,7 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 7, state: driver.projectFor(state, 0) });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
   await expect(page.getByText("Ana venceu o desafio de Caio e trocou a carta", { exact: true })).toBeVisible();
+  await expectTurn(0);
   await expect(hand.getByRole("img", { name: "Duque · Influência perdida" })).toHaveCount(1);
   await expect(hand.locator("[data-coup-hidden]")).toHaveCount(1);
 
@@ -2931,6 +2940,7 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 8, state: driver.projectFor(state, 0) });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
   await expect(bar.getByRole("status")).toHaveText("A Ana vai revelar a última influência.");
+  await expectTurn(1);
   await expect(hand.getByRole("button")).toHaveCount(0);
   state = driver.apply(state, driver.automatic(state)!);
   loveRoom = gameRoomSchema.parse({
@@ -2940,6 +2950,7 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
   await expect(hand.getByRole("img", { name: "Capitão · Influência perdida" })).toBeVisible();
   await expect(bar.getByRole("status")).toHaveText("Vez de Caio");
+  await expectTurn(2);
   await expect(bar.getByRole("status").locator('[data-slot="avatar-image"]')).toHaveAttribute("src", "/avatar-fixture.svg");
   expect(gameCommands).toHaveLength(7);
 
@@ -2958,6 +2969,7 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
   await expect(bar.getByRole("status")).toHaveText("A Ana desafiou você.");
+  await expectTurn(0);
   await expect(bar.getByRole("button", { name: "Eu mostro Embaixador" })).toBeEnabled();
   await expect(bar.getByRole("button", { name: "Eu perco Embaixador" })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "Eu perco Duque" })).toBeEnabled();
