@@ -5,6 +5,39 @@ let closeApi: (() => Promise<void>) | undefined;
 test.beforeAll(async () => { closeApi = await startPublicApi(() => null); });
 test.afterAll(async () => { await closeApi?.(); });
 
+test("a roda do mouse sobre a sidebar mantém a rolagem suave da página quando o menu cabe", async ({ page, isMobile }) => {
+  test.skip(isMobile, "A sidebar é exibida no desktop.");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/sobre");
+
+  const menu = page.getByRole("complementary", { name: "Menu lateral" }).getByRole("navigation", { name: "Navegação principal" });
+  await expect(menu.getByRole("link", { name: "Jogos" })).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/\blenis\b/);
+  await menu.getByRole("link", { name: "Jogos" }).hover();
+  await page.mouse.wheel(0, 400);
+
+  await expect(page.locator("html")).toHaveClass(/\blenis-smooth\b/);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(20);
+});
+
+test("a roda do mouse pode rolar os links quando o menu ultrapassa a altura disponível", async ({ page, isMobile }) => {
+  test.skip(isMobile, "A sidebar é exibida no desktop.");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1280, height: 260 });
+  await page.goto("/sobre");
+
+  const menu = page.getByRole("complementary", { name: "Menu lateral" }).getByRole("navigation", { name: "Navegação principal" });
+  const scrollArea = menu.locator("..");
+  await expect(page.locator("html")).toHaveClass(/\blenis\b/);
+  await expect.poll(() => scrollArea.evaluate(area => area.scrollHeight - area.clientHeight)).toBeGreaterThan(0);
+  await menu.getByRole("link").first().hover();
+  await page.mouse.wheel(0, 60);
+
+  await expect.poll(() => scrollArea.evaluate(area => area.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
   test(`troca de página durante a rolagem mantém o topo (${reducedMotion})`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });

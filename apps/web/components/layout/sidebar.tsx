@@ -40,11 +40,8 @@ export function Sidebar({
             <Wordmark compact />
           </Link>
         </div>
-        <div
-          className="flex min-h-0 flex-1 flex-col justify-between gap-4 px-4 pb-4"
-          data-lenis-prevent
-        >
-          <div className="min-h-0 overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col justify-between gap-4 px-4 pb-4">
+          <div className="min-h-0 overflow-y-auto" data-sidebar-scroll>
             <MenuLinks sidebar />
           </div>
           <div className="flex shrink-0 flex-col gap-3">

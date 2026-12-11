@@ -32,7 +32,11 @@ export function Motion() {
     const media = gsap.matchMedia();
 
     media.add("(prefers-reduced-motion: no-preference)", () => {
-      const lenis = new Lenis({ autoRaf: false, anchors: true });
+      const lenis = new Lenis({
+        autoRaf: false,
+        anchors: true,
+        prevent: (element) => element.hasAttribute("data-sidebar-scroll") && element.scrollHeight > element.clientHeight,
+      });
       lenisRef.current = lenis;
       const tick = (seconds: number) => lenis.raf(seconds * 1000);
       gsap.ticker.add(tick);
