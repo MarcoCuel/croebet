@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {gameDefinitions,socialIds,createMatchSchema,gameRoomSchema,realtimeRequestSchema} from '@croebet/shared';
 import {gameDriver,gameDriverForVersion} from '../dist/modules/games/registry.js';
 import {execute} from '../dist/modules/matches/execution.js';
-import {commandMatch,getRoomSync} from '../dist/modules/matches/service.js';
+import {commandMatch,endTest,getRoomSync} from '../dist/modules/matches/service.js';
 import {legalSolo} from '../dist/modules/games/solo/engine.js';
 import {legalLove} from '../dist/modules/games/love-letter/engine.js';
 import {botAction} from '../dist/modules/games/flip7/engine.js';
@@ -27,6 +27,7 @@ function fixture(game, rulesVersion=gameDriver(game).rulesVersion){
   if(sql.startsWith('insert into game_match_commands'))receipts.set(values[2],{payload_hash:values[3],response:JSON.parse(values[4])});
   if(sql.startsWith('insert into game_match_events'))events.push(JSON.parse(values[2]));
   if(sql.startsWith('update game_matches set state=')){row.state=JSON.parse(values[1]);row.version=values[2];row.status=values[3];}
+  if(sql.startsWith("update game_matches set status='abandoned'")){row.status='abandoned';row.version++;}
   if(sql.startsWith('select 1'))return {rows:[{}]};
   return {rows:[]};
  }};
@@ -85,19 +86,24 @@ test('registro recusa configurações cruzadas e capacidade incompatível com o 
  assert.equal(createMatchSchema.safeParse({...base,game:'love-letter',capacity:6,options:{mode:'modern'}}).success,true);
 });
 
-test("Spyfall autoriza controles do host e persiste o cancelamento uma única vez", async () => {
+test("Spyfall usa o encerramento de teste comum sem publicar identidades", async () => {
  const f = fixture("spyfall");
  const started = { commandId: randomUUID(), expectedVersion: 1, action: { type: "spyfall-control", control: "start-timer" } };
  await assert.rejects(commandMatch(f.pool, f.ids[1], "session", f.row.code, started), { code: "HOST_ONLY" });
  await commandMatch(f.pool, f.ids[0], "session", f.row.code, started);
- const canceled = { commandId: randomUUID(), expectedVersion: 2, action: { type: "spyfall-control", control: "cancel" } };
- await commandMatch(f.pool, f.ids[0], "session", f.row.code, canceled);
- assert.deepEqual(await commandMatch(f.pool, f.ids[0], "session", f.row.code, canceled), { ok: true });
- assert.equal(f.events.length, 2);
- assert.equal(f.events[0].state.identity, null);
- assert.equal(f.events[0].state.reveal, null);
- assert.equal(f.events[1].state.reveal.reason, "canceled");
- assert.deepEqual(f.events[1].state.winners, []);
+ const cancellation = { commandId: randomUUID(), expectedVersion: f.row.version };
+ await assert.rejects(commandMatch(f.pool, f.ids[0], "session", f.row.code, {
+  ...cancellation, action: { type: "spyfall-control", control: "cancel" },
+ }), { code: "ACTION_UNAVAILABLE" });
+ await assert.rejects(endTest(f.pool, f.ids[1], "session", f.row.code, cancellation), { code: "NOT_FOUND" });
+ assert.deepEqual(await endTest(f.pool, f.ids[0], "session", f.row.code, cancellation), { ok: true });
+ assert.deepEqual(await endTest(f.pool, f.ids[0], "session", f.row.code, cancellation), { ok: true });
+ const { room } = await getRoomSync(f.pool, f.ids[0], f.row.code);
+ assert.equal(room.status, "abandoned");
+ assert.equal(room.version, cancellation.expectedVersion + 1);
+ assert.equal(room.state.identity, null);
+ assert.equal(room.state.reveal, null);
+ assert.equal(f.events.length, 1);
 });
 test('adaptador recusa uma jogada ilegal mesmo ao validar cópias do snapshot',()=>{
  const f=fixture('flip7');

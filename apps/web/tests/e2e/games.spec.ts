@@ -4935,4 +4935,32 @@ test("Spyfall em sala mista protege cartas, restaura descartes privados e redist
   await expect(page).toHaveURL(new RegExp(code));
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  let canceled = 0;
+  await page.route(`**/api/v1/matches/${code}/end-test`, route => {
+    const { expectedVersion } = route.request().postDataJSON();
+    expect(expectedVersion).toBe(loveRoom?.version);
+    canceled++;
+    return route.fulfill({ json: { ok: true } });
+  });
+  const exit = page.getByRole("button", { name: "Encerrar teste", exact: true });
+  const leave = page.getByRole("dialog", { name: "Encerrar partida de teste?" });
+  await expect(page.getByRole("button", { name: "Cancelar partida", exact: true })).toHaveCount(0);
+  await exit.click();
+  await expect(leave).toBeVisible();
+  await expect(leave.getByRole("button", { name: "Abandonar sozinho" })).toHaveCount(0);
+  await leave.getByRole("button", { name: "Continuar", exact: true }).click();
+  await expect(leave).toHaveCount(0);
+  await expect(exit).toBeFocused();
+  await exit.click();
+  await leave.getByRole("button", { name: "Voltar ao lobby" }).click();
+  await expect(page).toHaveURL(/\/jogos\/spyfall$/);
+  expect(canceled).toBe(0);
+
+  await page.goto(`/jogos/spyfall?partida=${code}`);
+  await exit.click();
+  await leave.getByRole("button", { name: "Cancelar partida", exact: true }).click();
+  await expect.poll(() => canceled).toBe(1);
+  await expect(page).toHaveURL(/\/jogos\/spyfall(?:\?teste=1)?$/);
+  await expect(leave).toHaveCount(0);
 });

@@ -7,7 +7,7 @@ import { tokenHash } from "../../dist/modules/auth/security.js";
 import { readMatchReplay } from "../../dist/modules/admin/match-history.js";
 import { importSpyfallLocations, readSpyfallLocations, saveSpyfallLocation } from "../../dist/modules/games/spyfall/catalog.js";
 import {
-  addLocalSpyfallPlayer, advanceDeferredMatches, commandMatch, createMatch, getRoomSync, listLobbies, listPersonalMatches, lobbyAction, readSpyfallCard,
+  addLocalSpyfallPlayer, advanceDeferredMatches, commandMatch, createMatch, endTest, getRoomSync, listLobbies, listPersonalMatches, lobbyAction, readSpyfallCard,
 } from "../../dist/modules/matches/service.js";
 
 test("Spyfall persiste sala mista com cartas por sessão, host transferível e revanche arquivada", async t => {
@@ -147,5 +147,23 @@ test("Spyfall persiste sala mista com cartas por sessão, host transferível e r
   assert.equal((await listLobbies(pool, host[0])).testMatches.find(match => match.code === lobby.code).id, rematch.id);
   assert.ok((await listPersonalMatches(pool, host[0])).items.some(match => match.code === lobby.code && match.status === "playing"));
   assert.equal((await pool.query("select count(*)::int n from game_matches where continuous_room_id=$1", [room.id])).rows[0].n, 1);
+
+  const cancel = (actor, expectedVersion, commandId = randomUUID()) =>
+    endTest(pool, ...actor, lobby.code, { commandId, expectedVersion });
+  await assert.rejects(cancel(host, rematch.version), { code: "NOT_FOUND" });
+  const hostSeat = rematch.participants.find(person => person.userId === host[0]).seat;
+  await command(remote, { type: "spyfall-transfer", target: hostSeat }, rematch.version);
+  const current = await read(host);
+  await assert.rejects(command(host, control("cancel"), current.version), { code: "ACTION_UNAVAILABLE" });
+  await assert.rejects(cancel(host, room.version), { code: "VERSION_CONFLICT" });
+  const cancelId = randomUUID();
+  await cancel(host, current.version, cancelId);
+  await cancel(host, current.version, cancelId);
+  const abandoned = await read(remote);
+  assert.equal(abandoned.id, rematch.id);
+  assert.equal(abandoned.status, "abandoned");
+  assert.equal(abandoned.state.reveal, null);
+  assert.equal(abandoned.state.identity, null);
+  assert.ok(!(await listPersonalMatches(pool, host[0])).items.some(match => match.code === lobby.code));
   assert.equal((await readMatchReplay(pool, game_id, room.id, 0, 100)).finalState.reveal.location, replay.finalState.reveal.location);
 });

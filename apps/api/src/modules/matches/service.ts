@@ -294,10 +294,7 @@ export async function getRoomSync(pool: Pool, actor: string | null, code: string
     const found=await client.query<Row>("select * from game_matches where code=$1",[code]); let row=found.rows[0];
     if(!row || (row.game_slug === "spyfall" && !isSpyfallTable(row)) || (row.status==="abandoned" && row.state===null)) throw new MatchError("NOT_FOUND",404,"Sala encerrada ou não encontrada.");
     await authorizeTest(client,row,actor);
-    if (isSpyfallTable(row) && !row.continuous_room_id && row.status === "finished") {
-      const current = await latestBoard(client, row.id);
-      if (current) row = { ...current, code };
-    }
+    row = { ...await currentSpyfallMatch(client, row), code };
     const people=(await participants(client,[row.id])).get(row.id) ?? [];
     const driver=resolveDriver(row);
     if (driver.membership && row.status === "lobby") {
@@ -582,6 +579,12 @@ async function latestBoard(client: Client, roomId: string, lock = false) {
     order by created_at desc,id desc limit 1 ${lock ? "for update" : ""}`, [roomId])).rows[0];
 }
 
+async function currentSpyfallMatch(client: Client, row: Row, lock = false) {
+  if (isSpyfallTable(row) && !row.continuous_room_id && row.status === "finished")
+    return await latestBoard(client, row.id, lock) ?? row;
+  return row;
+}
+
 // The first match keeps the lobby URL. Rematches use new archive rows and a
 // monotonic revision so an old command cannot apply to a newly dealt table.
 async function restartSpyfall(client: PoolClient, room: Row, actor: string, expectedVersion: number | undefined) {
@@ -795,10 +798,7 @@ export async function commandMatch(pool: Pool, actor: string, sessionHash: strin
   return matchTransaction(pool,actor,sessionHash,async client=>{
     const found=await client.query<Row>("select * from game_matches where code=$1 for update",[code]); let row=found.rows[0];
     if(!row) throw new MatchError("NOT_FOUND",404,"Partida não encontrada.");
-    if (isSpyfallTable(row) && !row.continuous_room_id && row.status === "finished") {
-      const current = await latestBoard(client, row.id, true);
-      if (current) row = current;
-    }
+    row = await currentSpyfallMatch(client, row, true);
     const move = "action" in input ? input.action : undefined;
     const hostAction = move?.type === "spyfall-control" || move?.type === "spyfall-transfer";
     const people=(await participants(client,[row.id])).get(row.id) ?? [];
@@ -817,6 +817,8 @@ export async function commandMatch(pool: Pool, actor: string, sessionHash: strin
     if(receipt.rows[0]) { if(receipt.rows[0].payload_hash!==payloadHash) throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Comando já utilizado."); return gameMatchResultSchema.parse(receipt.rows[0].response); }
     if (isSpyfallTable(row) && hostAction && actor !== row.owner_id)
       throw new MatchError("HOST_ONLY", 403, "Somente o host pode controlar a partida.");
+    if (move?.type === "spyfall-control" && move.control === "cancel")
+      throw new MatchError("ACTION_UNAVAILABLE", 409, "Abra os controles de saída da partida para cancelar.");
     const stale=row.version!==input.expectedVersion;
     const versionConflict=()=>new MatchError("VERSION_CONFLICT",409,"A partida mudou. Sincronize para continuar.");
     if(row.status!=="playing" || input.expectedVersion>row.version) throw versionConflict();
@@ -999,16 +1001,18 @@ export async function stepTest(pool:Pool,actor:string,sessionHash:string,code:st
 export async function endTest(pool:Pool,actor:string,sessionHash:string,code:string,input:{commandId:string;expectedVersion:number}){
  return matchTransaction(pool,actor,sessionHash,async client=>{
  await requireAdmin(client,actor);
- const found=await client.query<Row>("select * from game_matches where code=$1 for update",[code]);const row=found.rows[0];
- if(!row || !row.development || row.owner_id!==actor)throw new MatchError("NOT_FOUND",404,"Teste não encontrado.");
+ const found=await client.query<Row>("select * from game_matches where code=$1 for update",[code]);
+ const root=found.rows[0];
+ if(!root)throw new MatchError("NOT_FOUND",404,"Teste não encontrado.");
+ const row=await currentSpyfallMatch(client,root,true);
+ if(!row.development || row.owner_id!==actor)throw new MatchError("NOT_FOUND",404,"Teste não encontrado.");
  if (getGameDefinition(row.game_slug)?.continuous && !row.continuous_room_id)
    throw new MatchError("ACTION_UNAVAILABLE", 409, "Use Encerrar sala para fechar a sala e o tabuleiro.");
- if (isSpyfallTable(row) && row.status === "playing")
-   throw new MatchError("ACTION_UNAVAILABLE", 409, "Use Cancelar partida nos controles do Spyfall.");
  if(row.status==="abandoned")return {ok:true as const};
  if(row.status==="finished")throw new MatchError("MATCH_FINISHED",409,"A partida já terminou.");
- // Ending the whole test remains valid if a move advances it before we lock the row.
- if(input.expectedVersion>row.version)throw new MatchError("VERSION_CONFLICT",409,"A partida mudou.");
+ // Spyfall reuses the public URL for rematches. Require its current revision so an older
+ // cancellation cannot end a new deal; other tests accept revisions from before a move.
+ if(input.expectedVersion>row.version || (isSpyfallTable(row) && input.expectedVersion!==row.version))throw new MatchError("VERSION_CONFLICT",409,"A partida mudou.");
  await client.query("update game_matches set status='abandoned',lobby_closed_reason=case when status='lobby' then 'host-closed' else lobby_closed_reason end,version=version+1,updated_at=clock_timestamp() where id=$1",[row.id]);
  if(row.status==="lobby")await clearClosedLobby(client,row.id);
  return {ok:true as const};
@@ -1026,8 +1030,9 @@ async function checkCancellationDeadline(client: PoolClient, row: Row) {
 }
 export async function collectiveCancellation(pool:Pool,actor:string,sessionHash:string,code:string,input:{commandId:string;expectedVersion:number;proposalId?:string;accept?:boolean}){
  return matchTransaction(pool,actor,sessionHash,async client=>{
- const found=await client.query<Row>("select * from game_matches where code=$1 for update",[code]),row=found.rows[0];
- if(!row)throw new MatchError("NOT_FOUND",404,"Partida não encontrada.");
+ const found=await client.query<Row>("select * from game_matches where code=$1 for update",[code]),root=found.rows[0];
+ if(!root)throw new MatchError("NOT_FOUND",404,"Partida não encontrada.");
+ const row=await currentSpyfallMatch(client,root,true);
  if(row.development)throw new MatchError("DEVELOPMENT_CANCELLATION",409,"Partidas de desenvolvimento usam cancelamento direto pelo administrador da sala.");
  const digest=hash({kind:"collective-cancellation",input});
  const receipt=await client.query("select payload_hash,response from game_match_commands where match_id=$1 and actor_id=$2 and command_id=$3",[row.id,actor,input.commandId]);
@@ -1141,7 +1146,7 @@ export async function readSpyfallCard(pool: Pool, actor: string, sessionHash: st
     const { rows: [root] } = await client.query<Row>("select * from game_matches where code=$1 for share", [code]);
     if (!root || !isSpyfallTable(root)) throw new MatchError("NOT_FOUND", 404, "Partida indisponível.");
     await authorizeTest(client, root, actor);
-    const row = !root.continuous_room_id && root.status === "finished" ? await latestBoard(client, root.id) ?? root : root;
+    const row = await currentSpyfallMatch(client, root);
     if (row.id !== input.matchId || row.status !== "playing") throw new MatchError("VERSION_CONFLICT", 409, "A partida mudou.");
     const controlled = await client.query("select 1 from game_match_players where match_id=$1 and controller_id=$2 and seat=$3 and (user_id=$2 or local_session_hash=$4)", [row.id, actor, input.seat, sessionHash]);
     if (!controlled.rows.length) throw new MatchError("NOT_FOUND", 404, "Carta indisponível.");

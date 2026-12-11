@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CircleHelp, Pause, Play, Shield, Square, Trophy, VenetianMask } from "lucide-react";
+import { CircleHelp, Pause, Play, Shield, Trophy, VenetianMask } from "lucide-react";
 import { spyfallLocalCardSchema, type SpyfallTableAction, type SpyfallTableView } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { Badge } from "@/components/ui/badge";
@@ -326,14 +326,6 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
           {!ballot && state.clock.status === "ready" && <Button disabled={busy} onClick={() => hostControl("start-timer")}><Play className="size-4" aria-hidden="true" />Iniciar cronômetro</Button>}
           {!ballot && state.clock.status === "running" && seconds > 0 && <Button variant="secondary" disabled={busy} onClick={() => hostControl("pause-timer")}><Pause className="size-4" aria-hidden="true" />Pausar</Button>}
           {!ballot && state.clock.status === "paused" && seconds > 0 && <Button disabled={busy} onClick={() => hostControl("resume-timer")}><Play className="size-4" aria-hidden="true" />Retomar</Button>}
-          <Dialog>
-            <DialogTrigger asChild><Button variant="destructive" disabled={busy}><Square className="size-4" aria-hidden="true" />Cancelar partida</Button></DialogTrigger>
-            <DialogContent aria-describedby={undefined}>
-              <DialogTitle>Cancelar partida?</DialogTitle>
-              <p className="my-4 text-sm text-muted">A partida termina sem atribuir vitórias ou derrotas.</p>
-              <DialogClose asChild><Button variant="destructive" disabled={busy} onClick={() => hostControl("cancel")}>Confirmar cancelamento</Button></DialogClose>
-            </DialogContent>
-          </Dialog>
         </>}
       </GameActionBar>}
       {state.reveal && !replayControls && <Dialog open={showResult} onOpenChange={setShowResult}>

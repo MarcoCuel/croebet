@@ -9,7 +9,7 @@ import {managementRequest} from "@/features/admin/management-api";
 import {useSession} from "@/features/auth/session-context";
 import {Button} from "@/components/ui/button";
 import {Card} from "@/components/ui/card";
-import {Dialog,DialogContent,DialogTitle,DialogDescription,DialogClose} from "@/components/ui/dialog";
+import {Dialog,DialogContent,DialogTitle,DialogDescription,DialogClose,DialogTrigger} from "@/components/ui/dialog";
 
 type CancellationMatch=Pick<Match,"code"|"version"|"participants"|"entryAmount"|"cancellation"|"development">;
 export const cancellationRules = "Uma recusa mantém a partida. Se todos aprovarem, ela encerra na hora. Ao fim de 60 segundos, encerra se mais da metade dos jogadores elegíveis tiver aprovado. As entradas são devolvidas no abandono coletivo.";
@@ -68,8 +68,61 @@ function CancellationBallot({ match, proposal, userId }: {
   </Card>;
 }
 /** The same door handles participants and the admin observing an all-bot test. */
-export function MatchExitControl({match,onIndividual,onEndTest,onOpen,onLeave,label}:{label?:string;match:CancellationMatch;onIndividual?:()=>Promise<void>;onEndTest?:()=>Promise<void>;onOpen?:()=>void;onLeave?:()=>void}){
- const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);
- async function act(action:()=>Promise<void>){if(busy)return;setBusy(true);try{await action();setOpen(false);}catch(e){toast.error(e instanceof Error?e.message:"Não foi possível sair da partida.");}finally{setBusy(false);}}
- return <><Button size={label?"default":"icon"} variant="destructive" aria-label={label ?? (onEndTest?"Encerrar teste":"Sair da partida")} title={label ?? (onEndTest?"Encerrar teste":"Sair da partida")} onClick={()=>{onOpen?.();setOpen(true);}}>{label ?? <LogOut className="size-4" aria-hidden="true"/>}</Button><Dialog open={open} onOpenChange={v=>{if(!busy)setOpen(v);}}><DialogContent><DialogTitle>{onEndTest?"Encerrar partida de teste?":"Sair da partida?"}</DialogTitle><DialogDescription className="mt-3 text-sm text-muted">{match.development?"Abandonar sozinho entrega sua vaga a um bot e a partida continua para os demais. Cancelar partida encerra o teste inteiro. Não há Croins envolvidos.":(match.entryAmount > 0 ? "Abandonar sozinho entrega sua vaga a um bot e você perde sua entrada. " : "Abandonar sozinho entrega sua vaga a um bot. ") + cancellationRules}</DialogDescription><div className="mt-6 flex flex-wrap justify-end gap-2"><DialogClose asChild><Button variant="secondary" disabled={busy}>Continuar</Button></DialogClose>{onLeave && <Button variant="secondary" disabled={busy} onClick={onLeave}>Voltar ao lobby</Button>}{onIndividual && <>{!match.development && <Button variant="secondary" disabled={busy || !!match.cancellation} onClick={()=>void act(()=>proposeCancellation(match))}>Propor abandono coletivo</Button>}<Button variant="destructive" disabled={busy} loading={busy} onClick={()=>void act(onIndividual)}>Abandonar sozinho</Button></>}{onEndTest && <Button variant="destructive" disabled={busy} loading={busy} onClick={()=>void act(onEndTest)}>Cancelar partida</Button>}</div></DialogContent></Dialog></>;
+export function MatchExitControl({
+  match, onIndividual, onEndTest, onOpen, onLeave, label, canPropose = !match.development && !!onIndividual,
+}: {
+  match: CancellationMatch;
+  onIndividual?: () => Promise<void>;
+  onEndTest?: () => Promise<void>;
+  onOpen?: () => void;
+  onLeave?: () => void;
+  label?: string;
+  canPropose?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const buttonLabel = label ?? (onEndTest ? "Encerrar teste" : "Sair da partida");
+  const descriptions = [
+    onIndividual && (match.development ? "Abandonar sozinho entrega sua vaga a um bot e a partida continua para os demais."
+      : match.entryAmount > 0 ? "Abandonar sozinho entrega sua vaga a um bot e você perde sua entrada."
+        : "Abandonar sozinho entrega sua vaga a um bot."),
+    canPropose && cancellationRules,
+    onEndTest && "Cancelar partida encerra o teste inteiro. Não há Croins envolvidos.",
+    onLeave && "Voltar ao lobby mantém sua vaga na partida.",
+  ];
+
+  async function act(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await action();
+      setOpen(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível sair da partida.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>
+    <DialogTrigger asChild>
+      <Button size={label ? "default" : "icon"} variant="destructive" aria-label={buttonLabel} title={buttonLabel} onClick={onOpen}>
+        {label ?? <LogOut className="size-4" aria-hidden="true" />}
+      </Button>
+    </DialogTrigger>
+    <DialogContent>
+      <DialogTitle>{onEndTest ? "Encerrar partida de teste?" : "Sair da partida?"}</DialogTitle>
+      <DialogDescription className="mt-3 text-sm text-muted">{descriptions.filter(Boolean).join(" ")}</DialogDescription>
+      <div className="mt-6 flex flex-wrap justify-end gap-2">
+        <DialogClose asChild><Button variant="secondary" disabled={busy}>Continuar</Button></DialogClose>
+        {onLeave && <DialogClose asChild><Button variant="secondary" disabled={busy} onClick={onLeave}>Voltar ao lobby</Button></DialogClose>}
+        {canPropose && <Button variant="secondary" disabled={busy || !!match.cancellation}
+          onClick={() => void act(() => proposeCancellation(match))}>Propor abandono coletivo</Button>}
+        {onIndividual && <Button variant="destructive" disabled={busy} loading={busy}
+          onClick={() => void act(onIndividual)}>Abandonar sozinho</Button>}
+        {onEndTest && <Button variant="destructive" disabled={busy} loading={busy}
+          onClick={() => void act(onEndTest)}>Cancelar partida</Button>}
+      </div>
+    </DialogContent>
+  </Dialog>;
 }

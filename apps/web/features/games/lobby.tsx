@@ -1218,7 +1218,7 @@ export function LobbyScreen({
                         label="Cancelar"
                         match={lobby}
                         onIndividual={
-                          active && !lobby.onlyBots
+                          active && !lobby.onlyBots && definition.bots !== false
                             ? async () => {
                                 await managementRequest(
                                   `/matches/${lobby.code}/abandon`,
