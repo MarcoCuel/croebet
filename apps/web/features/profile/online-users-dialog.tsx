@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { useOnlineUsers } from "./online-users-provider";
 import { ProfileAvatar, ProfileLink } from "./profile-link";
+import { Badge } from "@/components/ui/badge";
 
 export function OnlineUsersDialog({ count, loading = false, onNavigate, trigger }: {
   count: number | null; loading?: boolean; onNavigate?: () => void; trigger?: ReactElement;
@@ -63,7 +64,10 @@ function OnlineUsersList({ count, close }: { count: number | null; close: () => 
   const results = items?.filter(user => user.username.toLowerCase().includes(search) || user.displayName.toLocaleLowerCase("pt-BR").includes(search));
   const onlineCount = items?.length ?? count;
   return <>
-    <DialogTitle className="mb-4">{onlineCount === null ? "Usuários online" : `Usuários online (${onlineCount})`}</DialogTitle>
+    <DialogTitle className="mb-4 flex items-center gap-2">
+      Usuários online
+      {onlineCount !== null && <Badge variant="secondary" size="sm">{onlineCount}</Badge>}
+    </DialogTitle>
     <SearchInput aria-label="Buscar usuários online" placeholder="Buscar por nome de usuário" value={query} onChange={event => setQuery(event.target.value)} />
     {results?.length ? <ul className="mt-3 min-h-0 divide-y divide-contrast/6 overflow-y-auto overscroll-contain" data-lenis-prevent>
       {results.map(user => {
