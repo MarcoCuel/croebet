@@ -249,7 +249,7 @@ test("Coup: comprovar ou trocar uma carta limpa as pistas antigas sobre a mão",
   assert.deepEqual(swapped.botHistory, [otherPlayer]);
 });
 
-test("Coup: Assassinar custa três moedas e desafiar por engano pode custar duas influências", () => {
+test("Coup: provar o Assassino revela automaticamente as duas influências do alvo que desafiou", () => {
   const driver = gameDriver("coup");
   let s = setup("coup");
   s.hands = [
@@ -273,35 +273,57 @@ test("Coup: Assassinar custa três moedas e desafiar por engano pode custar duas
   assert.deepEqual(s.hands[0], ["Assassino", "Duque"]);
   assert.equal(s.cardEvents.length, 0);
   assert.equal(driver.automatic(driver.replace(s, 0)).key, "prove:0");
-  s = act(s, "coup", "prove:0");
-  assert.equal(s.log.at(-1), "Pessoa 0 venceu o desafio de Pessoa 1 e trocou a carta que mostrou: Assassino.");
-  const proof = [{ kind: "proof", seat: 0, role: "Assassino" }];
-  assert.deepEqual(driver.project(s).coup.cardEvents, proof);
-  assert.equal(driver.project(s).coup.proofSlot, undefined);
-  assert.equal(driver.projectFor(s, 1).coup.proofSlot, undefined);
-  assert.equal(driver.projectFor(s, 0).coup.proofSlot, 0);
-  assert.deepEqual([...s.deck, ...s.hands.flat()].sort(), influences);
-  assert.equal(s.hands[0].length, 2);
-  assert.equal(s.hands[0][1], "Duque");
-  s = act(s, "coup", "card:1");
-  const court = driver.project(s).coup;
-  assert.deepEqual(court.cardEvents, [{ kind: "loss", seat: 1 }]);
+  const finished = act(s, "coup", "prove:0");
+  const court = driver.project(finished).coup;
+  assert.deepEqual(court.cardEvents, [{ kind: "proof", seat: 0, role: "Assassino" }, { kind: "loss", seat: 1, count: 2 }]);
+  assert.equal(court.proofSlot, undefined);
+  assert.equal(driver.projectFor(finished, 1).coup.proofSlot, undefined);
+  assert.equal(driver.projectFor(finished, 0).coup.proofSlot, 0);
+  assert.deepEqual([...finished.deck, ...finished.hands.flat(), ...finished.shown.flat()].sort(), influences);
+  assert.equal(finished.hands[0].length, 2);
+  assert.equal(finished.hands[0][1], "Duque");
   assert.deepEqual(court.ownHand, []);
-  assert.deepEqual(court.pending, { action: "Assassinar", actor: 0, target: 1, role: "Assassino" });
+  assert.equal(court.pending, undefined);
   assert.deepEqual(court.lastPlay.reactions, [{ seat: 1, kind: "challenge" }]);
-  assert.equal(court.deckCount, s.deck.length);
-  assert.deepEqual(court.seats[1], { coins: 2, hiddenCount: 1, revealed: ["Condessa"] });
-  assert.deepEqual(driver.projectFor(s, 0).coup, { ...court, ownHand: s.hands[0] });
-  assert.deepEqual(driver.projectFor(s, 1).coup, { ...court, ownHand: ["Capitão"] });
-  s = act(s, "coup", "pass");
-  s = automaticCoup(s, "card:0");
-  assert.deepEqual(s.winners, [0]);
-  assert.deepEqual(s.log.slice(-3), [
+  assert.deepEqual(court.seats[1], { coins: 0, hiddenCount: 0, revealed: ["Capitão", "Condessa"] });
+  assert.deepEqual(finished.winners, [0]);
+  assert.deepEqual(finished.eliminations, [1]);
+  assert.deepEqual(finished.log.slice(-5), [
+    "Pessoa 0 venceu o desafio de Pessoa 1 e trocou a carta que mostrou: Assassino.",
     "Pessoa 1 perdeu uma influência: Capitão.",
+    "Pessoa 1 perdeu uma influência: Condessa.",
     "Pessoa 1 ficou sem influência e saiu da disputa.",
     "Pessoa 0 venceu a partida.",
   ]);
-  assert.equal(s.coins[0], 0);
+  assert.equal(finished.coins[0], 0);
+  assert.equal(driver.automatic(finished), null);
+
+  // Uma partida salva entre a comprovação e a perda também resolve as duas juntas.
+  const savedLoss = { ...s, phase: "loss", turn: 1, after: "block", challenge: undefined };
+  const resumed = automaticCoup(savedLoss, "lose-both");
+  assert.deepEqual(resumed.shown[1], finished.shown[1]);
+  assert.deepEqual(resumed.winners, [0]);
+});
+
+test("Coup: blefe de Condessa desafiado revela as duas influências e passa a vez", () => {
+  const driver = gameDriver("coup");
+  const initial = setup("coup", 3);
+  initial.hands[1] = ["Capitão", "Duque"];
+  initial.coins[0] = 4;
+  let s = act(initial, "coup", "kill:1");
+  s = act(s, "coup", "block:Condessa", 1);
+  s = act(s, "coup", "pass", 2);
+  s = act(s, "coup", "challenge", 0);
+  assert.equal(s.phase, "answer-challenge");
+  assert.deepEqual(driver.project(s).coup.seats[1], { coins: 2, hiddenCount: 2, revealed: [] });
+  const resolved = automaticCoup(s, "lose-both");
+  assert.deepEqual(driver.project(resolved).coup.cardEvents, [{ kind: "loss", seat: 1, count: 2 }]);
+  assert.deepEqual(resolved.shown[1], ["Capitão", "Duque"]);
+  assert.equal(resolved.players[1].active, false);
+  assert.deepEqual(resolved.eliminations, [1]);
+  assert.deepEqual(resolved.coins, [1, 0, 2]);
+  assert.equal(resolved.phase, "action");
+  assert.equal(resolved.turn, 2);
 });
 test("Coup: a última influência responde ao desafio com prova ou perda automática", () => {
   const initial = setup("coup");

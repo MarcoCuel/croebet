@@ -2622,6 +2622,7 @@ for (const moduleId of socialIds) {
         expect(second!.x).toBeGreaterThan(first!.x);
         expect(second!.x).toBeLessThan(first!.x + first!.width);
       }
+      await expect(bar.getByRole("button", { name: "Eu perco Condessa" })).toBeEnabled();
       await ownHand.getByRole("button", { name: "Condessa", exact: true }).click();
       await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "social-choice", game: "coup", seat, key: "card:0" });
       move(0, "card:0");
@@ -2903,6 +2904,8 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   await expect.poll(() => gameCommands[4]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "prove:0" });
   await bar.getByRole("button", { name: "Eu perco Duque" }).click();
   await expect.poll(() => gameCommands[5]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "card:1" });
+  await hand.getByRole("button", { name: "Duque", exact: true }).click();
+  await expect.poll(() => gameCommands[6]).toEqual({ type: "social-choice", game: gameId, seat: 0, key: "card:1" });
 
   state = driver.parse({ ...state as object, hands: [["Capitão"], ["Condessa", "Assassino"], ["Embaixador", "Duque"]],
     shown: [["Duque"], [], []] });
@@ -2913,7 +2916,7 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   await hand.getByRole("img", { name: "Capitão", exact: true }).click();
   await page.keyboard.press("p");
   await page.keyboard.press("1");
-  expect(gameCommands).toHaveLength(6);
+  expect(gameCommands).toHaveLength(7);
 
   state = driver.apply(state, driver.automatic(state)!);
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 7, state: driver.projectFor(state, 0) });
@@ -2938,7 +2941,7 @@ test("Coup: escolhe entre alvos válidos e decide como responder ao desafio", as
   await expect(hand.getByRole("img", { name: "Capitão · Influência perdida" })).toBeVisible();
   await expect(bar.getByRole("status")).toHaveText("Vez de Caio");
   await expect(bar.getByRole("status").locator('[data-slot="avatar-image"]')).toHaveAttribute("src", "/avatar-fixture.svg");
-  expect(gameCommands).toHaveLength(6);
+  expect(gameCommands).toHaveLength(7);
 
   state = driver.parse({ ...driver.create({ setup, options }, "Ana") as object,
     hands: [["Capitão", "Duque"], ["Condessa", "Assassino"], ["Embaixador", "Duque"]] });

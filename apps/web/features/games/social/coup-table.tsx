@@ -354,7 +354,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   }
   const answeringChallenge = state.phase === "answer-challenge";
   const responses = state.phase === "action" ? []
-    : answeringChallenge ? choices
+    : answeringChallenge || state.phase === "loss" ? choices
     : choices.filter(choice => !choice.key.startsWith("card:"));
   const pending = court.pending;
   const visiblePlay = pending
@@ -454,7 +454,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   const hand = ownSeat !== undefined && ownPlayer ? (
     <CoupSeat local state={state} participants={participants} seat={ownSeat} coins={ownPlayer.coins} playing={playing} play={visiblePlay}>
       {court.ownHand.map((role, index) => {
-        const choice = answeringChallenge ? undefined : choices.find(option => option.key === `card:${index}`);
+        const choice = choices.find(option => option.key === `card:${index}`);
         if (choice) {
           const key = shortcut(choice.key);
           return (

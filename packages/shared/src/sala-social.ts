@@ -61,7 +61,7 @@ const coupPlaySchema = z.object({
 });
 export const coupCardEventSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("proof"), seat, role: z.string() }),
-  z.object({ kind: z.literal("loss"), seat }),
+  z.object({ kind: z.literal("loss"), seat, count: z.literal(2).optional() }),
   z.object({ kind: z.literal("draw"), seat }),
   z.object({ kind: z.literal("return"), seat }),
 ]);

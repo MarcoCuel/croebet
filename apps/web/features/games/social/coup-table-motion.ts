@@ -48,33 +48,36 @@ export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, cour
       const local = ownSeat === event.seat;
       switch (event.kind) {
         case "loss": {
-          const revealed = hand.querySelector<HTMLElement>("[data-coup-revealed]:last-child");
-          const marker = revealed?.querySelector("[data-coup-loss-marker]");
-          if (!revealed || !marker) break;
-          const face = cardFace(revealed);
-          const remaining = hidden.length === 1 && court.seats[event.seat].revealed.length === 1 ? hidden[0]
-            : hidden.length === 0 ? hand.querySelector<HTMLElement>("[data-coup-revealed]:first-child") : null;
-          if (remaining && remaining !== revealed) {
-            const distance = revealed.offsetLeft - remaining.offsetLeft;
-            const overlap = Number(getComputedStyle(hand).getPropertyValue("--coup-card-overlap"));
-            const offset = overlap * parseFloat(getComputedStyle(document.documentElement).fontSize) / 2;
-            const [first, second] = previous.ownHand;
-            const lostFirst = local && first !== second && second === court.ownHand[0];
-            const start = !hidden.length ? distance : lostFirst ? distance - offset : offset;
-            travelCard(timeline, remaining, { x: start }, { x: 0 }, at, 0.43);
-            travelCard(timeline, revealed, { x: -start }, { x: 0 }, at, 0.43);
-            timeline.set(remaining, { clearProps: "transform" }, at + 0.43);
-          }
-          timeline.set(marker, { opacity: 0, scale: 0.85 }, at)
-            .to(revealed, { y: -10, duration: 0.21, ease: "power2.out" }, at)
-            .to(revealed, { y: 0, duration: 0.27 }, at + 0.27)
-            .set(revealed, { clearProps: "transform" }, at + 0.54)
-            .to(marker, { opacity: 1, scale: 1, duration: 0.2, ease: "power2.out" }, at + 0.49)
-            .set(marker, { clearProps: "opacity,transform" }, at + 0.69);
-          if (face && (!local || previous.ownHand.length === 0)) {
-            timeline.set(face, { rotationY: 180 }, at);
-            flipCard(timeline, face, 180, 0, at + 0.13, 0.34);
-            timeline.set(face, { clearProps: "transform" }, at + 0.47);
+          const revealedCards = Array.from(hand.querySelectorAll<HTMLElement>("[data-coup-revealed]"));
+          const count = event.count ?? 1;
+          const remaining = hidden.length === 1 && revealedCards.length === 1 ? hidden[0]
+            : hidden.length === 0 && revealedCards.length > 1 ? revealedCards[0] : null;
+          for (const revealed of revealedCards.slice(-count)) {
+            const marker = revealed.querySelector("[data-coup-loss-marker]");
+            if (!marker) continue;
+            const face = cardFace(revealed);
+            if (count === 1 && remaining && remaining !== revealed) {
+              const distance = revealed.offsetLeft - remaining.offsetLeft;
+              const overlap = Number(getComputedStyle(hand).getPropertyValue("--coup-card-overlap"));
+              const offset = overlap * parseFloat(getComputedStyle(document.documentElement).fontSize) / 2;
+              const [first, second] = previous.ownHand;
+              const lostFirst = local && first !== second && second === court.ownHand[0];
+              const start = !hidden.length ? distance : lostFirst ? distance - offset : offset;
+              travelCard(timeline, remaining, { x: start }, { x: 0 }, at, 0.43);
+              travelCard(timeline, revealed, { x: -start }, { x: 0 }, at, 0.43);
+              timeline.set(remaining, { clearProps: "transform" }, at + 0.43);
+            }
+            timeline.set(marker, { opacity: 0, scale: 0.85 }, 0)
+              .to(revealed, { y: -10, duration: 0.21, ease: "power2.out" }, at)
+              .to(revealed, { y: 0, duration: 0.27 }, at + 0.27)
+              .set(revealed, { clearProps: "transform" }, at + 0.54)
+              .to(marker, { opacity: 1, scale: 1, duration: 0.2, ease: "power2.out" }, at + 0.49)
+              .set(marker, { clearProps: "opacity,transform" }, at + 0.69);
+            if (face && (!local || previous.ownHand.length === 0)) {
+              timeline.set(face, { rotationY: 180 }, 0);
+              flipCard(timeline, face, 180, 0, at + 0.13, 0.34);
+              timeline.set(face, { clearProps: "transform" }, at + 0.47);
+            }
           }
           break;
         }

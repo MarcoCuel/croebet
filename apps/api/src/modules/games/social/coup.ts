@@ -144,6 +144,42 @@ function classify(s: S) {
     if (player.placement === undefined && !s.winners.includes(seat)) player.placement = place++;
   }
 }
+function hasTwoTargetInfluences(s: S, seat: number) {
+  return s.action === "kill" && s.target === seat && s.hands[seat].length === 2;
+}
+function forcedDoubleLoss(s: S, seat: number) {
+  if (s.turn !== seat || !hasTwoTargetInfluences(s, seat)) return false;
+  if (s.phase === "loss") return s.after === "block" || s.after === "resolve";
+  return s.phase === "answer-challenge" && s.challenge?.counter === true
+    && s.blockRole === "Condessa" && !s.hands[seat].includes(s.blockRole);
+}
+function revealLoss(s: S, seat: number, slot: number | "both", after: S["after"]) {
+  s.turn = seat;
+  s.after = after;
+  const roles = slot === "both" ? s.hands[seat].splice(0) : s.hands[seat].splice(slot, 1);
+  s.shown[seat].push(...roles);
+  (s.cardEvents ??= []).push({ kind: "loss", seat, ...(slot === "both" && { count: 2 }) });
+  for (const role of roles) log(s, `${s.players[seat].name} perdeu uma influência: ${role}.`);
+  if (!s.hands[seat].length) {
+    // A confirmed theft takes its coins before the eliminated target returns the rest.
+    if (s.action === "steal" && s.target === seat && (after === "block" || after === "resolve")) steal(s);
+    s.players[seat].active = false;
+    s.coins[seat] = 0;
+    if (!s.eliminations.includes(seat)) s.eliminations.push(seat);
+    log(s, `${s.players[seat].name} ficou sem influência e saiu da disputa.`);
+  }
+  if (after === "blocked") logBlockHeld(s);
+  const alive = s.players.flatMap((p, j) => (p.active ? [j] : []));
+  if (alive.length === 1) {
+    s.players[alive[0]].score = 1;
+    finish(s, alive, `${s.players[alive[0]].name} venceu a partida.`);
+    classify(s);
+    return;
+  }
+  if (after === "block") offerBlock(s);
+  else if (after === "resolve") resolve(s);
+  else end(s);
+}
 function blocks(s: S) {
   return s.action === "aid"
     ? ["Duque"]
@@ -424,6 +460,7 @@ export const coup: Rules<S> = {
       const scope = reactionScope(s);
       return reactionChoices(s, i).map(option => ({ ...option, key: `${option.key}@${scope}` }));
     }
+    if (forcedDoubleLoss(s, i)) return [];
     const options = turnChoices(s, i);
     return options.length === 1 && !duplicateProof(s, i) ? [] : options;
   },
@@ -467,7 +504,8 @@ export const coup: Rules<S> = {
         s.cardEvents.push({ kind: "proof", seat: i, role });
         s.proofSlot = slot;
         log(s, `${s.players[i].name} venceu o desafio de ${s.players[challenger].name} e trocou a carta que mostrou: ${role}.`);
-        lose(s, challenger, counter ? "blocked" : "block");
+        if (!counter && hasTwoTargetInfluences(s, challenger)) revealLoss(s, challenger, "both", "end");
+        else lose(s, challenger, counter ? "blocked" : "block");
         return;
       }
       rememberBotEvent(s, i, counter ? s.blockRole : claim[s.action], "concession");
@@ -476,33 +514,11 @@ export const coup: Rules<S> = {
         s.coins[i] += 3;
         log(s, `${s.players[i].name} recuperou as 3 moedas do assassinato.`);
       }
+      if (k === "lose-both") return revealLoss(s, i, "both", "end");
       lose(s, i, counter ? "resolve" : "end");
     }
     if (s.phase === "loss") {
-      const [role] = s.hands[i].splice(Number(arg), 1);
-      s.shown[i].push(role);
-      s.cardEvents.push({ kind: "loss", seat: i });
-      log(s, `${s.players[i].name} perdeu uma influência: ${role}.`);
-      if (!s.hands[i].length) {
-        // A confirmed theft takes its coins before the eliminated target returns the rest.
-        if (s.action === "steal" && s.target === i && (s.after === "block" || s.after === "resolve")) steal(s);
-        s.players[i].active = false;
-        s.coins[i] = 0;
-        if (!s.eliminations.includes(i)) s.eliminations.push(i);
-        log(s, `${s.players[i].name} ficou sem influência e saiu da disputa.`);
-      }
-      if (s.after === "blocked") logBlockHeld(s);
-      const alive = s.players.flatMap((p, j) => (p.active ? [j] : []));
-      if (alive.length === 1) {
-        s.players[alive[0]].score = 1;
-        finish(s, alive, `${s.players[alive[0]].name} venceu a partida.`);
-        classify(s);
-        return;
-      }
-      if (s.after === "block") offerBlock(s);
-      else if (s.after === "resolve") resolve(s);
-      else end(s);
-      return;
+      return k === "lose-both" ? revealLoss(s, i, "both", "end") : revealLoss(s, i, Number(arg), s.after);
     }
     if (s.phase === "exchange") {
       const slot = Number(arg);
@@ -539,6 +555,7 @@ export const coup: Rules<S> = {
       if (expired(s)) return "timeout";
       return;
     }
+    if (forcedDoubleLoss(s, s.turn)) return "lose-both";
     const options = turnChoices(s, s.turn);
     if (options.length === 1 && !duplicateProof(s, s.turn)) return options[0].key;
   },
