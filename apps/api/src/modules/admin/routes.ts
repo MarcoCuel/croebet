@@ -21,7 +21,7 @@ import { readGameHistory, readMatchReplay, setMatchValidity } from "./match-hist
 import { catalogMarketWriteSchema, catalogMarketDeleteSchema } from "@croebet/shared";
 import { readMarkets, readMarket, saveMarket, deleteMarket } from "../markets/service.ts";
 import { gameDeleteSchema, gameCreateSchema, gameSlugSchema, gameWriteSchema, playtestInterestSchema } from "@croebet/shared";
-import { deleteGame, createGame, readGame, readGames, saveGame, gamePlaytestInterest } from "../games/service.ts";
+import { deleteGame, createGame, readGame, readGames, restoreGame, saveGame, gamePlaytestInterest, GameCreateConflict } from "../games/service.ts";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
@@ -53,6 +53,7 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
     if (request.method !== "GET" && !rateLimitChecked && !await limit(`management:${actor.id}`, 120)) return reply.code(429).send({ error: { code: "RATE_LIMIT", message: "Muitas tentativas. Tente novamente mais tarde." } });
     try { return await action(actor, tokenHash(request.cookies[sessionName]!)); }
     catch (error) {
+      if (error instanceof GameCreateConflict) return reply.code(error.status).send({ error: { code: error.code, message: error.message, details: error.game } });
       if (error instanceof ManagementError) return reply.code(error.status).send({ error: { code: error.code, message: error.message } });
       if (error instanceof z.ZodError) return reply.code(400).send({ error: { code: "INVALID_INPUT", message: error.issues[0].message } });
       if (error instanceof WalletError) return reply.code(409).send({ error: { code: error.code, message: error.code === "INSUFFICIENT_FUNDS" ? "Saldo insuficiente para a retirada." : "Não foi possível movimentar a carteira. Confira os valores." } });
@@ -211,6 +212,7 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
     return setMatchValidity(pool, actor.id, hash, id(request), matchId, validForStats);
   }));
   app.post("/api/v1/admin/games", (request, reply) => run(request, reply, true, async (actor, hash) => createGame(pool, actor.id, hash, gameCreateSchema.parse(request.body))));
+  app.post("/api/v1/admin/games/:id/restore", (request, reply) => run(request, reply, true, (actor, hash) => restoreGame(pool, actor.id, hash, id(request), gameDeleteSchema.parse(request.body))));
   app.delete("/api/v1/admin/games/:id", (request, reply) => run(request, reply, true, async (actor, hash) => deleteGame(pool, actor.id, hash, id(request), gameDeleteSchema.parse(request.body))));
   app.patch("/api/v1/admin/games/:id", (request, reply) => run(request, reply, true, async (actor, hash) => saveGame(pool, actor.id, hash, id(request), gameWriteSchema.parse(request.body))));
   app.get("/api/v1/admin/markets", (request, reply) => run(request, reply, true, async () => readMarkets(pool)));

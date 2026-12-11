@@ -1,3 +1,12 @@
+export class ManagementRequestError extends Error {
+  readonly code?: string;
+  readonly details?: unknown;
+  constructor(message: string, code?: string, details?: unknown) {
+    super(message);
+    this.code = code;
+    this.details = details;
+  }
+}
 
 export async function managementRequest<T>(path: string, schema: { parse: (value: unknown) => T }, method = "GET", body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
@@ -10,7 +19,7 @@ export async function managementRequest<T>(path: string, schema: { parse: (value
   const response = await fetch(`/api/v1${path}`, { method, headers, credentials: "same-origin", cache: "no-store", body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body) });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    throw new Error(error?.error?.message ?? "Não foi possível concluir a operação.");
+    throw new ManagementRequestError(error?.error?.message ?? "Não foi possível concluir a operação.", error?.error?.code, error?.error?.details);
   }
   return schema.parse(await response.json());
 }

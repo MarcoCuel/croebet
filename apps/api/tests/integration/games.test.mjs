@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createDatabase } from '../../dist/db/client.js';
-import { deleteGame, createGame, readGames, readGame, saveGame, gamePlaytestInterest } from '../../dist/modules/games/service.js';
+import { deleteGame, createGame, readGames, readGame, restoreGame, saveGame, gamePlaytestInterest } from '../../dist/modules/games/service.js';
 import { readAudit } from '../../dist/modules/admin/service.js';
 import { gameCreateSchema } from '@croebet/shared';
 
@@ -33,6 +33,12 @@ test('PostgreSQL: cadastro de jogo preserva catálogo, valida unicidade, permiss
   }
   const admin = await account('admin'), user = await account('user');
   const original = await readGame(pool, 'flip7', false);
+  const codenames = (await readGames(pool,true)).items.find(game => game.moduleId === 'codenames');
+  assert.ok(codenames);
+  await assert.rejects(createGame(pool,admin.id,admin.hash,gameCreateSchema.parse({
+    slug:'codenames',name:'Codenames duplicado',enabled:false,imageUrl:null,
+  })), {code:'GAME_ALREADY_EXISTS',game:{id:codenames.id,version:codenames.version,deleted:false}});
+  assert.deepEqual(await readGame(pool,codenames.id,true),codenames);
   const input = gameCreateSchema.parse({slug:`teste-${randomUUID()}`,name:'Novo jogo',description:'Em desenvolvimento.',enabled:true,imageUrl:null});
   await assert.rejects(createGame(pool,user.id,user.hash,input), {code:'NOT_FOUND'});
   await assert.rejects(createGame(pool,admin.id,'revoked',input), {code:'NOT_FOUND'});
@@ -49,7 +55,7 @@ test('PostgreSQL: cadastro de jogo preserva catálogo, valida unicidade, permiss
   assert.deepEqual(await gamePlaytestInterest(pool,game.id,user.id,false),{interested:false});
   assert.equal((await readGame(pool,game.id,true)).playtestInterestCount,1);
   await assert.rejects(gamePlaytestInterest(pool,original.id,user.id,true),{code:'PLAYTEST_UNAVAILABLE'});
-  await assert.rejects(createGame(pool,admin.id,admin.hash,input), {code:'23505'});
+  await assert.rejects(createGame(pool,admin.id,admin.hash,input), {code:'GAME_ALREADY_EXISTS',game:{id:game.id,version:game.version,deleted:false}});
   const audit = await readAudit(pool,game.id);
   assert.equal(audit.items.length,1);
   assert.equal(audit.items[0].action,'game.created');
@@ -79,6 +85,18 @@ test('PostgreSQL: cadastro de jogo preserva catálogo, valida unicidade, permiss
   assert.equal((await readGames(pool,true)).items.some(item=>item.id===game.id),false);
   assert.equal((await pool.query('select deleted_at is not null as deleted from games where id=$1',[game.id])).rows[0].deleted,true);
   assert.equal((await readAudit(pool,game.id)).items[0].action,'game.deleted');
+  const deletedVersion = renamed.version + 1;
+  await assert.rejects(createGame(pool,admin.id,admin.hash,{...input,slug:renamed.slug}), {
+    code:'GAME_ALREADY_EXISTS',game:{id:game.id,version:deletedVersion,deleted:true},
+  });
+  await assert.rejects(restoreGame(pool,user.id,user.hash,game.id,{version:deletedVersion}),{code:'NOT_FOUND'});
+  await assert.rejects(restoreGame(pool,admin.id,admin.hash,game.id,{version:renamed.version}),{code:'VERSION_CONFLICT'});
+  const restored = await restoreGame(pool,admin.id,admin.hash,game.id,{version:deletedVersion});
+  assert.deepEqual(restored,{...renamed,enabled:false,version:deletedVersion+1});
+  assert.equal((await readGames(pool,true)).items.some(item=>item.id===game.id),true);
+  assert.deepEqual((await pool.query('select * from game_matches where id=$1',[matchId])).rows[0],preserved);
+  assert.equal((await readAudit(pool,game.id)).items[0].action,'game.restored');
+  await assert.rejects(restoreGame(pool,admin.id,admin.hash,game.id,{version:deletedVersion}),{code:'VERSION_CONFLICT'});
 });
 
 test('PostgreSQL: duração do hero prioriza oficiais, testes e fallback sem duplicar partidas', async t => {

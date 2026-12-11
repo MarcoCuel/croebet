@@ -446,6 +446,40 @@ test("capa de jogo reutiliza imagem e permite remover a seleção", async ({ pag
   expect(savedGame?.imageUrl).toBe(item.url);
 });
 
+for (const deleted of [false, true]) {
+  test(deleted ? "permite restaurar um cadastro de jogo excluído" : "abre o cadastro existente do Codenames", async ({ page }) => {
+    const existing = { id: item.id, version: 4, deleted };
+    await page.route("**/api/v1/admin/games", async route => {
+      expect(route.request().method()).toBe("POST");
+      expect(route.request().postDataJSON().slug).toBe("codenames");
+      await route.fulfill({ status: 409, json: { error: {
+        code: "GAME_ALREADY_EXISTS", message: "Já existe um cadastro para este jogo.", details: existing,
+      } } });
+    });
+    const record = { slug: "codenames", name: "Codenames", enabled: !deleted, imageUrl: null };
+    if (deleted) {
+      await page.route(`**/api/v1/admin/games/${item.id}/restore`, async route => {
+        expect(route.request().method()).toBe("POST");
+        expect(route.request().postDataJSON()).toEqual({ version: existing.version });
+        savedGame = record;
+        await route.fulfill({ json: { ...record, id: item.id, version: existing.version + 1 } });
+      });
+    } else { savedGame = record; }
+    await page.goto("/admin/jogos/novo");
+    await page.getByLabel("Nome do jogo", { exact: true }).fill("Codenames");
+    await page.getByRole("button", { name: "Criar jogo", exact: true }).click();
+    if (deleted) {
+      await expect(page.getByRole("alert").filter({ hasText: "será restaurado como inativo" })).toBeVisible();
+      await page.getByRole("button", { name: "Restaurar cadastro" }).click();
+    } else {
+      await page.getByRole("link", { name: "Abrir cadastro" }).click();
+    }
+    await expect(page).toHaveURL(`/admin/jogos/${item.id}`);
+    await expect(page.getByLabel("Nome do jogo", { exact: true })).toHaveValue("Codenames");
+    if (deleted) await expect(page.getByRole("switch", { name: "Jogo ativo" })).not.toBeChecked();
+  });
+}
+
 test("mantém os detalhes acessíveis enquanto a grade do seletor rola", async ({ page }, testInfo) => {
   items = fullGallery;
   await page.goto("/admin/jogos/novo");

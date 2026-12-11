@@ -7,10 +7,11 @@ import { AdminGameHistory } from "./admin-game-history";
 import { SeoEditor } from "./seo-fields";
 import { normalizeSlug, seoFieldsSchema, type SpyfallLocationEditor } from "@croebet/shared";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { gameCreateSchema, gameSchema, gameWriteSchema, type GameRecord } from "@croebet/shared";
+import { gameCreateConflictSchema, gameCreateSchema, gameSchema, gameWriteSchema, type GameRecord } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -20,7 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { commandResultSchema } from "@croebet/shared";
-import { managementRequest } from "@/features/admin/management-api";
+import { ManagementRequestError, managementRequest } from "@/features/admin/management-api";
 
 export function AdminGameEditor({ game: initialGame, dixitDeck, spyfallLocations }: {
   game?: GameRecord;
@@ -35,11 +36,13 @@ export function AdminGameEditor({ game: initialGame, dixitDeck, spyfallLocations
   const [pending, setPending] = useState(false);
   const [autoSlug, setAutoSlug] = useState("");
   const [customSlug, setCustomSlug] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<{ id: string; version: number; deleted: boolean; message: string } | null>(null);
   return <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
     <div className="grid min-w-0 gap-4">
       <form id="game-editor" className="min-w-0" onSubmit={async event => {
         event.preventDefault();
         if (pending) return;
+        setConflict(null);
         const form = new FormData(event.currentTarget);
         const fields = { fallbackDurationMinutes: form.get("fallbackDurationMinutes") ? Number(form.get("fallbackDurationMinutes")) : null, seo, name: form.get("name"), description: form.get("description"), enabled: form.get("enabled") === "on", imageUrl: imageUrl || null };
         const parsed = game ? gameWriteSchema.safeParse({ ...fields, slug: customSlug ?? game.slug, version: game.version }) : gameCreateSchema.safeParse({ ...fields, slug: customSlug ?? normalizeSlug(String(form.get("name") ?? "")) });
@@ -57,12 +60,21 @@ export function AdminGameEditor({ game: initialGame, dixitDeck, spyfallLocations
           }
           toast.success(game ? "Jogo salvo." : "Jogo criado.");
           router.refresh();
-        } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível salvar o jogo."); }
+        } catch (error) {
+          if (error instanceof ManagementRequestError && error.code === "GAME_ALREADY_EXISTS") {
+            const existing = gameCreateConflictSchema.safeParse(error.details);
+            if (existing.success) {
+              setConflict({ ...existing.data, message: error.message });
+              return;
+            }
+          }
+          toast.error(error instanceof Error ? error.message : "Não foi possível salvar o jogo.");
+        }
         finally { setPending(false); }
       }}>
         <Card className="grid min-w-0 gap-4" inert={pending}>
           <h1 className="sr-only">{game ? "Editar jogo" : "Criar jogo"}</h1>
-          <Field>Nome do jogo<Input name="name" defaultValue={game?.name} required maxLength={100} onBlur={event => setAutoSlug(normalizeSlug(event.currentTarget.value))} /></Field>
+          <Field>Nome do jogo<Input name="name" defaultValue={game?.name} required maxLength={100} onChange={() => setConflict(null)} onBlur={event => setAutoSlug(normalizeSlug(event.currentTarget.value))} /></Field>
           <Field>Descrição<Textarea name="description" defaultValue={game?.description} maxLength={2000} rows={12} /></Field>
         </Card>
       </form>
@@ -75,9 +87,25 @@ export function AdminGameEditor({ game: initialGame, dixitDeck, spyfallLocations
     </div>
     <aside className="grid min-w-0 gap-4 xl:sticky xl:top-[var(--header-height)]" aria-label="Configurações do jogo">
       <Button type="submit" form="game-editor" loading={pending} disabled={pending}>{game ? "Salvar jogo" : "Criar jogo"}</Button>
+      {conflict && <Card className="grid gap-3">
+        <p role="alert" className="text-sm">{conflict.message}{conflict.deleted && " O cadastro será restaurado como inativo."}</p>
+        {conflict.deleted ? <Button variant="secondary" disabled={pending} onClick={async () => {
+          setPending(true);
+          try {
+            const restored = await managementRequest(`/admin/games/${conflict.id}/restore`, gameSchema, "POST", { version: conflict.version });
+            toast.success("Jogo restaurado.");
+            router.replace(`/admin/jogos/${restored.id}`);
+            router.refresh();
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Não foi possível restaurar o jogo.");
+          } finally { setPending(false); }
+        }}>Restaurar cadastro</Button> : <Button asChild variant="secondary">
+          <Link href={`/admin/jogos/${conflict.id}`}>Abrir cadastro</Link>
+        </Button>}
+      </Card>}
       <Card className="grid min-w-0 gap-4" inert={pending}>
         <Field className="flex items-center justify-between">Jogo ativo<Switch form="game-editor" name="enabled" defaultChecked={game?.enabled ?? true} /></Field>
-        <Field>Endereço do jogo<SlugInput form="game-editor" name="slug" value={customSlug ?? game?.slug ?? autoSlug} onValueChange={setCustomSlug} required={!!game || customSlug !== null} maxLength={100} placeholder="meu-jogo" /></Field>
+        <Field>Endereço do jogo<SlugInput form="game-editor" name="slug" value={customSlug ?? game?.slug ?? autoSlug} onValueChange={value => { setCustomSlug(value); setConflict(null); }} required={!!game || customSlug !== null} maxLength={100} placeholder="meu-jogo" /></Field>
         <Field>Duração padrão (minutos)<Input form="game-editor" name="fallbackDurationMinutes" type="number" min={1} max={10080} step={1} defaultValue={game?.fallbackDurationMinutes ?? ""} placeholder="Sem estimativa" /><span className="text-xs text-muted">Usada quando não há partidas concluídas com duração registrada, oficiais ou de teste.</span></Field>
         <div className="grid gap-2"><p className="text-sm font-semibold">Imagem de capa</p><ImagePicker value={imageUrl} onChange={setImageUrl} label="Imagem de capa" disabled={pending} /></div>
       </Card>

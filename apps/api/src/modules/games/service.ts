@@ -1,7 +1,7 @@
 import { validateMediaReferences } from "../media/service.ts";
 import type { Pool } from "pg";
 import type { z } from "zod";
-import { gameSchema, gamesSchema, type gameCreateSchema, type gameDeleteSchema, type gameWriteSchema } from "@croebet/shared";
+import { gameSchema, gamesSchema, type gameCreateConflictSchema, type gameCreateSchema, type gameDeleteSchema, type gameWriteSchema } from "@croebet/shared";
 import { getGameDefinition } from "@croebet/shared";
 import { randomUUID } from "node:crypto";
 import { adminTransaction, audit, ManagementError } from "../admin/service.ts";
@@ -72,15 +72,47 @@ export async function saveGame(pool: Pool, actorId: string, hash: string, id: st
   });
 }
 
+export class GameCreateConflict extends ManagementError {
+  readonly game: z.infer<typeof gameCreateConflictSchema>;
+  constructor(game: z.infer<typeof gameCreateConflictSchema>) {
+    super(409, "GAME_ALREADY_EXISTS", game.deleted
+      ? "Já existe um cadastro excluído para este jogo."
+      : "Este jogo já está cadastrado. Abra o cadastro existente para editar.");
+    this.game = game;
+  }
+}
+
 export async function createGame(pool: Pool, actorId: string, hash: string, input: z.infer<typeof gameCreateSchema>) {
   return adminTransaction(pool, actorId, hash, null, async client => {
+    const moduleId = getGameDefinition(input.slug) ? input.slug : randomUUID();
+    const { rows: [existing] } = await client.query<{ id: string; version: number; deleted: boolean }>(
+      "select id, version, deleted_at is not null as deleted from games where module_id=$1 or slug=$2 order by (module_id=$1) desc limit 1",
+      [moduleId, input.slug],
+    );
+    if (existing) throw new GameCreateConflict(existing);
     await validateMediaReferences(client, [input.imageUrl, input.seo?.image]);
     const result = await client.query(
       "insert into games (slug,name,description,enabled,image_url,seo,fallback_duration_minutes,module_id) values ($1,$2,$3,$4,$5,$6,$7,$8) returning *",
-      [input.slug, input.name, input.description, input.enabled, input.imageUrl, JSON.stringify(input.seo), input.fallbackDurationMinutes ?? null, getGameDefinition(input.slug) ? input.slug : randomUUID()],
+      [input.slug, input.name, input.description, input.enabled, input.imageUrl, JSON.stringify(input.seo), input.fallbackDurationMinutes ?? null, moduleId],
     );
     const game = project(result.rows[0]);
     await audit(client, actorId, game.id, "game.created", "Criação de jogo", { after: game });
+    return game;
+  });
+}
+
+export async function restoreGame(pool: Pool, actorId: string, hash: string, id: string, input: z.infer<typeof gameDeleteSchema>) {
+  return adminTransaction(pool, actorId, hash, null, async client => {
+    const { rows: [before] } = await client.query("select * from games where id=$1 for update", [id]);
+    if (!before) throw new ManagementError(404, "NOT_FOUND", "Jogo não encontrado.");
+    if (!before.deleted_at || before.version !== input.version) {
+      throw new ManagementError(409, "VERSION_CONFLICT", "O cadastro foi alterado. Confira a lista de jogos e tente novamente.");
+    }
+    const { rows: [restored] } = await client.query(
+      "update games set deleted_at=null, enabled=false, version=version+1 where id=$1 returning *", [id],
+    );
+    const game = project(restored);
+    await audit(client, actorId, id, "game.restored", "Restauração de jogo do catálogo", { after: game });
     return game;
   });
 }
