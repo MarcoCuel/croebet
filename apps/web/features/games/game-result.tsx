@@ -51,7 +51,7 @@ export function GameResult({ result, match }: { result: GameResultSummary; match
     <dl className={cn("grid grid-cols-2 divide-x divide-contrast/6 rounded-lg bg-contrast/6 py-3", !!match?.entryAmount && "grid-cols-3")}>
       <div className="grid content-start justify-items-center gap-1 px-2 text-center"><dt className="flex items-center gap-2 text-xs text-muted">Duração</dt><dd className="text-sm font-semibold tabular-nums">{resultDuration(match?.durationSeconds)}</dd></div>
       <div className="grid content-start justify-items-center gap-1 px-2 text-center"><dt className="flex items-center gap-2 text-xs text-muted">Rodadas</dt><dd className="text-sm font-semibold tabular-nums">{result.round}</dd></div>
-      {!!match?.entryAmount && <div className="grid content-start justify-items-center gap-1 px-2 text-center"><dt className="text-xs text-muted">Prêmio (Pote)</dt><dd className="flex items-center gap-2 text-sm font-semibold tabular-nums"><CroinIcon className="size-4 text-[0.625rem]" />{match.potTotal.toLocaleString("pt-BR")}</dd></div>}
+      {!!match?.entryAmount && <div className="grid content-start justify-items-center gap-1 px-2 text-center"><dt className="text-xs text-muted">Prêmio (Pote)</dt><dd className="flex items-center gap-2 text-sm font-semibold tabular-nums"><CroinIcon />{match.potTotal.toLocaleString("pt-BR")}</dd></div>}
     </dl>
     {match?.activeDurationSeconds != null && <p className="mt-2 text-center text-xs text-muted">Em reprodução: {resultDuration(match.activeDurationSeconds)} · pausas descontadas</p>}
     <h2 className="mt-5 mb-3 text-sm font-semibold">{result.standingsTitle ?? "Placar final"}</h2>
@@ -74,7 +74,7 @@ export function GameResult({ result, match }: { result: GameResultSummary; match
             {showScores && player.roundScore !== undefined && <span role="img"
               aria-label={`${player.roundScore} na última rodada`} title={`${player.roundScore} na última rodada`}
               className="flex items-center gap-1 text-xs text-muted tabular-nums"><History className="size-3.5" aria-hidden="true" />{player.roundScore}</span>}
-            {payout && <span className="flex items-center gap-1 text-xs text-muted tabular-nums"><CroinIcon className="size-3.5 text-[0.625rem]" />{payout.amount.toLocaleString("pt-BR")}{payout.house && " · Casa"}</span>}
+            {payout && <span className="flex items-center gap-1 text-xs text-muted tabular-nums"><CroinIcon size={14} />{payout.amount.toLocaleString("pt-BR")}{payout.house && " · Casa"}</span>}
           </span>
         </li>;
       })}

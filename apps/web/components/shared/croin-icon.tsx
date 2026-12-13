@@ -1,6 +1,15 @@
-import type { ComponentProps } from "react";
-import { cn } from "@/lib/utils";
+import Image from "next/image";
 
-export function CroinIcon({ className, ...props }: ComponentProps<"span">) {
-  return <span {...props} aria-hidden="true" className={cn("inline-grid size-6 shrink-0 place-items-center rounded-full bg-brand bg-(image:--background-image-primary-button) text-xs font-black text-white", className)}>C</span>;
+export function CroinIcon({ size = 16 }: { size?: number }) {
+  return (
+    <Image
+      src="/croin.png"
+      alt=""
+      aria-hidden="true"
+      width={size}
+      height={size}
+      unoptimized
+      className="inline-block shrink-0"
+    />
+  );
 }

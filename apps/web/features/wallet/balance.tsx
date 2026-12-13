@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import { gsap } from "gsap";
-import { CroinIcon } from "@/components/shared/croin-icon";
 import { formatBalance } from "@/features/wallet/wallet";
 import Image from "next/image";
 

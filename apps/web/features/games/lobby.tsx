@@ -138,7 +138,7 @@ function RoomCard({
             className="ml-auto flex shrink-0 items-center gap-2 text-sm font-medium text-muted tabular-nums"
             title={`Entrada: ${formatBalance.format(entryAmount)} Croins`}
           >
-            <span aria-hidden="true"><CroinIcon className="size-4 text-[0.5rem]" /></span>
+            <span aria-hidden="true"><CroinIcon /></span>
             <span className="sr-only">Entrada em Croins: </span>
             {formatBalance.format(entryAmount)}
           </span>
@@ -1316,7 +1316,7 @@ export function LobbyScreen({
                           >
                             Confirmar entrada
                             <span className="inline-flex items-center gap-1 tabular-nums">
-                              <span aria-hidden="true"><CroinIcon className="size-4 text-[0.5rem]" /></span>
+                              <span aria-hidden="true"><CroinIcon /></span>
                               {formatBalance.format(lobby.entryAmount)}
                               <span className="sr-only"> Croins</span>
                             </span>
