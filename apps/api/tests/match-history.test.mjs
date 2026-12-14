@@ -55,6 +55,7 @@ test("visitantes e usuários comuns não acessam histórico administrativo",asyn
   await app.register(managementRoutes,{pool:{query:()=>{throw Error("Não deve consultar histórico");}},sessionName:"session",current:async()=>actor,limit:async()=>true});
   for(const url of [`/api/v1/admin/games/${gameId}/matches`,`/api/v1/admin/games/${gameId}/matches/${id}`])assert.equal((await app.inject({url})).statusCode,404);
   assert.equal((await app.inject({method:"PATCH",url:`/api/v1/admin/games/${gameId}/matches/${id}/validity`,payload:{validForStats:false}})).statusCode,404);
+  assert.equal((await app.inject({method:"POST",url:`/api/v1/admin/games/${gameId}/matches/${id}/cancel`})).statusCode,404);
   await app.close();
  }
 });
@@ -118,6 +119,52 @@ test("histórico resolve avatares em lote e preserva identidade sem conta ou ima
  assert.equal(result.items[0].players[0].name,"Nome original");
  assert.equal(result.items[0].players[1].avatarUrl,null);
  assert.equal(historyItem(first).players[0].avatarUrl,null);
+});
+
+test("cancelamento administrativo exige sessão ativa e registra uma única auditoria", async () => {
+ const actor = { id: randomUUID(), role: "admin", status: "active" };
+ const token = "fixture-session";
+ const match = { code: "ABCDEF112233", status: "playing", development: false };
+ let activeSession = false;
+ const actions = [];
+ const pool = { connect: async () => ({
+   async query(sql, params) {
+     if (sql.startsWith("select id, role, status")) return { rows: [actor] };
+     if (sql.startsWith("select 1 from sessions")) {
+       assert.deepEqual(params, [actor.id, tokenHash(token)]);
+       return { rows: activeSession ? [{}] : [] };
+     }
+     if (sql.trim().startsWith("select code,status,development")) {
+       assert.deepEqual(params, [id, gameId]);
+       return { rows: [match] };
+     }
+     if (sql.startsWith("update game_matches")) {
+       actions.push("close");
+       match.status = "abandoned";
+     }
+     if (sql.startsWith("insert into admin_audit")) {
+       assert.deepEqual(params.slice(0, 3), [actor.id, id, "match.cancel"]);
+       actions.push("audit");
+     }
+     if (sql.startsWith("select 1 from admin_audit")) return { rows: actions.includes("audit") ? [{}] : [] };
+     return { rows: [] };
+   },
+   release() {},
+ }) };
+ const app = Fastify();
+ try {
+   await app.register(cookie);
+   await app.register(managementRoutes, { pool, sessionName: "session", current: async () => actor, limit: async () => true });
+   const cancel = () => app.inject({ method: "POST", url: `/api/v1/admin/games/${gameId}/matches/${id}/cancel`, cookies: { session: token } });
+   assert.equal((await cancel()).statusCode, 404);
+   activeSession = true;
+   match.status = "finished";
+   assert.equal((await cancel()).statusCode, 409);
+   match.status = "playing";
+   assert.deepEqual((await cancel()).json(), { ok: true });
+   assert.deepEqual((await cancel()).json(), { ok: true });
+   assert.deepEqual(actions, ["close", "audit"]);
+ } finally { await app.close(); }
 });
 
 test("replay pessoal usa o arquivo, inclui projeção pública e pagina frames após autorizar", async () => {

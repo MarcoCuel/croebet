@@ -3,12 +3,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ProfileLink } from "@/features/profile/profile-link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { gameSettingLabels, getGameDefinition, matchHistoryListSchema } from "@croebet/shared";
+import { commandResultSchema, gameSettingLabels, getGameDefinition, matchHistoryListSchema, type MatchHistoryItem } from "@croebet/shared";
+import { toast } from "sonner";
 import { resultDuration } from "@/features/games/game-result";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Select } from "@/components/ui/select";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { SearchInput } from "@/components/ui/search-input";
 import { MatchBadges, MatchPlayerIdentity } from "./admin-match-summary";
 import { adminDate } from "./management-shared";
@@ -22,6 +24,8 @@ export function AdminGameHistory({ gameId, development = false }: { gameId: stri
   const [data, setData] = useState<ReturnType<typeof matchHistoryListSchema.parse> | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [selectedMatch, setSelectedMatch] = useState<MatchHistoryItem | null>(null);
+  const [canceling, setCanceling] = useState(false);
   useEffect(() => {
     let active = true;
     const timer = setTimeout(() => {
@@ -32,6 +36,21 @@ export function AdminGameHistory({ gameId, development = false }: { gameId: stri
     return () => { active = false; clearTimeout(timer); };
   }, [gameId, source, query, status, offset, retry]);
   function reset() { setData(null); setError(""); setOffset(0); }
+  async function cancelMatch() {
+    if (!selectedMatch || canceling) return;
+    setCanceling(true);
+    try {
+      await managementRequest(`/admin/games/${gameId}/matches/${selectedMatch.id}/cancel`, commandResultSchema, "POST");
+      setSelectedMatch(null);
+      setData(null);
+      setRetry(value => value + 1);
+      toast.success("Partida cancelada.");
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : "Não foi possível cancelar a partida.");
+    } finally {
+      setCanceling(false);
+    }
+  }
   return <Card className="grid min-w-0 gap-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="font-semibold">Partidas</h2>
@@ -54,12 +73,27 @@ export function AdminGameHistory({ gameId, development = false }: { gameId: stri
                 <div className="grid min-w-0 flex-1 gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-xs text-muted">#{match.code}</span><MatchBadges match={match} /></div>
                   <div className="pointer-events-none relative flex flex-wrap items-center gap-x-4 gap-y-2 [&_a]:pointer-events-auto">{match.players.map(player => <MatchPlayerIdentity key={player.seat} player={player} />)}</div>
-                  <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-muted"><span>{adminDate(match.startedAt)} · {resultDuration(match.durationSeconds)}</span>{winners.length > 0 && <span className="text-foreground">{winners.length > 1 ? "Vencedores" : "Vencedor"}: {winners.map((player, index) => <span key={player.seat}>{index > 0 && ", "}<ProfileLink profile={player} className="relative">{player.name}</ProfileLink></span>)}</span>}</div>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted"><span>{adminDate(match.startedAt)} · {resultDuration(match.durationSeconds)}</span>{winners.length > 0 && <span className="text-foreground">{winners.length > 1 ? "Vencedores" : "Vencedor"}: {winners.map((player, index) => <span key={player.seat}>{index > 0 && ", "}<ProfileLink profile={player} className="relative">{player.name}</ProfileLink></span>)}</span>}
+                    {match.status === "playing" && <Button className="relative" variant="outline" size="sm" onClick={() => setSelectedMatch(match)}>Cancelar partida</Button>}
+                  </div>
                 </div>
                 <ChevronRight className="size-4 shrink-0 text-muted transition-colors group-hover:text-foreground" aria-hidden="true" />
             </li>;
           })}
         </ul>{!data.items.length && <EmptyState title="Nenhuma partida encontrada." />}
           {(offset > 0 || data.hasMore) && <nav aria-label="Paginação de partidas" className="flex justify-end gap-2 border-t border-contrast/6 pt-4"><Button variant="secondary" size="sm" disabled={offset === 0} onClick={() => { setData(null); setOffset(value => Math.max(0, value - 20)); }}><ChevronLeft className="size-4" aria-hidden="true" />Anteriores</Button><Button variant="secondary" size="sm" disabled={!data.hasMore} onClick={() => { setData(null); setOffset(value => value + 20); }}>Próximas<ChevronRight className="size-4" aria-hidden="true" /></Button></nav>}</>}
+    <Dialog open={selectedMatch !== null} onOpenChange={open => { if (!open && !canceling) setSelectedMatch(null); }}>
+      <DialogContent>
+        <DialogTitle>Cancelar partida?</DialogTitle>
+        <DialogDescription>
+          A partida #{selectedMatch?.code} será encerrada para todos, sem vencedor. O replay será preservado.
+          {selectedMatch && selectedMatch.entryAmount > 0 && " As entradas em Croins serão devolvidas."}
+        </DialogDescription>
+        <div className="flex flex-wrap justify-end gap-3">
+          <Button variant="outline" disabled={canceling} onClick={() => setSelectedMatch(null)}>Voltar</Button>
+          <Button variant="destructive" loading={canceling} disabled={canceling} onClick={() => void cancelMatch()}>Confirmar cancelamento</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   </Card>;
 }

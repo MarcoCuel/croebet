@@ -3,6 +3,7 @@ import { z } from "zod";
 import { matchHistoryItemSchema, matchHistoryListSchema, gameReplaySchema, gameDefinitions, legacyGameIdentity, spyfallTableRulesVersion, type matchHistoryQuerySchema } from "@croebet/shared";
 import {gameDriver,gameDriverForVersion,archivedGame} from "../games/registry.ts";
 import { avatarUrl } from "../avatars/storage.ts";
+import { MatchEconomyError, refundCancelledMatch } from "../matches/economy.ts";
 import { adminTransaction, audit, ManagementError } from "./service.ts";
 const identities = z.array(z.object({ seat: z.number().int(), userId: z.uuid().nullable(), name: z.string() }));
 type ArchiveRow = { development?:boolean; valid_for_stats?:boolean; duration_seconds?:number|null; active_seconds?:number|null; entry_amount?:string; pot_total?:string; payouts?:unknown; settlement?:string; id: string; game_id: string; code: string; rules_version: number; status: string; options: unknown; participants: unknown; state: unknown; started_at: Date; ended_at: Date | null; frame_count: number };
@@ -83,6 +84,35 @@ export function setMatchValidity(pool: Pool, actorId: string, hash: string, game
 export function readOwnMatchReplay(pool: Pool, participantId: string, code: string, offset: number, limit: number) {
   return readReplay(pool, code, offset, limit, { participantId });
 }
+
+export function cancelAdminMatch(pool: Pool, actorId: string, hash: string, gameId: string, matchId: string) {
+  return adminTransaction(pool, actorId, hash, null, async client => {
+    // Codenames locks the room before its board and keeps the room open after cancellation.
+    const { rows: [room] } = await client.query<{ id: string }>(`select room.id from game_matches room
+      join game_matches board on board.continuous_room_id=room.id
+      where board.id=$1 and board.game_id=$2 and board.game_slug='codenames' for update of room`, [matchId, gameId]);
+    const { rows: [match] } = await client.query<{ code: string; status: string; development: boolean }>(`
+      select code,status,development from game_matches where id=$1 and game_id=$2 and state is not null for update`, [matchId, gameId]);
+    if (!match) throw new ManagementError(404, "NOT_FOUND", "Partida não encontrada.");
+    if (match.status === "abandoned" && (await client.query(
+      "select 1 from admin_audit where target_id=$1 and action='match.cancel' limit 1", [matchId],
+    )).rows.length) return { ok: true as const };
+    if (match.status !== "playing") throw new ManagementError(409, "MATCH_NOT_PLAYING", "A partida já saiu de andamento.");
+    if (!match.development) {
+      try {
+        await refundCancelledMatch(client, matchId, match.code, "Devolução por cancelamento administrativo");
+      } catch (error) {
+        if (error instanceof MatchEconomyError) throw new ManagementError(409, error.code, error.message);
+        throw error;
+      }
+    }
+    await client.query("update game_matches set status='abandoned',version=version+1,updated_at=clock_timestamp() where id=$1", [matchId]);
+    if (room) await client.query("update game_matches set version=version+1,updated_at=clock_timestamp() where id=$1", [room.id]);
+    await audit(client, actorId, matchId, "match.cancel", "Cancelamento administrativo", { gameId, code: match.code, development: match.development });
+    return { ok: true as const };
+  });
+}
+
 async function readReplay(pool: Pool, matchId: string, offset: number, limit: number, scope: { gameId: string } | { participantId: string }) {
   const client = await pool.connect();
   try {

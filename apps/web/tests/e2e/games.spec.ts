@@ -72,6 +72,7 @@ let api: Server;
 let sockets: SocketServer;
 let developmentHistory=false;
 let validForStats = true;
+let historyStatus = "finished";
 let expandedRankings = false;
 let loveRoom: ReturnType<typeof gameRoomSchema.parse> | null = null;
 let archivedReplay: ReturnType<typeof gameReplaySchema.parse> | null = null;
@@ -170,7 +171,11 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
   if(path===`/api/v1/admin/games/${id}/matches`) {
     const development=url.searchParams.get("source")==="development";
     developmentHistory=development;
-    return {status:200,data:{items:url.searchParams.get("q")==="ninguém"?[]:[{...historyMatch,development,validForStats:development?null:validForStats,durationSeconds:3600,activeDurationSeconds:development?120:null}],hasMore:false,averages:development?[{game:"flip7",options:historyMatch.options,players:2,onlyBots:true,count:3,durationSeconds:3600,activeDurationSeconds:120}]:[]}};
+    return {status:200,data:{items:url.searchParams.get("q")==="ninguém"?[]:[{...historyMatch,status:historyStatus,development,validForStats:development||historyStatus!=="finished"?null:validForStats,durationSeconds:3600,activeDurationSeconds:development?120:null}],hasMore:false,averages:development?[{game:"flip7",options:historyMatch.options,players:2,onlyBots:true,count:3,durationSeconds:3600,activeDurationSeconds:120}]:[]}};
+  }
+  if (path === `/api/v1/admin/games/${id}/matches/${matchId}/cancel` && method === "POST" && historyStatus === "playing") {
+    historyStatus = "abandoned";
+    return { status: 200, data: { ok: true } };
   }
   if (archivedReplay && (path === `/api/v1/me/matches/${archivedReplay.match.code}` ||
     path === `/api/v1/admin/games/${archivedReplay.match.gameId}/matches/${archivedReplay.match.id}`)) {
@@ -397,6 +402,7 @@ test.beforeEach(async ({ page, context }) => {
   playtestInterest = false;
   developmentHistory=false;
   validForStats = true;
+  historyStatus = "finished";
   expandedRankings = false;
   dixitDraft = null;
   spyfallLocations = null;
@@ -1470,6 +1476,22 @@ test("aviso de expiração permite manter lobby aberto fora da página do jogo",
  personalMatches={items:personalMatches.items.map(item=>({...item,lobbyExpiresAt:new Date(Date.now()+90000).toISOString()}))};
  sockets.emit("personal-matches",personalMatches);await expect(keep).toBeVisible();
  personalMatches={items:[]};sockets.emit("personal-matches",personalMatches);await expect(keep).toHaveCount(0);
+});
+
+test("admin confirma o cancelamento de uma partida em andamento", async ({ page }) => {
+  historyStatus = "playing";
+  await page.goto(`/admin/jogos/${id}`);
+  const list = page.getByRole("list", { name: "Partidas do jogo" });
+  const cancel = list.getByRole("button", { name: "Cancelar partida", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Cancelar partida?" });
+  await cancel.click();
+  await dialog.getByRole("button", { name: "Voltar", exact: true }).click();
+  await expect(list.getByText("Em andamento", { exact: true })).toBeVisible();
+  await cancel.click();
+  await dialog.getByRole("button", { name: "Confirmar cancelamento", exact: true }).click();
+  await expect(list.getByText("Encerrada sem vencedor", { exact: true })).toBeVisible();
+  await expect(cancel).toHaveCount(0);
+  await expect(list.getByRole("link", { name: `Ver histórico da partida ${historyMatch.code}` })).toBeVisible();
 });
 
 test("admin invalida e revalida uma partida preservando o replay", async ({ page }) => {

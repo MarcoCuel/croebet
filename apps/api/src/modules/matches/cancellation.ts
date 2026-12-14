@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { cancellationDurationSeconds } from "@croebet/shared";
-import { refundCollectiveMatch } from "./economy.ts";
+import { refundCancelledMatch } from "./economy.ts";
 
 const overdue = "status='pending' and created_at <= clock_timestamp() - $1 * interval '1 second'";
 
@@ -15,7 +15,7 @@ export async function hasExpiredCancellation(client: PoolClient, matchId: string
 
 /** The caller holds the room lock. Publish the vote result and any refund together. */
 export async function resolveCancellation(client: PoolClient, room: { id: string; code: string }, proposalId: string, status: "accepted" | "rejected" | "closed") {
-  if (status === "accepted") await refundCollectiveMatch(client, room.id, room.code);
+  if (status === "accepted") await refundCancelledMatch(client, room.id, room.code, "Devolução por abandono coletivo");
   await client.query("update game_match_cancellations set status=$2,resolved_at=clock_timestamp() where id=$1", [proposalId, status]);
   await client.query("update game_matches set status=$2,version=version+1,updated_at=clock_timestamp() where id=$1", [room.id, status === "accepted" ? "abandoned" : "playing"]);
 }

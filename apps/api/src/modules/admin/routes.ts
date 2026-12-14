@@ -17,7 +17,7 @@ import { readMediaFolders, saveMediaFolder, deleteMediaFolder, moveMedia } from 
 import { adminUserPasswordSchema, adminUserIdentitySchema } from "@croebet/shared";
 import { scheduleUserDeletion, changeUserPassword, changeUserIdentity } from "./service.ts";
 import { matchHistoryQuerySchema, matchValiditySchema } from "@croebet/shared";
-import { readGameHistory, readMatchReplay, setMatchValidity } from "./match-history.ts";
+import { cancelAdminMatch, readGameHistory, readMatchReplay, setMatchValidity } from "./match-history.ts";
 import { catalogMarketWriteSchema, catalogMarketDeleteSchema } from "@croebet/shared";
 import { readMarkets, readMarket, saveMarket, deleteMarket } from "../markets/service.ts";
 import { gameDeleteSchema, gameCreateSchema, gameSlugSchema, gameWriteSchema, playtestInterestSchema } from "@croebet/shared";
@@ -211,6 +211,8 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
     const { validForStats } = matchValiditySchema.parse(request.body);
     return setMatchValidity(pool, actor.id, hash, id(request), matchId, validForStats);
   }));
+  app.post("/api/v1/admin/games/:id/matches/:matchId/cancel", (request, reply) => run(request, reply, true, (actor, hash) =>
+    cancelAdminMatch(pool, actor.id, hash, id(request), z.uuid().parse((request.params as { matchId: string }).matchId))));
   app.post("/api/v1/admin/games", (request, reply) => run(request, reply, true, async (actor, hash) => createGame(pool, actor.id, hash, gameCreateSchema.parse(request.body))));
   app.post("/api/v1/admin/games/:id/restore", (request, reply) => run(request, reply, true, (actor, hash) => restoreGame(pool, actor.id, hash, id(request), gameDeleteSchema.parse(request.body))));
   app.delete("/api/v1/admin/games/:id", (request, reply) => run(request, reply, true, async (actor, hash) => deleteGame(pool, actor.id, hash, id(request), gameDeleteSchema.parse(request.body))));

@@ -977,6 +977,47 @@ test("PostgreSQL: abandono coletivo unânime devolve inclusive a quem já abando
  assert.equal((await pool.query('select status from game_match_archives where id=$1',[room.id])).rows[0].status,'abandoned');
 });
 
+test("PostgreSQL: administrador cancela partida de outro host com devolução e replay", async t => {
+  const { pool, actors, sessions, lobby } = await environment(t);
+  const { grantInitialBalance } = await import("../../dist/modules/economy/service.js");
+  const { cancelAdminMatch, readMatchReplay } = await import("../../dist/modules/admin/match-history.js");
+  const { collectiveCancellation } = await import("../../dist/modules/matches/service.js");
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    for (const actor of actors.slice(0, 2)) await grantInitialBalance(client, actor);
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally { client.release(); }
+  const balances = async () => (await pool.query("select balance from wallet_accounts where user_id=any($1::uuid[]) order by user_id", [actors.slice(0, 2)])).rows;
+  const before = await balances();
+  await pool.query("update users set role='admin' where id=$1", [actors[2]]);
+  const room = await createMatch(pool, actors[0], sessions[0], {
+    requestId: randomUUID(), game: "flip7", capacity: 2, options: { mode: "classic", brutal: false }, entryAmount: 5,
+  });
+  const { rows: [{ game_id: gameId }] } = await pool.query("select game_id from game_matches where id=$1", [room.id]);
+  const cancel = (actor, game = gameId) => cancelAdminMatch(pool, actors[actor], sessions[actor], game, room.id);
+  await assert.rejects(cancel(2), { code: "NOT_FOUND" });
+  await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')", [randomUUID(), room.id, actors[0]]);
+  const joined = await lobby(room.code, 1, "join");
+  const confirmed = await lobby(room.code, 1, "confirm-entry", { expectedVersion: joined.version, entryAmount: 5 });
+  const started = await lobby(room.code, 0, "start", { expectedVersion: confirmed.version });
+  await collectiveCancellation(pool, actors[0], sessions[0], room.code, { commandId: randomUUID(), expectedVersion: started.version });
+  const replay = await readMatchReplay(pool, gameId, room.id, 0, 100);
+  await assert.rejects(cancel(0), { code: "NOT_FOUND" });
+  await assert.rejects(cancel(2, randomUUID()), { code: "NOT_FOUND" });
+  assert.deepEqual(await Promise.all([cancel(2), cancel(2)]), [{ ok: true }, { ok: true }]);
+  assert.deepEqual(await balances(), before);
+  const ended = await readMatchReplay(pool, gameId, room.id, 0, 100);
+  assert.equal(ended.match.status, "abandoned");
+  assert.equal(ended.match.settlement, "refunded");
+  assert.deepEqual(ended.frames, replay.frames);
+  assert.equal((await pool.query("select status from game_match_cancellations where match_id=$1", [room.id])).rows[0].status, "closed");
+  assert.deepEqual((await pool.query("select actor_id from admin_audit where target_id=$1 and action='match.cancel'", [room.id])).rows, [{ actor_id: actors[2] }]);
+});
+
 test("PostgreSQL: se todos abandonam sozinhos, as entradas ficam com a casa",async t=>{
  const {pool,actors,sessions,lobby}=await environment(t);
  const {grantInitialBalance}=await import('../../dist/modules/economy/service.js');
