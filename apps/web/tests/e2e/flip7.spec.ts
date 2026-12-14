@@ -1814,6 +1814,34 @@ test("testes em andamento reutilizam card de lobby sem estado vazio adicional",a
  await exit.getByRole("button",{name:"Continuar",exact:true}).click();
 });
 
+test("admin espectador cancela uma partida oficial pela mesa do Flip 7", async ({ page }) => {
+  await close?.();
+  close = await startPublicApi(req => {
+    const user = fixtureUser(req);
+    return user ? { ...user, role: "admin" } : null;
+  }, fixture.handler, fixture.attach);
+  const code = "ABCDEF445566";
+  const options = { mode: "classic", brutal: false } as const;
+  const host = matchUsers[1];
+  const state = flip7Driver.project(createGame([{ name: host.username, kind: "human" }, { name: "Bot", kind: "normal" }], 42, options));
+  const room = matchSchema.parse({
+    id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", code, game: "flip7", rulesVersion: 1, version: 1,
+    status: "playing", state, hostId: host.id, capacity: 2, options,
+    participants: [{ userId: host.id, username: host.username, displayName: host.displayName, avatarUrl: null, seat: 0 }],
+  });
+  fixture.states.set(code, { room, frames: [] });
+  await page.route(`**/api/v1/admin/games/93089d02-0b34-4b78-9d3e-f2679c190b5c/matches/${room.id}/cancel`, async route => {
+    expect(route.request().postDataJSON()).toEqual({});
+    fixture.states.delete(code);
+    await route.fulfill({ json: { ok: true } });
+  });
+  await page.goto(`/jogos/flip7?partida=${code}`);
+  await page.getByRole("button", { name: "Cancelar partida", exact: true }).click();
+  await page.getByRole("dialog", { name: "Cancelar partida?" }).getByRole("button", { name: "Confirmar cancelamento" }).click();
+  await expect(page).toHaveURL(/\/jogos\/flip7$/);
+  expect(fixture.states.has(code)).toBe(false);
+});
+
 test("porta do teste com bots pede confirmação e não encerra ao abrir ou desistir do modal",async({page})=>{
  await close?.();close=await startPublicApi(req=>{const user=fixtureUser(req);return user?{...user,role:'admin'}:null;},fixture.handler,fixture.attach);
  const code='ABCDEF445566';

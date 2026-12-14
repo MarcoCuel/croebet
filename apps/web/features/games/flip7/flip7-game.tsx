@@ -38,6 +38,7 @@ import { Card as Surface } from "@/components/ui/card";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/features/auth/session-context";
+import { AdminMatchCancelButton } from "@/features/admin/admin-match-cancel-button";
 import { canStay, cardLabel, isNumber, modeLabel, score, targets } from "./presentation";
 import type { Action, Card, Game, GameOptions } from "./presentation";
 import { PlayerTargetButton, TargetPicker } from "../player-target-picker";
@@ -112,7 +113,7 @@ export default function Flip7Game({ initial, game, rankings, testControls, exitC
   if (initial.replay) return <Flip7Playback key={initial.revision} initial={initial} />;
   if (!game) return null;
   if (!initial.match) return <LobbyScreen key={initial.revision} game={game} initial={initial} rankings={rankings} onStarted={sync=>{const parsed=roomSyncSchema.safeParse(sync);if(parsed.success)rememberStart(parsed.data);}} rules={options=><Rules options={flip7OptionsSchema.parse(options)}/>}/>;
-  return <Flip7Table key={initial.revision} initial={initial} testControls={testControls} exitControl={exitControl} onRequestReplay={openReplay} replayPending={preparingReplay} />;
+  return <Flip7Table key={initial.revision} initial={initial} gameId={game.id} testControls={testControls} exitControl={exitControl} onRequestReplay={openReplay} replayPending={preparingReplay} />;
 }
 
 function Flip7Playback({ initial, startPlaying = false }: { initial: InitialMatches; startPlaying?: boolean }) {
@@ -133,7 +134,7 @@ function turnCueKey(game: Game | null, ownSeat: number | undefined) {
   return `${game.round}:${seat}`;
 }
 
-function Flip7Table({ initial, replay, testControls, exitControl, onRequestReplay, replayPending = false }: { exitControl?:ReactNode;testControls?:ReactNode; initial: InitialMatches; onRequestReplay?: () => Promise<void>; replayPending?: boolean; replay?: { epoch: number; index: number; frame?: MatchFrame; paused: boolean; delay: number; onPresented: (index: number) => void; state?: Game; active: boolean; finished: boolean; metadata: ResultMetadata; controls: ReactNode; restart: () => void; loading: boolean } }) {
+function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequestReplay, replayPending = false }: { exitControl?:ReactNode;testControls?:ReactNode; initial: InitialMatches; gameId?: string; onRequestReplay?: () => Promise<void>; replayPending?: boolean; replay?: { epoch: number; index: number; frame?: MatchFrame; paused: boolean; delay: number; onPresented: (index: number) => void; state?: Game; active: boolean; finished: boolean; metadata: ResultMetadata; controls: ReactNode; restart: () => void; loading: boolean } }) {
   const router = useRouter();
   const audio = useGameAudio("game", initial.match?.game ?? null);
   const { play: playSound, stop: stopSounds } = audio;
@@ -542,7 +543,7 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
     incoming.current=null;
     if(sync.room.version<=receivedVersion.current)return;
     if(sync.room.status==="lobby")return;
-    if(sync.room.status==="abandoned"){void refreshWallet();toast.info(sync.room.settlement==="refunded"?"Partida cancelada por acordo. As entradas foram devolvidas.":"A partida foi encerrada.");router.push(gameUrl(gameSlug));router.refresh();return;}
+    if(sync.room.status==="abandoned"){void refreshWallet();toast.info(sync.room.settlement==="refunded"?"Partida cancelada. As entradas foram devolvidas.":"A partida foi encerrada.");router.push(gameUrl(gameSlug));router.refresh();return;}
     // Fill a gap from persisted events. Large gaps reload a confirmed snapshot.
     const fresh=sync.frames.filter(frame=>frame.version>receivedVersion.current);
     const complete=!sync.reset && fresh.length>0 && fresh[0].version===receivedVersion.current+1 && fresh.at(-1)?.version===sync.room.version;
@@ -726,6 +727,12 @@ function Flip7Table({ initial, replay, testControls, exitControl, onRequestRepla
             {replay?.active && <><Badge variant="outline">Replay</Badge><Button size="sm" variant="ghost" className="ml-auto" onClick={() => router.push(gameUrl(gameSlug))}>Sair da reprodução</Button></>}
             {spectator && <Badge variant="outline">Espectador</Badge>}
             </>, controls: <GameControls sidebarDisabled={!!flight || !!movingCards} audio={audio} developmentControls={testControls} exit={<>
+            {permissions.canManageSite && !replay && gameId && matchInfo?.status === "playing" &&
+              <AdminMatchCancelButton compact gameId={gameId} match={matchInfo} onCancelled={() => {
+                void refreshWallet();
+                router.push(gameUrl(gameSlug, { development: matchInfo.development }));
+                router.refresh();
+              }} />}
             {exitControl}
             {!exitControl && spectator && <Button size="icon" variant="ghost" title="Sair da visualização" aria-label="Sair da visualização" onClick={()=>router.push(gameUrl(gameSlug,{development:initial.match?.development && permissions.canManageSite}))}><LogOut className="size-4" aria-hidden="true"/></Button>}
             {!exitControl && !replay && !spectator && game.phase !== "over" && <Button size="icon" variant="ghost" title="Abandonar partida" aria-label="Abandonar partida" disabled={leaving} onClick={event => { exitTriggerRef.current = event.currentTarget; setExitOpen(true); }}><LogOut className="size-4" aria-hidden="true" /></Button>}

@@ -6,6 +6,7 @@ import type {GameRankings} from "./game-ranking";
 import {randomUUID} from "@/lib/uuid";
 import {useSession} from "@/features/auth/session-context";
 import {managementRequest} from "@/features/admin/management-api";
+import {AdminMatchCancelButton} from "@/features/admin/admin-match-cancel-button";
 import {Skeleton} from "@/components/ui/skeleton";
 import {Button} from "@/components/ui/button";
 import {Pause,Play,StepForward} from "lucide-react";
@@ -127,11 +128,19 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  const result=simplifiedSpyfall ? rematch : room?.status==="finished" && !presentation.managesLive && !playback.animating
   ? <MatchResult key={room.code} room={room} result={presentation.result(room)} onReplay={room.participants.some(person=>person.userId===userId) || (room.development && room.hostId===userId) ? ()=>setReplaying(true) : undefined}/>
   : null;
+ const exitControl=exit ?? ((!development || simplifiedSpyfall) ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : null);
+ const tableExit=admin && !presentation.managesLive && room?.status==="playing" ? <>
+  <AdminMatchCancelButton compact key={room.id} gameId={game.id} match={room} onCancelled={()=>{
+   setRunning(false);
+   void refresh().catch(reason=>setError(reason instanceof Error?reason.message:"Não foi possível atualizar a partida."));
+  }}/>
+  {exitControl}
+ </> : exitControl;
  return <div className="space-y-4">
  {development && (!room || room.status==="lobby") && <LobbyScreen key={room?.id ?? "new"} development game={game} rankings={rankings} initial={{revision:code,match:null,lobby:room?.status==="lobby"?room:null,directory:{items:[],joined:[],owned:null,active:null},items:[],error:"",unavailable:false}} onTestOpen={setRoom} onTestStarted={openTest}/>}
  {room?.status==="abandoned" && <p role="status">{development?"Teste encerrado.":"Partida encerrada."}</p>}
  {room?.status==="playing" && !room.development && <CancellationNotice match={room}/>}
- {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || (room.game==="solo" ? playback.catchingUp : playback.animating) || (!presentation.managesLive && !connected)} controls={controls} exit={exit ?? ((!development || simplifiedSpyfall) ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : null)} play={play} onAnimating={playback.setPresentationBusy} tableMotion={tracksMotion?{scope:`${room.code}:${Math.max(0,connectionEpoch)}:${playback.motionEpoch}:${disconnected?"offline":"online"}`}:undefined} audio={audio} resultControl={result}/>}
+ {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || (room.game==="solo" ? playback.catchingUp : playback.animating) || (!presentation.managesLive && !connected)} controls={controls} exit={tableExit} play={play} onAnimating={playback.setPresentationBusy} tableMotion={tracksMotion?{scope:`${room.code}:${Math.max(0,connectionEpoch)}:${playback.motionEpoch}:${disconnected?"offline":"online"}`}:undefined} audio={audio} resultControl={result}/>}
  {error && <p role="alert" className="text-sm text-danger">{error}</p>}
  </div>;
 }

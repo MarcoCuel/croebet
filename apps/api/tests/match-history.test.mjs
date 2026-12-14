@@ -6,6 +6,7 @@ import { flip7Driver } from "../dist/modules/games/flip7/driver.js";
 import { gameDriver } from "../dist/modules/games/registry.js";
 import { managementRoutes } from "../dist/modules/admin/routes.js";
 import { tokenHash } from "../dist/modules/auth/security.js";
+import { createApp } from "../dist/app.js";
 import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import { spyfallCatalog } from "./fixtures/spyfall.mjs";
@@ -151,16 +152,21 @@ test("cancelamento administrativo exige sessão ativa e registra uma única audi
    },
    release() {},
  }) };
- const app = Fastify();
+ const app = createApp(async () => {});
  try {
    await app.register(cookie);
    await app.register(managementRoutes, { pool, sessionName: "session", current: async () => actor, limit: async () => true });
-   const cancel = () => app.inject({ method: "POST", url: `/api/v1/admin/games/${gameId}/matches/${id}/cancel`, cookies: { session: token } });
+   const request = { method: "POST", url: `/api/v1/admin/games/${gameId}/matches/${id}/cancel`, cookies: { session: token } };
+   const cancel = () => app.inject({ ...request, headers: { "content-type": "application/json" }, payload: "{}" });
    assert.equal((await cancel()).statusCode, 404);
    activeSession = true;
    match.status = "finished";
    assert.equal((await cancel()).statusCode, 409);
    match.status = "playing";
+   const invalid = await app.inject({ ...request, headers: { "content-type": "" } });
+   assert.equal(invalid.statusCode, 415);
+   assert.equal(invalid.json().error.message, "Requisição inválida.");
+   assert.deepEqual(actions, []);
    assert.deepEqual((await cancel()).json(), { ok: true });
    assert.deepEqual((await cancel()).json(), { ok: true });
    assert.deepEqual(actions, ["close", "audit"]);

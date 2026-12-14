@@ -22,6 +22,7 @@ import { CroinIcon } from "@/components/shared/croin-icon";
 import { ChevronLeft } from "lucide-react";
 import { toast } from "sonner";
 import { managementRequest } from "./management-api";
+import { AdminMatchCancelButton } from "./admin-match-cancel-button";
 const replayDate = (value: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(value));
 async function readReplayPage(path: string) {
   const response = await fetch(`/api/v1${path}`, { credentials: "same-origin", cache: "no-store" });
@@ -85,13 +86,20 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
       setSavingValidity(false);
     }
   }
-  if (match.game === "codenames") return <GameReplay code={match.code} initialReplay={initial} endpoint={replayPath}
+  const cancel = match.status === "playing" && <AdminMatchCancelButton gameId={match.gameId} match={match} onCancelled={() => router.refresh()} />;
+  if (match.game === "codenames") return <div className="grid gap-4">
+    {cancel && <div className="flex justify-end">{cancel}</div>}
+    <GameReplay code={match.code} initialReplay={initial} endpoint={replayPath}
     game={gameSchema.parse({ id: match.gameId, slug: match.game, moduleId: match.game, name: "Codenames", version: 1, enabled: true, imageUrl: null })}
-    onClose={() => router.push(`/admin/jogos/${match.gameId}`)} />;
+    onClose={() => router.push(`/admin/jogos/${match.gameId}`)} />
+  </div>;
   return <div className="grid min-w-0 gap-4">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="grid gap-2"><h1 className="text-xl font-semibold">Partida <span className="font-mono">{match.code}</span></h1><MatchBadges match={match} /><p className="text-xs text-muted">{replayDate(match.startedAt)} · {match.players.length} participantes · Regras v{match.rulesVersion}</p></div>
-      <Button asChild variant="secondary" size="sm"><Link href={`/admin/jogos/${match.gameId}`}><ChevronLeft className="size-4" aria-hidden="true" />Voltar ao jogo</Link></Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {cancel}
+        <Button asChild variant="secondary" size="sm"><Link href={`/admin/jogos/${match.gameId}`}><ChevronLeft className="size-4" aria-hidden="true" />Voltar ao jogo</Link></Button>
+      </div>
     </div>
     <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="grid min-w-0 gap-4">

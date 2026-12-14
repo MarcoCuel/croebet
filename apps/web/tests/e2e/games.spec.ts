@@ -190,7 +190,7 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
   if(path==="/api/v1/me/history")return {status:200,data:{items:[{id:`game:${matchId}`,matchId,matchCode:historyMatch.code,gameSlug:"flip7",kind:"game",description:"Flip 7 · Partida concluída",createdAt:historyMatch.endedAt,amount:null}],hasMore:false}};
   if(path===`/api/v1/me/matches/${historyMatch.code}` || path===`/api/v1/admin/games/${id}/matches/${matchId}`) {
     const offset=Number(url.searchParams.get("offset")??0),limit=Number(url.searchParams.get("limit")??100);
-    return {status:200,data:{match:{...historyMatch,development:developmentHistory,validForStats:developmentHistory?null:validForStats,activeDurationSeconds:developmentHistory?120:null},finalState:historyFinalState,frames:replayFrames.slice(offset,offset+limit),offset,hasMore:offset+limit<105}};
+    return {status:200,data:{match:{...historyMatch,status:historyStatus,development:developmentHistory,validForStats:developmentHistory||historyStatus!=="finished"?null:validForStats,activeDurationSeconds:developmentHistory?120:null},finalState:historyFinalState,frames:replayFrames.slice(offset,offset+limit),offset,hasMore:offset+limit<105}};
   }
   if (path === `/api/v1/admin/games/${id}/matches/${matchId}/validity` && method === "PATCH" && !developmentHistory && typeof body.validForStats === "boolean") {
     validForStats = body.validForStats;
@@ -1492,6 +1492,21 @@ test("admin confirma o cancelamento de uma partida em andamento", async ({ page 
   await expect(list.getByText("Encerrada sem vencedor", { exact: true })).toBeVisible();
   await expect(cancel).toHaveCount(0);
   await expect(list.getByRole("link", { name: `Ver histórico da partida ${historyMatch.code}` })).toBeVisible();
+});
+
+test("admin cancela pelo detalhe da partida com um corpo JSON e mantém o replay", async ({ page }) => {
+  historyStatus = "playing";
+  await page.goto(`/admin/jogos/${id}/partidas/${matchId}`);
+  const cancel = page.getByRole("button", { name: "Cancelar partida", exact: true });
+  await cancel.click();
+  const post = page.waitForRequest(request => request.method() === "POST" && request.url().endsWith(`/matches/${matchId}/cancel`));
+  await page.getByRole("dialog", { name: "Cancelar partida?" }).getByRole("button", { name: "Confirmar cancelamento" }).click();
+  const request = await post;
+  expect(request.headers()["content-type"]).toBe("application/json");
+  expect(request.postDataJSON()).toEqual({});
+  await expect(page.getByText("Encerrada sem vencedor", { exact: true })).toBeVisible();
+  await expect(cancel).toHaveCount(0);
+  await expect(page.getByText("Jogada registrada 1.", { exact: true })).toBeVisible();
 });
 
 test("admin invalida e revalida uma partida preservando o replay", async ({ page }) => {

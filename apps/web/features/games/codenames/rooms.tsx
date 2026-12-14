@@ -7,6 +7,7 @@ import { continuousStartSchema, continuousTeamSchema, continuousMasterSchema, co
   type CodenamesTeam, type GameAction, type GameRecord, type GameRoomSync } from "@croebet/shared";
 import { useSession } from "@/features/auth/session-context";
 import { managementRequest } from "@/features/admin/management-api";
+import { AdminMatchCancelButton } from "@/features/admin/admin-match-cancel-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ContinuousBoardStart } from "./continuous-board-start";
@@ -29,7 +30,7 @@ export function CodenamesWords() {
 }
 
 export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }) {
-  const { userId, sessionReady, openLogin } = useSession();
+  const { userId, sessionReady, openLogin, permissions } = useSession();
   const router = useRouter();
   const base = gameUrl(game.slug);
   const [snapshot, setSnapshot] = useState<{ user: string; data: GameRoomSync } | null>(null);
@@ -180,7 +181,10 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
       {view && replayCode === view.code ? <GameReplay key={replayCode} game={game} code={replayCode} room={view} onClose={() => setReplayCode(null)} />
         : view ? <CodenamesTable key={view.code} game={game} room={view} viewerId={userId}
           busy={busy || !connected} play={play} chooseTeam={chooseTeam} controls={<>{nextRoundSettings}{roomControls}</>}
-          exit={exit} audio={audio} resultControl={join} nextRound={nextRound} notice={notice} />
+          exit={<>
+            {permissions.canManageSite && view.status === "playing" && <AdminMatchCancelButton compact gameId={game.id} match={view} />}
+            {exit}
+          </>} audio={audio} resultControl={join} nextRound={nextRound} notice={notice} />
         : <GameTableLayout alwaysShowSidebars centerWidth="66rem" leftAside={waitingTeam("brand")} aside={waitingTeam("secondary")}>
           <div className="grid min-h-[40dvh] content-center justify-items-center gap-4">
             <h1 className="text-3xl font-semibold">{options?.name}</h1>
