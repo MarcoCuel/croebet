@@ -1,7 +1,7 @@
 "use client";
 import { randomUUID } from "@/lib/uuid";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { InitialSession } from "@/features/auth/initial-session";
@@ -14,11 +14,14 @@ import { authRequest } from "@/features/auth/api";
 import { subscribeRealtimeFailure } from "@/lib/realtime";
 import { disablePush } from "@/features/push/client";
 
+const SESSION_REFRESH_INTERVAL_MS = 15_000;
+
 // Account identity now comes exclusively from the API; local wallets are never loaded.
 export function SessionProvider({ children, initialSession }: { children: ReactNode; initialSession: InitialSession }) {
   const router = useRouter();
   const [user, setUser] = useState<PublicUser | null>(initialSession.user);
   const [economy, setEconomy] = useState<Economy | null>(initialSession.economy ?? null);
+  const economyRequest = useRef<ReturnType<typeof loadEconomy> | null>(initialSession.economy ? Promise.resolve(initialSession.economy) : null);
   const [wallet, setWallet] = useState<{ userId: string; daily: DailyStatus } | null>(initialSession.user && initialSession.daily ? { userId: initialSession.user.id, daily: initialSession.daily } : null);
   const [claimingDaily, setClaimingDaily] = useState(false);
   const pendingClaim = useRef(false);
@@ -28,36 +31,84 @@ export function SessionProvider({ children, initialSession }: { children: ReactN
   const [authMode, setAuthMode] = useState<"login" | "register" | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const revision = useRef(0);
+  const initial = useRef(initialSession);
+  const walletRequest = useRef<{ accountId: string; version: number; result: ReturnType<typeof loadDailyStatus> } | null>(null);
+
+  const ensureEconomy = useCallback(() => {
+    return economyRequest.current ??= loadEconomy().then(value => {
+      if (value) setEconomy(value);
+      else economyRequest.current = null;
+      return value;
+    });
+  }, []);
+
+  const readDaily = useCallback((accountId: string, version: number) => {
+    const current = walletRequest.current;
+    if (current?.accountId === accountId && current.version === version) return current.result;
+    const result = loadDailyStatus().finally(() => {
+      if (walletRequest.current?.result === result) walletRequest.current = null;
+    });
+    walletRequest.current = { accountId, version, result };
+    return result;
+  }, []);
+
   useEffect(() => {
     let mounted = true;
+    let running = false;
+    let lastCheck = initial.current.ready ? Date.now() : -Infinity;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const refresh = () => {
+
+    async function refresh(knownSession?: InitialSession) {
+      if (running || pendingClaim.current) return;
       clearTimeout(retry);
-      const version = ++revision.current;
-      void authRequest("/me").then(async next => {
-        const [nextEconomy, nextDaily] = await Promise.all([loadEconomy(), next ? loadDailyStatus() : Promise.resolve(null)]);
-        if (mounted && revision.current === version) {
-          setUser(next); setReady(true);
-          if (nextEconomy) setEconomy(nextEconomy);
+      running = true;
+      let version = revision.current;
+      try {
+        const next = knownSession ? knownSession.user : await authRequest("/me");
+        if (!mounted || revision.current !== version) return;
+        lastCheck = Date.now();
+        if (!knownSession) {
+          version = ++revision.current;
+          setUser(next);
+          setReady(true);
           if (!next) setWallet(null);
-          else if (nextDaily) setWallet({ userId: next.id, daily: nextDaily });
         }
-      }).catch(() => {
-        // Retain the confirmed session, or the loading state until a successful retry.
-        if (mounted && revision.current === version) retry = setTimeout(refresh, 15000);
-      });
-    };
-    refresh(); window.addEventListener("focus", refresh);
-    return () => { mounted = false; clearTimeout(retry); window.removeEventListener("focus", refresh); };
-  }, []);
-  useEffect(() => subscribeRealtimeFailure(failure => {
-    toast.error(failure.message);
-    if (failure.code === "UNAUTHENTICATED") {
-      void authRequest("/me").then(next => {
-        if (!next) { setUser(null); setWallet(null); }
-      }).catch(() => {});
+        await Promise.all([
+          ensureEconomy(),
+          next && !knownSession?.daily ? readDaily(next.id, version).then(status => {
+            if (status && mounted && revision.current === version) setWallet({ userId: next.id, daily: status });
+          }) : null,
+        ]);
+      } catch {
+        if (mounted && revision.current === version) retry = setTimeout(refresh, SESSION_REFRESH_INTERVAL_MS);
+      } finally {
+        running = false;
+      }
     }
-  }), []);
+
+    const onFocus = () => {
+      if (Date.now() - lastCheck >= SESSION_REFRESH_INTERVAL_MS) void refresh();
+    };
+    window.addEventListener("focus", onFocus);
+    const unsubscribe = subscribeRealtimeFailure(failure => {
+      toast.error(failure.message);
+      if (failure.code === "UNAUTHENTICATED") void refresh();
+    });
+
+    // Strict Mode cleans up the first setup before this task runs.
+    queueMicrotask(() => {
+      if (!mounted) return;
+      const snapshot = initial.current;
+      if (!snapshot.ready) void refresh();
+      else if (!snapshot.economy || (snapshot.user && !snapshot.daily)) void refresh(snapshot);
+    });
+    return () => {
+      mounted = false;
+      clearTimeout(retry);
+      window.removeEventListener("focus", onFocus);
+      unsubscribe();
+    };
+  }, [ensureEconomy, readDaily]);
   function openAuth(mode: "login" | "register") {
     trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setAuthMode(mode);
@@ -85,9 +136,8 @@ export function SessionProvider({ children, initialSession }: { children: ReactN
     refreshWallet: async () => {
       const accountId = user?.id;
       const version = revision.current;
-      const [nextEconomy, nextDaily] = await Promise.all([loadEconomy(), accountId ? loadDailyStatus() : Promise.resolve(null)]);
+      const [nextEconomy, nextDaily] = await Promise.all([ensureEconomy(), accountId ? readDaily(accountId, version) : null]);
       if (revision.current !== version) return;
-      if (nextEconomy) setEconomy(nextEconomy);
       if (accountId && nextDaily) setWallet({ userId: accountId, daily: nextDaily });
       if (!nextEconomy || (accountId && !nextDaily)) toast.error("Carteira temporariamente indisponível.");
     },
@@ -121,7 +171,7 @@ export function SessionProvider({ children, initialSession }: { children: ReactN
       if (pendingClaim.current) return;
       pendingClaim.current = true; setClaimingDaily(true);
       const accountId = user.id;
-      const version = revision.current;
+      const version = ++revision.current;
       if (claimRequest.current?.userId !== accountId) claimRequest.current = { userId: accountId, id: randomUUID() };
       try {
         const next = await requestDailyClaim(claimRequest.current.id);

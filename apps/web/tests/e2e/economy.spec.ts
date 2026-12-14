@@ -54,6 +54,30 @@ test("saldo e ação do resgate já vêm no HTML inicial", async ({ browser }) =
   await expect(page.locator("header [aria-live=polite]").first()).toContainText("30");
   await context.close();
 });
+test("hidratação reutiliza sessão, economia e saldo confirmados no servidor", async ({ page }) => {
+  await page.clock.install();
+  const paths = ["/api/v1/me", "/api/v1/economy", "/api/v1/rewards/daily"];
+  const requests: string[] = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (paths.includes(path)) requests.push(path);
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Resgatar 10 Croins", exact: true }).focus();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.clock.runFor(1000);
+  expect(requests).toEqual([]);
+
+  await page.clock.fastForward(15_000);
+  daily = { ...daily, balance: 42 };
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(page.locator("header [aria-live=polite]").first()).toContainText("42");
+  expect(requests).toEqual(["/api/v1/me", "/api/v1/rewards/daily"]);
+});
+
 test("resgate com saldo 30 credita 10 e persiste o intervalo após reload", async ({ page }) => {
   await page.route("**/api/v1/auth/csrf", route => route.fulfill({ json: { token: "fixture" } }));
   let claims = 0;
@@ -95,6 +119,7 @@ test("contador libera o botão na meia-noite de São Paulo", async ({ page }) =>
 
 test("saldo anima ganhos e perdas, sem repetir o efeito no reload", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.install();
   await page.goto("/");
   const number = page.locator("header [aria-live=polite] + span").first();
   const delta = page.locator("header [aria-live=polite] + span + span").first();
@@ -102,11 +127,13 @@ test("saldo anima ganhos e perdas, sem repetir o efeito no reload", async ({ pag
   await expect(delta).toHaveCSS("opacity", "0");
   // Refresh the confirmed wallet, as happens after a coupon or on returning to the tab.
   daily = { ...daily, balance: 40 };
+  await page.clock.fastForward(15_000);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(delta).toHaveText("+10");
   await expect(number).toHaveText("40");
   await expect(delta).toHaveCSS("opacity", "0");
   daily = { ...daily, balance: 25 };
+  await page.clock.fastForward(15_000);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(delta).toHaveText("−15");
   await expect(delta).toHaveAttribute("data-direction", "loss");
@@ -119,11 +146,13 @@ test("saldo anima ganhos e perdas, sem repetir o efeito no reload", async ({ pag
 
 test("movimento reduzido atualiza o saldo diretamente", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
   await page.goto("/");
   const number = page.locator("header [aria-live=polite] + span").first();
   const delta = page.locator("header [aria-live=polite] + span + span").first();
   await expect(number).toHaveText("30");
   daily = { ...daily, balance: 40 };
+  await page.clock.fastForward(15_000);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(number).toHaveText("40");
   await expect(delta).toHaveCSS("opacity", "0");

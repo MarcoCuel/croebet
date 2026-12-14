@@ -11,7 +11,6 @@ import { UserAvatar } from "@/features/profile/user-avatar";
 import { AccountAvatarImage } from "@/features/auth/account-avatar-image";
 import { EmptyState } from "@/components/shared/empty-state";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 
 export const rankingTitles = { wins: "Mais vitoriosos", richest: "Mais ricos", losers: "Maiores perdedores" } as const;
 type GlobalRankingCategory = keyof typeof rankingTitles;

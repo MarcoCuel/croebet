@@ -42,8 +42,10 @@ export function syncChat(pool: Pool, userId: string, after: string) {
     const events = await client.query<{ id: string; kind: string; message_id: string | null }>("select e.id::text, e.kind, e.message_id::text from chat_events e where e.id>$1 order by e.id limit 201", [after]);
     const page = events.rows.slice(0,200);
     const ids = page.flatMap(event => event.message_id ? [event.message_id] : []);
-    const messages = await client.query<Row>(`select ${columns} from chat_messages m left join users u on u.id=m.user_id where m.id=any($1::bigint[])`, [ids]);
-    const byId = new Map(messages.rows.map(row => [row.id, project(row)]));
+    const messages = ids.length
+      ? (await client.query<Row>(`select ${columns} from chat_messages m left join users u on u.id=m.user_id where m.id=any($1::bigint[])`, [ids])).rows
+      : [];
+    const byId = new Map(messages.map(row => [row.id, project(row)]));
     return chatSyncSchema.parse({ events: page.map(event => ({ id:event.id, kind:event.kind, message: event.message_id ? byId.get(event.message_id) ?? null : null })), cursor: page.at(-1)?.id ?? after, hasMore: events.rows.length>200, mutedUntil: await mutedUntil(client,userId) });
   });
 }

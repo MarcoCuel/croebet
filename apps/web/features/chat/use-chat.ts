@@ -4,6 +4,10 @@ import type { ChatMessage } from "@croebet/shared";
 import { realtimeSocket, retainRealtimeSocket } from "@/lib/realtime";
 import { loadChat, syncChat } from "./api";
 
+const FALLBACK_SYNC_MS = 15_000;
+const CONNECTED_SYNC_MS = 120_000;
+const NOTIFICATION_BATCH_MS = 60;
+
 export function mergeMessages(current:ChatMessage[],incoming:ChatMessage[]) {
   const items=new Map(current.map(item=>[item.id,item]));
   for(const item of incoming) items.set(item.id,item);
@@ -27,7 +31,11 @@ export function useChat(userId:string) {
     const socket=realtimeSocket();
     const controller=new AbortController();
     let active=true, running=false, pending=false, cursor:string|undefined;
+    let lastSync = -Infinity;
+    let notificationTimer: number | undefined;
     async function refresh() {
+      window.clearTimeout(notificationTimer);
+      notificationTimer = undefined;
       pending=true;
       if(running)return;
       running=true;
@@ -43,7 +51,8 @@ export function useChat(userId:string) {
             const page=await syncChat(cursor,controller.signal);
             if(!active)return;
             const messages=page.events.flatMap(event=>event.message?[event.message]:[]);
-            setItems(current=>mergeMessages(current,messages));
+            if (messages.length) setItems(current=>mergeMessages(current,messages));
+            lastSync = Date.now();
             for(const event of page.events) {
               const message=event.message;
               if(!message)continue;
@@ -62,14 +71,19 @@ export function useChat(userId:string) {
     refreshRef.current=()=>{void refresh();};
     const online=()=>{setConnected(true);void refresh();};
     const offline=()=>{setConnected(false);};
-    const changed=()=>{void refresh();};
+    const changed = () => {
+      notificationTimer ??= window.setTimeout(() => void refresh(), NOTIFICATION_BATCH_MS);
+    };
     const visible=()=>{if(document.visibilityState==="visible")void refresh();};
     socket.on("connect",online).on("disconnect",offline).on("chat:changed",changed);
     document.addEventListener("visibilitychange",visible);
     const release=retainRealtimeSocket(userId);
     if(socket.connected)online();else void refresh();
-    const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void refresh();},15000);
-    return ()=>{active=false;controller.abort();refreshRef.current=()=>{};window.clearInterval(timer);document.removeEventListener("visibilitychange",visible);socket.off("connect",online).off("disconnect",offline).off("chat:changed",changed);release();};
+    const timer = window.setInterval(() => {
+      const interval = socket.connected ? CONNECTED_SYNC_MS : FALLBACK_SYNC_MS;
+      if (document.visibilityState === "visible" && Date.now() - lastSync >= interval) void refresh();
+    }, FALLBACK_SYNC_MS);
+    return ()=>{active=false;controller.abort();refreshRef.current=()=>{};window.clearInterval(timer);window.clearTimeout(notificationTimer);document.removeEventListener("visibilitychange",visible);socket.off("connect",online).off("disconnect",offline).off("chat:changed",changed);release();};
   },[userId]);
   async function older(beforeMerge:()=>void) {
     const page=await loadChat(items[0]?.id);

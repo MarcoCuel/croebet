@@ -115,6 +115,27 @@ test("chat compartilha conexão, recupera eventos e preserva texto e histórico"
   await dialog.getByRole("button",{name:"Fechar chat",exact:true}).click();
   await expect(page.getByRole("button",{name:"Chat geral",exact:true}).filter({visible:true})).toBeFocused();
 });
+test("agrupa notificações do socket e espaça a reconciliação enquanto conectado", async ({ page }) => {
+  await page.clock.install();
+  let syncs = 0;
+  const isSync = (url: string) => new URL(url).pathname === "/api/v1/chat/sync";
+  page.on("request", request => { if (isSync(request.url())) syncs++; });
+  const initialSync = page.waitForResponse(response => isSync(response.url()));
+  await page.goto("/");
+  await initialSync;
+  await expect.poll(() => sockets.sockets.sockets.size).toBe(1);
+  // Finish the initial catch-up before counting periodic syncs.
+  await page.clock.runFor(500);
+  const initialCount = syncs;
+  await page.clock.fastForward(16_000);
+  expect(syncs).toBe(initialCount);
+
+  publish(makeMessage("Primeira notificação"));
+  publish(makeMessage("Segunda notificação"));
+  await expect(page.getByRole("button", { name: "Chat geral, 2 mensagens não lidas" }).filter({ visible: true })).toBeVisible();
+  expect(syncs).toBe(initialCount + 1);
+});
+
 test("chat flutuante mantém a página disponível e cabe na tela",async({page,context,isMobile})=>{
   await page.goto("/");
   const panel=page.getByRole("complementary",{name:"Chat geral"});
