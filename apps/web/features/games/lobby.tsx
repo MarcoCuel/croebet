@@ -145,8 +145,8 @@ function RoomCard({
         )}
       </div>
 
-      <div className="flex min-w-0 items-center justify-between gap-2 pt-4">
-        <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label={seatsLabel}>
+      <div className="flex min-w-0 items-center justify-between gap-2 pt-4 pb-2">
+        <ul className="flex min-w-0 flex-1 flex-wrap items-center gap-3" aria-label={seatsLabel}>
           {seats}
         </ul>
         <span className="flex shrink-0 items-center gap-2 text-sm text-muted tabular-nums">
@@ -922,7 +922,7 @@ export function LobbyScreen({
               disabled={busy || !connected || creationBlocked || dixitLimit === 0}
               onClick={openCreate}
             >
-              <span className="flex size-10 items-center justify-center rounded-full bg-contrast/6 group-hover:bg-tertiary transition-all">
+              <span className="flex size-14 items-center justify-center rounded-full bg-contrast/6 group-hover:bg-tertiary transition-all">
                 <Plus className="size-6" aria-hidden="true" />
               </span>
               <span className="text-base font-semibold">Criar sala</span>
@@ -1101,8 +1101,18 @@ export function LobbyScreen({
                       !person.userId.startsWith("bot-") &&
                       (pending || offline);
 
+                    const entryPending =
+                      lobby.status === "lobby" &&
+                      lobby.entryAmount > 0 &&
+                      !!person &&
+                      lobby.participants.some((p) => p.userId === person.userId) &&
+                      !confirmedIds.includes(person.userId);
+                    const entryPendingLabel = entryPending
+                      ? `${playerName(person)} ainda precisa confirmar a aposta`
+                      : undefined;
+
                     const seatLabel = person
-                      ? `${playerName(person)}, vaga ${i + 1}`
+                      ? `${playerName(person)}, vaga ${i + 1}${entryPending ? ", aposta pendente" : ""}`
                       : `Disponível, vaga ${i + 1}`;
 
                     return (
@@ -1113,13 +1123,23 @@ export function LobbyScreen({
                         className="relative shrink-0"
                       >
                         {person ? (
-                          <span className="relative block size-10">
+                          <span className="relative block size-14">
                             <ProfileLink profile={{ ...person, name: playerName(person) }} aria-label={playerName(person)} className="block">
                               <ProfileAvatar
                                 profile={{ ...person, name: playerName(person) }}
-                                className={cn("size-10", dim && "opacity-40")}
+                                className={cn("size-14", dim && "opacity-40")}
                               />
                             </ProfileLink>
+
+                            {entryPending && (
+                              <span
+                                aria-hidden="true"
+                                title={entryPendingLabel}
+                                className="absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded-full border border-surface bg-neutral-900 text-amber-400"
+                              >
+                                <Clock3 className="size-3" />
+                              </span>
+                            )}
 
                             {person.userId === lobby.hostId && (
                               <span
@@ -1164,7 +1184,7 @@ export function LobbyScreen({
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="relative size-10 rounded-full! border-0 p-0"
+                            className="relative size-14 rounded-full! border-0 p-0"
                             aria-label="Convidar jogadores"
                             title="Convidar jogadores"
                             disabled={busy || !connected}
@@ -1177,7 +1197,7 @@ export function LobbyScreen({
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="relative size-10 rounded-full! border-0 p-0"
+                            className="relative size-14 rounded-full! border-0 p-0"
                             aria-label={`Entrar na sala de ${hostName}, vaga ${i + 1}`}
                             title="Entrar na sala"
                             disabled={busy || !connected || full}
@@ -1187,7 +1207,7 @@ export function LobbyScreen({
                             <UserRound className="size-4 text-muted" aria-hidden="true" />
                           </Button>
                         ) : (
-                          <span className="relative flex size-10 items-center justify-center rounded-full">
+                          <span className="relative flex size-14 items-center justify-center rounded-full">
                             <SeatOutline />
                             <UserRound className="size-4 text-muted" aria-hidden="true" />
                           </span>
@@ -1355,7 +1375,7 @@ export function LobbyScreen({
                     return (
                       <li key={person.seat} title={name} className="relative shrink-0">
                         <ProfileLink profile={profile} aria-label={name} className="block">
-                          <ProfileAvatar profile={profile} className="size-10" />
+                          <ProfileAvatar profile={profile} className="size-14" />
                         </ProfileLink>
                         {person.userId === match.hostId && (
                           <span className="pointer-events-none absolute -top-2 -left-1" title="Host">

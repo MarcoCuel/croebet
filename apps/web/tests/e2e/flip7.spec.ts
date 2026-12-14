@@ -1201,7 +1201,7 @@ test("visitante vê vagas e acompanha uma partida sem controles",async({page,bro
 
 test("entrada e aumentos exigem confirmação e o pote acompanha o início",async({page,browser})=>{
   await page.goto("/jogos/flip7");
-  await page.getByRole("button",{name:"Jogar",exact:true}).click();
+  await page.getByRole("button",{name:"Criar sala",exact:true}).click();
   const create=page.getByRole("dialog");
   await create.getByRole("switch",{name:"Jogar apostando"}).click();
   await expect(create.getByRole("switch",{name:"Jogar apostando"})).toBeChecked();
@@ -1211,20 +1211,25 @@ test("entrada e aumentos exigem confirmação e o pote acompanha o início",asyn
   await expect(page).toHaveURL(/partida=[A-F0-9]{12}/);
   const peer=await second(browser);
   try{
-    await peer.page.goto(page.url());
-    await expect(peer.page.getByRole("button",{name:"Confirmar entrada de 5 Croins"})).toHaveCount(0);
-    await expect(page.getByRole("button",{name:"Jogar",exact:true})).toBeEnabled();
-    await page.getByRole("button",{name:"Editar",exact:true}).click();
+    await peer.page.goto("/jogos/flip7");
+    await peer.page.getByRole("button",{name:"Entrar na sala de Marco, vaga 2",exact:true}).click();
+    await expect(peer.page.getByRole("button",{name:/Confirmar entrada/})).toHaveCount(0);
+    await expect(page.getByRole("button",{name:"Iniciar",exact:true})).toBeEnabled();
+    await page.getByRole("button",{name:"Editar sala",exact:true}).click();
     const edit=page.getByRole("dialog");
     await edit.getByLabel("Entrada por jogador",{exact:true}).fill("10");
     await edit.getByLabel("Entrada por jogador",{exact:true}).blur();
-    await expect(peer.page.getByRole("button",{name:"Confirmar entrada de 10 Croins"})).toBeVisible();
-    await expect(page.getByRole("button",{name:"Confirmar entrada de 10 Croins"})).toHaveCount(0);
+    await expect(peer.page.getByRole("button",{name:/Confirmar entrada.*10 Croins/})).toBeVisible();
+    await expect(page.getByRole("button",{name:/Confirmar entrada.*10 Croins/})).toHaveCount(0);
     await edit.getByRole("button",{name:"Concluir",exact:true}).click();
-    await expect(page.getByRole("button",{name:"Jogar",exact:true})).toBeDisabled();
-    await peer.page.getByRole("button",{name:"Confirmar entrada de 10 Croins"}).click();
-    await expect(page.getByRole("button",{name:"Jogar",exact:true})).toBeEnabled();
-    await page.getByRole("button",{name:"Jogar",exact:true}).click();
+    await expect(page.getByRole("button",{name:"Iniciar",exact:true})).toBeDisabled();
+    const pendingEntry = page.getByTitle("Beto ainda precisa confirmar a aposta", { exact: true });
+    await expect(pendingEntry).toBeVisible();
+    await expect(page.getByTitle(/ainda precisa confirmar a aposta$/)).toHaveCount(1);
+    await peer.page.getByRole("button",{name:/Confirmar entrada.*10 Croins/}).click();
+    await expect(pendingEntry).toHaveCount(0);
+    await expect(page.getByRole("button",{name:"Iniciar",exact:true})).toBeEnabled();
+    await page.getByRole("button",{name:"Iniciar",exact:true}).click();
     const pot = page.getByRole("banner").getByText(/Pote: 20 Croins/);
     await expect(pot).toBeVisible();
     await expect(page.locator("[data-game-actions]").getByText(/Pote:/)).toHaveCount(0);
