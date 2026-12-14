@@ -51,7 +51,7 @@ export function RankingCard({ data, category, page, previous, next, retry, perio
             </li>)}
           </ol>}
           {listItems.length > 0 && <ol role="list" aria-label={`Classificação de ${title}`} start={page === 1 ? 4 : (page-1)*10+1} className="overflow-hidden rounded-xl bg-contrast/6 divide-y divide-contrast/6">
-            {listItems.map(item => <li key={item.userId} value={item.position} className="flex items-center gap-3 px-4 py-2 @min-[26rem]:gap-4">
+            {listItems.map(item => <li key={item.userId} value={item.position} className="flex items-center gap-4 px-4 py-2 @min-[26rem]:gap-4">
               <span className="min-w-2.5 shrink-0 text-center text-sm font-medium text-muted tabular-nums" aria-hidden="true">{item.position}</span>
               <ProfileLink profile={{ ...item, name: item.displayName }} className="flex min-w-0 flex-1 items-center gap-3 @min-[26rem]:gap-4"><UserAvatar username={item.username} className="size-10 shrink-0 inset-shadow-primary-button" aria-hidden="true"><AccountAvatarImage name={item.username} src={item.avatarUrl} /><AvatarFallback className="bg-contrast/6 text-xs">{item.displayName.slice(0,2).toUpperCase()}</AvatarFallback></UserAvatar><span data-profile-name className="min-w-0 truncate text-sm font-medium" title={item.displayName}>{item.displayName}{item.userId===data.own?.userId && <span className="ml-2 text-xs text-brand">Você</span>}</span></ProfileLink>
               <span className="shrink-0 text-right text-sm tabular-nums"><Amount item={item} category={category} /></span>
