@@ -27,7 +27,7 @@ export function GamePlayersPanel({ children, header, footer, className, label = 
     <ul className="min-w-0 space-y-1">{children}</ul>
     {footer}
     {showSpectators && !!names?.length && <p className="mt-2 wrap-anywhere px-2 pb-1 text-xs text-muted">
-      Espectadores: {names.join(", ")}
+      Voyeurs: {names.join(", ")}
     </p>}
   </Card>;
 }
