@@ -4,6 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 import type { AdminOverviewData } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { CroinMovementIcon } from "@/components/shared/croin-movement-icon";
 import { formatBalance } from "@/features/wallet/wallet";
 import { cn } from "@/lib/utils";
 
@@ -80,7 +81,7 @@ export function AdminOverview({ data }: { data: AdminOverviewData }) {
       <Card className="min-w-0">
         <h2 className="font-semibold">Últimas movimentações</h2>
         <ul className="mt-4 divide-y divide-contrast/6">
-          {data.transactions.map(entry => <li key={entry.id} className="flex items-start justify-between gap-4 py-4"><div className="min-w-0"><p className="break-words text-sm font-medium">{entry.description}</p><p className="mt-1 text-xs text-muted">{entry.userId && entry.username ? <><ProfileLink href={`/admin/usuarios/${entry.userId}`} profile={{ username: entry.username, name: entry.username }}>@{entry.username}</ProfileLink>{" "}<Link href={`/admin/usuarios/${entry.userId}`} aria-label={`Gerenciar ${entry.username}`} className="inline-flex"><ArrowUpRight className="size-3" aria-hidden="true" /></Link></> : "Conta removida"} · {dateFormat.format(new Date(entry.createdAt))}</p></div><p className={cn("shrink-0 text-sm font-semibold tabular-nums", entry.amount > 0 ? "text-prediction-yes" : "text-prediction-no")}>{entry.amount > 0 ? "+" : ""}{formatBalance.format(entry.amount)} <span className="hidden text-xs font-normal sm:inline">Croins</span></p></li>)}
+          {data.transactions.map(entry => <li key={entry.id} className="flex items-start justify-between gap-4 py-4"><CroinMovementIcon description={entry.description} amount={entry.amount} /><div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{entry.description}</p><p className="mt-1 text-xs text-muted">{entry.userId && entry.username ? <><ProfileLink href={`/admin/usuarios/${entry.userId}`} profile={{ username: entry.username, name: entry.username }}>@{entry.username}</ProfileLink>{" "}<Link href={`/admin/usuarios/${entry.userId}`} aria-label={`Gerenciar ${entry.username}`} className="inline-flex"><ArrowUpRight className="size-3" aria-hidden="true" /></Link></> : "Conta removida"} · {dateFormat.format(new Date(entry.createdAt))}</p></div><p className={cn("shrink-0 text-sm font-semibold tabular-nums", entry.amount > 0 ? "text-tertiary" : "text-brand")}>{entry.amount > 0 ? "+" : ""}{formatBalance.format(entry.amount)} <span className="hidden text-xs font-normal sm:inline">Croins</span></p></li>)}
         </ul>
         {!data.transactions.length && <p className="py-8 text-sm text-muted">Nenhuma movimentação registrada neste período.</p>}
       </Card>

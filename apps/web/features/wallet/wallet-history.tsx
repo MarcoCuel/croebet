@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDownLeft, ArrowUpRight, Gift, History, RotateCcw, Ticket, Trophy } from "lucide-react";
+import { History } from "lucide-react";
 import { transactionsSchema } from "@croebet/shared";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/session-context";
@@ -13,6 +13,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Balance } from "@/features/wallet/balance";
 import { RedeemButton } from "@/features/wallet/redeem-button";
+import { CroinMovementIcon } from "@/components/shared/croin-movement-icon";
 import { formatBalance } from "@/features/wallet/wallet";
 import { cn } from "@/lib/utils";
 import type { getWalletHistory } from "@/features/wallet/server-wallet";
@@ -31,13 +32,6 @@ function dateLabel(value: string, now: string) {
   const label = day === dayKey.format(today) ? "Hoje" : day === dayKey.format(yesterday) ? "Ontem" : shortDate.format(date);
   const year = day.slice(0, 4) !== dayKey.format(today).slice(0, 4) ? ` ${day.slice(0, 4)}` : "";
   return `${label}${year}, ${time.format(date)}`;
-}
-function originIcon(description: string, amount: number) {
-  if (/cupom/i.test(description)) return Ticket;
-  if (/bônus|cadastro|diário|resgate/i.test(description)) return Gift;
-  if (/devol|reembols/i.test(description)) return RotateCcw;
-  if (/vitória|prêmio/i.test(description)) return Trophy;
-  return amount > 0 ? ArrowDownLeft : ArrowUpRight;
 }
 const filters = [
   { value: "all", label: "Todos" },
@@ -110,15 +104,13 @@ export function WalletHistory({ initial, direction, now }: {
             <ul className="divide-y divide-contrast/6">
               {history.items.map(entry => {
                 const incoming = entry.amount > 0;
-                const Icon = originIcon(entry.description, entry.amount);
-                const iconStyle = Icon === Gift ? "bg-secondary  text-white" : Icon === Ticket ? "bg-quaternary text-white" : incoming ? "bg-tertiary  text-white" : "bg-brand text-white";
                 const amount = `${incoming ? "+" : "−"}${formatBalance.format(Math.abs(entry.amount))} Croins`;
                 return (
                   <li key={entry.id}>
                     <Dialog>
                       <DialogTrigger asChild>
                         <Button variant="ghost" className="w-full justify-start gap-4 rounded-none px-4 py-4 text-left font-normal text-foreground sm:gap-4 sm:px-6">
-                          <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", iconStyle)}><Icon className="size-4" aria-hidden="true" /></span>
+                          <CroinMovementIcon description={entry.description} amount={entry.amount} />
                           <span className="min-w-0 flex-1">
                             <span className="block break-words text-sm font-medium">{entry.description}</span>
                             <time dateTime={entry.createdAt} className="mt-1 block text-xs text-muted">{dateLabel(entry.createdAt, now)}</time>
