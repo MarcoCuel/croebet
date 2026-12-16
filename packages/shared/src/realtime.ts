@@ -2,6 +2,7 @@ import { z } from "zod";
 import { confirmEntrySchema, createMatchSchema, invitePlayerSchema, kickMatchSchema, lobbyCommandSchema, lobbyInvitationsSchema, matchAbandonSchema, matchCodeSchema, gameCommandSchema, updateLobbySchema } from "./matches.js";
 
 const code = { code: matchCodeSchema };
+export const matchSpectatorsSchema = z.object({ ...code, names: z.array(z.string()) }).strict();
 export const matchWatchSchema = z.object({ code: matchCodeSchema.optional(), active: z.boolean().default(true), directory: z.boolean().default(true), afterVersion: z.number().int().nonnegative().default(0) }).strict();
 export const realtimeRequestSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("create"), input: createMatchSchema }).strict(),

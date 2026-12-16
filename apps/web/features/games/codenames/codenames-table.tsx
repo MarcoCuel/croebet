@@ -83,7 +83,7 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
   const actionClass = "w-full bg-white text-black";
   const rolePanelClass = cn("grid h-41 grid-rows-[auto_minmax(0,1fr)] gap-2 rounded-panel px-2 py-2.5 text-center", identityBackgrounds[team]);
   const rosterClass = "grid content-center-safe overflow-y-auto overscroll-contain";
-  return <GamePlayersPanel label={teamLabels[team]} className="overflow-visible [&>ul]:grid [&>ul]:gap-3 [&>ul]:space-y-0">
+  return <GamePlayersPanel label={teamLabels[team]} showSpectators={team === "secondary"} className="overflow-visible [&>ul]:grid [&>ul]:gap-3 [&>ul]:space-y-0">
     <li>
       <section aria-label="Agentes" className={rolePanelClass}>
         <div className="relative grid min-h-8 place-items-center px-8">

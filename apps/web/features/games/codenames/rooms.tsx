@@ -17,6 +17,7 @@ import { CodenamesTable, CodenamesTeamPanel } from "./codenames-table";
 import { GameReplay } from "../game-replay";
 import { changeLobby, sendGameCommand } from "../match-api";
 import { useRoomLive } from "../use-room-live";
+import { MatchSpectatorsContext } from "../game-players-panel";
 import { useGameAudio } from "../use-game-audio";
 import { gameUrl } from "../game-url";
 import { WordBank } from "./word-bank";
@@ -39,7 +40,7 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
   const [closing, setClosing] = useState(false);
   const [replayCode, setReplayCode] = useState<string | null>(null);
   const pending = useRef({ room: false, decision: false });
-  const connected = useRoomLive(code, snapshot?.data.room.version ?? 0, !!userId,
+  const { connected, spectators } = useRoomLive(code, snapshot?.data.room.version ?? 0, !!userId,
     sync => {
       if (!userId || sync.room.game !== "codenames") return;
       setSnapshot(current => {
@@ -179,12 +180,12 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
     {userId && !room && <p role="status" className="text-sm text-muted">Conectando à sala…</p>}
     {userId && room && <>
       {view && replayCode === view.code ? <GameReplay key={replayCode} game={game} code={replayCode} room={view} onClose={() => setReplayCode(null)} />
-        : view ? <CodenamesTable key={view.code} game={game} room={view} viewerId={userId}
+        : view ? <MatchSpectatorsContext value={spectators}><CodenamesTable key={view.code} game={game} room={view} viewerId={userId}
           busy={busy || !connected} play={play} chooseTeam={chooseTeam} controls={<>{nextRoundSettings}{roomControls}</>}
           exit={<>
             {permissions.canManageSite && view.status === "playing" && <AdminMatchCancelButton compact gameId={game.id} match={view} />}
             {exit}
-          </>} audio={audio} resultControl={join} nextRound={nextRound} notice={notice} />
+          </>} audio={audio} resultControl={join} nextRound={nextRound} notice={notice} /></MatchSpectatorsContext>
         : <GameTableLayout alwaysShowSidebars centerWidth="66rem" leftAside={waitingTeam("brand")} aside={waitingTeam("secondary")}>
           <div className="grid min-h-[40dvh] content-center justify-items-center gap-4">
             <h1 className="text-3xl font-semibold">{options?.name}</h1>

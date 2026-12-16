@@ -415,7 +415,7 @@ export function LobbyScreen({
     }
   });
 
-  const connected = useRoomLive(
+  const { connected } = useRoomLive(
     room?.code,
     room?.version ?? 0,
     !secondaryContent,

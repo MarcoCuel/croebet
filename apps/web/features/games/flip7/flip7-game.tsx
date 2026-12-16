@@ -149,7 +149,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
   const receivedVersion=useRef(initial.match?.version ?? 0);
   const incoming=useRef<RoomSync|null>(null);
   const [liveRevision,setLiveRevision]=useState(0);
-  const connected=useMatchLive(initial.match?.code,matchInfo?.version ?? 0,!replay,sync=>{
+  const {connected,spectators}=useMatchLive(initial.match?.code,matchInfo?.version ?? 0,!replay,sync=>{
     if(sync.room.version<=receivedVersion.current)return;
     const prior=incoming.current;
     incoming.current=prior && !sync.reset ? {...sync,frames:[...prior.frames,...sync.frames.filter(frame=>frame.version>prior.room.version)],reset:prior.reset} : sync;
@@ -743,7 +743,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
   // Participantes acompanham o histórico no aside da mesa: o placar ainda
   // pertence à partida, mas deixa de disputar a largura das mãos.
   const playersPanel = (
-    <GamePlayersPanel label="Usuários da partida" role="group">
+    <GamePlayersPanel label="Usuários da partida" role="group" spectators={spectators}>
         {playerSeats.map(i => {
           const player = visibleGame.players[i];
           const profile = playerProfile(tableParticipants, i, player.name);

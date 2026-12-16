@@ -14,7 +14,7 @@ import { clientAddress } from "../../client-address.ts";
 import type { PushService } from "../push/service.ts";
 
 type Options = { sessionName: string; maxConnections?: number; trustCloudflareProxy?: boolean; csrfName: string; csrfSecret: string; environment: string; origins?: readonly string[]; limit: (key: string, maximum: number) => Promise<boolean>; push?: PushService };
-type Connection = { actor: string | null; address: string; session: string; code?: string; version: number; signature: string; directory: string; invitations: string; matches: string; personal: string; personalCodes: Set<string>; watching: boolean; directoryWatching: boolean; pending: Refresh; refreshQueued: boolean; tail: Promise<void>; presence: Map<string,string> };
+type Connection = { actor: string | null; displayName?: string; spectating?: boolean; spectatorSignature?: string; address: string; session: string; code?: string; version: number; signature: string; directory: string; invitations: string; matches: string; personal: string; personalCodes: Set<string>; watching: boolean; directoryWatching: boolean; pending: Refresh; refreshQueued: boolean; tail: Promise<void>; presence: Map<string,string> };
 type LiveSocket = Omit<Socket, "data"> & { data: Connection };
 const errorReply = (error: unknown): RealtimeReply => ({ ok: false, error: error instanceof MatchError ? { code: error.code, message: error.message } : error instanceof z.ZodError ? { code: "INVALID_INPUT", message: "Dados inválidos." } : { code: "UNAVAILABLE", message: "Não foi possível conectar. Tente novamente." } });
 
@@ -89,6 +89,25 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
       c.presence.set(room,id);
     }
   }
+  function publishSpectators(code: string) {
+    const members = io.sockets.adapter.rooms.get(`match:${code}`);
+    if (!members) return;
+    const sockets = [...members].flatMap(id => {
+      const socket = io.sockets.sockets.get(id);
+      return socket ? [socket as LiveSocket] : [];
+    });
+    const spectators = new Map<string, string>();
+    for (const { data } of sockets) {
+      if (data.spectating && data.actor && data.displayName) spectators.set(data.actor, data.displayName);
+    }
+    const names = [...spectators.values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    const signature = JSON.stringify(names);
+    for (const socket of sockets) {
+      if (socket.data.spectatorSignature === signature) continue;
+      socket.data.spectatorSignature = signature;
+      socket.emit("match-spectators", { code, names });
+    }
+  }
   async function refresh(socket: LiveSocket, flags: Refresh) {
     const c = socket.data;
     await authorize(c);
@@ -102,6 +121,13 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
     if (flags.room && c.watching && c.code) {
       try {
         const sync = await getRoomSync(pool, c.actor, c.code, c.version, c.session);
+        const match = sync.board ?? sync.room;
+        const seat = match.participants.find(person => person.userId === c.actor)?.seat;
+        const spectating = !!c.actor && match.status === "playing" && (seat === undefined ||
+          ("game" in match.state && match.state.game === "codenames" && !match.state.players[seat]?.team));
+        const spectatorListChanged = c.spectating !== spectating || c.spectatorSignature === undefined;
+        c.spectating = spectating;
+        if (spectatorListChanged) publishSpectators(c.code);
         const signature = JSON.stringify([sync.room, sync.board]);
         if (signature !== c.signature || sync.room.version !== c.version) {
           socket.emit("room", sync);
@@ -112,7 +138,8 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
         if (!(error instanceof MatchError)) throw error;
         socket.emit("room-closed", { code: error.code, matchCode: c.code, message: error.message });
         await socket.leave(`match:${c.code}`);
-        c.code = undefined; c.signature = "";
+        publishSpectators(c.code);
+        c.code = undefined; c.signature = ""; c.spectating = false;
 
       }
     }
@@ -193,10 +220,11 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
       const token = cookies[options.sessionName];
       if (token && (!/^[A-Za-z0-9_-]{43}$/.test(token) || !validCsrf(options.csrfSecret, cookies[options.csrfName], token, socket.handshake.auth.csrf)))
         throw new MatchError("UNAUTHENTICATED", 401, "Atualize a página e entre novamente.");
-      const result = token ? await pool.query<{ user_id: string }>("select user_id from sessions where token_hash=$1", [tokenHash(token)]) : {rows: []};
+      const result = token ? await pool.query<{ user_id: string; display_name: string }>(
+        "select s.user_id, u.display_name from sessions s join users u on u.id=s.user_id where s.token_hash=$1", [tokenHash(token)]) : {rows: []};
       if (token && !result.rows[0]) throw new MatchError("UNAUTHENTICATED", 401, "Entre novamente.");
       const address = clientAddress(socket.handshake.address, socket.request.headers["cf-connecting-ip"], options.environment === "production" && options.trustCloudflareProxy === true);
-      const data: Connection = { address, actor: result.rows[0]?.user_id ?? null, session: token ? tokenHash(token) : "", version: 0, signature: "", directory: "", invitations: "", matches: "", personal: "", personalCodes: new Set(), watching: false, directoryWatching: false, pending: {}, refreshQueued: false, tail: Promise.resolve(), presence: new Map() };
+      const data: Connection = { address, actor: result.rows[0]?.user_id ?? null, displayName: result.rows[0]?.display_name, session: token ? tokenHash(token) : "", version: 0, signature: "", directory: "", invitations: "", matches: "", personal: "", personalCodes: new Set(), watching: false, directoryWatching: false, pending: {}, refreshQueued: false, tail: Promise.resolve(), presence: new Map() };
       await authorize(data);
       if (io.sockets.sockets.size >= (options.maxConnections ?? 200) || [...io.sockets.sockets.values()].filter(s => (data.actor ? s.data.actor === data.actor : !s.data.actor && s.data.address === data.address)).length >= 6)
         throw new MatchError("CONNECTION_LIMIT", 429, "Muitas conexões abertas.");
@@ -229,7 +257,13 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
           if (!allowWatch(socket.data.actor ?? socket.data.address)) throw new MatchError("RATE_LIMIT", 429, "Muitas alterações de sala. Reconectando em até um minuto.");
           const input = matchWatchSchema.parse(value);
           const initial = input.active && input.code ? await getRoomSync(pool, socket.data.actor, input.code, input.afterVersion, socket.data.session) : null;
-          if (socket.data.code) await socket.leave(`match:${socket.data.code}`);
+          const previousCode = socket.data.code;
+          if (previousCode && previousCode !== initial?.room.code) {
+            await socket.leave(`match:${previousCode}`);
+            publishSpectators(previousCode);
+          }
+          socket.data.spectating = false;
+          socket.data.spectatorSignature = undefined;
           socket.data.code = input.active ? input.code : undefined; socket.data.version = input.afterVersion; socket.data.signature = ""; socket.data.watching = input.active; socket.data.directoryWatching = input.active && input.directory;
           // A new subscriber has no snapshot, even when the shared transport
           // already delivered this directory to a previously mounted screen.
@@ -270,7 +304,10 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
         } catch (error) { ack(errorReply(error)); }
       });
     });
-    socket.on("disconnect", () => { void socket.data.tail.finally(() => pool.query("delete from match_presence where id=any($1::uuid[])", [[...socket.data.presence.values()]])).catch(error => app.log.error(error)); });
+    socket.on("disconnect", () => {
+      if (socket.data.code) publishSpectators(socket.data.code);
+      void socket.data.tail.finally(() => pool.query("delete from match_presence where id=any($1::uuid[])", [[...socket.data.presence.values()]])).catch(error => app.log.error(error));
+    });
   });
   const timer = setInterval(() => {
     if (stopping || maintenance) return;

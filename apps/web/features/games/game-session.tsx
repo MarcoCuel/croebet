@@ -14,6 +14,7 @@ import {gameUrl} from "./game-url";
 import {CancellationNotice,MatchExitControl} from "./match-cancellation";
 import {LobbyScreen} from "./lobby";
 import {useRoomLive} from "./use-room-live";
+import {MatchSpectatorsContext} from "./game-players-panel";
 import {gamePresentations} from "./registry";
 import {usesTable2D} from "./game-module";
 import {useGamePlayback} from "./use-game-playback";
@@ -55,7 +56,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  const watchedCode=!replaying && (!development || userId) && (room?.status==="playing" || (simplifiedSpyfall && room?.status==="finished")) && !presentation.managesLive?room.code:undefined;
  const tracksMotion=usesTable2D(room?.game) || room?.game==="dixit";
  const [connectionEpoch,setConnectionEpoch]=useState(-1);
- const connected=useRoomLive(watchedCode,room?.version ?? 0,!!watchedCode,sync=>playback.receive(sync),()=>{},message=>{setRunning(false);setError(message);},undefined,()=>{setError("");if(tracksMotion)setConnectionEpoch(epoch=>epoch+1);});
+ const {connected,spectators}=useRoomLive(watchedCode,room?.version ?? 0,!!watchedCode,sync=>playback.receive(sync),()=>{},message=>{setRunning(false);setError(message);},undefined,()=>{setError("");if(tracksMotion)setConnectionEpoch(epoch=>epoch+1);});
  async function run(action:()=>Promise<void>){if(busy)return;setBusy(true);setError("");try{await action();}catch(e){setRunning(false);setError(e instanceof Error?e.message:"Não foi possível concluir.");}finally{setBusy(false);}}
  async function refresh(nextCode=code){setRoom(await managementRequest(`/matches/${nextCode}`,gameRoomSchema));}
  function openTest(nextCode:string){window.history.replaceState(null,"",gameUrl(game.slug,{code:nextCode,development:query.get("teste")==="1"}));void refresh(nextCode).catch(e=>setError(e instanceof Error?e.message:"Não foi possível abrir a partida."));}
@@ -140,7 +141,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  {development && (!room || room.status==="lobby") && <LobbyScreen key={room?.id ?? "new"} development game={game} rankings={rankings} initial={{revision:code,match:null,lobby:room?.status==="lobby"?room:null,directory:{items:[],joined:[],owned:null,active:null},items:[],error:"",unavailable:false}} onTestOpen={setRoom} onTestStarted={openTest}/>}
  {room?.status==="abandoned" && <p role="status">{development?"Teste encerrado.":"Partida encerrada."}</p>}
  {room?.status==="playing" && !room.development && <CancellationNotice match={room}/>}
- {room && room.status!=="lobby" && <Table game={game} room={room} viewerId={userId} busy={busy || (room.game==="solo" ? playback.catchingUp : playback.animating) || (!presentation.managesLive && !connected)} controls={controls} exit={tableExit} play={play} onAnimating={playback.setPresentationBusy} tableMotion={tracksMotion?{scope:`${room.code}:${Math.max(0,connectionEpoch)}:${playback.motionEpoch}:${disconnected?"offline":"online"}`}:undefined} audio={audio} resultControl={result}/>}
+ {room && room.status!=="lobby" && <MatchSpectatorsContext value={spectators}><Table game={game} room={room} viewerId={userId} busy={busy || (room.game==="solo" ? playback.catchingUp : playback.animating) || (!presentation.managesLive && !connected)} controls={controls} exit={tableExit} play={play} onAnimating={playback.setPresentationBusy} tableMotion={tracksMotion?{scope:`${room.code}:${Math.max(0,connectionEpoch)}:${playback.motionEpoch}:${disconnected?"offline":"online"}`}:undefined} audio={audio} resultControl={result}/></MatchSpectatorsContext>}
  {error && <p role="alert" className="text-sm text-danger">{error}</p>}
  </div>;
 }

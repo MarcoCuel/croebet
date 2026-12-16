@@ -4505,6 +4505,12 @@ test("Codenames apresenta pista e permissões de mestre, agente e espectador", a
   wordState = changeBoardMember(wordState, guestSeat, null);
   show(null);
   await expect(page.getByRole("status").filter({ hasText: "Palpites em andamento" })).toBeVisible();
+  sockets.emit("match-spectators", { code: wordRoom.code, names: ["Tonho", "Visitante"] });
+  const spectators = page.getByText("Espectadores: Tonho, Visitante", { exact: true });
+  await expect(spectators).toHaveCount(1);
+  await expect(spectators).toHaveClass(/\btext-muted\b/);
+  sockets.emit("match-spectators", { code: wordRoom.code, names: [] });
+  await expect(spectators).toHaveCount(0);
   await expect(markedCard.getByLabel("Beto", { exact: true })).toBeVisible();
   await expect(markedCard.locator("[data-slot=card]")).not.toHaveClass(/(?:^|\s)inset-ring-tertiary(?:\s|$)/);
   await expect(page.locator('[data-word-card][data-identity="hidden"]')).toHaveCount(25);

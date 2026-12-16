@@ -79,10 +79,6 @@ export function HomeBanners() {
               <div className="flex items-center gap-2" role="timer">
                 {countdown.split(":").map((value, index) => (
                   <div key={index} className="flex items-center gap-2">
-                    {index > 0 && (
-                      <span className="text-xl opacity-50">:</span>
-                    )}
-
                     <div className="flex min-w-16 flex-col items-center rounded-xl bg-contrast/6 pt-4 px-6 pb-3 backdrop-blur-3xl">
                       <span className="text-3xl font-semibold leading-none tracking-tight tabular-nums">
                         {value}

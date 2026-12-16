@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { gameRoomSyncSchema, matchListSchema, type MatchSummary, lobbyListSchema, realtimeReplySchema, type LobbyList, type GameRoomSync } from "@croebet/shared";
+import { gameRoomSyncSchema, matchSpectatorsSchema, matchListSchema, type MatchSummary, lobbyListSchema, realtimeReplySchema, type LobbyList, type GameRoomSync } from "@croebet/shared";
 import { useSession } from "@/features/auth/session-context";
 import { realtimeSocket, retainRealtimeSocket } from "@/lib/realtime";
 
@@ -10,6 +10,7 @@ export function useRoomLive(code: string | undefined, version: number, enabled: 
   useEffect(() => { handlers.current = { onRoom, onLobbies, onClosed, onMatches, onConnected }; });
   const key = enabled ? `${userId ?? "visitor"}:${code ?? "directory"}` : null;
   const [connection, setConnection] = useState<{ key: string | null; connected: boolean }>({ key: null, connected: false });
+  const [spectators, setSpectators] = useState<{ key: string | null; names: string[] } | null>(null);
   const confirmedVersion = useRef({ key, version });
   useEffect(() => { confirmedVersion.current = { key, version: confirmedVersion.current.key === key ? Math.max(confirmedVersion.current.version, version) : version }; }, [key, version]);
   useEffect(() => {
@@ -51,6 +52,11 @@ export function useRoomLive(code: string | undefined, version: number, enabled: 
       synchronizedVersion = parsed.data.room.version;
       handlers.current.onRoom(parsed.data);
     };
+    const receiveSpectators = (value: unknown) => {
+      if (!active || !code) return;
+      const result = matchSpectatorsSchema.safeParse(value);
+      if (result.success && result.data.code === code) setSpectators({ key, names: result.data.names });
+    };
     const directory = (value: unknown) => {
       if (!active) return;
       const result = lobbyListSchema.safeParse(value);
@@ -59,17 +65,18 @@ export function useRoomLive(code: string | undefined, version: number, enabled: 
     const matches = (value: unknown) => { if (!active) return; const result = matchListSchema.safeParse(value); if(result.success) handlers.current.onMatches?.(result.data.items); };
     const disconnected = () => { clearTimeout(retryTimer); status(false); };
     socket.on("connect", watch).on("disconnect", disconnected).on("connect_error", disconnected)
-      .on("matches", matches).on("room", room).on("lobbies", directory).on("room-closed", roomClosed).on("closed", closed);
+      .on("matches", matches).on("match-spectators", receiveSpectators).on("room", room).on("lobbies", directory).on("room-closed", roomClosed).on("closed", closed);
     const release = retainRealtimeSocket(userId);
     if (socket.connected) watch();
     return () => {
       active = false;
       clearTimeout(retryTimer);
       socket.off("connect", watch).off("disconnect", disconnected).off("connect_error", disconnected)
-        .off("matches", matches).off("room", room).off("lobbies", directory).off("room-closed", roomClosed).off("closed", closed);
+        .off("matches", matches).off("match-spectators", receiveSpectators).off("room", room).off("lobbies", directory).off("room-closed", roomClosed).off("closed", closed);
       if(socket.connected) socket.emit("watch",{active:false,afterVersion:0},()=>{});
       release();
     };
   }, [code, enabled, key, userId]);
-  return connection.key === key && connection.connected;
+  const connected = connection.key === key && connection.connected;
+  return { connected, spectators: connected && spectators?.key === key ? spectators.names : undefined };
 }

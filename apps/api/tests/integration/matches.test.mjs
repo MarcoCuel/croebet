@@ -396,6 +396,7 @@ test("Socket.IO: duas APIs propagam commits, recuperam reconexão, deduplicam co
   socket.on("lobby-closed",value=>socket.lobbyClosed.push(value));
   socket.on("lobbies",value=>socket.directories.push(value));socket.on("room",value=>socket.rooms.push(value));socket.on("closed",value=>socket.closed.push(value));
   socket.matches=[];socket.on("matches",value=>socket.matches.push(value));
+  socket.spectators=[];socket.on("match-spectators",value=>socket.spectators.push(value));
   await new Promise((resolve,reject)=>{socket.once("connect",resolve);socket.once("connect_error",error=>reject(new Error(`connect actor=${index} server=${server} overrides=${Object.keys(overrides)}: ${error.message}`,{cause:error})));socket.connect();});
   assert.equal(socket.io.engine.transport.name,"websocket");return socket;
  };
@@ -461,6 +462,18 @@ test("Socket.IO: duas APIs propagam commits, recuperam reconexão, deduplicam co
  assert.equal((await pool.query("select count(*)::int count from match_presence where match_id=$1",[room.id])).rows[0].count,2);
  const blocked=await visitor.timeout(5000).emitWithAck("request",{type:"join",code:room.code,input:{commandId:randomUUID()}});
  assert.equal(blocked.ok,false);assert.equal(blocked.error.code,"UNAUTHENTICATED");
+ const observer=await connect(2);
+ const duplicateObserver=await connect(2);
+ const expectedName=(await pool.query("select display_name from users where id=$1",[actors[2]])).rows[0].display_name;
+ await watch(observer,room.code);
+ await watch(duplicateObserver,room.code);
+ assert.deepEqual(await wait(()=>host.spectators.find(event=>event.code===room.code && event.names.length)),{code:room.code,names:[expectedName]});
+ assert.deepEqual(await wait(()=>duplicateObserver.spectators.find(event=>event.code===room.code && event.names.length)),{code:room.code,names:[expectedName]});
+ observer.disconnect();
+ const beforeUnwatch=host.spectators.length;
+ assert.equal((await duplicateObserver.timeout(5000).emitWithAck("watch",{active:false,afterVersion:0})).ok,true);
+ assert.deepEqual(await wait(()=>host.spectators.slice(beforeUnwatch).find(event=>event.code===room.code)),{code:room.code,names:[]});
+ duplicateObserver.disconnect();
  const viewed=await outsider.timeout(5000).emitWithAck("watch",{code:room.code,afterVersion:0});assert.equal(viewed.ok,true);
  const denied=await outsider.timeout(5000).emitWithAck("request",{type:"command",code:room.code,input:{commandId:randomUUID(),expectedVersion:started.version,action:{type:"draw"}}});assert.equal(denied.ok,false);
  // An unchanged room notification still needs a read for its watchers,

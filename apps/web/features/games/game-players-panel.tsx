@@ -1,16 +1,34 @@
-import type { ComponentProps, ReactNode } from "react";
+"use client";
+
+import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
 import { Bot } from "lucide-react";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
 import { PlayerTargetButton, type PlayerTargetSelection } from "./player-target-picker";
 import { Card } from "@/components/ui/card";
 
-export function GamePlayersPanel({ children, header, footer, className, label = "Jogadores da mesa", role }: { children: ReactNode; header?: ReactNode; footer?: ReactNode; className?: string; label?: string; role?: "group" }) {
+export const MatchSpectatorsContext = createContext<string[] | undefined>(undefined);
+
+export function GamePlayersPanel({ children, header, footer, className, label = "Jogadores da mesa", role, spectators, showSpectators = true }: {
+  children: ReactNode;
+  header?: ReactNode;
+  footer?: ReactNode;
+  className?: string;
+  label?: string;
+  role?: "group";
+  spectators?: string[];
+  showSpectators?: boolean;
+}) {
+  const liveSpectators = useContext(MatchSpectatorsContext);
+  const names = spectators ?? liveSpectators;
   return <Card aria-label={label} role={role}
     className={cn("min-w-0 shrink-0 overflow-y-auto overscroll-contain p-2", className)} data-lenis-prevent>
     {header}
     <ul className="min-w-0 space-y-1">{children}</ul>
     {footer}
+    {showSpectators && !!names?.length && <p className="mt-2 wrap-anywhere px-2 pb-1 text-xs text-muted">
+      Espectadores: {names.join(", ")}
+    </p>}
   </Card>;
 }
 
