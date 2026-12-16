@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { hexislandActionSchema, hexislandOptionsSchema, hexislandViewSchema } from "./hexisland/model.js";
+import type { Action } from "./hexisland/actions.js";
 import { coupOptionsSchema, coupReactionSecondsSchema, socialActionSchema, socialOptionsSchema, socialSettings, socialViewSchema, type SocialId } from "./sala-social.js";
 import { flip7OptionsSchema, flip7ActionSchema, flip7EventActionSchema, flip7ViewSchema } from "./flip7.js";
 import { soloOptionsSchema, soloActionSchema, soloViewSchema } from "./solo.js";
@@ -102,17 +104,23 @@ export const gameDefinitions = {
     developmentOnly: true, continuous: true, croins: false, ranked: false, replay: true, kickDuringPlay: false, bots: false,
     media: { card: true, turn: true }, minPlayers: 2, maxPlayers: () => 12, settings: [],
   },
+  hexisland: {
+    options: hexislandOptionsSchema, action: hexislandActionSchema, view: hexislandViewSchema,
+    defaults: { mode: "hexisland" }, developmentOnly: true, croins: false, ranked: false,
+    replay: true, kickDuringPlay: false, media: { card: true, turn: true },
+    minPlayers: 2, maxPlayers: () => 4, settings: [],
+  },
   dixit: socialDefinition("dixit"),
   "secret-hitler": socialDefinition("secret-hitler"),
 } satisfies Record<string,GameDefinition>;
 export const gameIdSchema=z.enum(Object.keys(gameDefinitions) as [keyof typeof gameDefinitions,...(keyof typeof gameDefinitions)[]]);
 export type GameId=z.infer<typeof gameIdSchema>;
-export const gameOptionsSchema=z.union([flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,socialOptionsSchema,coupOptionsSchema,codenamesOptionsSchema,spyfallTableOptionsSchema]);
-export const gameActionSchema=z.union([flip7ActionSchema,loveActionSchema,soloActionSchema,socialActionSchema,codenamesActionSchema,spyfallTableActionSchema]);
+export const gameOptionsSchema=z.union([flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,socialOptionsSchema,coupOptionsSchema,codenamesOptionsSchema,spyfallTableOptionsSchema,hexislandOptionsSchema]);
+export const gameActionSchema=z.union([flip7ActionSchema,loveActionSchema,soloActionSchema,socialActionSchema,codenamesActionSchema,spyfallTableActionSchema,hexislandActionSchema]);
 export type GameOptions=z.infer<typeof gameOptionsSchema>;
 export type GameAction=z.infer<typeof gameActionSchema>;
-export type GameEngineAction=GameAction|{type:"step"|"draw"|"stay"|"next"|"spyfall-timeout"}|{ type: "word-resolved"; seat: number; action: CodenamesAction; at: number }|{ type: "word-timeout"; at: number };
-export const gameViewSchema=z.union([flip7ViewSchema,loveViewSchema,soloViewSchema,socialViewSchema,codenamesViewSchema,spyfallTableViewSchema]);
+export type GameEngineAction=GameAction|{type:"step"|"draw"|"stay"|"next"|"spyfall-timeout"}|{ type: "word-resolved"; seat: number; action: CodenamesAction; at: number }|{ type: "word-timeout"; at: number }|{ type: "hexisland-resolved"; seat: number; move: Action };
+export const gameViewSchema=z.union([flip7ViewSchema,loveViewSchema,soloViewSchema,socialViewSchema,codenamesViewSchema,spyfallTableViewSchema,hexislandViewSchema]);
 export const gameEventActionSchema=z.union([flip7EventActionSchema,loveActionSchema,soloActionSchema]);
 export type GameView=z.infer<typeof gameViewSchema>;
 export function getGameDefinition(slug:string):GameDefinition|null {

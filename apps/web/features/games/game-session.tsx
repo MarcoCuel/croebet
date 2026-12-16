@@ -81,7 +81,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  async function play(action:GameAction){
   if(!room)return;
   // Card indices and target choices refer to the snapshot that rendered the controls.
-  const expectedVersion=room.game==="coup" || room.game==="solo" || room.game==="spyfall"?room.version:playback.confirmed.current!.version;
+  const expectedVersion=room.game==="coup" || room.game==="solo" || room.game==="spyfall" || room.game==="hexisland"?room.version:playback.confirmed.current!.version;
   if (room.game==="solo" && expectedVersion!==playback.confirmed.current?.version) return;
   await run(async()=>{
    const result=await sendGameCommand(code,{commandId:randomUUID(),expectedVersion,action});

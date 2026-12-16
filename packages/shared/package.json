@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./hexisland": {
+      "types": "./dist/hexisland/index.d.ts",
+      "default": "./dist/hexisland/index.js"
+    },
     "./lucide-icon-nodes": {
       "types": "./dist/lucide-icon-nodes.d.ts",
       "default": "./dist/lucide-icon-nodes.js"

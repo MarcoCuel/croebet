@@ -271,6 +271,12 @@ Para informação oculta, `snapshotOnly` recupera sempre a projeção atual por 
 
 O contrato atual atende jogos de mesa por turnos ou etapas, com 2–12 vagas e distribuição de pote entre vencedores. [Solo](solo.md), Love Letter, Dixit, Secret Hitler e Spyfall estão restritos ao desenvolvimento. O [Coup](jogos-sociais.md#coup) aceita salas públicas gratuitas e inclui as partidas concluídas e válidas nos rankings de vitórias e derrotas. A migration de catálogo `0055_social_catalog` vincula cadastros compatíveis para Coup, Dixit e Secret Hitler, preservando a identidade dos jogos existentes. O [Spyfall](spyfall.md) usa um cronômetro principal, votações temporizadas e registro de resultado por partida. A API restringe o acesso às cartas durante o jogo à conta participante ou à sessão responsável pela vaga local. Jogos de um jogador, em tempo real contínuo ou com financiamento e distribuição distintos ainda exigem ampliar esses contratos a partir de um caso concreto. A pontuação do resumo é específica de cada jogo. O histórico e o replay HTTP usam projeções registradas. Flip 7, Love Letter, Solo e os jogos sociais têm apresentadores no replay administrativo. Instalação de código de usuários pelo site, isolamento de módulos externos e SDK publicado permanecem pendentes.
 
+### HEXISLAND em desenvolvimento
+
+A mesa 2D do HEXISLAND usa o lobby, os comandos e os arquivos de teste compartilhados. O [driver](../apps/api/src/modules/games/hexisland/driver.ts) mantém a aleatoriedade do baralho e dos sorteios no estado privado. A [projeção](../packages/shared/src/hexisland/model.ts) inclui apenas a semente da geometria e a mão da vaga controlada pelo destinatário. Descartes e respostas a trocas são vinculados à etapa correspondente. O histórico e o replay usam projeções de espectador.
+
+A migration [0068_hexisland_catalog](../apps/api/drizzle/0068_hexisland_catalog.sql) cadastra o módulo sem sobrescrever registros. A configuração permite duas a quatro vagas no modo dev, incluindo bots com perfil fixo nos testes. Cronômetro, pausa coletiva, dificuldades configuráveis e o tabuleiro 3D ainda pertencem ao protótipo. Partidas oficiais, Croins e rankings estão pendentes.
+
 ## Partidas integradas
 
 - `modules/matches` executa o ciclo compartilhado; `modules/games/<jogo>` contém motor, invariantes privadas e driver. `games/cards.ts` fornece embaralhamento puro com RNG injetável; o driver usa `crypto.randomInt`, e testes podem usar seeds determinísticas.

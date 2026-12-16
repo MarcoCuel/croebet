@@ -1,4 +1,5 @@
 "use client";
+import { HexislandReplayBoard } from "@/features/games/hexisland/renderers/svg/svg-board";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -110,8 +111,8 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
         {error ? <Card role="alert" className="grid justify-items-start gap-4 text-sm">{error}<Button variant="secondary" size="sm" onClick={() => { setError(""); setRetry(value => value + 1); }}>Tentar novamente</Button></Card> : loading || !frame ? <Card role="status" className="text-sm text-muted">Carregando jogadas…</Card> : loveState ? <LoveTable isReplay version={frame.version} motion={motion.options} onAnimating={setPresenting}
           state={loveState} busy play={async () => {}} participants={participants} replayControls={replayControls} />
           : "choices" in frame.state ? <SocialBoard state={frame.state} name={socialSettings[frame.state.game].title} participants={match.players} replaying replayDelay={delay} tableMotion={table2D ? motion.options : undefined} onAnimating={setPresenting}/> : <>
-          {"clock" in frame.state ? <SpyfallTableBoard state={frame.state} /> : "game" in frame.state && frame.state.game==="solo" ? <SoloTable isReplay version={frame.version} motion={motion.options} onAnimating={setPresenting} state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={participants}/> : flipState ? <Card className="min-w-0">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Rodada {frame.state.round}</h2><Badge variant="secondary">{frame.state.phase === "over" ? "Fim da partida" : frame.state.phase === "summary" ? "Fim da rodada" : `Vez de ${match.players.find(player => player.seat === flipState.turn)?.name ?? flipState.players[flipState.turn].name}`}</Badge></div>
+          {"clock" in frame.state ? <SpyfallTableBoard state={frame.state} /> : "game" in frame.state && frame.state.game==="solo" ? <SoloTable isReplay version={frame.version} motion={motion.options} onAnimating={setPresenting} state={{...frame.state,legalActions:[]}} busy play={async()=>{}} participants={participants}/> : "game" in frame.state && frame.state.game === "hexisland" ? <HexislandReplayBoard state={frame.state} /> : flipState ? <Card className="min-w-0">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Rodada {flipState.round}</h2><Badge variant="secondary">{frame.state.phase === "over" ? "Fim da partida" : frame.state.phase === "summary" ? "Fim da rodada" : `Vez de ${match.players.find(player => player.seat === flipState.turn)?.name ?? flipState.players[flipState.turn].name}`}</Badge></div>
             <div className="divide-y divide-contrast/6">{flipState.players.map((player, seat) => {
               const identity = match.players.find(person => person.seat === seat) ?? { name: player.name, avatarUrl: null };
               return <div key={seat} className="grid gap-4 py-4 last:pb-0">

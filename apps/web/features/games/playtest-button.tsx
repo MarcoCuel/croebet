@@ -45,7 +45,7 @@ function InterestButton({ path }: { path: string }) {
     }
   }
 
-  return <Button className="w-full xl:w-fit" variant={interested ? "secondary" : "default"} aria-pressed={interested ?? undefined} disabled={busy} loading={busy} onClick={() => void save()}>
+  return <Button size="lg" className="w-full xl:w-fit" variant={interested ? "secondary" : "default"} aria-pressed={interested ?? undefined} disabled={busy} loading={busy} onClick={() => void save()}>
     {interested ? "Interesse registrado" : interested === null && !busy ? "Tentar novamente" : interestLabel}
   </Button>;
 }

@@ -477,6 +477,13 @@
       "when": 1797381104608,
       "tag": "0067_coupon_debits",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797381104609,
+      "tag": "0068_hexisland_catalog",
+      "breakpoints": true
     }
   ]
 }

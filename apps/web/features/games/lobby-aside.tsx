@@ -71,6 +71,12 @@ export function GameOverview({
       ? null
       : Math.max(1, Math.round(game.averageDurationSeconds / 60));
 
+  const hasGameInfo =
+    !!definition ||
+    durationMinutes !== null ||
+    !!game.description?.trim() ||
+    !!children;
+
   return (
     <aside
       aria-label="Apresentação do jogo"
@@ -123,40 +129,42 @@ export function GameOverview({
         </div>
       </Card>
 
-      <Card
-        className="flex flex-1 flex-col gap-4"
-        aria-label="Sobre o jogo"
-      >
-        {(definition || durationMinutes !== null) && (
-          <div
-            className="flex flex-wrap gap-2"
-            aria-label="Informações do jogo"
-          >
-            {definition && (
-              <Badge variant="secondary" className="gap-2">
-                <UsersRound className="size-4" aria-hidden="true" />
-                {definition.minPlayers} /{" "}
-                {maxGamePlayers(definition, definition.defaults)}
-              </Badge>
-            )}
+      {hasGameInfo && (
+        <Card
+          className="flex flex-1 flex-col gap-4"
+          aria-label="Sobre o jogo"
+        >
+          {(definition || durationMinutes !== null) && (
+            <div
+              className="flex flex-wrap gap-2"
+              aria-label="Informações do jogo"
+            >
+              {definition && (
+                <Badge variant="secondary" className="gap-2">
+                  <UsersRound className="size-4" aria-hidden="true" />
+                  {definition.minPlayers} /{" "}
+                  {maxGamePlayers(definition, definition.defaults)}
+                </Badge>
+              )}
 
-            {durationMinutes !== null && (
-              <Badge variant="secondary" className="gap-2">
-                <Clock3 className="size-4" aria-hidden="true" />
-                {durationMinutes} min.
-              </Badge>
-            )}
-          </div>
-        )}
+              {durationMinutes !== null && (
+                <Badge variant="secondary" className="gap-2">
+                  <Clock3 className="size-4" aria-hidden="true" />
+                  {durationMinutes} min.
+                </Badge>
+              )}
+            </div>
+          )}
 
-        {game.description && (
-          <p className="whitespace-pre-line text-sm leading-relaxed text-muted my-auto">
-            {game.description}
-          </p>
-        )}
+          {game.description?.trim() && (
+            <p className="whitespace-pre-line text-sm leading-relaxed text-muted my-auto">
+              {game.description}
+            </p>
+          )}
 
-        {children}
-      </Card>
+          {children}
+        </Card>
+      )}
     </aside>
   );
 }

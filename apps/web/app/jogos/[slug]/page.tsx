@@ -18,6 +18,7 @@ import { getInitialMatches, getInitialTestRoom, getPublicLobbyHost } from "@/fea
 import { getPublicGames } from "@/features/games/server-games";
 import { getGameRankings } from "@/features/rankings/server-rankings";
 import { ManagementUnavailable } from "@/features/admin/management-shared";
+import { Card } from "@/components/ui/card";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ partida?: string; teste?: string; aba?: string }> };
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
@@ -100,7 +101,9 @@ export default async function Game({ params, searchParams }: Props) {
     return (
       <PageShell className="grid content-start items-start gap-4 xl:grid-cols-[21rem_minmax(0,1fr)]">
         <GameOverview game={game} definition={definition ?? undefined} comingSoon />
-        <PlaytestButton gameId={game.id} />
+        <Card className="flex justify-center py-10 md:py-30">
+          <PlaytestButton gameId={game.id} />
+        </Card>
       </PageShell>
     );
   }

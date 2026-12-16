@@ -1,4 +1,5 @@
 import { socialViewSchema } from "@croebet/shared";
+import { hexislandViewSchema } from "@croebet/shared/hexisland";
 
 /** Shared decision rule for games with private, server-confirmed actions. */
 type DecisionView = {
@@ -13,6 +14,10 @@ type DecisionView = {
 
 export function standardDecision(state: unknown, viewerSeat?: number): { seat: number; key: string } | null {
   if (!state || typeof state !== "object") return null;
+  if ("game" in state && state.game === "hexisland") {
+    const parsed = hexislandViewSchema.safeParse(state);
+    return parsed.success ? parsed.data.decision : null;
+  }
   if ("choices" in state) {
     const social = socialViewSchema.safeParse(state);
     if (!social.success || !social.data.choices.length) return null;

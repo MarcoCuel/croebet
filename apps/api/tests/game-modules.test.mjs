@@ -9,6 +9,7 @@ import {execute} from '../dist/modules/matches/execution.js';
 import {commandMatch,endTest,getRoomSync} from '../dist/modules/matches/service.js';
 import {legalSolo} from '../dist/modules/games/solo/engine.js';
 import {legalLove} from '../dist/modules/games/love-letter/engine.js';
+import {legalSettlementVertices} from "@croebet/shared/hexisland";
 import {botAction} from '../dist/modules/games/flip7/engine.js';
 
 function fixture(game, rulesVersion=gameDriver(game).rulesVersion){
@@ -53,6 +54,7 @@ for(const game of Object.keys(gameDefinitions).filter(game => !gameDefinitions[g
   const f=fixture(game),seat=(f.driver.decisionFor?.(f.row.state,0) ?? f.driver.decision(f.row.state)).seat;
   const action=socialIds.includes(game)
     ? f.driver.automatic({...f.row.state,players:f.row.state.players.map((player,i)=>i===seat?{...player,kind:'normal'}:player)})
+        : game==='hexisland'?{type:'hexisland-move',move:{type:'buildSettlement',vertex:legalSettlementVertices(f.row.state.game,String(seat),true)[0]}}
     : game==='flip7'?botAction(f.row.state):game==='solo'?legalSolo(f.row.state,seat).find(a=>a.type==='solo-draw'):legalLove(f.row.state)[0];
   const input={commandId:randomUUID(),expectedVersion:f.row.version,action};
   assert.equal(realtimeRequestSchema.safeParse({type:'command',code:f.row.code,input}).success,true);

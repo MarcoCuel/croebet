@@ -1,3 +1,5 @@
+import { hexislandDriver } from "../../../api/src/modules/games/hexisland/driver";
+import { parseMatch as parseHexislandMatch } from "../../../api/src/modules/games/hexisland/state";
 import { codenamesOptionsSchema } from "@croebet/shared";
 import { changeBoardMember, createBoard, playBoard, projectBoard, type State as WordState } from "../../../api/src/modules/games/codenames/engine";
 import { applyLove, createLove, projectLove } from "../../../api/src/modules/games/love-letter/engine";
@@ -5077,4 +5079,35 @@ test("Spyfall em sala mista protege cartas, restaura descartes privados e redist
   await expect.poll(() => canceled).toBe(1);
   await expect(page).toHaveURL(/\/jogos\/spyfall(?:\?teste=1)?$/);
   await expect(leave).toHaveCount(0);
+});
+
+test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confirmado", async ({ page }) => {
+  upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", slug: "hexisland", moduleId: "hexisland", name: "HEXISLAND" };
+  const options = { mode: "hexisland" };
+  const state = parseHexislandMatch(hexislandDriver.create({
+    options, setup: [{ name: "Ana", kind: "human" }, { name: "Beto", kind: "human" }],
+  }, "Ana"));
+  const seat = state.game.turn;
+  loveRoom = gameRoomSchema.parse({
+    id: matchId, code: "ABCDEF654321", game: "hexisland", rulesVersion: 1, version: 2, capacity: 2, options,
+    hostId: id, participants: [{ userId: id, username: "Admin", displayName: state.game.players[seat].name, avatarUrl: null, seat }],
+    development: true, status: "playing", state: hexislandDriver.projectFor(state, seat),
+  });
+  await page.goto("/jogos/hexisland?partida=ABCDEF654321&teste=1");
+  await expect(page.getByLabel("Sua mão", { exact: true })).toBeVisible();
+  const firstVertex = page.getByRole("button", { name: "Construir povoado aqui", exact: true }).first();
+  await expect(firstVertex).toBeVisible();
+  const vertex = await firstVertex.getAttribute("data-pick");
+  // Keyboard input also reaches the common match command path.
+  await firstVertex.focus();
+  await firstVertex.press("Enter");
+  await expect.poll(() => gameCommands).toEqual([{ type: "hexisland-move", move: { type: "buildSettlement", vertex } }]);
+  const next = hexislandDriver.apply(state, { type: "hexisland-resolved", seat, move: { type: "buildSettlement", vertex: vertex! } });
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 3, state: hexislandDriver.projectFor(next, seat) });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  await expect(page.locator("[data-building]")).toHaveCount(1);
+  await expect(page.getByText(/construiu um povoado/)).toBeVisible();
+  await page.reload();
+  await expect(page.locator("[data-building]")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Construir estrada aqui", exact: true }).first()).toBeVisible();
 });
