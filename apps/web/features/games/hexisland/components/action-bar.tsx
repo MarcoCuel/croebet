@@ -26,14 +26,14 @@ export function HexislandActionButtons({ phase, caps, mode, setMode, onRoll, onB
     .join(" + ");
 
   const build = (choice: Exclude<BuildMode, null>, label: string, Icon: typeof Route, materials: Partial<Resources>) => (
-    <Button size="sm" variant={mode === choice ? "default" : "secondary"} disabled={!caps.canBuy[choice]}
+    <Button variant={mode === choice ? "default" : "secondary"} disabled={!caps.canBuy[choice]}
       aria-pressed={mode === choice} title={`${label}: ${cost(materials)}`}
       onClick={() => setMode(mode === choice ? null : choice)}>
       <Icon aria-hidden="true" />{label}
     </Button>
   );
 
-  if (phase === "roll") return <Button size="sm" disabled={!caps.canRoll} onClick={onRoll}>
+  if (phase === "roll") return <Button disabled={!caps.canRoll} onClick={onRoll}>
     <Dices aria-hidden="true" />Rolar dados
   </Button>;
   if (phase !== "main") return null;
@@ -42,16 +42,16 @@ export function HexislandActionButtons({ phase, caps, mode, setMode, onRoll, onB
     {build("road", "Estrada", Route, COSTS.road)}
     {build("settlement", "Povoado", Home, COSTS.settlement)}
     {build("city", "Cidade", Building2, COSTS.city)}
-    <Button size="sm" variant="secondary" disabled={!caps.canBuyDev} title={`Carta de desenvolvimento: ${cost(COSTS.devCard)}`} onClick={onBuyDev}>
+    <Button variant="secondary" disabled={!caps.canBuyDev} title={`Carta de desenvolvimento: ${cost(COSTS.devCard)}`} onClick={onBuyDev}>
       <Layers aria-hidden="true" />Comprar carta
     </Button>
-    <Button size="sm" variant="secondary" disabled={!caps.canTrade} onClick={onTrade}>
+    <Button variant="secondary" disabled={!caps.canTrade} onClick={onTrade}>
       <ArrowLeftRight aria-hidden="true" />Trocar
     </Button>
-    <Button size="sm" variant="secondary" disabled={!caps.canEnd} onClick={onBank}>
+    <Button variant="secondary" disabled={!caps.canEnd} onClick={onBank}>
       <Landmark aria-hidden="true" />Banco
     </Button>
-    <Button size="sm" disabled={!caps.canEnd} onClick={onEnd}>
+    <Button disabled={!caps.canEnd} onClick={onEnd}>
       <SkipForward aria-hidden="true" />Encerrar turno
     </Button>
   </>;
