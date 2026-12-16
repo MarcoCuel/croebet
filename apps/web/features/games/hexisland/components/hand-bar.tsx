@@ -8,10 +8,10 @@ export function HandBar({ view }: { view: GameView }) {
   const skin = useSkin();
   const me = meOf(view);
   return (
-    <div data-hand-target={view.viewer} className="grid grid-cols-5 gap-2" aria-label="Sua mão">
+    <div data-hand-target={view.viewer} className="grid grid-cols-3 gap-1.5" aria-label="Sua mão">
       {RESOURCES.map((r) => (
-        <div key={r} className="flex flex-col items-center rounded-xl border bg-surface px-2 py-1.5" style={{ borderBottomColor: skin.resources[r].color, borderBottomWidth: 4 }}>
-          <ResourceIcon resource={r} size={28} />
+        <div key={r} className="flex flex-col items-center rounded-xl border border-contrast/10 bg-surface px-1 py-1.5" style={{ borderBottomColor: skin.resources[r].color, borderBottomWidth: 4 }}>
+          <ResourceIcon resource={r} size={22} />
           <span className="text-xl font-bold tabular-nums leading-tight" data-testid={`hand-${r}`}>{me?.resources?.[r] ?? 0}</span>
           <span className="text-muted text-[11px]">{skin.resources[r].label}</span>
         </div>

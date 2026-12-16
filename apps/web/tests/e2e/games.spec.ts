@@ -5081,7 +5081,9 @@ test("Spyfall em sala mista protege cartas, restaura descartes privados e redist
   await expect(leave).toHaveCount(0);
 });
 
-test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confirmado", async ({ page }) => {
+test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confirmado", async ({ page }, testInfo) => {
+  const desktop = testInfo.project.name === "desktop";
+  if (desktop) await page.setViewportSize({ width: 1600, height: 900 });
   upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", slug: "hexisland", moduleId: "hexisland", name: "HEXISLAND" };
   const options = { mode: "hexisland" };
   const state = parseHexislandMatch(hexislandDriver.create({
@@ -5099,10 +5101,21 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   const controls = page.locator("[data-match-controls]");
   await expect(controls.getByRole("button", { name: "Opções da partida" })).toBeVisible();
   await expect(table.locator("[data-game-title]")).toHaveCount(0);
-  await expect(table.locator("[data-game-table-left-aside]").getByLabel("Banco de recursos")).toBeVisible();
+  const leftAside = table.locator("[data-game-table-left-aside]");
+  await expect(leftAside.getByLabel("Banco de recursos")).toBeVisible();
+  await expect(leftAside.getByLabel("Sua mão", { exact: true })).toBeVisible();
+  await expect(leftAside.getByText("Suas cartas", { exact: true })).toBeVisible();
   await expect(table.locator("[data-game-table-aside]").getByLabel("Banco de recursos")).toHaveCount(0);
-  await expect(actionBar.getByLabel("Sua mão", { exact: true })).toBeVisible();
+  await expect(actionBar.getByLabel("Sua mão", { exact: true })).toHaveCount(0);
   await expect(actionBar.getByRole("status")).toContainText("Escolha um vértice livre");
+  if (desktop) {
+    const board = table.locator("[data-board-root] > rect").first();
+    await expect.poll(async () => {
+      const surface = await board.boundingBox();
+      const dock = await actionBar.boundingBox();
+      return surface && dock ? Math.abs(dock.y - surface.y - surface.height - 12) : Infinity;
+    }).toBeLessThan(5);
+  }
   await expect(actionBar.getByRole("button", { name: "Rolar dados" })).toHaveCount(0);
   const firstVertex = page.getByRole("button", { name: "Construir povoado aqui", exact: true }).first();
   await expect(firstVertex).toBeVisible();

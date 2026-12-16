@@ -5,6 +5,7 @@ import { Crown, Hand, Layers, Route, Swords } from "lucide-react";
 import { generateBoard, hexislandActionSchema, hexislandViewSchema, type ActionInput, type DevCard, type GameView } from "@croebet/shared/hexisland";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import { GameActionBar } from "../game-action-bar";
 import { GameControls } from "../game-controls";
 import { GamePlayersPanel, GamePlayerRow } from "../game-players-panel";
@@ -94,24 +95,29 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
 
   return <GameTableLayout
     history={state.log.toReversed().map(message => ({ message }))}
-    leftAside={<BankPanel view={view} />}
-    leftAsideLabel="Espiar banco"
+    leftAside={<div className="space-y-3">
+      <BankPanel view={view} />
+      {active && <>
+        <HandBar view={view} />
+        <DevCardsPanel view={view} caps={caps} onPlay={playDev} />
+      </>}
+    </div>}
+    leftAsideLabel={active ? "Espiar banco e sua mão" : "Espiar banco"}
     aside={<div className="space-y-3">
       {players}
       <TradeOffer view={view} busy={!interactive} onRespond={accept => act({ type: "respondTrade", accept }, state.trade?.id)}
         onConfirm={withId => act({ type: "confirmTrade", with: withId })} onCancel={() => act({ type: "cancelTrade" })} />
-      {active && <DevCardsPanel view={view} caps={caps} onPlay={playDev} />}
     </div>}>
-    <div ref={tableRef} className={live ? "grid gap-3 pb-48 sm:pb-36" : "grid gap-3"}>
+    <div ref={tableRef} className={cn("grid gap-3", live && "@container [--hexisland-dock:calc(var(--game-action-height,3rem)+max(1rem,env(safe-area-inset-bottom)))] pb-(--hexisland-dock)")}>
       <MatchHeader identity={identity} controls={headerControls}>
         <div className="flex flex-wrap items-center gap-2">{identity}{headerControls}</div>
       </MatchHeader>
-      <div className="mx-auto aspect-[1.06] w-full max-w-[min(65dvh,53rem)]">
+      <div className={cn("mx-auto w-full", live
+        ? "h-[max(10rem,min(94cqw,calc(100dvh-var(--header-height)-var(--hexisland-dock)-0.75rem)))]"
+        : "aspect-[1.06] max-w-[min(65dvh,53rem)]")}>
         <SvgBoard view={view} skin={classicSkin} interaction={interaction} onPick={pick} />
       </div>
-      {live && <GameActionBar anchor={tableRef} inlineStatus status={status}
-        above={active ? <HandBar view={view} /> : undefined}
-        aboveClassName="w-full max-w-sm px-2">
+      {live && <GameActionBar anchor={tableRef} reserveSpace inlineStatus status={status}>
         <HexislandDice dice={state.dice} />
         {ownTurn && <HexislandActionButtons phase={state.phase.type} caps={caps}
           mode={mode} setMode={next => setSelection({ version: state.version, mode: next })}

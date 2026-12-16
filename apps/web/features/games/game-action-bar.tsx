@@ -23,7 +23,7 @@ export function GameActionPlayer({ profile }: { profile: ComponentProps<typeof P
   );
 }
 
-export function GameActionBar({ children, status, inlineStatus = false, wide = false, contained = false, above, aboveClassName, settings, anchor }: {
+export function GameActionBar({ children, status, inlineStatus = false, wide = false, contained = false, above, aboveClassName, settings, anchor, reserveSpace = false }: {
   children?: ReactNode;
   status?: ReactNode;
   inlineStatus?: boolean;
@@ -33,12 +33,13 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
   aboveClassName?: string;
   settings?: ActionBarPreferences;
   anchor?: RefObject<HTMLElement | null>;
+  reserveSpace?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const anchored = !contained && !!anchor;
 
-  useAnchoredOffset(anchored ? anchor : undefined, hostRef, panelRef);
+  useAnchoredOffset(anchored ? anchor : undefined, hostRef, panelRef, reserveSpace);
 
   const compactWidth = "w-[min(20rem,calc(100%-1.5rem))] @[25rem]/game-actions:w-[25rem]";
 
@@ -131,25 +132,24 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
 function useAnchoredOffset(
   anchor: RefObject<HTMLElement | null> | undefined,
   host: RefObject<HTMLDivElement | null>,
-  panel: RefObject<HTMLDivElement | null>
+  panel: RefObject<HTMLDivElement | null>,
+  reserveSpace: boolean
 ) {
   useLayoutEffect(() => {
     const element = host.current;
 
-    if (!anchor || !element) return;
+    const table = anchor?.current;
+    const bar = panel.current;
+    if (!table || !element || !bar) return;
 
     let frame = 0;
 
     const measure = () => {
       frame = 0;
 
-      const table = anchor.current;
-      const bar = panel.current;
-
-      if (!table || !bar) return;
-
       const viewport = document.documentElement.clientWidth;
       const tableBox = table.getBoundingClientRect();
+      if (reserveSpace) table.style.setProperty("--game-action-height", `${element.getBoundingClientRect().height}px`);
 
       const limit = Math.max(
         0,
@@ -173,8 +173,9 @@ function useAnchoredOffset(
 
     const observer = new ResizeObserver(schedule);
 
-    if (anchor.current) observer.observe(anchor.current);
-    if (panel.current) observer.observe(panel.current);
+    observer.observe(table);
+    observer.observe(bar);
+    if (reserveSpace) observer.observe(element);
 
     window.addEventListener("resize", schedule);
     window.addEventListener("scroll", schedule, { passive: true });
@@ -189,8 +190,9 @@ function useAnchoredOffset(
 
       element.style.removeProperty("--game-action-offset");
       element.style.removeProperty("--game-action-anchor-width");
+      if (reserveSpace) table.style.removeProperty("--game-action-height");
     };
-  }, [anchor, host, panel]);
+  }, [anchor, host, panel, reserveSpace]);
 }
 
 function ActionBarSettings({ settings }: { settings: ActionBarPreferences }) {

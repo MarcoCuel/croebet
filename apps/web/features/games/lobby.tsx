@@ -78,11 +78,11 @@ const columnHeight =
 type RoomCardStatus = "own" | "joined" | "open" | "full" | "active";
 
 const roomCardStatuses: Record<RoomCardStatus, { label: string; className: string }> = {
-  own: { label: "Sua sala", className: "text-muted" },
+  own: { label: "Sua sala", className: "text-brand bg-current/12" },
   joined: { label: "", className: "text-muted" },
   open: { label: "", className: "text-tertiary" },
   full: { label: "", className: "text-muted" },
-  active: { label: "Em andamento", className: "text-secondary" },
+  active: { label: "Em andamento", className: "text-secondary bg-current/12" },
 };
 
 function RoomCard({
@@ -115,27 +115,16 @@ function RoomCard({
   return (
     <Card className="relative isolate flex h-full min-w-0 flex-col gap-2 p-4">
       <div className="flex min-h-7 min-w-0 items-center gap-2">
-        <p className="mr-auto min-w-0 truncate text-base font-semibold" title={titleText}>
+        <p className="min-w-0 truncate text-base font-semibold" title={titleText}>
           {title}
         </p>
-        {state.label && (
-          <span className={cn("flex shrink-0 items-center gap-2 text-sm font-medium", state.className)}>
-            {status === "active" && (
-              <span className="size-2 rounded-full bg-current" aria-hidden="true" />
-            )}
-            {state.label}
-          </span>
-        )}
-        {edit}
-      </div>
 
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {settings}
         </div>
         {entryAmount > 0 && (
           <span
-            className="ml-auto flex shrink-0 items-center gap-2 text-sm font-medium text-muted tabular-nums"
+            className="flex shrink-0 items-center gap-2 text-sm font-medium text-muted tabular-nums"
             title={`Entrada: ${formatBalance.format(entryAmount)} Croins`}
           >
             <span aria-hidden="true"><CroinIcon /></span>
@@ -143,6 +132,16 @@ function RoomCard({
             {formatBalance.format(entryAmount)}
           </span>
         )}
+
+        {state.label && (
+          <Badge variant="secondary" className={cn("flex shrink-0 items-center gap-2 ml-auto", state.className)}>
+            {status === "active" && (
+              <span className="size-2 rounded-full bg-current" aria-hidden="true" />
+            )}
+            {state.label}
+          </Badge>
+        )}
+        {edit}
       </div>
 
       <div className="flex min-w-0 items-center justify-between gap-2 pt-4 pb-2">
@@ -157,8 +156,8 @@ function RoomCard({
 
       <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {description && (
-          <p className="flex min-w-0 flex-1 basis-28 items-center gap-2 text-sm leading-snug text-muted">
-            {status !== "active" && <Clock3 className="size-3.5 shrink-0" aria-hidden="true" />}
+          <p className="flex min-w-0 flex-1 basis-28 items-center gap-2 text-sm leading-snug text-muted px-3">
+            {status !== "active" && <Clock3 className="size-4 shrink-0" aria-hidden="true" />}
             <span>{description}</span>
           </p>
         )}
@@ -909,7 +908,7 @@ export function LobbyScreen({
 
       {continuous && sessionReady && !userId && <Button onClick={openLogin}>Entrar na Croebet</Button>}
 
-      <ul className="grid min-w-0 auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(30rem,100%),1fr))] gap-4">
+      <ul className="grid min-w-0 auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,100%),1fr))] gap-4">
         {!hasLobby && (!continuous || permissions.canManageSite) && (
           <li key="create-room" className="min-w-0">
             <Button
@@ -1047,14 +1046,13 @@ export function LobbyScreen({
                 status={status}
                 edit={!continuous && !active && joined && cardHost && (
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="icon"
-                    className="size-8 shrink-0 text-muted"
                     aria-label="Editar sala"
                     disabled={busy || !connected}
                     onClick={() => openEdit(lobby)}
                   >
-                    <Edit className="size-4" aria-hidden="true" />s
+                    <Edit className="size-4" aria-hidden="true" />
                   </Button>
                 )}
                 settings={gameSettingBadges(
