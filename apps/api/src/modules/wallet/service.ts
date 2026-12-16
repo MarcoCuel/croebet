@@ -34,7 +34,7 @@ export async function transferCroins(pool: Pool, input: Transfer) {
 
 // The caller owns BEGIN/COMMIT/ROLLBACK and must roll back on any error.
 // Authorize and lock the domain resource before calling; receipts are provisional until commit.
-export async function transferCroinsInTransaction(client: PoolClient, input: Transfer) {
+export async function transferCroinsInTransaction(client: PoolClient, input: Transfer, { allowCouponOverdraft = false } = {}) {
   validateTransfer(input);
   const payloadHash = createHash("sha256").update(JSON.stringify([
     input.from, input.to, input.actorAccountId, input.amount, input.reason, input.reference,
@@ -51,7 +51,8 @@ export async function transferCroinsInTransaction(client: PoolClient, input: Tra
     const source = accounts.rows.find(row => row.id === input.from)!;
     const target = accounts.rows.find(row => row.id === input.to)!;
     const amount = BigInt(input.amount);
-    if (source.kind !== "issuance" && BigInt(source.balance) < amount) throw new WalletError("INSUFFICIENT_FUNDS");
+    const couponDebit = allowCouponOverdraft && input.scope.startsWith("coupon:") && source.kind === "user" && target.kind === "issuance";
+    if (source.kind !== "issuance" && !couponDebit && BigInt(source.balance) < amount) throw new WalletError("INSUFFICIENT_FUNDS");
     const sourceBalance = BigInt(source.balance) - amount;
     const targetBalance = BigInt(target.balance) + amount;
     const maximum = BigInt(Number.MAX_SAFE_INTEGER);

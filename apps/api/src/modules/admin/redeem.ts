@@ -27,14 +27,17 @@ export async function redeemCoupon(pool: Pool, userId: string, hash: string, inp
     if (!coupon) throw new ManagementError(404, "COUPON_NOT_FOUND", "Cupom não encontrado.");
     const previous = await client.query("select 1 from coupon_redemptions where coupon_id=$1 and account_id=$2", [coupon.id, account.id]);
     if (previous.rows.length) throw new ManagementError(409, "ALREADY_REDEEMED", "Você já resgatou este cupom.");
-    // Obtain ledger locks before checking dates: waiting for another credit cannot bypass expiry.
+    // Obtain ledger locks before checking dates: waiting for another transfer cannot bypass expiry.
     await client.query("select id from wallet_accounts where id=any($1::uuid[]) order by id for update", [[issuanceAccountId, account.id]]);
     const count = await client.query("select count(*)::int as total,clock_timestamp() as now from coupon_redemptions where coupon_id=$1", [coupon.id]);
     const availability = couponAvailability({ startsAt: coupon.starts_at?.toISOString() ?? null, endsAt: coupon.ends_at?.toISOString() ?? null,
       paused: coupon.paused, archived: coupon.archived_at !== null, limit: coupon.redemption_limit === null ? null : Number(coupon.redemption_limit), redeemed: count.rows[0].total }, count.rows[0].now);
     if (availability !== "Ativo") throw new ManagementError(409, "COUPON_UNAVAILABLE", `Cupom ${availability.toLowerCase()}.`);
+    const amount = Number(coupon.amount);
+    const isDebit = amount < 0;
     const receipt = await transferCroinsInTransaction(client, { scope: `coupon:${coupon.id}`, idempotencyKey: account.id,
-      from: issuanceAccountId, to: account.id, actorAccountId: account.id, amount: Number(coupon.amount), reason: "Cupom resgatado", reference: input.code });
+      from: isDebit ? account.id : issuanceAccountId, to: isDebit ? issuanceAccountId : account.id,
+      actorAccountId: account.id, amount: Math.abs(amount), reason: "Cupom resgatado", reference: input.code }, { allowCouponOverdraft: isDebit });
     const { rows: [redemption] } = await client.query<{ id: string }>("insert into coupon_redemptions (coupon_id,code_snapshot,account_id,request_id,amount,operation_id) values ($1,$2,$3,$4,$5,$6) returning id",
       [coupon.id, input.code, account.id, input.requestId, coupon.amount, receipt.operationId]);
     const emblems = await grantCouponEmblems(client, userId, coupon.id, redemption.id);

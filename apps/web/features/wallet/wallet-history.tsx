@@ -90,7 +90,7 @@ export function WalletHistory({ initial, direction, now }: {
           <p className="text-sm text-muted">Saldo disponível</p>
           <div className="md:hidden"><RedeemButton /></div>
         </div>
-        <p className="flex flex-wrap items-center gap-24 text-3xl font-semibold tabular-nums sm:text-4xl">
+        <p className="flex flex-wrap items-center gap-2 text-3xl font-semibold tabular-nums sm:text-4xl">
           <Balance key={username} value={walletReady ? balance : initial.balance} /> <span aria-hidden="true" className="text-xl font-normal text-muted">Croins</span>
         </p>
       </Card>

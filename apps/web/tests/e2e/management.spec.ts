@@ -184,26 +184,30 @@ test("ajuste usa sinal do valor e mostra saldo atual no modal", async ({ page })
   await expect(value).toBeEmpty();
   await expect(dialog.getByRole("button", { name: "Adicionar Croins", exact: true })).toBeDisabled();
 });
-test("cupom é criado com valor livre, datas UTC e resgatado pela carteira", async ({ page, isMobile }) => {
+for (const { code, amount, expectedBalance } of [
+  { code: "LIVE7", amount: 7, expectedBalance: 37 },
+  { code: "DEBIT50", amount: -50, expectedBalance: -20 },
+]) test(`cupom ${code} é criado com valor livre, datas UTC e resgatado pela carteira`, async ({ page, isMobile }) => {
   await page.goto("/admin/cupons/novo");
   await expect(page.getByLabel("Croins por resgate")).toHaveValue("");
-  await page.getByLabel("Código do cupom").fill("LIVE7");
-  await page.getByLabel("Croins por resgate").fill("7");
+  await page.getByLabel("Código do cupom").fill(code);
+  await page.getByLabel("Croins por resgate").fill(String(amount));
   await page.getByLabel("Início (Brasília, UTC−03)", { exact: true }).fill("2026-01-01T12:00");
   await page.getByLabel("Motivo").fill("Cupom da live");
   await page.getByRole("button", { name: "Salvar cupom", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/admin/cupons/${couponId}$`));
+  expect(lastBody.amount).toBe(amount);
   expect(lastBody.startsAt).toBe("2026-01-01T15:00:00.000Z"); expect(lastBody.limit).toBeNull();
   if (isMobile) {
     await page.getByRole("button", { name: "Abrir menu", exact: true }).click();
     await page.getByRole("dialog", { name: "Menu da Croebet" }).getByRole("link", { name: "Ver carteira" }).click();
     await page.getByRole("main").getByRole("button", { name: "Resgatar cupom" }).click();
   } else await page.locator("header").getByRole("button", { name: "Resgatar cupom" }).click();
-  const dialog = page.getByRole("dialog"); await dialog.getByLabel("Código do cupom").fill("live7");
+  const dialog = page.getByRole("dialog"); await dialog.getByLabel("Código do cupom").fill(code.toLowerCase());
   await dialog.getByRole("button", { name: "Resgatar cupom", exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  await expect(page.locator("header [aria-live=polite]").first()).toContainText("37");
-  expect(lastBody.code).toBe("LIVE7");
+  await expect(page.locator("header [aria-live=polite]").first()).toContainText(`Saldo de ${expectedBalance} Croins`);
+  expect(lastBody.code).toBe(code);
 });
 test("falha inicial da API não é apresentada como lista vazia", async ({ page }) => {
   unavailable = true; await page.goto("/admin/usuarios");

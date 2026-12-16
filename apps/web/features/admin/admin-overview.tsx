@@ -73,7 +73,7 @@ export function AdminOverview({ data }: { data: AdminOverviewData }) {
         <Card className="min-w-0">
           <h2 className="font-semibold">Circulação de Croins</h2>
           <dl className="mt-4 divide-y divide-contrast/6 text-sm">
-            {[["Bônus de cadastro", data.circulation.registration], ["Bônus diários distribuídos", data.circulation.daily], ["Cupons distribuídos", data.circulation.coupons], ["Ajustes manuais (saldo líquido)", data.circulation.adjustments], ["Total de entradas", data.circulation.credits], ["Total de saídas", data.circulation.debits]].map(([label, value]) => <div key={label} className="flex items-center justify-between gap-4 py-3"><dt className="text-muted">{label}</dt><dd className="shrink-0 font-semibold tabular-nums">{formatBalance.format(Number(value))}</dd></div>)}
+            {[["Bônus de cadastro", data.circulation.registration], ["Bônus diários distribuídos", data.circulation.daily], ["Cupons (saldo líquido)", data.circulation.coupons], ["Ajustes manuais (saldo líquido)", data.circulation.adjustments], ["Total de entradas", data.circulation.credits], ["Total de saídas", data.circulation.debits]].map(([label, value]) => <div key={label} className="flex items-center justify-between gap-4 py-3"><dt className="text-muted">{label}</dt><dd className="shrink-0 font-semibold tabular-nums">{formatBalance.format(Number(value))}</dd></div>)}
           </dl>
         </Card>
       </div>

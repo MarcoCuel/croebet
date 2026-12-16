@@ -9,9 +9,9 @@ export const overviewQuerySchema = z.object({
 export const adminOverviewSchema = z.object({
   days: overviewDaysSchema,
   generatedAt: z.iso.datetime(),
-  totals: z.object({ users: count, activeUsers: count, movements: count, balance: count }).strict(),
+  totals: z.object({ users: count, activeUsers: count, movements: count, balance: amount }).strict(),
   rewards: z.object({ dailyClaims: count, couponRedemptions: count }).strict(),
-  circulation: z.object({ registration: count, daily: count, coupons: count, adjustments: amount, credits: count, debits: count }).strict(),
+  circulation: z.object({ registration: count, daily: count, coupons: amount, adjustments: amount, credits: count, debits: count }).strict(),
   buckets: z.array(z.object({ day: z.iso.date(), movements: count, credits: count, debits: count }).strict()).min(1).max(30),
   recentUsers: z.array(z.object({ id: z.uuid(), username: z.string(), createdAt: z.iso.datetime() }).strict()).max(5),
   transactions: z.array(z.object({

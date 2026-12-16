@@ -14,10 +14,10 @@ test('rotas da API carregam diretamente em TypeScript no modo de desenvolvimento
   { cwd: new URL('../', import.meta.url), stdio: 'pipe' });
 });
 
-test('economia aprovada é centralizada; cupons aceitam valores livres inteiros positivos', () => {
+test('economia aprovada é centralizada e cupons aceitam valores inteiros com sinal diferentes de zero', () => {
   assert.deepEqual(economy, { initialBalance: 30, dailyReward: 10, dailyResetTimeZone: 'America/Sao_Paulo', suggestedBets: [5, 10, 15, 25, 50], defaultBet: 5 });
-  for (const amount of [1, 7, 333, Number.MAX_SAFE_INTEGER]) assert.equal(couponAmountSchema.parse(amount), amount);
-  for (const amount of [0, -1, 0.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) assert.equal(couponAmountSchema.safeParse(amount).success, false);
+  for (const amount of [1, 7, -1, -333, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]) assert.equal(couponAmountSchema.parse(amount), amount);
+  for (const amount of [0, -0.5, 0.5, Infinity, -Number.MAX_SAFE_INTEGER - 1, Number.MAX_SAFE_INTEGER + 1]) assert.equal(couponAmountSchema.safeParse(amount).success, false);
   assert.equal(dailyClaimSchema.safeParse({ requestId: 'invalid' }).success, false);
   assert.equal(dailyClaimSchema.safeParse({ requestId: '00000000-0000-4000-8000-000000000001', amount: 999 }).success, false);
 });

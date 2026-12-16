@@ -69,11 +69,13 @@ export const profilePreviewSchema = publicProfileSchema.omit({ activity: true, e
 export type ProfilePreview = z.infer<typeof profilePreviewSchema>;
 
 export const croinsSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
-export const walletSchema = z.object({ balance: croinsSchema }).strict();
+const signedCroinsSchema = z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
+const nonzeroCroinsSchema = signedCroinsSchema.refine(value => value !== 0);
+export const walletSchema = z.object({ balance: signedCroinsSchema }).strict();
 export const transactionSchema = z.object({
   id: z.uuid(), createdAt: z.iso.datetime(), description: z.string(),
-  amount: z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER).refine(value => value !== 0),
-  balance: croinsSchema, reference: z.string().optional(),
+  amount: nonzeroCroinsSchema,
+  balance: signedCroinsSchema, reference: z.string().optional(),
 }).strict();
 export const transactionsQuerySchema = z.object({
   direction: z.enum(["all", "income", "expense"]).default("all"),
@@ -96,7 +98,7 @@ export const economySchema = z.object({
 }).strict().refine(value => value.suggestedBets.includes(value.defaultBet));
 export type Economy = z.infer<typeof economySchema>;
 export const dailyStatusSchema = z.object({
-  balance: croinsSchema,
+  balance: signedCroinsSchema,
   lastClaimAt: z.iso.datetime().nullable(),
   nextClaimAt: z.iso.datetime().nullable(),
   eligible: z.boolean(),
@@ -105,8 +107,7 @@ export const dailyStatusSchema = z.object({
 export const couponRedeemResultSchema = dailyStatusSchema.extend({ emblems: z.array(z.object({ id: z.uuid(), name: z.string() })).optional() });
 export type DailyStatus = z.infer<typeof dailyStatusSchema>;
 export const dailyClaimSchema = z.object({ requestId: z.uuid() }).strict();
-// Coupon amounts are chosen per coupon, never drawn from a preset reward.
-export const couponAmountSchema = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+export const couponAmountSchema = signedCroinsSchema.refine(value => value !== 0, "O valor do cupom deve ser diferente de zero.");
 
 export const roleSchema = z.enum(["user", "admin"]);
 export const userStatusSchema = z.enum(["active", "suspended"]);
@@ -124,10 +125,10 @@ export const adminUserIdentitySchema = z.object({
   expectedUsername: usernameSchema,
 }).strict();
 export const userChangeSchema = z.object({ role: roleSchema, status: userStatusSchema, expectedRole: roleSchema, expectedStatus: userStatusSchema, reason: reasonSchema }).strict();
-export const balanceAdjustmentSchema = z.object({ requestId: z.uuid(), direction: z.enum(["add", "remove"]), amount: couponAmountSchema, reason: reasonSchema }).strict();
+export const balanceAdjustmentSchema = z.object({ requestId: z.uuid(), direction: z.enum(["add", "remove"]), amount: croinsSchema.min(1), reason: reasonSchema }).strict();
 export const adminUserSchema = z.object({
   id: z.uuid(), username: usernameSchema, displayName: z.string(), avatarUrl: avatarUrlSchema,
-  role: roleSchema, status: userStatusSchema, balance: croinsSchema, createdAt: z.iso.datetime(), deletionScheduledAt: z.iso.datetime().nullable().default(null),
+  role: roleSchema, status: userStatusSchema, balance: signedCroinsSchema, createdAt: z.iso.datetime(), deletionScheduledAt: z.iso.datetime().nullable().default(null),
 }).strict();
 export type AdminUser = z.infer<typeof adminUserSchema>;
 export const adminUserCountsSchema = z.object({ all: z.number().int().nonnegative(), active: z.number().int().nonnegative(), suspended: z.number().int().nonnegative() }).strict();
@@ -144,7 +145,7 @@ export const couponWriteSchema = z.object({
 export const couponSchema = z.object({
   id: z.uuid(), code: couponCodeSchema, amount: couponAmountSchema, limit: z.number().int().positive().nullable(),
   startsAt: z.iso.datetime().nullable(), endsAt: z.iso.datetime().nullable(), paused: z.boolean(), version: z.number().int().nonnegative(),
-  redeemed: z.number().int().nonnegative(), distributed: croinsSchema, linkedToEmblem: z.boolean(),
+  redeemed: z.number().int().nonnegative(), distributed: signedCroinsSchema, linkedToEmblem: z.boolean(),
   status: z.enum(["Ativo", "Agendado", "Pausado", "Expirado", "Esgotado", "Arquivado"]),
 }).strict();
 export type Coupon = z.infer<typeof couponSchema>;

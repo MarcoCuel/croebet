@@ -50,6 +50,23 @@ test('Croins recusam frações, overflow e transferências inválidas antes de a
   await assert.rejects(transferCroins(pool, { ...input, to: 'a' }), { code: 'INVALID_TRANSFER' });
 });
 
+test('débito de cupom pode deixar a carteira negativa e registra a contrapartida na emissão', async () => {
+  const input = { scope: 'coupon:one', idempotencyKey: 'one', from: 'user', to: 'issuance', actorAccountId: 'user', reason: 'Cupom resgatado', reference: 'DEBIT50', amount: 50 };
+  let entries;
+  const client = { query: async (sql, params) => {
+    if (sql.startsWith('select id, kind')) return { rows: [
+      { id: 'user', kind: 'user', user_id: 'player', balance: '30' },
+      { id: 'issuance', kind: 'issuance', balance: '-30' },
+    ] };
+    if (sql.startsWith('insert into wallet_entries')) entries = params.slice(1);
+    return { rows: [] };
+  } };
+  await assert.rejects(transferCroinsInTransaction(client, input), { code: 'INSUFFICIENT_FUNDS' });
+  await assert.rejects(transferCroinsInTransaction(client, { ...input, scope: 'adjustment:one' }, { allowCouponOverdraft: true }), { code: 'INSUFFICIENT_FUNDS' });
+  await transferCroinsInTransaction(client, input, { allowCouponOverdraft: true });
+  assert.deepEqual(entries, ['user', '-50', '-20', 'issuance', '50', '20']);
+});
+
 test('extrato filtra na consulta antes de paginar e inclui referência e saldo auditável', async () => {
   const { readTransactions } = await import('../dist/modules/wallet/service.js');
   const rows = Array.from({ length: 21 }, (_, index) => ({

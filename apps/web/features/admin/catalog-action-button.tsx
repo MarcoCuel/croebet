@@ -28,7 +28,7 @@ export function CatalogActionButton({ kind, item, disabled, action = "delete" }:
     archive: {
       verb: "Arquivar", confirm: "Confirmar arquivamento",
       message: kind === "coupon" ? "Cupom arquivado." : "Conquista arquivada.",
-      description: kind === "coupon" ? "deixará de aceitar resgates. O histórico e os Croins distribuídos serão preservados."
+      description: kind === "coupon" ? "deixará de aceitar resgates. O histórico e as movimentações em Croins serão preservados."
         : "sairá do progresso, da coleção e dos destaques de todos. O histórico será preservado.",
     },
     restore: {

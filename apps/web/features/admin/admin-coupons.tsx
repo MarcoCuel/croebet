@@ -39,7 +39,7 @@ export function AdminCoupons({ initial, query }: { initial: ReturnType<typeof co
           </div>
           <dl className="flex flex-wrap gap-x-5 gap-y-3 text-sm">
             <div><dt className="text-xs text-muted">Resgates</dt><dd className="mt-1 tabular-nums">{c.redeemed} / {c.limit ?? "ilimitado"}</dd></div>
-            <div><dt className="text-xs text-muted">Distribuídos</dt><dd className="mt-1 tabular-nums">{formatBalance.format(c.distributed)} Croins</dd></div>
+            <div><dt className="text-xs text-muted">Total líquido</dt><dd className="mt-1 tabular-nums">{formatBalance.format(c.distributed)} Croins</dd></div>
             <div><dt className="text-xs text-muted">Início</dt><dd className="mt-1">{c.startsAt ? adminDate(c.startsAt) : "Imediato"}</dd></div>
             <div><dt className="text-xs text-muted">Término</dt><dd className="mt-1">{c.endsAt ? adminDate(c.endsAt) : "Sem vencimento"}</dd></div>
           </dl>
@@ -92,7 +92,13 @@ export function AdminCouponEditor({ initial }: { initial: ReturnType<typeof coup
       }}>
         <fieldset className="grid gap-5" disabled={saving || archived}>
           <Field>Código do cupom<Input name="code" required minLength={3} maxLength={32} defaultValue={coupon?.code} placeholder="Ex.: CROELIVE" autoCapitalize="characters" autoComplete="off" spellCheck={false} className="uppercase" disabled={saving} /></Field>
-          <div className="grid gap-4 sm:grid-cols-2"><Field>Croins por resgate<Input type="number" name="amount" required min={1} step={1} max={Number.MAX_SAFE_INTEGER} defaultValue={coupon?.amount} disabled={saving} /></Field><Field>Limite total de resgates<Input type="number" name="limit" min={Math.max(1, coupon?.redeemed ?? 0)} step={1} max={Number.MAX_SAFE_INTEGER} defaultValue={coupon?.limit ?? ""} placeholder="Ilimitado" disabled={saving} /></Field></div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Field>Croins por resgate<Input type="number" name="amount" required min={-Number.MAX_SAFE_INTEGER} step={1} max={Number.MAX_SAFE_INTEGER} defaultValue={coupon?.amount} disabled={saving} aria-describedby="coupon-amount-hint" /></Field>
+              <p id="coupon-amount-hint" className="mt-2 text-xs text-muted">Use um valor negativo para retirar Croins. O saldo pode ficar abaixo de zero.</p>
+            </div>
+            <Field className="self-start">Limite total de resgates<Input type="number" name="limit" min={Math.max(1, coupon?.redeemed ?? 0)} step={1} max={Number.MAX_SAFE_INTEGER} defaultValue={coupon?.limit ?? ""} placeholder="Ilimitado" disabled={saving} /></Field>
+          </div>
           <div className="grid gap-4 sm:grid-cols-2"><Field>Início (Brasília, UTC−03)<Input type="datetime-local" name="startsAt" defaultValue={inputDate(coupon?.startsAt)} disabled={saving} /></Field><Field>Término (Brasília, UTC−03)<Input type="datetime-local" name="endsAt" defaultValue={inputDate(coupon?.endsAt)} disabled={saving} /></Field></div>
           <Field className="flex items-center justify-between">Cupom pausado<Switch name="paused" defaultChecked={coupon?.paused} disabled={saving} /></Field>
           {!archived && <Field>Motivo (opcional)<Input name="reason" maxLength={256} disabled={saving} /></Field>}
@@ -104,7 +110,7 @@ export function AdminCouponEditor({ initial }: { initial: ReturnType<typeof coup
           {catalogItem && !archived && <CatalogActionButton kind="coupon" item={catalogItem} disabled={saving} action="archive" />}
         </div>
       </form></Card>
-      <Card className="grid gap-5"><div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Resumo</h2>{coupon && <Status coupon={coupon} />}</div><dl className="grid gap-4 text-sm"><div><dt className="text-muted">Resgates realizados</dt><dd className="mt-1 text-xl font-semibold">{coupon?.redeemed ?? 0}</dd></div><div><dt className="text-muted">Croins distribuídos</dt><dd className="mt-1 text-xl font-semibold">{formatBalance.format(coupon?.distributed ?? 0)}</dd></div><div><dt className="text-muted">Limite por usuário</dt><dd className="mt-1">1 resgate</dd></div></dl></Card>
+      <Card className="grid gap-5"><div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Resumo</h2>{coupon && <Status coupon={coupon} />}</div><dl className="grid gap-4 text-sm"><div><dt className="text-muted">Resgates realizados</dt><dd className="mt-1 text-xl font-semibold">{coupon?.redeemed ?? 0}</dd></div><div><dt className="text-muted">Total líquido em Croins</dt><dd className="mt-1 text-xl font-semibold">{formatBalance.format(coupon?.distributed ?? 0)}</dd></div><div><dt className="text-muted">Limite por usuário</dt><dd className="mt-1">1 resgate</dd></div></dl></Card>
     </div>
     {coupon && <Card className="mt-5"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Histórico de resgates</h2><form className="flex gap-2" onSubmit={event => { event.preventDefault(); void loadRedemptions(false); }}><SearchInput aria-label="Buscar usuário nos resgates" placeholder="Buscar usuário" value={search} onChange={event => setSearch(event.target.value)} className="w-full sm:w-64" maxLength={80} /><Button type="submit" variant="secondary" loading={loading}>Buscar</Button></form></div>
       <div className="overflow-x-auto" data-lenis-prevent><table className="w-full text-left text-sm"><thead className="text-xs text-muted"><tr><th scope="col" className="py-3 font-medium">Usuário</th><th scope="col" className="px-4 py-3 font-medium">Data do resgate</th><th scope="col" className="py-3 text-right font-medium">Croins</th></tr></thead><tbody>{redemptions.items.map(r => <tr key={r.id} className="border-t border-contrast/6"><td className="py-4">{r.username ? <ProfileLink profile={{ username: r.username, name: r.username }}>@{r.username}</ProfileLink> : "Conta removida"}</td><td className="px-4 py-4 whitespace-nowrap text-muted">{adminDate(r.createdAt)}</td><td className="py-4 text-right tabular-nums">{formatBalance.format(r.amount)}</td></tr>)}</tbody></table></div>

@@ -78,7 +78,7 @@ export const walletAccounts = pgTable("wallet_accounts", {
   kind: text("kind").notNull(),
   balance: bigint("balance", { mode: "bigint" }).notNull().default(sql`0`),
 }, table => [check("wallet_account_kind", sql`${table.kind} in ('user','issuance','house','pot')`),
-  check("wallet_balance_range", sql`${table.balance} between -9007199254740991 and 9007199254740991 and (${table.kind} = 'issuance' or ${table.balance} >= 0)`),
+  check("wallet_balance_range", sql`${table.balance} between -9007199254740991 and 9007199254740991 and (${table.kind} in ('issuance','user') or ${table.balance} >= 0)`),
   check("wallet_user_kind", sql`${table.userId} is null or ${table.kind} = 'user'`)]);
 export const walletOperations = pgTable("wallet_operations", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -125,7 +125,7 @@ export const coupons = pgTable("coupons", {
   version: integer("version").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, table => [check("coupon_code", sql`${table.code} ~ '^[A-Z0-9_-]{3,32}$'`),
-  check("coupon_amount", sql`${table.amount} between 1 and 9007199254740991`),
+  check("coupon_amount", sql`${table.amount} <> 0 and ${table.amount} between -9007199254740991 and 9007199254740991`),
   check("coupon_limit", sql`${table.limit} is null or ${table.limit} between 1 and 9007199254740991`),
   check("coupon_dates", sql`${table.startsAt} is null or ${table.endsAt} is null or ${table.endsAt} > ${table.startsAt}`)]);
 export const couponRedemptions = pgTable("coupon_redemptions", {
@@ -140,7 +140,7 @@ export const couponRedemptions = pgTable("coupon_redemptions", {
 }, table => [uniqueIndex("coupon_account_once").on(table.couponId, table.accountId),
   uniqueIndex("coupon_request_once").on(table.accountId, table.requestId),
   index("coupon_redemption_history").on(table.couponId, table.createdAt),
-  check("redemption_amount", sql`${table.amount} between 1 and 9007199254740991`)]);
+  check("redemption_amount", sql`${table.amount} <> 0 and ${table.amount} between -9007199254740991 and 9007199254740991`)]);
 export const adminAudit = pgTable("admin_audit", {
   id: uuid("id").primaryKey().defaultRandom(),
   actorId: uuid("actor_id").notNull(),
