@@ -1,4 +1,5 @@
 "use client";
+import { Card } from "@/components/ui/card";
 import { RESOURCES, type GameView } from "@croebet/shared/hexisland";
 import { ResourceIcon, useSkin } from "../skins/svg";
 import { meOf } from "../ui/interaction";
@@ -22,16 +23,19 @@ export function HandBar({ view }: { view: GameView }) {
 export function BankPanel({ view }: { view: GameView }) {
   const skin = useSkin();
   return (
-    <div className="rounded-xl border bg-surface p-2.5">
-      <div className="text-muted mb-1.5 text-xs font-semibold uppercase tracking-wide">Banco</div>
-      <div data-bank-target className="flex flex-wrap gap-x-3 gap-y-1">
-        {RESOURCES.map((r) => (
-          <span key={r} className="inline-flex items-center gap-1 text-sm tabular-nums" title={skin.resources[r].label}>
-            <ResourceIcon resource={r} size={16} />{view.bank[r]}
-          </span>
+    <Card aria-label="Banco de recursos" className="grid gap-2 p-3">
+      <h2 className="text-xs font-medium text-muted">Banco</h2>
+      <ul data-bank-target className="grid grid-cols-3 gap-1.5">
+        {RESOURCES.map(resource => (
+          <li key={resource} className="flex items-center justify-center gap-1 rounded-md bg-contrast/5 px-1.5 py-1 text-sm tabular-nums">
+            <ResourceIcon resource={resource} size={16} />
+            <span className="sr-only">{skin.resources[resource].label}: </span>{view.bank[resource]}
+          </li>
         ))}
-      </div>
-      <div data-deck-target className="text-muted mt-1.5 text-xs">Cartas de desenvolvimento no baralho: <b className="text-foreground">{view.devDeckCount}</b></div>
-    </div>
+      </ul>
+      <p data-deck-target className="flex items-baseline justify-between gap-2 text-xs text-muted">
+        No baralho <strong className="text-sm font-semibold tabular-nums text-foreground">{view.devDeckCount}</strong>
+      </p>
+    </Card>
   );
 }

@@ -69,6 +69,7 @@ export function GameTableLayout({
   history,
   aside,
   leftAside,
+  leftAsideLabel = "Espiar equipe à esquerda",
   alwaysShowSidebars = false,
   topContent,
   centerWidth,
@@ -78,6 +79,7 @@ export function GameTableLayout({
   history?: GameHistoryEntry[];
   aside: ReactNode;
   leftAside?: ReactNode;
+  leftAsideLabel?: string;
   alwaysShowSidebars?: boolean;
   topContent?: ReactNode;
   centerWidth?: string;
@@ -131,7 +133,7 @@ export function GameTableLayout({
               : "pointer-events-none absolute top-0 left-0 z-10 w-[min(14rem,100%)] [&>*]:pointer-events-auto",
             fixedAside,
           )}>
-            <SidebarPanel pinned={pinned} left label="Espiar equipe à esquerda">
+            <SidebarPanel pinned={pinned} left label={leftAsideLabel}>
               <div className={cn(!pinned && panelInteraction)}>{leftAside}</div>
             </SidebarPanel>
           </div>}

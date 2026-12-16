@@ -5,11 +5,36 @@ import { emptyResources, legalSettlementVertices, legalSetupRoadEdges } from "@c
 import { hexislandDriver as driver } from "../dist/modules/games/hexisland/driver.js";
 import { createGame } from "../dist/modules/games/hexisland/engine.js";
 import { execute } from "../dist/modules/matches/execution.js";
+import { listLobbies } from "../dist/modules/matches/service.js";
 
 function fixture(privateSeed = 321) {
   const players = ["Ana", "Beto", "Caio"].map((name, seat) => ({ id: String(seat), name }));
   return { game: createGame({ boardSeed: 42, privateSeed, players }), kinds: players.map(() => "human"), discardWindow: 0, botMovesInTurn: 0, log: [] };
 }
+
+test("HEXISLAND in progress keeps the authenticated lobby directory valid", async () => {
+  const hostId = "6ee316f5-8f02-4cb0-bee3-63565d4dc5fd";
+  const state = fixture();
+  state.game.turnNumber = 6;
+  const running = {
+    id: "00bc15af-5fa0-4d41-947d-d0cb0d5f6f10", owner_id: hostId, code: "112233AABBCC",
+    game_slug: "hexisland", rules_version: 1, version: 1, capacity: 3, options: { mode: "hexisland" },
+    bots: 0, only_bots: false, status: "playing", state,
+  };
+  const pool = { connect: async () => ({
+    async query(sql) {
+      if (sql.includes("from dixit_deck_cards")) return { rows: [{ count: 0 }] };
+      return { rows: sql.includes("select m.*,coalesce(room.code,m.code)") ? [running] : [] };
+    },
+    release() {},
+  }) };
+
+  const directory = await listLobbies(pool, hostId);
+  assert.equal(directory.testMatches.length, 1);
+  assert.equal(directory.testMatches[0].code, running.code);
+  assert.equal(directory.testMatches[0].round, 3);
+  assert.equal(Object.hasOwn(directory.testMatches[0], "state"), false);
+});
 
 test("HEXISLAND separates public board generation, private draws and viewer hands", () => {
   const first = fixture();

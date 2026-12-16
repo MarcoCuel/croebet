@@ -273,7 +273,7 @@ O contrato atual atende jogos de mesa por turnos ou etapas, com 2–12 vagas e d
 
 ### HEXISLAND em desenvolvimento
 
-A mesa 2D do HEXISLAND usa o lobby, os comandos e os arquivos de teste compartilhados. O [driver](../apps/api/src/modules/games/hexisland/driver.ts) mantém a aleatoriedade do baralho e dos sorteios no estado privado. A [projeção](../packages/shared/src/hexisland/model.ts) inclui apenas a semente da geometria e a mão da vaga controlada pelo destinatário. Descartes e respostas a trocas são vinculados à etapa correspondente. O histórico e o replay usam projeções de espectador.
+A mesa 2D do HEXISLAND usa o lobby, os comandos e os arquivos de teste compartilhados. O [driver](../apps/api/src/modules/games/hexisland/driver.ts) mantém a aleatoriedade do baralho e dos sorteios no estado privado. A [projeção](../packages/shared/src/hexisland/model.ts) inclui apenas a semente da geometria e a mão da vaga controlada pelo destinatário. O resumo de partidas de teste usa a rodada que o driver calcula na projeção. Descartes e respostas a trocas são vinculados à etapa correspondente. O histórico e o replay usam projeções de espectador.
 
 A migration [0068_hexisland_catalog](../apps/api/drizzle/0068_hexisland_catalog.sql) cadastra o módulo em instalações sem cadastro prévio. A migration [0069_bind_hexisland_catalog](../apps/api/drizzle/0069_bind_hexisland_catalog.sql) vincula um cadastro genérico compatível ao módulo e preserva o ID e o conteúdo editado. A configuração permite duas a quatro vagas no modo dev, incluindo bots com perfil fixo nos testes. Cronômetro, pausa coletiva, dificuldades configuráveis e o tabuleiro 3D ainda pertencem ao protótipo. Partidas oficiais, Croins e rankings estão pendentes.
 

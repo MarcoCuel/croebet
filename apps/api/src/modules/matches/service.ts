@@ -229,7 +229,12 @@ export async function listLobbies(pool: Pool, actor: string | null) {
     const testLobbies=testRows.map(row=>testRoomViews.get(row.id)).filter((room): room is GameRoom=>!!room);
     const running=actor?(await client.query<Row>("select m.*,coalesce(room.code,m.code) as code from game_matches m left join game_matches room on room.id=m.continuous_room_id where m.development and (m.continuous_room_id is null or (m.game_slug='spyfall' and m.rules_version=$2)) and m.status='playing' and (m.owner_id=$1 or exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)) order by m.created_at desc limit 100",[actor,spyfallTableRulesVersion])).rows:[];
     const runningPeople=await participants(client,running.map(r=>r.id));
-    const testMatches=running.map(row=>({development:true,bots:row.bots,onlyBots:row.only_bots,id:row.id,code:row.code,game:row.game_slug,hostId:row.owner_id,rulesVersion:row.rules_version,version:row.version,capacity:row.capacity,options:row.options,entryAmount:0,status:"playing",round:isSpyfallTable(row) ? 1 : (row.state as {round:number}).round,controllerIds:[],participants:runningPeople.get(row.id) ?? []}));
+    const testMatches=running.map(row=>{
+      // Hexisland stores a turn counter; its driver derives the round for the public view.
+      const round = row.game_slug === "hexisland" ? resolveDriver(row).project(row.state).round
+        : isSpyfallTable(row) ? 1 : (row.state as {round:number}).round;
+      return {development:true,bots:row.bots,onlyBots:row.only_bots,id:row.id,code:row.code,game:row.game_slug,hostId:row.owner_id,rulesVersion:row.rules_version,version:row.version,capacity:row.capacity,options:row.options,entryAmount:0,status:"playing",round,controllerIds:[],participants:runningPeople.get(row.id) ?? []};
+    });
     const tests=actor?(await client.query(`select m.owner_id as "hostId",coalesce(room.code,m.code) as code,m.game_slug as game,m.status
       from game_matches m left join game_matches room on room.id=m.continuous_room_id
       where m.development and (m.continuous_room_id is null or (m.game_slug='spyfall' and m.rules_version=$2)) and m.status in ('lobby','playing')

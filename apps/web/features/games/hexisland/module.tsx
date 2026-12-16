@@ -1,14 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Crown, Hand, Layers, Route, Swords } from "lucide-react";
 import { generateBoard, hexislandActionSchema, hexislandViewSchema, type ActionInput, type DevCard, type GameView } from "@croebet/shared/hexisland";
+import { MatchHeader } from "@/components/layout/match-navbar";
 import { Badge } from "@/components/ui/badge";
+import { GameActionBar } from "../game-action-bar";
 import { GameControls } from "../game-controls";
 import { GamePlayersPanel, GamePlayerRow } from "../game-players-panel";
 import { GameTableLayout } from "../game-table-layout";
-import type { GamePresentation, GameTableProps } from "../game-module";
-import { ActionBar } from "./components/action-bar";
+import type { GameTableProps } from "../game-module";
+import { HexislandActionButtons, HexislandDice } from "./components/action-bar";
 import { DevCardsPanel } from "./components/dev-cards";
 import { BankTradeDialog, DiscardDialog, PickResourceDialog, StealDialog, TradeDialog } from "./components/dialogs";
 import { BankPanel, HandBar } from "./components/hand-bar";
@@ -34,7 +36,8 @@ function statusLine(view: GameView) {
   }
 }
 
-function HexislandTable({ game, room, controls, exit, busy, play, audio, replayControls, resultControl }: GameTableProps) {
+export default function HexislandTable({ game, room, controls, exit, busy, play, audio, replayControls, resultControl }: GameTableProps) {
+  const tableRef = useRef<HTMLDivElement>(null);
   const state = hexislandViewSchema.parse(room.state);
   const board = useMemo(() => generateBoard(state.boardSeed), [state.boardSeed]);
   const view = { ...state, board };
@@ -82,31 +85,43 @@ function HexislandTable({ game, room, controls, exit, busy, play, audio, replayC
       </span>}
       summary={<span className="inline-flex items-center gap-1 text-sm tabular-nums" title="Pontos de vitória"><Crown className="size-3.5" />{player.publicPoints}</span>} />;
   })}</GamePlayersPanel>;
+  const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>
+    {room.development && <Badge>Desenvolvimento</Badge>}</>;
+  const headerControls = <GameControls audio={audio} developmentControls={controls} exit={exit} />;
+  const live = room.status === "playing" && !replayControls;
+  const ownTurn = active && isMyTurn(view);
+  const status = room.status === "abandoned" ? "Partida encerrada" : interaction.hint ?? statusLine(view);
+
   return <GameTableLayout
     history={state.log.toReversed().map(message => ({ message }))}
+    leftAside={<BankPanel view={view} />}
+    leftAsideLabel="Espiar banco"
     aside={<div className="space-y-3">
       {players}
-      <BankPanel view={view} />
       <TradeOffer view={view} busy={!interactive} onRespond={accept => act({ type: "respondTrade", accept }, state.trade?.id)}
         onConfirm={withId => act({ type: "confirmTrade", with: withId })} onCancel={() => act({ type: "cancelTrade" })} />
       {active && <DevCardsPanel view={view} caps={caps} onPlay={playDev} />}
-    </div>}
-    topContent={<div className="flex flex-wrap items-center gap-2">
-      <span data-game-title className="text-sm font-medium">{game.name}</span>
-      {room.development && <Badge>Desenvolvimento</Badge>}
-      <GameControls audio={audio} developmentControls={controls} exit={exit} />
     </div>}>
-    <div className="grid gap-3">
-      <p className="text-sm text-muted" aria-live="polite">{replayControls ? "Replay" : room.status === "abandoned" ? "Partida encerrada" : statusLine(view)}</p>
-      <div className="mx-auto aspect-[1.06] w-full max-w-[min(80dvh,850px)]">
+    <div ref={tableRef} className={live ? "grid gap-3 pb-48 sm:pb-36" : "grid gap-3"}>
+      <MatchHeader identity={identity} controls={headerControls}>
+        <div className="flex flex-wrap items-center gap-2">{identity}{headerControls}</div>
+      </MatchHeader>
+      <div className="mx-auto aspect-[1.06] w-full max-w-[min(65dvh,53rem)]">
         <SvgBoard view={view} skin={classicSkin} interaction={interaction} onPick={pick} />
       </div>
-      {active && <HandBar view={view} />}
-      <ActionBar view={view} caps={caps} mode={mode} setMode={next => setSelection({ version: state.version, mode: next })}
-        hint={interaction.hint} onRoll={() => act({ type: "rollDice" })} onBuyDev={() => act({ type: "buyDevCard" })}
-        onEnd={() => act({ type: "endTurn" })} onTrade={() => setDialog("trade")} onBank={() => setDialog("bank")} />
-      {resultControl}
-      {replayControls}
+      {live && <GameActionBar anchor={tableRef} inlineStatus status={status}
+        above={active ? <HandBar view={view} /> : undefined}
+        aboveClassName="w-full max-w-sm px-2">
+        <HexislandDice dice={state.dice} />
+        {ownTurn && <HexislandActionButtons phase={state.phase.type} caps={caps}
+          mode={mode} setMode={next => setSelection({ version: state.version, mode: next })}
+          onRoll={() => act({ type: "rollDice" })} onBuyDev={() => act({ type: "buyDevCard" })}
+          onEnd={() => act({ type: "endTurn" })} onTrade={() => setDialog("trade")} onBank={() => setDialog("bank")} />}
+      </GameActionBar>}
+      {(resultControl || replayControls) && <GameActionBar contained>
+        {replayControls && <HexislandDice dice={state.dice} />}
+        {resultControl}{replayControls}
+      </GameActionBar>}
     </div>
     {active && dialog === "trade" && <TradeDialog view={view} onClose={() => setDialog(null)}
       onSubmit={(give, want, to) => submit({ type: "offerTrade", give, want, to })} />}
@@ -124,18 +139,3 @@ function HexislandTable({ game, room, controls, exit, busy, play, audio, replayC
       onPick={victim => act({ type: "steal", victim })} />}
   </GameTableLayout>;
 }
-
-export const presentation: GamePresentation = {
-  managesLive: false,
-  Table: props => <HexislandTable key={props.room.code} {...props} />,
-  result(room) {
-    const state = hexislandViewSchema.parse(room.state);
-    return {
-      round: state.round,
-      scoreLabel: "pontos",
-      players: state.players.map((player, seat) => ({
-        seat, name: player.name, score: player.publicPoints, winner: state.winners.includes(seat),
-      })),
-    };
-  },
-};

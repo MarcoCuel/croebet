@@ -5094,7 +5094,16 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
     development: true, status: "playing", state: hexislandDriver.projectFor(state, seat),
   });
   await page.goto("/jogos/hexisland?partida=ABCDEF654321&teste=1");
-  await expect(page.getByLabel("Sua mão", { exact: true })).toBeVisible();
+  const table = page.locator("[data-game-table-layout]");
+  const actionBar = table.locator("[data-game-actions]");
+  const controls = page.locator("[data-match-controls]");
+  await expect(controls.getByRole("button", { name: "Opções da partida" })).toBeVisible();
+  await expect(table.locator("[data-game-title]")).toHaveCount(0);
+  await expect(table.locator("[data-game-table-left-aside]").getByLabel("Banco de recursos")).toBeVisible();
+  await expect(table.locator("[data-game-table-aside]").getByLabel("Banco de recursos")).toHaveCount(0);
+  await expect(actionBar.getByLabel("Sua mão", { exact: true })).toBeVisible();
+  await expect(actionBar.getByRole("status")).toContainText("Escolha um vértice livre");
+  await expect(actionBar.getByRole("button", { name: "Rolar dados" })).toHaveCount(0);
   const firstVertex = page.getByRole("button", { name: "Construir povoado aqui", exact: true }).first();
   await expect(firstVertex).toBeVisible();
   const vertex = await firstVertex.getAttribute("data-pick");
@@ -5102,7 +5111,7 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await firstVertex.focus();
   await firstVertex.press("Enter");
   await expect.poll(() => gameCommands).toEqual([{ type: "hexisland-move", move: { type: "buildSettlement", vertex } }]);
-  const next = hexislandDriver.apply(state, { type: "hexisland-resolved", seat, move: { type: "buildSettlement", vertex: vertex! } });
+  const next = parseHexislandMatch(hexislandDriver.apply(state, { type: "hexisland-resolved", seat, move: { type: "buildSettlement", vertex: vertex! } }));
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 3, state: hexislandDriver.projectFor(next, seat) });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
   await expect(page.locator("[data-building]")).toHaveCount(1);
@@ -5110,4 +5119,9 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await page.reload();
   await expect(page.locator("[data-building]")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Construir estrada aqui", exact: true }).first()).toBeVisible();
+  const rolling = { ...next, game: { ...next.game, phase: { type: "roll" as const } } };
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 4, state: hexislandDriver.projectFor(rolling, seat) });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  await actionBar.getByRole("button", { name: "Rolar dados", exact: true }).click();
+  await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "hexisland-move", move: { type: "rollDice" } });
 });

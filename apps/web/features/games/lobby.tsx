@@ -1054,7 +1054,7 @@ export function LobbyScreen({
                     disabled={busy || !connected}
                     onClick={() => openEdit(lobby)}
                   >
-                    <Edit className="size-4" aria-hidden="true" />
+                    <Edit className="size-4" aria-hidden="true" />s
                   </Button>
                 )}
                 settings={gameSettingBadges(
