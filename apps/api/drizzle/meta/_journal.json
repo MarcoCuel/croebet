@@ -484,6 +484,13 @@
       "when": 1797381104609,
       "tag": "0068_hexisland_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797443966000,
+      "tag": "0069_bind_hexisland_catalog",
+      "breakpoints": true
     }
   ]
 }
