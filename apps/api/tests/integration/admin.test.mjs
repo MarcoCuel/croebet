@@ -74,7 +74,12 @@ test('PostgreSQL: administração, cupons concorrentes, ajustes auditáveis, rol
   assert.equal(changed.distributed, 18); assert.equal(changed.redeemed, 2);
   const redemptionPage = await readRedemptions(pool, couponId, '', 0, 1);
   assert.equal(redemptionPage.hasMore, true);
-  assert.equal((await readRedemptions(pool, couponId, winner.username)).items[0].amount, 7);
+  const avatarKey = `${randomUUID()}.webp`;
+  await pool.query('update users set display_name=$1, avatar_key=$2 where id=$3', ['Nome do ganhador', avatarKey, winner.id]);
+  const [winnerRedemption] = (await readRedemptions(pool, couponId, winner.username)).items;
+  assert.equal(winnerRedemption.amount, 7);
+  assert.equal(winnerRedemption.displayName, 'Nome do ganhador');
+  assert.equal(winnerRedemption.avatarUrl, `/api/v1/avatars/${avatarKey}`);
   assert.equal((await readRedemptions(pool, couponId, 'inexistente')).items.length, 0);
   assert.equal((await readTransactions(pool, winner.id, 20, 0)).items[0].amount, 7);
   await assert.rejects(saveCoupon(pool, a.id, a.hash, couponId, config), { code: 'VERSION_CONFLICT' });

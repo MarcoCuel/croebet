@@ -13,6 +13,7 @@ let balance = 30;
 let unavailable = false;
 let adminRole = "admin";
 let coupon: { id: string; code: string; amount: number; limit: number | null; startsAt: string | null; endsAt: string | null; paused: boolean; version: number; redeemed: number; distributed: number; linkedToEmblem: boolean; status: string } | null = null;
+let redemptions: { id: string; username: string | null; displayName: string | null; avatarUrl: string | null; amount: number; createdAt: string }[] = [];
 let transactions: { id: string; description: string; amount: number; balance: number; createdAt: string; reference?: string; claimOrder: number | null }[] = [];
 let audit: { id: string; actorId: string; actorUsername: string; action: string; reason: string; createdAt: string; details: Record<string, unknown> }[] = [];
 let lastBody: Record<string, unknown> = {};
@@ -84,7 +85,11 @@ function respond(method: string, url: string, body: Record<string, unknown> = {}
     const items = coupon && (status === coupon.status || status === "Todos" && coupon.status !== "Arquivado") ? [coupon] : [];
     return { items, total: items.length, hasMore: false, counts: { Todos: coupon && coupon.status !== "Arquivado" ? 1 : 0, Ativo: coupon?.status === "Ativo" ? 1 : 0, Agendado: 0, Pausado: coupon?.status === "Pausado" ? 1 : 0, Expirado: 0, Esgotado: 0, Arquivado: coupon?.status === "Arquivado" ? 1 : 0 } };
   }
-  if (path === `/api/v1/admin/coupons/${couponId}`) return { coupon, redemptions: page, audit: page };
+  if (path === `/api/v1/admin/coupons/${couponId}`) return { coupon, redemptions: { items: redemptions, hasMore: false }, audit: page };
+  if (path === `/api/v1/admin/coupons/${couponId}/redemptions`) {
+    const q = new URL(url, "http://api").searchParams.get("q") ?? "";
+    return { items: redemptions.filter(item => !q || item.username?.includes(q)), hasMore: false };
+  }
   return page;
 }
 test.beforeAll(async () => {
@@ -102,7 +107,7 @@ test.afterAll(async () => {
   await new Promise<void>((resolve, reject) => api.close(error => error ? reject(error) : resolve()));
 });
 test.beforeEach(async ({ context, page }) => {
-  user = { ...baseUser }; balance = 30; coupon = null; transactions = []; audit = []; lastBody = {}; unavailable = false; adminRole = "admin";
+  user = { ...baseUser }; balance = 30; coupon = null; redemptions = []; transactions = []; audit = []; lastBody = {}; unavailable = false; adminRole = "admin";
   await context.addCookies([{ name: "croebet-session", value: "management-test", url: "http://127.0.0.1:3100" }]);
   await page.route("**/api/v1/**", route => {
     const request = route.request();
@@ -344,4 +349,28 @@ test("admin exclui cupom sem uso e arquiva cupom resgatado", async ({ page }) =>
   await expect(page.getByText("Arquivado", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Histórico de resgates" })).toBeVisible();
   await expect(page.getByLabel("Código do cupom")).toBeDisabled();
+});
+
+test("histórico de resgates mostra foto, nome e usuário", async ({ page }) => {
+  respond("POST", "/api/v1/admin/coupons", { code: "RESGATADO", amount: 7, limit: null, startsAt: null, endsAt: null });
+  const avatarUrl = `/api/v1/avatars/${userId}.webp`;
+  const createdAt = new Date().toISOString();
+  redemptions = [
+    { id: opId, username: "Tonho", displayName: "Tonho da comunidade", avatarUrl, amount: 7, createdAt },
+    { id: randomUUID(), username: null, displayName: null, avatarUrl: null, amount: 7, createdAt },
+  ];
+  await page.route(`**${avatarUrl}`, route => route.fulfill({
+    contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1" fill="blue"/></svg>',
+  }));
+  await page.goto(`/admin/cupons/${couponId}`);
+  const identity = page.getByRole("link", { name: "Tonho da comunidade @Tonho", exact: true });
+  await expect(identity).toHaveAttribute("href", "/perfil/Tonho");
+  await expect(identity.locator("img")).toHaveAttribute("src", avatarUrl);
+  await expect(page.getByRole("cell", { name: "Conta removida", exact: true })).toBeVisible();
+
+  await page.getByRole("searchbox", { name: "Buscar usuário nos resgates" }).fill("Tonho");
+  await page.getByRole("button", { name: "Buscar", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "Conta removida", exact: true })).toHaveCount(0);
+  await expect(identity).toBeVisible();
 });

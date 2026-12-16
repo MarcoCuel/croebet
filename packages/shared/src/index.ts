@@ -152,7 +152,13 @@ export type Coupon = z.infer<typeof couponSchema>;
 export const couponsQuerySchema = z.object({ q: z.string().trim().max(80).default(""), status: z.enum(["Todos", "Ativo", "Agendado", "Pausado", "Expirado", "Esgotado", "Arquivado"]).default("Todos"), offset: z.coerce.number().int().min(0).max(1000000).default(0), limit: z.coerce.number().int().min(1).max(100).default(20) }).strict();
 export const couponCountsSchema = z.object({ Todos: z.number().int().nonnegative(), Ativo: z.number().int().nonnegative(), Agendado: z.number().int().nonnegative(), Pausado: z.number().int().nonnegative(), Expirado: z.number().int().nonnegative(), Esgotado: z.number().int().nonnegative(), Arquivado: z.number().int().nonnegative() }).strict();
 export const couponsSchema = z.object({ items: z.array(couponSchema), hasMore: z.boolean(), total: z.number().int().nonnegative(), counts: couponCountsSchema }).strict();
-export const redemptionsSchema = z.object({ items: z.array(z.object({ id: z.uuid(), username: z.string().nullable(), amount: couponAmountSchema, createdAt: z.iso.datetime() }).strict()), hasMore: z.boolean() }).strict();
+export const redemptionsSchema = z.object({
+  items: z.array(z.object({
+    id: z.uuid(), username: z.string().nullable(), displayName: z.string().nullable().default(null), avatarUrl: avatarUrlSchema,
+    amount: couponAmountSchema, createdAt: z.iso.datetime(),
+  }).strict()),
+  hasMore: z.boolean(),
+}).strict();
 export const couponDetailSchema = z.object({ coupon: couponSchema, redemptions: redemptionsSchema, audit: auditPageSchema }).strict();
 export const redeemCouponSchema = z.object({ code: couponCodeSchema, requestId: z.uuid() }).strict();
 export const resourceIdSchema = z.uuid();

@@ -1,5 +1,5 @@
 "use client";
-import { ProfileLink } from "@/features/profile/profile-link";
+import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 
 import { resourceResultSchema } from "@croebet/shared";
 
@@ -17,7 +17,6 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { SearchInput } from "@/components/ui/search-input";
 import { Switch } from "@/components/ui/switch";
-import { CroinMovementIcon } from "@/components/shared/croin-movement-icon";
 import { formatBalance } from "@/features/wallet/wallet";
 import { managementRequest } from "@/features/admin/management-api";
 import { adminDate, AuditHistory, ManagementSearch, ListPagination, listHref, type ListQuery } from "@/features/admin/management-shared";
@@ -114,7 +113,28 @@ export function AdminCouponEditor({ initial }: { initial: ReturnType<typeof coup
       <Card className="grid gap-5"><div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Resumo</h2>{coupon && <Status coupon={coupon} />}</div><dl className="grid gap-4 text-sm"><div><dt className="text-muted">Resgates realizados</dt><dd className="mt-1 text-xl font-semibold">{coupon?.redeemed ?? 0}</dd></div><div><dt className="text-muted">Total líquido em Croins</dt><dd className="mt-1 text-xl font-semibold">{formatBalance.format(coupon?.distributed ?? 0)}</dd></div><div><dt className="text-muted">Limite por usuário</dt><dd className="mt-1">1 resgate</dd></div></dl></Card>
     </div>
     {coupon && <Card className="mt-5"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Histórico de resgates</h2><form className="flex gap-2" onSubmit={event => { event.preventDefault(); void loadRedemptions(false); }}><SearchInput aria-label="Buscar usuário nos resgates" placeholder="Buscar usuário" value={search} onChange={event => setSearch(event.target.value)} className="w-full sm:w-64" maxLength={80} /><Button type="submit" variant="secondary" loading={loading}>Buscar</Button></form></div>
-      <div className="overflow-x-auto" data-lenis-prevent><table className="w-full text-left text-sm"><thead className="text-xs text-muted"><tr><th scope="col" className="py-3 font-medium">Usuário</th><th scope="col" className="px-4 py-3 font-medium">Data do resgate</th><th scope="col" className="py-3 text-right font-medium">Croins</th></tr></thead><tbody>{redemptions.items.map(r => <tr key={r.id} className="border-t border-contrast/6"><td className="py-4"><div className="flex items-center gap-3"><CroinMovementIcon description="Resgate de cupom" amount={r.amount} />{r.username ? <ProfileLink profile={{ username: r.username, name: r.username }}>@{r.username}</ProfileLink> : "Conta removida"}</div></td><td className="px-4 py-4 whitespace-nowrap text-muted">{adminDate(r.createdAt)}</td><td className={`py-4 text-right tabular-nums ${r.amount > 0 ? "text-tertiary" : "text-brand"}`}>{formatBalance.format(r.amount)}</td></tr>)}</tbody></table></div>
+      <div className="overflow-x-auto" data-lenis-prevent>
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs text-muted"><tr><th scope="col" className="py-3 font-medium">Usuário</th><th scope="col" className="px-4 py-3 font-medium">Data do resgate</th><th scope="col" className="py-3 text-right font-medium">Croins</th></tr></thead>
+          <tbody>{redemptions.items.map(redemption => {
+            const { username, displayName, avatarUrl } = redemption;
+            const profile = { username, name: displayName ?? username ?? "Conta removida", avatarUrl };
+            return <tr key={redemption.id} className="border-t border-contrast/6">
+              <td className="py-4">
+                {username ? <ProfileLink profile={profile} className="flex w-fit items-center gap-3">
+                  <ProfileAvatar profile={profile} className="size-9 shrink-0" />
+                  <span className="min-w-0">
+                    <span data-profile-name className="block break-words font-medium">{profile.name}</span>
+                    <span className="block break-all text-xs text-muted">@{username}</span>
+                  </span>
+                </ProfileLink> : <span className="text-muted">{profile.name}</span>}
+              </td>
+              <td className="px-4 py-4 whitespace-nowrap text-muted">{adminDate(redemption.createdAt)}</td>
+              <td className={`py-4 text-right tabular-nums ${redemption.amount > 0 ? "text-tertiary" : "text-brand"}`}>{formatBalance.format(redemption.amount)}</td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
       {!redemptions.items.length && <EmptyState title={appliedSearch ? "Nenhum usuário encontrado." : "Nenhum resgate realizado."} />}
       {redemptions.hasMore && <Button variant="secondary" loading={loading} onClick={() => void loadRedemptions(true)}>Carregar mais resgates</Button>}
     </Card>}

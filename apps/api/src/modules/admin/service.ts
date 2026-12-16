@@ -192,10 +192,16 @@ export async function readCoupons(pool: Pool, query: z.infer<typeof couponsQuery
   return couponsSchema.parse({ items: rows.rows.slice(0, query.limit).map(couponData), hasMore: rows.rows.length > query.limit, total: counts[query.status], counts });
 }
 export async function readRedemptions(pool: Pool, couponId: string, q = "", offset = 0, limit = 20) {
-  const result = await pool.query(`select r.id,r.amount,r.created_at,u.username from coupon_redemptions r
+  const result = await pool.query(`select r.id,r.amount,r.created_at,u.username,u.display_name,u.avatar_key from coupon_redemptions r
     join wallet_accounts a on a.id=r.account_id left join users u on u.id=a.user_id
     where r.coupon_id=$1 and ($2='' or u.username ilike $3) order by r.created_at desc,r.id desc limit $4 offset $5`, [couponId, q, `%${q}%`, limit + 1, offset]);
-  return redemptionsSchema.parse({ items: result.rows.slice(0, limit).map(row => ({ id: row.id, username: row.username ?? null, amount: Number(row.amount), createdAt: row.created_at.toISOString() })), hasMore: result.rows.length > limit });
+  return redemptionsSchema.parse({
+    items: result.rows.slice(0, limit).map(row => ({
+      id: row.id, username: row.username, displayName: row.display_name, avatarUrl: avatarUrl(row.avatar_key),
+      amount: Number(row.amount), createdAt: row.created_at.toISOString(),
+    })),
+    hasMore: result.rows.length > limit,
+  });
 }
 async function lockCoupon(client: PoolClient, id: string, version: number) {
   const { rows: [coupon] } = await client.query("select * from coupons where id=$1 for update", [id]);
