@@ -27,7 +27,7 @@ import {standardDecision} from "./standard-decision";
 
 type Room=ReturnType<typeof gameRoomSchema.parse>;
 export function GameSession({game,initialRoom=null,rankings,development=false}:{game:GameRecord;initialRoom?:Room|null;rankings?:GameRankings;development?:boolean}){
- const {userId,permissions}=useSession(),query=useSearchParams();
+ const {userId,permissions,refreshWallet}=useSession(),query=useSearchParams();
  const router=useRouter();
  const code=query.get("partida") ?? "";
  const audio=useGameAudio("game",game.moduleId ?? game.slug);
@@ -42,6 +42,13 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  const presentation=gamePresentations[gameIdSchema.parse(game.moduleId ?? game.slug)],Table=presentation.Table;
  const admin=permissions.canManageSite;
  const ownSeat=room?.participants.find(person=>person.userId===userId)?.seat;
+ const refreshMatchWallet=useEffectEvent(()=>void refreshWallet());
+ const walletMatch=!presentation.managesLive && ownSeat!==undefined && room && room.status!=="lobby" && room.entryAmount>0
+  ? `${room.id}:${room.settlement}`
+  : null;
+ useEffect(()=>{
+  if(walletMatch)refreshMatchWallet();
+ },[walletMatch,userId]);
  const decision=room?.status==="playing"?standardDecision(room.state,ownSeat):null;
  const notifiedTurn=useRef<string|null>(null);
  useEffect(()=>{

@@ -329,7 +329,8 @@ test.beforeAll(async () => {
         const state=driver.create({setup:loveRoom.participants.map(person=>({name:person.displayName,kind:"human"})),options:loveRoom.options},"Ana");
         const {lobbyExpiresAt:_expires,pendingInvitations:_pending,onlineUserIds:_online,confirmedUserIds:_confirmed,...room}=loveRoom;
         void _expires; void _pending; void _online; void _confirmed;
-        loveRoom=gameRoomSchema.parse({...room,version:room.version+1,status:"playing",state:driver.projectFor(state,0)});
+        loveRoom=gameRoomSchema.parse({...room,version:room.version+1,status:"playing",state:driver.projectFor(state,0),
+          potTotal:room.entryAmount*room.participants.length,settlement:room.entryAmount>0?"pending":null});
         ack?.({ok:true,data:loveRoom});
         socket.emit("room",{room:loveRoom,frames:[],reset:true});
       }
@@ -3113,7 +3114,7 @@ test("Coup: declara a ação ao clicar na própria influência", async ({ page }
   await expect(localSeat).toHaveCSS("box-shadow", "none");
 });
 
-test("Coup público: uma conta comum cria, inicia e retoma a mesa gratuita", async ({ page }) => {
+for (const entryAmount of [0, 5]) test(`Coup público: uma conta comum cria, inicia e retoma a mesa ${entryAmount ? "com Croins" : "gratuita"}`, async ({ page }) => {
   sessionRole = "user";
   const code = "ABCDEF654321";
   const gameId = "coup";
@@ -3127,6 +3128,7 @@ test("Coup público: uma conta comum cria, inicia e retoma a mesa gratuita", asy
       participants: [{ userId: id, username: "Ana", displayName: "Ana", avatarUrl: null, seat: 0 },
         { userId: matchId, username: "Beto", displayName: "Beto", avatarUrl: null, seat: 1 }],
       options: input.options, capacity: input.capacity, development: input.development, bots: input.bots, onlyBots: input.onlyBots,
+      entryAmount: input.entryAmount, confirmedUserIds: input.entryAmount ? [id, matchId] : [],
     });
     return loveRoom;
   };
@@ -3141,14 +3143,17 @@ test("Coup público: uma conta comum cria, inicia e retoma a mesa gratuita", asy
   await expect(leader.getByText("2x", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Criar sala", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Configurar sala" });
-  await expect(dialog.getByRole("switch", { name: "Jogar apostando" })).toHaveCount(0);
+  const betting = dialog.getByRole("switch", { name: "Jogar apostando" });
+  await expect(betting).not.toBeChecked();
+  if (entryAmount) await betting.check();
   await expect(dialog.getByRole("combobox", { name: "Bots" })).toHaveCount(0);
   await dialog.getByRole("combobox", { name: "Número de jogadores" }).selectOption("2");
   await dialog.getByRole("button", { name: "Criar sala" }).click();
-  await expect.poll(() => creation).toMatchObject({ game: gameId, development: false, bots: 0, entryAmount: 0 });
+  await expect.poll(() => creation).toMatchObject({ game: gameId, development: false, bots: 0, entryAmount });
   await page.getByRole("button", { name: "Iniciar", exact: true }).click();
   const board = page.getByTestId("coup-table");
   await expect(board).toBeVisible();
+  if (entryAmount) await expect(page.getByText("Pote: 10 Croins", { exact: true }).first()).toBeVisible();
   await expect(page).toHaveURL(`/jogos/coup?partida=${code}`);
   await page.reload();
   await expect(board.getByRole("button", { name: "Renda", exact: true })).toBeEnabled();

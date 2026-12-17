@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CircleHelp, CircleX, Trophy } from "lucide-react";
 import { gameSettingLabels, getGameDefinition, socialSettings, socialViewSchema, type Choice, type SocialView } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
+import { CroinIcon } from "@/components/shared/croin-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -232,6 +233,7 @@ function Table({ game, room, viewerId, busy, controls, exit, play, replayControl
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>
     {labels.map(label => <Badge key={label} variant="secondary">{label}</Badge>)}
     {room.development && <Badge>Desenvolvimento</Badge>}
+    {room.entryAmount > 0 && <Badge className="gap-2 tabular-nums"><CroinIcon />Pote: {room.potTotal.toLocaleString("pt-BR")} Croins</Badge>}
   </>;
   const controlsInHeader = <GameControls audio={audio} exit={exit} developmentControls={controls}><TableRules game={state.game} name={game.name} /></GameControls>;
   return <SocialBoard roomCode={room.code} key={room.code} state={state} name={game.name} participants={room.participants}

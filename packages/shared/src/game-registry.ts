@@ -91,6 +91,7 @@ export const gameDefinitions = {
   coup: {
     ...socialDefinition("coup"),
     developmentOnly: false,
+    croins: true,
     options: coupOptionsSchema,
     defaults: coupOptionsSchema.parse({ mode: "social" }),
     settings: [{

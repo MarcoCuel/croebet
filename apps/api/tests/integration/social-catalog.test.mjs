@@ -13,6 +13,7 @@ import { advanceDeferredMatches, commandMatch, createMatch, getRoomSync, inviteL
 import { readDixitDeck, saveDixitDeck } from "../../dist/modules/games/dixit-deck.js";
 import { deleteMediaBatch, readMedia, readMediaUsages } from "../../dist/modules/media/service.js";
 import { readRanking } from "../../dist/modules/rankings/service.js";
+import { transferCroins } from "../../dist/modules/wallet/service.js";
 
 async function participant(pool, role) {
   const name = "Mesa_" + randomUUID().replaceAll("-", "").slice(0, 12);
@@ -235,7 +236,7 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
   }
 });
 
-test("PostgreSQL Coup público: contas comuns criam, retomam e terminam uma sala gratuita", async t => {
+for (const entryAmount of [0, 5]) test(`PostgreSQL Coup público: contas comuns criam, retomam e terminam uma sala ${entryAmount ? "com Croins" : "gratuita"}`, async t => {
   assert.ok(process.env.TEST_DATABASE_URL);
   const { pool } = createDatabase(process.env.TEST_DATABASE_URL);
   t.after(() => pool.end());
@@ -243,8 +244,14 @@ test("PostgreSQL Coup público: contas comuns criam, retomam e terminam uma sala
   const actors = await Promise.all([participant(pool, "user"), participant(pool, "user")]);
   const [host, guest] = actors;
   const game = "coup";
-  const input = { game, requestId: randomUUID(), capacity: 2, options: gameDefinitions.coup.defaults };
-  await assert.rejects(createMatch(pool, ...host, { ...input, entryAmount: 5 }), { code: "ECONOMY_UNAVAILABLE" });
+  const input = { game, requestId: randomUUID(), capacity: 2, options: gameDefinitions.coup.defaults, entryAmount };
+  const balance = async userId => Number((await pool.query("select balance from wallet_accounts where user_id=$1", [userId])).rows[0].balance);
+  if (entryAmount) {
+    for (const [userId] of actors) {
+      const { rows: [{ id }] } = await pool.query("insert into wallet_accounts(user_id,kind) values($1,'user') returning id", [userId]);
+      await transferCroins(pool, { scope: "match-test-grant", idempotencyKey: randomUUID(), from: "00000000-0000-4000-8000-000000000001", to: id, actorAccountId: id, amount: 30, reason: "Test grant", reference: userId });
+    }
+  }
   await assert.rejects(createMatch(pool, ...host, { ...input, bots: 1 }), { code: "INVALID_INPUT" });
   const lobby = await createMatch(pool, ...host, input);
   assert.ok((await listLobbies(pool, guest[0])).items.some(room => room.code === lobby.code));
@@ -254,6 +261,11 @@ test("PostgreSQL Coup público: contas comuns criam, retomam e terminam uma sala
   }
   const started = await lobbyAction(pool, ...host, lobby.code, "start", { commandId: randomUUID(), expectedVersion: joined.version });
   assert.equal(started.status, "playing");
+  if (entryAmount) {
+    assert.equal(started.potTotal, entryAmount * actors.length);
+    assert.equal(started.settlement, "pending");
+    for (const [id] of actors) assert.equal(await balance(id), 30 - entryAmount);
+  }
   assert.deepEqual((await getRoomSync(pool, null, lobby.code)).room.state.coup.ownHand, []);
   assert.equal((await getRoomSync(pool, guest[0], lobby.code, joined.version)).room.state.coup.ownHand.length, 2);
 
@@ -276,11 +288,18 @@ test("PostgreSQL Coup público: contas comuns criam, retomam e terminam uma sala
   const replay = await readOwnMatchReplay(pool, guest[0], lobby.code, 0, 100);
   assert.equal(replay.match.development, false);
   assert.equal(replay.finalState.phase, "over");
-  assert.equal((await pool.query("select 1 from game_match_stakes where match_id=$1", [lobby.id])).rowCount, 0);
   const { rows: [{ slug }] } = await pool.query("select slug from games where module_id=$1", [game]);
   const [winnerSeat] = replay.finalState.winners;
   const winnerId = actors[winnerSeat][0];
   const loserId = actors[1 - winnerSeat][0];
+  if (entryAmount) {
+    assert.equal(finished.settlement, "paid");
+    assert.deepEqual(finished.payouts, [{ seat: winnerSeat, amount: entryAmount * actors.length, house: false }]);
+    assert.equal(await balance(winnerId), 30 + entryAmount);
+    assert.equal(await balance(loserId), 30 - entryAmount);
+  } else {
+    assert.equal((await pool.query("select 1 from game_match_stakes where match_id=$1", [lobby.id])).rowCount, 0);
+  }
   for (const gameFilter of [{}, { game: slug }]) {
     const query = { ...gameFilter, period: "all", page: 1 };
     for (const [category, creditedId, otherId] of [["wins", winnerId, loserId], ["losers", loserId, winnerId]]) {

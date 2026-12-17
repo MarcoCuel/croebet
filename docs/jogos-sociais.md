@@ -11,7 +11,9 @@ Coup, Dixit, Secret Hitler e [Spyfall](spyfall.md) usam a [base compartilhada de
 
 ## Coup
 
-O Coup tem salas públicas gratuitas para 2 a 10 jogadores. Partidas concluídas ficam no histórico com replay. Os resultados válidos contam para o ranking de vitórias do lobby e para os rankings gerais de vitórias e derrotas. O modo Desenvolvimento continua disponível para administradores.
+O Coup tem salas públicas gratuitas ou com entrada em Croins para 2 a 10 jogadores. Partidas concluídas ficam no histórico com replay. Os resultados válidos contam para o ranking de vitórias do lobby e para os rankings gerais de vitórias e derrotas. O modo Desenvolvimento continua disponível para administradores.
+
+Nas salas com aposta, o host define a entrada por jogador. A API registra o aceite ao entrar ou ao confirmar um aumento e cobra todos juntos no início. Quem conserva a última influência recebe o pote inteiro. Se um bot vencer após assumir uma vaga, o prêmio vai para a casa. O cancelamento aprovado devolve as entradas. As moedas usadas nas ações da corte são fichas da mesa.
 
 O baralho usa os cinco personagens clássicos. A quantidade de participantes no início da partida, incluindo bots, determina sua composição.
 
