@@ -3,11 +3,8 @@ import { useMemo } from "react";
 import { generateBoard, hexToPoint, type Board, type HexislandProjection, type Port } from "@croebet/shared/hexisland";
 import { classicSkin } from "../../skins/classic";
 import { pieceStyle } from "../../skins/svg";
-import type { GameView } from "@croebet/shared/hexisland";
 import type { Skin } from "../../skins/types";
-import type { Interaction } from "../../ui/interaction";
-
-type BoardProps = { view: GameView; skin: Skin; interaction: Interaction; onPick: (id: string) => void };
+import type { BoardRendererProps } from "../types";
 
 const S = 60; // raio do hexágono
 const SQ3 = Math.sqrt(3);
@@ -51,7 +48,7 @@ function PortBadge({ port, board, skin }: { port: Port; board: Board; skin: Skin
   );
 }
 
-export function SvgBoard({ view, skin, interaction, onPick }: BoardProps) {
+export function SvgBoard({ view, skin, interaction, onPick }: BoardRendererProps) {
   const { board } = view;
 
   const { hexes, box } = useMemo(() => {
@@ -100,9 +97,6 @@ export function SvgBoard({ view, skin, interaction, onPick }: BoardProps) {
           </linearGradient>
         ))}
       </defs>
-
-      <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={S * 0.7} fill="url(#hx-ocean)" stroke={skin.ocean.frame} strokeWidth={5} />
-      <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={S * 0.7} fill="url(#hx-waves)" />
 
       {board.ports.map((p) => <PortBadge key={p.edge} port={p} board={board} skin={skin} />)}
 

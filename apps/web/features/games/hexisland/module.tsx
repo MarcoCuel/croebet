@@ -1,13 +1,15 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { Crown, Hand, Layers, Route, Swords } from "lucide-react";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { Box, Crown, Hand, Layers, Route, Swords } from "lucide-react";
 import { generateBoard, hexislandActionSchema, hexislandViewSchema, type ActionInput, type DevCard, type GameView } from "@croebet/shared/hexisland";
+import { toast } from "sonner";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { GameActionBar } from "../game-action-bar";
 import { GameControls } from "../game-controls";
+import { GameOptionButton } from "../game-option-button";
 import { GamePlayersPanel, GamePlayerRow } from "../game-players-panel";
 import { GameTableLayout } from "../game-table-layout";
 import type { GameTableProps } from "../game-module";
@@ -16,9 +18,12 @@ import { DevCardsPanel } from "./components/dev-cards";
 import { BankTradeDialog, DiscardDialog, PickResourceDialog, StealDialog, TradeDialog } from "./components/dialogs";
 import { BankPanel, HandBar } from "./components/hand-bar";
 import { TradeOffer } from "./components/trade-offer";
+import { Board3DBoundary } from "./renderers/board-3d-boundary";
 import { SvgBoard } from "./renderers/svg/svg-board";
 import { classicSkin } from "./skins/classic";
 import { getCapabilities, getInteraction, isMyTurn, type BuildMode } from "./ui/interaction";
+
+const ThreeBoard = lazy(() => import("./renderers/three/three-board"));
 
 type Dialog = "trade" | "bank" | "yearOfPlenty" | "monopoly";
 
@@ -44,6 +49,11 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
   const view = { ...state, board };
   const [selection, setSelection] = useState<{ version: number; mode: BuildMode }>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [show3D, setShow3D] = useState(false);
+  const returnTo2D = useCallback(() => {
+    setShow3D(false);
+    toast.error("O navegador não conseguiu abrir o tabuleiro 3D. A mesa voltou ao 2D.");
+  }, []);
   const mode = selection?.version === state.version ? selection.mode : null;
   const active = room.status === "playing" && !replayControls && state.viewer !== null;
   const interactive = active && !busy;
@@ -88,7 +98,12 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
   })}</GamePlayersPanel>;
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>
     {room.development && <Badge>Desenvolvimento</Badge>}</>;
-  const headerControls = <GameControls audio={audio} developmentControls={controls} exit={exit} />;
+  const headerControls = <GameControls audio={audio} developmentControls={controls} exit={exit}>
+    <GameOptionButton aria-pressed={show3D} onClick={() => setShow3D(value => !value)}>
+      <Box aria-hidden="true" />
+      {show3D ? "Usar tabuleiro 2D" : "Usar tabuleiro 3D"}
+    </GameOptionButton>
+  </GameControls>;
   const live = room.status === "playing" && !replayControls;
   const ownTurn = active && isMyTurn(view);
   const status = room.status === "abandoned" ? "Partida encerrada" : interaction.hint ?? statusLine(view);
@@ -115,7 +130,11 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
       <div className={cn("mx-auto w-full", live
         ? "h-[max(10rem,min(94cqw,calc(100dvh-var(--header-height)-var(--hexisland-dock)-0.75rem)))]"
         : "aspect-[1.06] max-w-[min(65dvh,53rem)]")}>
-        <SvgBoard view={view} skin={classicSkin} interaction={interaction} onPick={pick} />
+        {show3D ? <Board3DBoundary onUnavailable={returnTo2D}>
+          <Suspense fallback={<p role="status" className="grid h-full place-items-center text-sm text-muted">Carregando tabuleiro 3D…</p>}>
+            <ThreeBoard view={view} skin={classicSkin} interaction={interaction} onPick={pick} onUnavailable={returnTo2D} />
+          </Suspense>
+        </Board3DBoundary> : <SvgBoard view={view} skin={classicSkin} interaction={interaction} onPick={pick} />}
       </div>
       {live && <GameActionBar anchor={tableRef} reserveSpace inlineStatus status={status}>
         <HexislandDice dice={state.dice} />

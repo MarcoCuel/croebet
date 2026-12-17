@@ -175,6 +175,8 @@ Durante partidas de desenvolvimento, o cabeçalho de entrada e o switch não sã
 
 ## 3D sob demanda
 
+A mesa do HEXISLAND abre em 2D. Em Opções da partida, o controle do tabuleiro alterna entre SVG e a cena 3D do protótipo. A cena usa `SceneCanvas` sob demanda, compartilha o estado confirmado e as seleções legais do tabuleiro 2D e volta ao SVG se o contexto WebGL falhar.
+
 - React Three Fiber é o padrão de novas experiências; não migrar jogos existentes automaticamente. Siga `three/scenes/croin-preview.tsx`: fronteira cliente com `next/dynamic({ ssr: false })`.
 - Renderer fora de layout/providers/ui; nenhum Canvas global nem loop antes da experiência ser solicitada. Reutilize `SceneCanvas`, `StudioLighting`, modelos e controles, sem regras de domínio nos primitives.
 - `SceneCanvas` usa `frameloop="demand"`, DPR limitado, Suspense e fallback WebGL/erro. `useFrame` somente com animação real; animar refs, sem setState por frame, invalidando quando necessário. Ownership/descarte de modelos e materiais deve ser claro.

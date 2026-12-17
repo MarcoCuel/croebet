@@ -5095,6 +5095,14 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
     hostId: id, participants: [{ userId: id, username: "Admin", displayName: state.game.players[seat].name, avatarUrl: null, seat }],
     development: true, status: "playing", state: hexislandDriver.projectFor(state, seat),
   });
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = new Proxy(HTMLCanvasElement.prototype.getContext, {
+      apply(method, canvas, args) {
+        const blocked = sessionStorage.getItem("hexisland-test-block-webgl") === "true";
+        return blocked && String(args[0]).startsWith("webgl") ? null : Reflect.apply(method, canvas, args);
+      },
+    });
+  });
   await page.goto("/jogos/hexisland?partida=ABCDEF654321&teste=1");
   const table = page.locator("[data-game-table-layout]");
   const actionBar = table.locator("[data-game-actions]");
@@ -5109,7 +5117,7 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await expect(actionBar.getByLabel("Sua mão", { exact: true })).toHaveCount(0);
   await expect(actionBar.getByRole("status")).toContainText("Escolha um vértice livre");
   if (desktop) {
-    const board = table.locator("[data-board-root] > rect").first();
+    const board = table.locator("svg[data-board-root]");
     await expect.poll(async () => {
       const surface = await board.boundingBox();
       const dock = await actionBar.boundingBox();
@@ -5117,6 +5125,25 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
     }).toBeLessThan(5);
   }
   await expect(actionBar.getByRole("button", { name: "Rolar dados" })).toHaveCount(0);
+  await openMatchOptions(page);
+  const show3D = page.getByRole("button", { name: "Usar tabuleiro 3D", exact: true });
+  if (await page.evaluate(() => {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return gl !== null;
+  })) {
+    await show3D.click();
+    await expect(table.locator("[data-board-3d] canvas")).toBeVisible();
+    await openMatchOptions(page);
+    await page.getByRole("button", { name: "Usar tabuleiro 2D", exact: true }).click();
+    await expect(table.locator("svg[data-board-root]")).toBeVisible();
+  }
+  await page.evaluate(() => sessionStorage.setItem("hexisland-test-block-webgl", "true"));
+  await openMatchOptions(page);
+  await show3D.click();
+  await expect(page.getByText("O navegador não conseguiu abrir o tabuleiro 3D. A mesa voltou ao 2D.")).toBeVisible();
+  await expect(table.locator("svg[data-board-root]")).toBeVisible();
+  await closeMatchOptions(page);
   const firstVertex = page.getByRole("button", { name: "Construir povoado aqui", exact: true }).first();
   await expect(firstVertex).toBeVisible();
   const vertex = await firstVertex.getAttribute("data-pick");
