@@ -5134,6 +5134,7 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   })) {
     await show3D.click();
     await expect(table.locator("[data-board-3d] canvas")).toBeVisible();
+    await expect(page.getByText("O navegador não conseguiu abrir o tabuleiro 3D. A mesa voltou ao 2D.")).toHaveCount(0);
     await openMatchOptions(page);
     await page.getByRole("button", { name: "Usar tabuleiro 2D", exact: true }).click();
     await expect(table.locator("svg[data-board-root]")).toBeVisible();
@@ -5141,8 +5142,12 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await page.evaluate(() => sessionStorage.setItem("hexisland-test-block-webgl", "true"));
   await openMatchOptions(page);
   await show3D.click();
-  await expect(page.getByText("O navegador não conseguiu abrir o tabuleiro 3D. A mesa voltou ao 2D.")).toBeVisible();
+  const unavailable = page.getByText("O navegador não conseguiu abrir o tabuleiro 3D. A mesa voltou ao 2D.");
+  await expect(unavailable).toBeVisible();
   await expect(table.locator("svg[data-board-root]")).toBeVisible();
+  await openMatchOptions(page);
+  await show3D.click();
+  await expect(unavailable).toHaveCount(1);
   await closeMatchOptions(page);
   const firstVertex = page.getByRole("button", { name: "Construir povoado aqui", exact: true }).first();
   await expect(firstVertex).toBeVisible();

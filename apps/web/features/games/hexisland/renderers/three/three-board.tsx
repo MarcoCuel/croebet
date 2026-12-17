@@ -229,17 +229,11 @@ function Camera({ controls, onUnavailable }: {
     minPolarAngle={0.3} maxPolarAngle={1.3} minDistance={6} maxDistance={distance * 1.6} onStart={() => { moved.current = true; }} />;
 }
 
-function Unavailable({ onUnavailable }: { onUnavailable: () => void }) {
-  useEffect(onUnavailable, [onUnavailable]);
-  return null;
-}
-
 export default function ThreeBoard({ onUnavailable, ...props }: BoardRendererProps & { onUnavailable: () => void }) {
   const controls = useRef<CameraControls>(null);
   return <div data-board-3d className="relative size-full overflow-hidden rounded-panel bg-surface" role="group" aria-label="Tabuleiro 3D">
     <SceneCanvas shadows="percentage" gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       camera={{ fov: FOV, near: 0.1, far: 120, position: cameraHome(17) }}
-      fallback={<Unavailable onUnavailable={onUnavailable} />}
       onCreated={({ gl }) => { gl.toneMapping = THREE.NeutralToneMapping; }}>
       <Scene {...props} />
       <Camera controls={controls} onUnavailable={onUnavailable} />

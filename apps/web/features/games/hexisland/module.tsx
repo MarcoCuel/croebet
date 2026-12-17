@@ -52,8 +52,26 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
   const [show3D, setShow3D] = useState(false);
   const returnTo2D = useCallback(() => {
     setShow3D(false);
-    toast.error("O navegador não conseguiu abrir o tabuleiro 3D. A mesa voltou ao 2D.");
+    toast.error("O navegador não conseguiu abrir o tabuleiro 3D. A mesa voltou ao 2D.", { id: "hexisland-board-3d" });
   }, []);
+  function toggleBoardRenderer() {
+    if (show3D) {
+      setShow3D(false);
+      return;
+    }
+    try {
+      const context = document.createElement("canvas").getContext("webgl2", { powerPreference: "high-performance" });
+      if (context && !context.isContextLost()) {
+        context.getExtension("WEBGL_lose_context")?.loseContext();
+        setShow3D(true);
+        return;
+      }
+    } catch {
+      // Some browsers throw when WebGL is disabled.
+    }
+    returnTo2D();
+  }
+
   const mode = selection?.version === state.version ? selection.mode : null;
   const active = room.status === "playing" && !replayControls && state.viewer !== null;
   const interactive = active && !busy;
@@ -99,7 +117,7 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>
     {room.development && <Badge>Desenvolvimento</Badge>}</>;
   const headerControls = <GameControls audio={audio} developmentControls={controls} exit={exit}>
-    <GameOptionButton aria-pressed={show3D} onClick={() => setShow3D(value => !value)}>
+    <GameOptionButton aria-pressed={show3D} onClick={toggleBoardRenderer}>
       <Box aria-hidden="true" />
       {show3D ? "Usar tabuleiro 2D" : "Usar tabuleiro 3D"}
     </GameOptionButton>
