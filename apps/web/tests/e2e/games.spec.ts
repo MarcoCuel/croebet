@@ -268,7 +268,7 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
   if (upcoming?.enabled && path === `/api/v1/games/${upcoming.slug}`) return {status:200,data:upcoming};
   if (path === `/api/v1/admin/games/${id}`) {
     if (method === "PATCH") {
-      if (body.version !== game.version) return { status: 409, data: { error: { message: "O jogo foi alterado." } } };
+      if (body.version !== game.version) return { status: 409, data: { error: { code: "VERSION_CONFLICT", message: "O jogo foi alterado. Recarregue antes de salvar." } } };
       game = { ...game, ...body, version: game.version + 1 } as GameRecord;
     }
     return { status: 200, data: game };
@@ -1654,6 +1654,59 @@ test("admin salva a duração padrão do jogo em minutos", async ({page}) => {
  await expect(page.getByText("Jogo salvo.", { exact: true })).toBeVisible();
  await expect(page).toHaveURL(`/admin/jogos/${id}`);
  expect(game.fallbackDurationMinutes).toBe(35);
+});
+
+test("admin substitui a capa excluída da biblioteca com o editor aberto", async ({ page }) => {
+  const original = { id, name: "Capa antiga.webp", width: 400, height: 400, title: "", description: "",
+    url: `/api/v1/media/${id}.webp`, bytes: 10, createdAt: new Date().toISOString() };
+  const replacement = { ...original, id: matchId, name: "Capa nova.png", url: `/api/v1/media/${matchId}.webp` };
+  game.imageUrl = original.url;
+  let items = [original];
+  await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/dixit/card.png", contentType: "image/png" }));
+  await page.route(/\/api\/v1\/admin\/media(?:[/?]|$)/, route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname.endsWith("/folders")) return route.fulfill({ json: [] });
+    if (pathname.endsWith("/usages")) return route.fulfill({ json: [{ id, labels: ["Capa · Flip 7"], preservedForDixit: false, usedInDixitDeck: false }] });
+    if (pathname.endsWith("/bulk-delete")) {
+      items = [];
+      game = { ...game, imageUrl: null, version: game.version + 1 };
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (route.request().method() === "POST") {
+      items = [replacement];
+      return route.fulfill({ json: replacement });
+    }
+    return route.fulfill({ json: { items, hasMore: false } });
+  });
+  await page.goto(`/admin/jogos/${id}`);
+  await page.locator("#game-editor").getByLabel("Descrição", { exact: true }).fill("Descrição editada junto com a capa.");
+  await page.getByRole("button", { name: "Remover imagem", exact: true }).click();
+  await page.getByRole("button", { name: "Selecionar imagem", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Selecionar imagem" });
+  await picker.getByRole("checkbox", { name: "Selecionar Capa antiga.webp" }).click();
+  await picker.getByRole("button", { name: "Excluir imagem", exact: true }).click();
+  await picker.getByRole("button", { name: "Confirmar exclusão" }).click();
+  await expect(page.getByText("Exclusão concluída.", { exact: true })).toBeVisible();
+  await picker.getByLabel("Enviar imagens", { exact: true }).setInputFiles({
+    name: replacement.name, mimeType: "image/png", buffer: await readFile("public/games/dixit/card.png"),
+  });
+  await picker.getByRole("button", { name: "Usar imagem" }).click();
+  await page.getByRole("button", { name: "Salvar jogo", exact: true }).click();
+  await expect(page.getByText("Jogo salvo.", { exact: true })).toBeVisible();
+  expect(game).toMatchObject({ imageUrl: replacement.url, description: "Descrição editada junto com a capa.", version: 3 });
+});
+
+test("a remoção da capa não encobre uma edição concorrente do jogo", async ({ page }) => {
+  game.imageUrl = `/api/v1/media/${id}.webp`;
+  await page.goto(`/admin/jogos/${id}`);
+  const description = page.locator("#game-editor").getByLabel("Descrição", { exact: true });
+  await description.fill("Rascunho local");
+  await page.getByRole("button", { name: "Remover imagem", exact: true }).click();
+  game = { ...game, imageUrl: null, description: "Alteração concorrente", version: 3 };
+  await page.getByRole("button", { name: "Salvar jogo", exact: true }).click();
+  await expect(page.getByText("O jogo foi alterado. Recarregue antes de salvar.", { exact: true })).toBeVisible();
+  await expect(description).toHaveValue("Rascunho local");
+  expect(game).toMatchObject({ description: "Alteração concorrente", version: 3 });
 });
 
 test("altera o slug de jogo existente e preserva o motor e suas configurações", async ({page}) => {

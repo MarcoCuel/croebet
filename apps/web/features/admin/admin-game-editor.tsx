@@ -23,6 +23,38 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { commandResultSchema } from "@croebet/shared";
 import { ManagementRequestError, managementRequest } from "@/features/admin/management-api";
 
+async function updateGame(game: GameRecord, draft: ReturnType<typeof gameWriteSchema.parse>) {
+  const path = `/admin/games/${game.id}`;
+  try {
+    return await managementRequest(path, gameSchema, "PATCH", draft);
+  } catch (error) {
+    if (!(error instanceof ManagementRequestError) || !["VERSION_CONFLICT", "MEDIA_UNAVAILABLE"].includes(error.code ?? "")) throw error;
+
+    const current = await managementRequest(path, gameSchema);
+    const coverRemoved = !!game.imageUrl && current.imageUrl === null;
+    const seoImageRemoved = !!game.seo.image && !current.seo.image && !current.seo.imageAlt;
+    const expectedSeo = seoImageRemoved ? { ...game.seo, image: "", imageAlt: "" } : game.seo;
+    if ((!coverRemoved && !seoImageRemoved) || current.version <= game.version
+      || current.name !== game.name || current.description !== game.description
+      || current.slug !== game.slug || current.enabled !== game.enabled
+      || current.fallbackDurationMinutes !== game.fallbackDurationMinutes
+      || (!coverRemoved && current.imageUrl !== game.imageUrl)
+      || JSON.stringify(current.seo) !== JSON.stringify(expectedSeo)) throw error;
+
+    const seo = { ...draft.seo };
+    if (seoImageRemoved && (!seo.image || seo.image === game.seo.image)) {
+      seo.image = "";
+      if (seo.imageAlt === game.seo.imageAlt) seo.imageAlt = "";
+    }
+    return managementRequest(path, gameSchema, "PATCH", {
+      ...draft,
+      version: current.version,
+      imageUrl: coverRemoved && draft.imageUrl === game.imageUrl ? null : draft.imageUrl,
+      seo,
+    });
+  }
+}
+
 export function AdminGameEditor({ game: initialGame, dixitDeck, spyfallLocations }: {
   game?: GameRecord;
   dixitDeck?: DixitDeckEditor | null;
@@ -45,11 +77,15 @@ export function AdminGameEditor({ game: initialGame, dixitDeck, spyfallLocations
         setConflict(null);
         const form = new FormData(event.currentTarget);
         const fields = { fallbackDurationMinutes: form.get("fallbackDurationMinutes") ? Number(form.get("fallbackDurationMinutes")) : null, seo, name: form.get("name"), description: form.get("description"), enabled: form.get("enabled") === "on", imageUrl: imageUrl || null };
-        const parsed = game ? gameWriteSchema.safeParse({ ...fields, slug: customSlug ?? game.slug, version: game.version }) : gameCreateSchema.safeParse({ ...fields, slug: customSlug ?? normalizeSlug(String(form.get("name") ?? "")) });
+        const parsed = game
+          ? gameWriteSchema.safeParse({ ...fields, slug: customSlug ?? game.slug, version: game.version })
+          : gameCreateSchema.safeParse({ ...fields, slug: customSlug ?? normalizeSlug(String(form.get("name") ?? "")) });
         if (!parsed.success) { toast.error(parsed.error.issues[0].message); return; }
         setPending(true);
         try {
-          const saved = await managementRequest(game ? `/admin/games/${game.id}` : "/admin/games", gameSchema, game ? "PATCH" : "POST", parsed.data);
+          const saved = game && "version" in parsed.data
+            ? await updateGame(game, parsed.data)
+            : await managementRequest("/admin/games", gameSchema, "POST", parsed.data);
           if (game) {
             setGame(saved);
             setCustomSlug(null);
