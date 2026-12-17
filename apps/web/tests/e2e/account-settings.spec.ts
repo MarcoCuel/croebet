@@ -3,7 +3,12 @@ import { startPublicApi } from "../public-api-fixture";
 
 const user = { id: "93089d02-0b34-4b78-9d3e-f2679c190b5b", username: "Tonho", displayName: "Tonho", role: "user" };
 let closeApi: (() => Promise<void>) | undefined;
-test.beforeAll(async () => { closeApi = await startPublicApi(() => user); });
+test.beforeAll(async () => {
+  closeApi = await startPublicApi(request => request.headers.cookie?.includes("account-settings-test") ? user : null);
+});
+test.beforeEach(async ({ context, baseURL }) => {
+  await context.addCookies([{ name: "croebet-session", value: "account-settings-test", url: baseURL! }]);
+});
 test.afterAll(async () => { await closeApi?.(); });
 
 async function openSettings(page: import("@playwright/test").Page) {

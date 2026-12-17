@@ -7,7 +7,7 @@ import { tokenHash } from "../../dist/modules/auth/security.js";
 import { readMatchReplay } from "../../dist/modules/admin/match-history.js";
 import { importSpyfallLocations, readSpyfallLocations, saveSpyfallLocation } from "../../dist/modules/games/spyfall/catalog.js";
 import {
-  addLocalSpyfallPlayer, advanceDeferredMatches, commandMatch, createMatch, endTest, getRoomSync, listLobbies, listPersonalMatches, lobbyAction, readSpyfallCard,
+  addLocalSpyfallPlayer, advanceDeferredMatches, commandMatch, createMatch, endTest, getRoomSync, inviteLobbyPlayer, listLobbies, listPersonalMatches, lobbyAction, readSpyfallCard,
 } from "../../dist/modules/matches/service.js";
 
 test("Spyfall persiste sala mista com cartas por sessão, host transferível e revanche arquivada", async t => {
@@ -39,6 +39,8 @@ test("Spyfall persiste sala mista com cartas por sessão, host transferível e r
     lobbyAction(pool, ...actor, lobby.code, kind, { expectedVersion, commandId });
   await addLocalSpyfallPlayer(pool, ...host, lobby.code, { commandId: randomUUID(), name: "Local um" });
   await addLocalSpyfallPlayer(pool, ...host, lobby.code, { commandId: randomUUID(), name: "Local dois" });
+  await assert.rejects(lobbyMove(remote, "join"), { code: "NOT_FOUND" });
+  await inviteLobbyPlayer(pool, ...host, lobby.code, remote[0]);
   await lobbyMove(remote, "join");
   const read = async ([actor, hash], afterVersion = 0) => (await getRoomSync(pool, actor, lobby.code, afterVersion, hash)).room;
   const { rows: [{ game_id }] } = await pool.query("select game_id from game_matches where id=$1", [lobby.id]);

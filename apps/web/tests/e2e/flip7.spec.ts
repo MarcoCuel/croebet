@@ -1164,7 +1164,7 @@ for(const mode of ["login","register"] as const)test(`visitante escolhe uma vaga
     await list.getByRole("button",{name:"Entrar na sala de Marco, vaga 3",exact:true}).click();
     await expect(view).toHaveURL(page.url());
     const dialog=view.getByRole("dialog");
-    await expect(dialog.getByRole("heading",{name:"Entrar na Croebet"})).toBeVisible();
+    await expect(dialog.getByRole("heading",{name:"Bem-vinde de volta. Entre para continuar."})).toBeVisible();
     expect([...fixture.states.values()][0].room.participants).toHaveLength(1);
     if(mode==="register")await dialog.getByRole("button",{name:"Cadastre-se",exact:true}).click();
     await dialog.getByLabel("Nome de usuário").fill("Beto");

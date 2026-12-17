@@ -115,11 +115,15 @@ test("novo alerta de convite toca uma vez mesmo com atualizações da sala", asy
     await peer.addCookies([{ name: "croebet-session", value: "game-fixture-beto", url: "http://127.0.0.1:3100" }]);
     await recordNotifications(page);
     await page.goto("/jogos/flip7");
-    await page.getByLabel("Número de jogadores").selectOption("6");
+    await page.getByRole("button", { name: "Criar sala", exact: true }).click();
+    await page.getByRole("dialog", { name: "Configurar sala", exact: true }).getByRole("button", { name: "Fechar", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-notification-ready", "2");
     const host = await peer.newPage();
     await host.goto("/jogos/flip7");
-    await host.getByRole("button", { name: "Jogar", exact: true }).click();
+    await host.getByRole("button", { name: "Criar sala", exact: true }).click();
+    const settings = host.getByRole("dialog", { name: "Configurar sala", exact: true });
+    await settings.getByLabel("Número de jogadores").selectOption("6");
+    await settings.getByRole("button", { name: "Criar sala", exact: true }).click();
     await host.getByRole("button", { name: "Convidar jogadores", exact: true }).click();
     await host.getByRole("button", { name: "Convidar Marco", exact: true }).click();
     await host.keyboard.press("Escape");

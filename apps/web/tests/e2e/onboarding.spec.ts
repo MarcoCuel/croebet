@@ -2,7 +2,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { startPublicApi } from "../public-api-fixture";
 
 let closeApi: (() => Promise<void>) | undefined;
-test.beforeAll(async () => { closeApi = await startPublicApi(() => null); });
+let getSession: () => unknown = () => null;
+test.beforeAll(async () => {
+  closeApi = await startPublicApi(request => request.headers.cookie?.includes("onboarding-test") ? getSession() : null);
+});
+test.beforeEach(() => { getSession = () => null; });
 test.afterAll(async () => { await closeApi?.(); });
 
 const initialUser = { id: "93089d02-0b34-4b78-9d3e-f2679c190b5b", username: "Tonho", displayName: "Tonho", role: "user" };
@@ -10,6 +14,7 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 
 async function setup(page: Page, completed = false, remindAt: string | null = null) {
   let user: typeof initialUser & { avatarUrl?: string; onboarding: { nameProvided: boolean; remindAt: string | null } } | null = null;
+  getSession = () => user;
   let deferWrites = 0;
   let registrations = 0;
   let failAvatar = false;
@@ -23,7 +28,10 @@ async function setup(page: Page, completed = false, remindAt: string | null = nu
       expect(request.postDataJSON()).toEqual({ username: "Tonho", password: "senha-segura" });
       if (path.endsWith("register")) registrations++;
       user ??= { ...initialUser, ...(completed ? { avatarUrl: `/api/v1/avatars/${initialUser.id}.webp` } : {}), onboarding: { nameProvided: completed, remindAt } };
-      return route.fulfill({ json: { user } });
+      return route.fulfill({
+        json: { user },
+        headers: { "set-cookie": "croebet-session=onboarding-test; Path=/; HttpOnly; SameSite=Lax" },
+      });
     }
     if (path === "/api/v1/me/onboarding/defer") {
       deferWrites++;
@@ -82,7 +90,7 @@ test("cadastro exige confirmação de senha idêntica antes de criar a conta", a
   await confirmation.fill("senha-segura");
   await dialog.getByRole("button", { name: "Criar conta", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Como você quer aparecer?" })).toBeVisible();
-  await expect(dialog.getByRole("heading", { name: "Criar conta", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Entre na comunidade e divirta-se!" })).toHaveCount(0);
   expect(state.counts().registrations).toBe(1);
 });
 
@@ -173,7 +181,7 @@ test("login diferencia credenciais incorretas, limite de tentativas e falha de c
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Entrar", exact: true }).first().click();
-  const dialog = page.getByRole("dialog", { name: "Entrar na Croebet" });
+  const dialog = page.getByRole("dialog", { name: "Bem-vinde de volta. Entre para continuar." });
   const username = dialog.getByLabel("Nome de usuário", { exact: true });
   const password = dialog.getByLabel("Senha", { exact: true });
   const submit = dialog.getByRole("button", { name: "Entrar", exact: true });

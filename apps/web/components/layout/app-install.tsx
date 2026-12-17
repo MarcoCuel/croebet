@@ -293,7 +293,7 @@ export function AppInstall() {
           height={100}
           unoptimized
           sizes="100px"
-          className="w-32 h-32 shrink-0 object-cover absolute right-0 -top-8 -z-1"
+          className="pointer-events-none w-32 h-32 shrink-0 object-cover absolute right-0 -top-8 -z-1"
         />
 
         <Button

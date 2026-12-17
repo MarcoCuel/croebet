@@ -74,8 +74,10 @@ test("Laboratório 2D alterna a visão e configura as mesas dos três jogos", as
   await expect(own.getByRole("group", { name: "Jogador Jogador 3" })).toHaveAttribute("aria-current", "true");
   await expect(own.locator("[data-coup-hidden]")).toHaveCount(3);
 
-  await page.getByLabel("Jogo", { exact: true }).selectOption("solo");
-  await page.getByLabel("Jogadores", { exact: true }).selectOption("10");
+  const game = panel.getByRole("combobox", { name: /^Jogo\b/ });
+  const players = panel.getByRole("combobox", { name: /^Jogadores\b/ });
+  await game.selectOption("solo");
+  await players.selectOption("10");
   await page.getByLabel("Cartas por adversário").selectOption("5");
   await page.getByLabel("Cartas no baralho").fill("42");
   await page.getByLabel("Mostrar carta no descarte").check();
@@ -86,8 +88,8 @@ test("Laboratório 2D alterna a visão e configura as mesas dos três jogos", as
   await expect(playfield.locator('[data-table-anchor="hand:0"] [data-table-hidden]')).toHaveCount(5);
   await expect(playfield.locator("[data-table-deck-count]")).toHaveText("42");
 
-  await page.getByLabel("Jogo", { exact: true }).selectOption("love-letter");
-  await expect(page.getByLabel("Jogadores", { exact: true })).toHaveValue("6");
+  await game.selectOption("love-letter");
+  await expect(players).toHaveValue("6");
   await expect(page.getByTestId("love-table-scene")).toBeVisible();
   await expect(gameAside).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Cartas da sua vaga" })).toBeVisible();
@@ -448,7 +450,7 @@ test("laboratório oferece Neutras, Love Letter e Solo com as artes originais", 
   await expect(scene.locator("canvas")).toBeVisible();
   await openSettings(page);
   await page.getByRole("button", { name: "Love Letter", exact: true }).click();
-  await expect.poll(() => ["card", "0", "9"].every(card => loaded.has(`/games/love-letter/${card}.webp`))).toBe(true);
+  await expect.poll(() => ["card", "0", "9"].every(card => loaded.has(`/games/love-letter/${card}.png`))).toBe(true);
   const choices = page.getByRole("group", { name: "Arte das cartas" });
   await expect(choices.getByRole("button")).toHaveText(["Neutras", "Love Letter", "Solo"]);
   await expect(scene).toHaveAttribute("data-artwork-mode", "love-letter");

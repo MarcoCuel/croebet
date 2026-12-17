@@ -13,7 +13,7 @@ test.afterAll(async () => { await closeApi?.(); });
 async function offerInstall(page: Page, outcome: "accepted" | "dismissed" = "accepted") {
   // A ready navigation confirms React has hydrated and attached listeners.
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await page.getByRole("dialog", { name: "Entrar na Croebet", exact: true }).getByRole("button", { name: "Fechar", exact: true }).click();
+  await page.getByRole("dialog", { name: "Bem-vinde de volta. Entre para continuar.", exact: true }).getByRole("button", { name: "Fechar", exact: true }).click();
   return dispatchInstall(page, outcome);
 }
 
@@ -44,8 +44,8 @@ test("banner personalizado aparece sem convite automático e abre instruções",
   await page.goto("/");
   if (isMobile) await page.getByRole("button", { name: "Abrir menu", exact: true }).click();
   const banner = page.getByRole("complementary", { name: "App do Croebet" });
-  await expect(banner).toContainText("Jogue pelo App");
-  await banner.getByRole("button", { name: "Baixar app", exact: true }).click();
+  await expect(banner).toContainText("Baixe o app se quiser");
+  await banner.getByRole("button", { name: "Download", exact: true }).click();
   const help = page.getByRole("dialog", { name: "Baixar app", exact: true });
   await expect(help).toContainText(isMobile ? "Adicionar à Tela de Início" : "barra de endereço");
   await help.getByRole("button", { name: "Fechar", exact: true }).click();
@@ -66,12 +66,12 @@ for (const outcome of ["accepted", "dismissed"] as const) {
     if (isMobile) await page.getByRole("button", { name: "Abrir menu", exact: true }).click();
     const banner = page.getByRole("complementary", { name: "App do Croebet" });
     await expect(page.locator("html")).not.toHaveAttribute("data-install-called");
-    await banner.getByRole("button", { name: "Baixar app", exact: true }).click();
+    await banner.getByRole("button", { name: "Download", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-install-called", "true");
     if (outcome === "accepted") await expect(banner).not.toBeVisible();
     else {
       await expect(banner).toBeVisible();
-      await banner.getByRole("button", { name: "Baixar app", exact: true }).click();
+      await banner.getByRole("button", { name: "Download", exact: true }).click();
       await expect(page.getByRole("dialog", { name: "Baixar app", exact: true })).toBeVisible();
     }
   });
@@ -84,14 +84,13 @@ test("o app em standalone não exibe o banner", async ({ page }) => {
   await expect(page.getByRole("complementary", { name: "App do Croebet" })).not.toBeVisible();
 });
 
-test("banner fica acima dos Croins no sidebar da conta", async ({ page, context, isMobile }) => {
-  test.skip(isMobile, "Saldo no sidebar de desktop");
+test("banner fica acima dos Croins no menu mobile da conta", async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, "O banner e o saldo ficam juntos no menu mobile.");
   await context.addCookies([{ name: "croebet-session", value: "install-test", url: "http://127.0.0.1:3100" }]);
   await page.goto("/");
-  await page.getByRole("button", { name: "Ocultar menu lateral", exact: true }).click();
-  await page.getByRole("button", { name: "Mostrar menu lateral", exact: true }).click();
+  await page.getByRole("button", { name: "Abrir menu", exact: true }).click();
   expect(await dispatchInstall(page)).toBe(true);
-  const sidebar = page.getByRole("complementary", { name: "Menu lateral" });
+  const sidebar = page.getByRole("dialog", { name: "Menu da Croebet" });
   const banner = sidebar.getByRole("complementary", { name: "App do Croebet" });
   const wallet = sidebar.getByRole("link", { name: "Ver carteira" });
   await expect(banner).toBeVisible();
@@ -107,7 +106,7 @@ test("Safari do Mac orienta a adicionar ao Dock", async ({ page, isMobile }) => 
     Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Baixar app", exact: true }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Baixar app", exact: true })).toContainText("Adicionar ao Dock");
 });
 
@@ -115,7 +114,7 @@ test("navegador sem suporte ao convite mantém banner e orienta alternativa", as
   test.skip(isMobile, "Navegador de desktop");
   await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 Firefox/145.0" }));
   await page.goto("/");
-  await page.getByRole("button", { name: "Baixar app", exact: true }).click();
+  await page.getByRole("button", { name: "Download", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Baixar app", exact: true })).toContainText("Chrome, Edge ou Safari");
 });
 

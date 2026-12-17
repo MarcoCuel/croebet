@@ -181,10 +181,10 @@ test("agrupa mensagens consecutivas por pessoa nas duas visualizações", async 
   await expect(first.getByText("Ana da comunidade")).toBeVisible();
   await expect(second.getByText("Ana da comunidade")).toHaveCount(0);
   const group = first.locator("xpath=../..");
-  const avatar = group.locator('[data-slot="avatar"]');
-  await expect(avatar).toHaveCount(1);
-  await expect(avatar).toHaveCSS("position", "sticky");
-  await expect(avatar).toHaveCSS("bottom", "0px");
+  const profile = group.getByRole("link", { name: "Ana da comunidade", exact: true });
+  await expect(profile.locator('[data-slot="avatar"]')).toHaveCount(1);
+  await expect(profile).toHaveCSS("position", "sticky");
+  await expect(profile).toHaveCSS("bottom", "0px");
   publish(makeMessage("Outra pessoa", id));
   publish(makeMessage("Ana voltou"));
   await expect(panel.getByText("Ana voltou")).toBeVisible();
@@ -220,7 +220,10 @@ test.describe("datas da conversa", () => {
       list.scrollTop += element.getBoundingClientRect().top - list.getBoundingClientRect().top + 112;
     });
     await expect(badge).toHaveCSS("position", "sticky");
-    expect((await badge.boundingBox())!.y - (await scroll.boundingBox())!.y).toBeCloseTo(8, 0);
+    const scrollContentTop = await scroll.evaluate(element =>
+      element.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(element).paddingTop),
+    );
+    expect((await badge.boundingBox())!.y - scrollContentTop).toBeCloseTo(8, 0);
     await expect(scroll.getByText("Ontem", { exact: true })).toHaveCount(1);
     await expect(badge).toHaveCSS("position", "static");
     await expect(badge).not.toBeInViewport();
@@ -243,7 +246,7 @@ test("expandir mantém a conversa e o rascunho na página de chat", async ({ pag
   await expect(page.locator("header").getByText("Chat geral", { exact: true })).toBeVisible();
   const expanded = page.getByRole("complementary", { name: "Chat geral" });
   await expect(expanded.getByRole("heading", { name: "Chat geral" })).toHaveCount(0);
-  await expect(page.locator("footer")).toHaveCount(0);
+  await expect(page.locator("#page-content footer")).toHaveCount(0);
   const bounds = await expanded.boundingBox();
   const viewport = page.viewportSize()!;
   expect(bounds!.y + bounds!.height).toBeLessThan(viewport.height);

@@ -21,7 +21,7 @@ test("toques continuam funcionando após fechar menu e modal no celular", async 
   await expect(menu).not.toBeVisible();
 
   await page.getByRole("button", { name: "Entrar", exact: true }).tap();
-  const login = page.getByRole("dialog", { name: "Entrar na Croebet", exact: true });
+  const login = page.getByRole("dialog", { name: "Bem-vinde de volta. Entre para continuar.", exact: true });
   await expect(login).toBeVisible();
   await login.getByLabel("Nome de usuário").tap();
   await expect(login.getByLabel("Nome de usuário")).toBeFocused();
@@ -29,5 +29,5 @@ test("toques continuam funcionando após fechar menu e modal no celular", async 
   await expect(login).not.toBeVisible();
 
   await page.getByRole("region", { name: "Destaques da Croebet", exact: true }).getByRole("button", { name: "Criar conta", exact: true }).tap();
-  await expect(page.getByRole("dialog", { name: "Criar conta", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Entre na comunidade e divirta-se!", exact: true })).toBeVisible();
 });

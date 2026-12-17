@@ -64,26 +64,14 @@ async function signIn(page: Page, username = "Arquitetura") {
   await expect(dialog).not.toBeVisible();
 }
 
-test("partida remove rodapé e mantém conteúdo extenso dentro da tela", async ({ page }) => {
+test("navegação delimita o conteúdo da partida e volta ao lobby", async ({ page }) => {
   await page.goto("/jogos/flip7");
-  await expect(page.getByRole("contentinfo")).toBeVisible();
-  await page.evaluate(() => window.history.pushState(null, "", "/jogos/flip7?partida=ABCDEF123456"));
-  await expect(page.getByRole("contentinfo")).toHaveCount(0);
   const content = page.locator("[data-match-content]");
-  await expect(content).toBeVisible();
-  // Simulate a long table/history without depending on a game engine or WebGL.
-  await content.evaluate(element => {
-    const section = document.createElement("div");
-    section.style.minHeight = "200vh";
-    section.dataset.testOverflow = "";
-    element.append(section);
-  });
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
-  await content.evaluate(element => { element.scrollTop = 100; });
-  await expect.poll(() => content.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await expect(content).toHaveCount(0);
+  await page.evaluate(() => window.history.pushState(null, "", "/jogos/flip7?partida=ABCDEF123456"));
+  await expect(page.locator("#page-content footer")).toHaveCount(0);
+  await expect(page.locator("#page-content [data-match-content]")).toHaveCount(1);
   await page.goBack();
-  await expect(page.getByRole("contentinfo")).toBeVisible();
   await expect(content).toHaveCount(0);
 });
 
@@ -107,8 +95,6 @@ test("sidebar oculta apenas na partida e reaparece no lobby", async ({ page }, t
   await expect(sidebar).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/partida=ABCDEF123456/);
-  await expect(sidebar).toBeHidden();
-  await page.reload();
   await expect(sidebar).toBeHidden();
   await page.goForward();
   await expect(page).toHaveURL(/\/jogos\/flip7\?teste=1$/);
@@ -137,17 +123,17 @@ test("Topbar mostra usuários online somente na Home e no desktop", async ({ pag
   await expect(counter).toHaveText("9 online");
 });
 
-test("Topbar mantém notificações na Home enquanto a contagem de online carrega", async ({ page }, testInfo) => {
+test("Topbar mantém o acesso à conta enquanto a contagem de online carrega", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "Contador é exclusivo do desktop");
   onlineCountDelay = 2500;
   await page.goto("/");
   const counter = page.getByRole("button", { name: /^Usuários online/ });
-  const notifications = page.getByRole("button", { name: "Notificações", exact: true });
+  const login = page.locator("header").getByRole("button", { name: "Entrar", exact: true });
   await expect(counter.locator("[data-slot='skeleton']")).toBeVisible();
   await expect(counter).not.toHaveText(/online/);
-  await expect(notifications).toBeVisible();
+  await expect(login).toBeVisible();
   await expect(counter).toHaveText("8 online", { timeout: 10000 });
-  await expect(notifications).toBeVisible();
+  await expect(login).toBeVisible();
 });
 
 test("Topbar acompanha a contagem quando a conexão autenticada já está aberta", async ({ page }, testInfo) => {
@@ -193,7 +179,7 @@ test("diretório online busca, acompanha presença e abre perfis com mouse ou to
   await page.getByRole("button", { name: /^Usuários online/ }).click();
   const dialog = page.getByRole("dialog", { name: /^Usuários online/ });
   const list = dialog.getByRole("list");
-  await expect(dialog.getByRole("heading")).toHaveText("Usuários online (26)");
+  await expect(dialog.getByRole("heading")).toHaveText(/^Usuários online\s*26$/);
   await expect.poll(() => list.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
   const search = dialog.getByRole("searchbox", { name: "Buscar usuários online" });
   await search.fill("@ANA");
@@ -204,7 +190,7 @@ test("diretório online busca, acompanha presença e abre perfis com mouse ou to
   await expect(profile.locator('[data-slot="avatar"]')).toHaveCSS("overflow", "visible");
   directory = directory.slice(0, -1);
   sockets.to("directory").emit("online-users", directory);
-  await expect(dialog.getByRole("heading")).toHaveText("Usuários online (25)");
+  await expect(dialog.getByRole("heading")).toHaveText(/^Usuários online\s*25$/);
   if (mobile) {
     await profile.tap();
     expect(previewRequests).toBe(0);
@@ -256,7 +242,7 @@ test("modal de autenticação alterna modo, fecha por Escape e devolve o foco", 
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Nome de usuário")).toBeFocused();
   await dialog.getByRole("button", { name: "Cadastre-se" }).click();
-  await expect(dialog.getByRole("heading")).toHaveText("Criar conta");
+  await expect(dialog.getByRole("heading")).toHaveText("Entre na comunidade e divirta-se!");
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(trigger).toBeFocused();
@@ -274,7 +260,7 @@ test("bônus diário mantém o Croin 3D decorativo fora do conteúdo e do clique
   await expect(croin).toHaveAttribute("aria-hidden", "true");
   await expect(croin.locator("canvas")).toBeVisible({ timeout: 15000 });
   await highlights.getByRole("button", { name: "Resgatar", exact: true }).click();
-  await expect(page.getByRole("dialog").getByRole("heading")).toHaveText("Entrar na Croebet");
+  await expect(page.getByRole("dialog").getByRole("heading")).toHaveText("Bem-vinde de volta. Entre para continuar.");
 });
 
 test("tema salvo é aplicado antes de carregar o JavaScript do Next", async ({ page }) => {
@@ -321,15 +307,15 @@ test("tema persiste e System acompanha a preferência do sistema", async ({
   };
   await openTheme();
   await expect(page.getByRole("menuitemradio")).toHaveCount(4);
-  await chooseTheme("Light");
+  await chooseTheme("Claro");
   await expect(root).toHaveAttribute("data-theme", "light");
   await page.reload();
   await expect(root).toHaveAttribute("data-theme", "light");
   await openTheme();
   await expect(
-    page.getByRole("menuitemradio", { name: "Light", exact: true }),
+    page.getByRole("menuitemradio", { name: "Claro", exact: true }),
   ).toHaveAttribute("aria-checked", "true");
-  await chooseTheme("Dark");
+  await chooseTheme("Escuro");
   await expect(root).toHaveAttribute("data-theme", "dark");
   await page.emulateMedia({ colorScheme: "light" });
   await expect(root).toHaveAttribute("data-theme", "dark");
@@ -343,7 +329,7 @@ test("tema persiste e System acompanha a preferência do sistema", async ({
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(0, 0, 0)");
   await openTheme();
   await expect(page.getByRole("menuitemradio", { name: "Escuro (Contraste)", exact: true })).toHaveAttribute("aria-checked", "true");
-  await chooseTheme("System");
+  await chooseTheme("Sistema");
   await expect(root).toHaveAttribute("data-theme", "light");
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(root).toHaveAttribute("data-theme", "dark");

@@ -2,11 +2,19 @@ import { startPublicApi } from "../public-api-fixture";
 import { expect, test } from "@playwright/test";
 
 let closeApi: (() => Promise<void>) | undefined;
-test.beforeAll(async () => { closeApi = await startPublicApi(() => null); });
+let getSession: () => unknown = () => null;
+test.beforeAll(async () => {
+  closeApi = await startPublicApi(request => request.headers.cookie?.includes("username-test") ? getSession() : null);
+});
+test.beforeEach(async ({ context, baseURL }) => {
+  getSession = () => null;
+  await context.addCookies([{ name: "croebet-session", value: "username-test", url: baseURL! }]);
+});
 test.afterAll(async () => { await closeApi?.(); });
 
 test("configurações salvam usuário e exibem o bloqueio sem alterar o nome público", async ({ page }) => {
   let user = { id: "93089d02-0b34-4b78-9d3e-f2679c190b5b", username: "tonho", displayName: "Tonho Público", role: "user", usernameChangeAvailableAt: null as string | null };
+  getSession = () => user;
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/v1/auth/csrf") return route.fulfill({ json: { token: "test-csrf" } });
@@ -45,6 +53,7 @@ test("excluir conta exige senha, permite cancelar e encerra a sessão após suce
   let deleted = false;
   let attempts = 0;
   const user = { id: "93089d02-0b34-4b78-9d3e-f2679c190b5b", username: "Tonho", displayName: "Tonho Público", role: "user", usernameChangeAvailableAt: null };
+  getSession = () => deleted ? null : user;
   await page.route("**/api/v1/**", async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -54,7 +63,7 @@ test("excluir conta exige senha, permite cancelar e encerra a sessão após suce
       expect(request.headers()["x-csrf-token"]).toBe("test-csrf");
       if (request.postDataJSON().password !== "senha-correta") return route.fulfill({ status: 401, json: { error: { code: "INVALID_CREDENTIALS", message: "Senha incorreta." } } });
       deleted = true;
-      return route.fulfill({ status: 204 });
+      return route.fulfill({ status: 204, headers: { "set-cookie": "croebet-session=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax" } });
     }
     return route.fulfill({ json: { user: deleted ? null : user } });
   });
