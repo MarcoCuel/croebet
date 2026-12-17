@@ -36,7 +36,7 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
   const input = { game, requestId: randomUUID(), capacity: actors.length, options: definition.defaults, development: true };
   if (definition.developmentOnly) await assert.rejects(createMatch(pool, ...host, { ...input, development: false }), { code: "DEVELOPMENT_ONLY" });
   await assert.rejects(createMatch(pool, ...host, { ...input, entryAmount: 5 }), { code: "TEST_ECONOMY" });
-  await assert.rejects(createMatch(pool, ...invited[0], input), { code: "ADMIN_ONLY" });
+  await assert.rejects(createMatch(pool, ...invited[0], input), { code: "GAME_TEST_FORBIDDEN" });
   const { rows: [{ id: gameId }] } = await pool.query("select id from games where module_id=$1", [game]);
   let dixitCards;
   let dixitVersion;

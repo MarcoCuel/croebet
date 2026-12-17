@@ -40,7 +40,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  const [replaying,setReplaying]=useState(false);
  const [running,setRunning]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const presentation=gamePresentations[gameIdSchema.parse(game.moduleId ?? game.slug)],Table=presentation.Table;
- const admin=permissions.canManageSite;
+ const canTest=permissions.canTestGames;
  const ownSeat=room?.participants.find(person=>person.userId===userId)?.seat;
  const refreshMatchWallet=useEffectEvent(()=>void refreshWallet());
  const walletMatch=!presentation.managesLive && ownSeat!==undefined && room && room.status!=="lobby" && room.entryAmount>0
@@ -69,7 +69,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  function openTest(nextCode:string){window.history.replaceState(null,"",gameUrl(game.slug,{code:nextCode,development:query.get("teste")==="1"}));void refresh(nextCode).catch(e=>setError(e instanceof Error?e.message:"Não foi possível abrir a partida."));}
  async function step(){await run(async()=>{await managementRequest(`/matches/${code}/test-step`,commandResultSchema,"POST",{commandId:randomUUID(),expectedVersion:playback.confirmed.current!.version});await refresh();});}
  useEffect(()=>{
-  if(!code || !admin || room?.hostId!==userId || !room.onlyBots || room.status!=="playing")return;
+  if(!code || !canTest || room?.hostId!==userId || !room.onlyBots || room.status!=="playing")return;
   const report=(value:boolean)=>{const next=timingQueue.current.catch(()=>{}).then(()=>managementRequest(`/matches/${code}/test-playback`,commandResultSchema,"POST",{running:value})).then(()=>{});timingQueue.current=next;return next;};
   let active=true;
   const update=()=>{if(document.visibilityState!=="visible")setRunning(false);void report(running && document.visibilityState==="visible").catch(e=>{if(active){setRunning(false);setError(e.message);}});};
@@ -77,7 +77,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
   const timer=window.setInterval(update,5000);
   document.addEventListener("visibilitychange",update);
   return()=>{active=false;window.clearInterval(timer);document.removeEventListener("visibilitychange",update);void report(false).catch(()=>{});};
- },[code,admin,room?.hostId,room?.onlyBots,room?.status,userId,running]);
+ },[code,canTest,room?.hostId,room?.onlyBots,room?.status,userId,running]);
  const waitForPresentation=room?.game!=="solo" && playback.animating;
  const stepOnTimer=useEffectEvent(()=>void step());
  useEffect(()=>{
@@ -103,7 +103,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
    return p.userId===userId && player && "kind" in player && player.kind==="human";
  });
  const spyfallGuessing=room?.status==="playing" && "clock" in room.state && room.state.guessingSeat!==undefined;
- const canEnd=room?.status==="playing" && room.development && admin && room.hostId===userId && !spyfallGuessing;
+ const canEnd=room?.status==="playing" && room.development && canTest && room.hostId===userId && !spyfallGuessing;
  const backToLobby=()=>router.push(gameUrl(game.slug),{scroll:false});
  const canPropose=!!room && !room.development && !spyfallGuessing && (canAbandon || (simplifiedSpyfall && ownSeat!==undefined));
  const exit=room?.status==="playing" && (canAbandon || canEnd || simplifiedSpyfall)
@@ -121,10 +121,10 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
       commandId:randomUUID(),expectedVersion:playback.confirmed.current!.version,
      });
      setRoom(null);
-     window.history.replaceState(null,"",gameUrl(game.slug,{development:admin}));
+     window.history.replaceState(null,"",gameUrl(game.slug,{development:canTest}));
     } : undefined}
    /> : null;
- const controls=room?.development && admin && room.hostId===userId && room.status==="playing" && room.onlyBots?<div role="group" aria-label="Controles de desenvolvimento" className="flex items-center gap-1"><Button size="icon" variant="ghost" disabled={busy || waitForPresentation} aria-label={running?"Pausar teste":"Reproduzir teste"} title={running?"Pausar teste":"Reproduzir teste"} aria-pressed={running} onClick={()=>setRunning(!running)}>{running?<Pause className="size-4"/>:<Play className="size-4"/>}</Button><Button size="icon" variant="ghost" disabled={busy || running || waitForPresentation} aria-label="Avançar jogada" title="Avançar jogada" onClick={()=>void step()}><StepForward className="size-4"/></Button></div>:null;
+ const controls=room?.development && canTest && room.hostId===userId && room.status==="playing" && room.onlyBots?<div role="group" aria-label="Controles de desenvolvimento" className="flex items-center gap-1"><Button size="icon" variant="ghost" disabled={busy || waitForPresentation} aria-label={running?"Pausar teste":"Reproduzir teste"} title={running?"Pausar teste":"Reproduzir teste"} aria-pressed={running} onClick={()=>setRunning(!running)}>{running?<Pause className="size-4"/>:<Play className="size-4"/>}</Button><Button size="icon" variant="ghost" disabled={busy || running || waitForPresentation} aria-label="Avançar jogada" title="Avançar jogada" onClick={()=>void step()}><StepForward className="size-4"/></Button></div>:null;
  if(code && !room)return error?<div role="alert" className="space-y-4"><p>{error}</p><Button variant="secondary" onClick={()=>{setError("");void refresh().catch(e=>setError(e instanceof Error?e.message:"Não foi possível abrir a partida."));}}>Tentar novamente</Button></div>:<Skeleton className="min-h-96 w-full" aria-label="Carregando partida"/>;
  if(replaying && room && room.status!=="lobby")return <GameReplay game={game} code={room.code} room={room} onClose={()=>setReplaying(false)}/>;
  const disconnected=room?.status==="playing" && connectionEpoch>=0 && !connected;
@@ -137,7 +137,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
   ? <MatchResult key={room.code} room={room} result={presentation.result(room)} onReplay={room.participants.some(person=>person.userId===userId) || (room.development && room.hostId===userId) ? ()=>setReplaying(true) : undefined}/>
   : null;
  const exitControl=exit ?? ((!development || simplifiedSpyfall) ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : null);
- const tableExit=admin && !presentation.managesLive && room?.status==="playing" ? <>
+ const tableExit=permissions.canManageSite && !presentation.managesLive && room?.status==="playing" ? <>
   <AdminMatchCancelButton compact key={room.id} gameId={game.id} match={room} onCancelled={()=>{
    setRunning(false);
    void refresh().catch(reason=>setError(reason instanceof Error?reason.message:"Não foi possível atualizar a partida."));

@@ -52,7 +52,7 @@ test('validade usa instante do servidor, início inclusivo, término exclusivo e
 });
 test('último administrador ativo não pode ser removido nem suspenso', async () => {
   const client = { query: async () => ({ rows: [{ total: 1 }] }) };
-  for (const next of [{ role: 'user', status: 'active' }, { role: 'admin', status: 'suspended' }]) await assert.rejects(protectLastAdmin(client, { role: 'admin', status: 'active' }, next), { code: 'LAST_ADMIN' });
+  for (const next of [{ role: 'user', status: 'active' }, { role: 'developer', status: 'active' }, { role: 'admin', status: 'suspended' }]) await assert.rejects(protectLastAdmin(client, { role: 'admin', status: 'active' }, next), { code: 'LAST_ADMIN' });
   await protectLastAdmin(client, { role: 'user', status: 'active' }, { role: 'user', status: 'suspended' });
   await protectLastAdmin({ query: async () => ({ rows: [{ total: 2 }] }) }, { role: 'admin', status: 'active' }, { role: 'user', status: 'active' });
 });
@@ -60,7 +60,7 @@ test('admin é revalidado na transação antes de qualquer escrita', async () =>
   const calls = [];
   const pool = { connect: async () => ({ query: async sql => {
     calls.push(sql);
-    return { rows: sql.startsWith('select id, role') ? [{ id: actor, role: 'user', status: 'active' }] : [] };
+    return { rows: sql.startsWith('select id, role') ? [{ id: actor, role: 'developer', status: 'active' }] : [] };
   }, release() {} }) };
   await assert.rejects(adminTransaction(pool, actor, 'hash', null, async () => assert.fail('não autorizar')), { code: 'NOT_FOUND' });
   assert.ok(calls.includes('rollback')); assert.equal(calls.some(sql => sql.startsWith('insert')), false);
@@ -125,7 +125,7 @@ test('retry de resgate não credita novamente; outro cupom não pode reutilizar 
   await assert.rejects(redeemCoupon(pool, target, 'hash', { code: 'OUTRO', requestId }), { code: 'IDEMPOTENCY_CONFLICT' });
   assert.equal(calls.some(sql => sql.startsWith('insert')), false);
 });
-test('rotas administrativas escondem recursos de visitantes e usuários comuns e exigem CSRF', async t => {
+test('rotas administrativas exigem papel de administrador e CSRF', async t => {
   let role = null;
   const pool = { query: async sql => {
     if (sql.includes('application_environment')) return { rows: [{ environment: 'test' }] };
@@ -134,7 +134,7 @@ test('rotas administrativas escondem recursos de visitantes e usuários comuns e
   } };
   const app = createApp(async () => {}); t.after(() => app.close());
   await app.register(authRoutes, { pool, config: { APP_ENV: 'test', WEB_ORIGIN: 'http://localhost:3000', CSRF_SECRET: 'x'.repeat(40) } });
-  for (const currentRole of [null, 'user']) {
+  for (const currentRole of [null, 'user', 'developer']) {
     role = currentRole;
     for (const path of ['/api/v1/admin/overview', '/api/v1/admin/users', '/api/v1/admin/coupons', `/api/v1/admin/users/${target}`, `/api/v1/admin/audit/${target}`, `/api/v1/admin/achievements/${target}/recipients`]) assert.equal((await app.inject({ url: path, cookies: { 'croebet-session': 'a'.repeat(43) } })).statusCode, 404);
   }
@@ -149,6 +149,7 @@ test('rotas administrativas escondem recursos de visitantes e usuários comuns e
   const session = 'a'.repeat(43);
   const csrf = await app.inject({ url: '/api/v1/auth/csrf', cookies: { 'croebet-session': session } });
   const cookies = { 'croebet-session': session, ...Object.fromEntries(csrf.cookies.map(c => [c.name, c.value])) };
+  role = 'developer';
   for (const [url, method] of [[`/api/v1/admin/users/${target}/identity`, 'PATCH'], [`/api/v1/admin/users/${target}`, 'PATCH'], [`/api/v1/admin/users/${target}/adjustments`, 'POST'], ['/api/v1/admin/coupons', 'POST']]) {
     assert.equal((await app.inject({ url, method, cookies, headers: { origin: 'http://localhost:3000', 'x-csrf-token': csrf.json().token }, payload: { role: 'admin' } })).statusCode, 404);
   }

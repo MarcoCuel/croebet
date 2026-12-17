@@ -309,7 +309,7 @@ export function LobbyScreen({
       "",
       gameUrl(game.slug, {
         code,
-        development: !continuous && development && permissions.canManageSite,
+        development: !continuous && development && permissions.canTestGames,
       })
     );
   };
@@ -326,7 +326,7 @@ export function LobbyScreen({
       router.push(
         gameUrl(game.slug, {
           code,
-          development: !continuous && development && permissions.canManageSite,
+          development: !continuous && development && permissions.canTestGames,
         }),
         { scroll: false }
       );
@@ -909,7 +909,7 @@ export function LobbyScreen({
       {continuous && sessionReady && !userId && <Button onClick={openLogin}>Entrar na Croebet</Button>}
 
       <ul className="grid min-w-0 auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,100%),1fr))] gap-4">
-        {!hasLobby && (!continuous || permissions.canManageSite) && (
+        {!hasLobby && (!development || permissions.canTestGames) && (
           <li key="create-room" className="min-w-0">
             <Button
               variant="flat"
@@ -977,7 +977,7 @@ export function LobbyScreen({
 
           const canCancel =
             development &&
-            permissions.canManageSite &&
+            permissions.canTestGames &&
             cardHost &&
             active;
 

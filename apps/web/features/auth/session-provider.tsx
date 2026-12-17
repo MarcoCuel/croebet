@@ -1,11 +1,12 @@
 "use client";
+
 import { randomUUID } from "@/lib/uuid";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { InitialSession } from "@/features/auth/initial-session";
-import type { Economy, DailyStatus, PublicUser } from "@croebet/shared";
+import { canTestGames, type Economy, type DailyStatus, type PublicUser } from "@croebet/shared";
 import { SessionContext } from "@/features/auth/session-context";
 import { AuthDialog } from "@/features/auth/auth-dialog";
 import { ProfileOnboarding } from "@/features/auth/profile-onboarding";
@@ -123,7 +124,7 @@ export function SessionProvider({ children, initialSession }: { children: ReactN
       const next = await authRequest("/me/username", "PATCH", { username }); ++revision.current; setUser(next);
     },
     sessionReady: ready,
-    permissions: { canManageSite: user?.role === "admin" },
+    permissions: { canManageSite: user?.role === "admin", canTestGames: canTestGames(user?.role) },
     avatar: user?.avatarUrl ?? null,
     balance: daily?.balance ?? 0,
     refreshAccount: async () => {

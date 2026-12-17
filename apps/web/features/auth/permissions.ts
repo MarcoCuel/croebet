@@ -1,1 +1,1 @@
-export type SessionPermissions = { canManageSite: boolean };
+export type SessionPermissions = { canManageSite: boolean; canTestGames: boolean };

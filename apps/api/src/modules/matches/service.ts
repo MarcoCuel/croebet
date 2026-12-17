@@ -7,7 +7,7 @@ import { codenamesOptionsSchema, codenamesTeamSchema, type CodenamesTeam, lobbyP
 import { gameDriver, gameDriverForVersion, gameDriverVersions } from "../games/registry.ts";
 import { publishedDixitPlayerLimit } from "../games/dixit-deck.ts";
 import { isSpyfallGuessing } from "../games/spyfall/table.ts";
-import { cancellationProposalSchema, createMatchSchema, dixitMinimumCards, gameRoomSchema, gameRoomSyncSchema, gameMatchResultSchema, onlineUsersSchema, personalMatchesSchema, presenceSnapshotSchema, gameDefinitions, getGameDefinition, spyfallLocalCardSchema, spyfallTableRulesVersion } from "@croebet/shared";
+import { cancellationProposalSchema, createMatchSchema, dixitMinimumCards, gameRoomSchema, gameRoomSyncSchema, gameMatchResultSchema, onlineUsersSchema, personalMatchesSchema, presenceSnapshotSchema, gameDefinitions, gameTestRoles, getGameDefinition, spyfallLocalCardSchema, spyfallTableRulesVersion } from "@croebet/shared";
 
 import { avatarUrl } from "../avatars/storage.ts";
 import { cancellationApproved, hasExpiredCancellation, resolveCancellation } from "./cancellation.ts";
@@ -347,7 +347,7 @@ export async function getMatch(pool: Pool, actor: string | null, code: string, s
 export async function createMatch(pool: Pool, actor: string, sessionHash: string, input: CreateMatch) {
   input=createMatchSchema.parse(input);
   return matchTransaction(pool,actor,sessionHash,async(client,username)=>{
-    if(input.development)await requireAdmin(client,actor);
+    if(input.development)await requireGameTester(client,actor);
     const definition=gameDefinitions[input.game],driver=gameDriver(input.game);
     if(definition.developmentOnly && !input.development)throw new MatchError("DEVELOPMENT_ONLY",403,"Este jogo está disponível apenas para testes.");
     if("bots" in definition && definition.bots === false && (input.bots || input.onlyBots))throw new MatchError("INVALID_INPUT",400,"Este jogo exige pessoas reais.");
@@ -458,7 +458,7 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
     if(kind!=="close")await client.query("delete from game_match_players where match_id=$1 and user_id is null and (kind<>'guest' or controller_id is null)",[row.id]);
     const people=(await participants(client,[row.id])).get(row.id) ?? [];
     const member=people.find(person=>person.userId===actor);
-    if(row.development && ["start","update"].includes(kind))await requireAdmin(client,actor);
+    if(row.development && ["start","update"].includes(kind))await requireGameTester(client,actor);
     if(!row.development && row.lobby_expires_at.getTime()<=Date.now() && kind!=="leave" && kind!=="close")throw new MatchError("LOBBY_CLOSED",409,"Este lobby expirou. Crie uma nova sala.");
     let closedReason: "host-closed"|"no-eligible-host"|null=null;
     if(kind==="keep-open") {
@@ -493,9 +493,9 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
         const next=await client.query<{user_id:string}>(`select p.user_id from game_match_players p
           join users u on u.id=p.user_id and u.status='active'
           where p.match_id=$1 and p.kind='user' and p.controller_id=p.user_id
-          and (not $3::boolean or u.role='admin')
+          and (not $3::boolean or u.role=any($4::text[]))
           and not exists(select 1 from game_matches owned where owned.owner_id=p.user_id and owned.game_slug=$2 and owned.status='lobby')
-          order by p.joined_at,p.seat limit 1`,[row.id,row.game_slug,row.development]);
+          order by p.joined_at,p.seat limit 1`,[row.id,row.game_slug,row.development,gameTestRoles]);
         if(next.rows[0])row.owner_id=next.rows[0].user_id;
         else closedReason="no-eligible-host";
       }
@@ -668,6 +668,7 @@ async function continuousLobbyAction(client: PoolClient, row: Row, driver: Match
       await clearClosedLobby(client, row.id);
       return { code: row.code, status: "closed" as const };
     }
+    await requireGameTester(client, actor);
     if (!member) throw new MatchError("NOT_A_PARTICIPANT", 403, "Entre na sala para abrir um tabuleiro.");
     if (board?.status === "playing") throw new MatchError("BOARD_PLAYING", 409, "O tabuleiro atual ainda está em andamento.");
     const previousPeople = board ? (await participants(client, [board.id])).get(board.id) ?? [] : [];
@@ -944,7 +945,7 @@ export async function inviteLobbyPlayer(pool: Pool, actor: string, sessionHash: 
     const room=result.rows[0];
     if(!room || room.status!=="lobby" || !room.enabled)throw new MatchError("LOBBY_CLOSED",409,"Esta sala não está aberta.");
     if(room.owner_id!==actor)throw new MatchError("HOST_ONLY",403,"Somente o host pode convidar.");
-    if(room.development)await requireAdmin(client,actor);
+    if(room.development)await requireGameTester(client,actor);
     if(room.only_bots)throw new MatchError("TEST_BOTS_ONLY",409,"Esta partida é apenas de bots.");
     const members=await client.query("select user_id from game_match_players where match_id=$1",[room.id]);
     const reserved=await reservations(client,room.id);
@@ -974,9 +975,9 @@ export async function declineInvitation(pool: Pool, actor: string, sessionHash: 
   }, true);
 }
 
-async function requireAdmin(client:Client,actor:string){
- const user=await client.query("select 1 from users where id=$1 and role='admin' and status='active'",[actor]);
- if(!user.rows.length)throw new MatchError("ADMIN_ONLY",403,"Somente administradores podem criar e iniciar testes.");
+async function requireGameTester(client:Client,actor:string){
+ const user=await client.query("select 1 from users where id=$1 and role=any($2::text[]) and status='active'",[actor,gameTestRoles]);
+ if(!user.rows.length)throw new MatchError("GAME_TEST_FORBIDDEN",403,"Esta ação exige permissão para testar jogos.");
 }
 async function authorizeTest(client:Client,row:Row,actor:string|null){
  if(!row.development)return;
@@ -994,7 +995,7 @@ async function authorizeTest(client:Client,row:Row,actor:string|null){
 }
 export async function stepTest(pool:Pool,actor:string,sessionHash:string,code:string,input:{commandId:string;expectedVersion:number}){
  return matchTransaction(pool,actor,sessionHash,async client=>{
- await requireAdmin(client,actor);
+ await requireGameTester(client,actor);
  const found=await client.query<Row>("select * from game_matches where code=$1 for update",[code]);const row=found.rows[0];
  if(!row || !row.development || !row.only_bots || row.owner_id!==actor)throw new MatchError("NOT_FOUND",404,"Teste não encontrado.");
  const digest=hash({kind:"test-step",input});const receipt=await client.query("select payload_hash from game_match_commands where match_id=$1 and actor_id=$2 and command_id=$3",[row.id,actor,input.commandId]);
@@ -1013,7 +1014,7 @@ export async function stepTest(pool:Pool,actor:string,sessionHash:string,code:st
 
 export async function endTest(pool:Pool,actor:string,sessionHash:string,code:string,input:{commandId:string;expectedVersion:number}){
  return matchTransaction(pool,actor,sessionHash,async client=>{
- await requireAdmin(client,actor);
+ await requireGameTester(client,actor);
  const found=await client.query<Row>("select * from game_matches where code=$1 for update",[code]);
  const root=found.rows[0];
  if(!root)throw new MatchError("NOT_FOUND",404,"Teste não encontrado.");
@@ -1089,7 +1090,7 @@ export const abandonLove = (pool:Pool,actor:string,session:string,code:string,in
 /** A short server lease prevents a closed tab from accumulating playback time forever. */
 export async function trackTestPlayback(pool:Pool,actor:string,sessionHash:string,code:string,running:boolean) {
  return matchTransaction(pool,actor,sessionHash,async client=>{
-  await requireAdmin(client,actor);
+  await requireGameTester(client,actor);
   const found=await client.query<Row>("select * from game_matches where code=$1 for update",[code]);
   const row=found.rows[0];
   if(!row || !row.development || !row.only_bots || row.owner_id!==actor)throw new MatchError("NOT_FOUND",404,"Teste não encontrado.");

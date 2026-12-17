@@ -11,7 +11,7 @@ import { dixitDeckEditorSchema, dixitDeckWriteSchema, gameDefinitions, socialIds
 import { createServer, type Server } from "node:http";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page, type Locator } from "@playwright/test";
-import type { GameRecord, LoveView, SoloAction, SoloCard } from "@croebet/shared";
+import type { GameRecord, PublicUser, LoveView, SoloAction, SoloCard } from "@croebet/shared";
 import { spyfallLocationImportSchema, spyfallLocationWriteSchema, type SpyfallLocationEditor } from "@croebet/shared";
 
 async function openMatchOptions(page: Page) {
@@ -69,7 +69,7 @@ let game: GameRecord;
 let upcoming: GameRecord | null = null;
 let playtestInterest = false;
 let failure = false;
-let sessionRole: "admin" | "user" = "admin";
+let sessionRole: PublicUser["role"] = "admin";
 let api: Server;
 let sockets: SocketServer;
 let developmentHistory=false;
@@ -763,7 +763,10 @@ test("lobby adapta modo e bots ao escolher a quantidade de jogadores",async({pag
  await expect(flipDialog.getByLabel("Modo do Flip7")).toHaveValue("classic");
 });
 
-test("modo dev permite criar outra partida do mesmo jogo com teste em andamento",async({page})=>{
+test("desenvolvedor pode criar outro teste no modo dev e recebe 404 no admin",async({page})=>{
+ sessionRole="developer";
+ const admin=await page.goto("/admin/usuarios");
+ expect(admin?.status()).toBe(404);
  prepareLoveTable();
  await page.goto("/jogos/love-letter?teste=1");
  await expect(page.getByRole("button",{name:"Visualizar",exact:true})).toBeVisible();

@@ -7,7 +7,7 @@ import {Switch} from "@/components/ui/switch";
 export function GameModeSwitch({slug,moduleId,development=false}:{slug:string;moduleId?:string;development?:boolean}){
  const {permissions}=useSession(),router=useRouter(),query=useSearchParams();
  const definition=getGameDefinition(moduleId ?? slug);
- if(!permissions.canManageSite || !definition)return null;
+ if(!permissions.canTestGames || !definition)return null;
  const developmentOnly=definition.developmentOnly;
  return <div className="flex shrink-0 justify-end"><label className="absolute top-4 right-4 whitespace-nowrap flex items-center gap-2 text-sm backdrop-blur-xl p-1 pl-2 rounded-xl">Modo dev<Switch checked={developmentOnly || development || query.get("teste")==="1"} disabled={developmentOnly} onCheckedChange={checked=>router.push(gameUrl(slug,{development:checked}))}/></label></div>;
 }

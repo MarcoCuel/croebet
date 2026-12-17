@@ -23,11 +23,11 @@ async function connection(t) {
 }
 
 export async function checkContinuousRoom(pool) {
-  const host = await account(pool, "admin");
+  const host = await account(pool, "developer");
   const [a, b, c, d, preselected] = await Promise.all(Array.from({ length: 5 }, () => account(pool)));
   const input = { requestId: randomUUID(), development: true, game: "codenames", capacity: 12, options: { mode: "codenames", name: "Mesa contínua" } };
   await assert.rejects(createMatch(pool, ...host, { ...input, development: false }), { code: "DEVELOPMENT_ONLY" });
-  await assert.rejects(createMatch(pool, ...a, input), { code: "ADMIN_ONLY" });
+  await assert.rejects(createMatch(pool, ...a, input), { code: "GAME_TEST_FORBIDDEN" });
   const root = await createMatch(pool, ...host, input);
   const sync = actor => getRoomSync(pool, actor[0], root.code);
   const operation = (actor, kind, values = {}) => lobbyAction(pool, ...actor, root.code, kind, { commandId: randomUUID(), ...values });

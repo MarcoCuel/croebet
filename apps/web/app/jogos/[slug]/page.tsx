@@ -7,7 +7,7 @@ import { GameSession } from "@/features/games/game-session";
 import { gameUrl } from "@/features/games/game-url";
 import { GameOverview } from "@/features/games/lobby-aside";
 import { PlaytestButton } from "@/features/games/playtest-button";
-import { getGameDefinition, gameIdSchema, matchCodeSchema, type GameRecord } from "@croebet/shared";
+import { canTestGames, getGameDefinition, gameIdSchema, matchCodeSchema, type GameRecord } from "@croebet/shared";
 import { gameServerLoaders } from "@/features/games/server-registry";
 import { publicMetadata, siteOrigin } from "@/features/seo/metadata";
 import type { Metadata } from "next";
@@ -81,17 +81,17 @@ export default async function Game({ params, searchParams }: Props) {
   const definition=getGameDefinition(moduleId);
   const registered=gameIdSchema.safeParse(moduleId);
   const loadInitial=registered.success?gameServerLoaders[registered.data]:undefined;
-  let developmentOnlyAdmin=false;
+  let canOpenDevelopmentOnly=false;
   if(query.teste==="1" || definition?.developmentOnly){
     const session=await getInitialSession();
     if(!session.ready)return <PageShell><ManagementUnavailable /></PageShell>;
     if (query.teste === "1") {
       if (!session.user) redirect(gameUrl(encodeURIComponent(slug)));
-      if (session.user.role !== "admin") notFound();
+      if (!canTestGames(session.user.role)) notFound();
     }
-    developmentOnlyAdmin=!!definition?.developmentOnly && session.user?.role==="admin";
+    canOpenDevelopmentOnly=!!definition?.developmentOnly && canTestGames(session.user?.role);
   }
-  if(data?.items[0] && loadInitial && (developmentOnlyAdmin || query.teste==="1" || (definition?.developmentOnly && !!query.partida)))return renderTestGame(data.items[0], query.partida);
+  if(data?.items[0] && loadInitial && (canOpenDevelopmentOnly || query.teste==="1" || (definition?.developmentOnly && !!query.partida)))return renderTestGame(data.items[0], query.partida);
   const archivedInitial = query.partida ? await (loadInitial ? loadInitial(query.partida) : getInitialMatches(query.partida)) : null;
   if(data?.items[0] && (archivedInitial?.lobby?.development || archivedInitial?.match?.development))return renderTestGame(data.items[0], query.partida);
   if (archivedInitial?.replay) return <PageShell><h1 className="sr-only">{data?.items[0]?.name ?? "Histórico da partida"}</h1><GameScreen slug={archivedInitial.replay.match.game ?? "flip7"} game={data?.items[0] ?? null} initial={archivedInitial} /></PageShell>;

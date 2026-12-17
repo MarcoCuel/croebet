@@ -29,6 +29,7 @@ A crítica não é necessariamente aos jogos de azar em si: o ponto principal é
 - Nome de exibição e nome de usuário são distintos: o nome aparece publicamente e pode se repetir; o usuário é único, identifica a conta no login e nos endereços de perfil. O usuário mantém as letras maiúsculas e minúsculas escolhidas no cadastro, mas o login e a disponibilidade do usuário não distinguem essa diferença: `Tonho`, `tonho` e `TONHO` identificam a mesma conta.
 - A primeira alteração de usuário é livre; após cada alteração bem-sucedida, a próxima fica disponível 30 dias depois. Trocar somente maiúsculas e minúsculas também conta. O nome de exibição continua independente desse prazo.
 - Exclusão pelo admin inativa a conta imediatamente e agenda a remoção permanente para 30 dias depois. Reativar pelo status nesse período cancela a exclusão. Históricos de partidas, movimentações e auditoria permanecem preservados. O último administrador ativo não pode ser excluído.
+- Administradores podem atribuir a permissão **Desenvolvedor** em Admin → Usuários. Ela dá acesso ao **Modo dev** para criar partidas de teste e convidar outras contas. O painel administrativo é exclusivo de administradores.
 - A linguagem e as referências podem ter piadas internas da comunidade, mas a navegação e as regras precisam ser compreensíveis para quem chega pela primeira vez.
 - A plataforma tem identidade própria; não precisa colocar o rosto, o nome ou as falas da streamer em todo lugar. O nome **Croebet** já faz a conexão.
 
@@ -46,7 +47,7 @@ Cada conta pode criar um lobby oficial aberto por jogo e entrar nos lobbies de o
 
 No Flip 7 normal, salas têm limite de 2 a 12 pessoas e podem iniciar com apenas duas. O host pode alterar versão, modo e capacidade antes do início e expulsar participantes no lobby ou durante o jogo. Abandono ou expulsão durante a partida transfere a vaga para um bot. O host pode ativar entrada em Croins com aceites do valor, cobrança conjunta no início e prêmio sem taxa aos vencedores. Prêmios de vagas assumidas por bots vão para a casa. Regras, apresentação e detalhes econômicos estão em [docs/flip7.md](docs/flip7.md).
 
-O **Codenames** está em Desenvolvimento. Administradores criam salas contínuas e contas autenticadas podem entrar, trocar de equipe ou assistir durante um tabuleiro. O host configura as vagas de mestre e o tempo opcional para palpites dentro da sala, onde pode iniciar, reiniciar e abrir novas rodadas. A comunidade sugere palavras e remoções na aba Palavras. Os critérios de aprovação e a moderação ficam em Admin → Jogos → Codenames. A apuração é por equipe. [Salas, permissões e banco de palavras](docs/backend-architecture.md#codenames).
+O **Codenames** está em Desenvolvimento. Administradores e desenvolvedores criam salas contínuas e contas autenticadas podem entrar, trocar de equipe ou assistir durante um tabuleiro. O host configura as vagas de mestre e o tempo opcional para palpites dentro da sala, onde pode iniciar, reiniciar e abrir novas rodadas. A comunidade sugere palavras e remoções na aba Palavras. Os critérios de aprovação e a moderação ficam em Admin → Jogos → Codenames. A apuração é por equipe. [Salas, permissões e banco de palavras](docs/backend-architecture.md#codenames).
 
 Haverá outros jogos funcionais, com identidade visual e referências próprias da comunidade. Exemplos previstos:
 

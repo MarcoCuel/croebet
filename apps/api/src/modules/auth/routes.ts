@@ -19,7 +19,7 @@ import type { FastifyPluginAsync } from "fastify";
 import cookie from "@fastify/cookie";
 import { hash, verify, argon2id } from "argon2";
 import type { Pool, PoolClient } from "pg";
-import { registerSchema, deleteAccountSchema, changeUsernameSchema, loginSchema, profileSchema, publicProfileSchema, publicUserSchema, sessionSchema, usernameAvailabilitySchema, usernameSchema } from "@croebet/shared";
+import { registerSchema, deleteAccountSchema, changeUsernameSchema, loginSchema, profileSchema, publicProfileSchema, publicUserSchema, type PublicUser, sessionSchema, usernameAvailabilitySchema, usernameSchema } from "@croebet/shared";
 import { allowedWebOrigins, pushConfig, type readConfig } from "../../config.ts";
 import { newToken, tokenHash, csrfToken, validCsrf } from "./security.ts";
 import { readProfileActivity } from "./profile-activity.ts";
@@ -32,7 +32,7 @@ import { updateOwnProfile } from "./profile-onboarding.ts";
 import { clientAddress } from "../../client-address.ts";
 import { createPushService } from "../push/service.ts";
 
-type UserRow = { id: string; username: string; display_name: string; role: "user" | "admin"; status: string; password_hash: string; username_changed_at: Date | null; avatar_key: string | null; profile_name_provided: boolean; onboarding_remind_at: Date | null };
+type UserRow = { id: string; username: string; display_name: string; role: PublicUser["role"]; status: string; password_hash: string; username_changed_at: Date | null; avatar_key: string | null; profile_name_provided: boolean; onboarding_remind_at: Date | null };
 const publicUser = (row: UserRow) => publicUserSchema.parse({ id: row.id, username: row.username, displayName: row.display_name, avatarUrl: avatarUrl(row.avatar_key), usernameChangeAvailableAt: row.username_changed_at ? new Date(row.username_changed_at.getTime() + 30 * 86400000).toISOString() : null, role: row.role, onboarding: { nameProvided: row.profile_name_provided ?? row.display_name !== row.username, remindAt: row.onboarding_remind_at?.toISOString() ?? null } });
 const passwordHash = (password: string) => hash(password, { type: argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 });
 let dummyHash: Promise<string> | undefined;

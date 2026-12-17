@@ -57,6 +57,7 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
   const options = room ? codenamesOptionsSchema.parse(room.options) : null;
   const ownsRoom = room?.hostId === userId;
   const inRoom = room?.participants.some(person => person.userId === userId) ?? false;
+  const canStart = inRoom && ownsRoom && permissions.canTestGames;
   const board = sync?.board;
   const settings = board && "masterSlots" in board.state ? board.state : null;
   const activeBoard = board && "masterSlots" in board.state && board.status !== "abandoned" ? board : null;
@@ -148,7 +149,7 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
     waitingTeams={waitingTeams} waitingMasters={waitingMasters} waitingSlots={waitingSlots} viewerId={userId ?? undefined}
     remaining={finished ? settings?.remaining[team] : undefined}
     chooseTeam={chooseTeam} chooseMaster={chooseMaster} busy={busy || !connected} />;
-  const nextRoundSettings = finished && inRoom && ownsRoom && <Dialog>
+  const nextRoundSettings = finished && canStart && <Dialog>
     <DialogTrigger asChild><Button variant="secondary">Configurar próxima rodada</Button></DialogTrigger>
     <DialogContent>
       <DialogTitle>Configurar próxima rodada</DialogTitle>
@@ -162,7 +163,7 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
     controls: <>
       {join}
       {replayAvailable && <Button variant="secondary" onClick={() => setReplayCode(view.code)}>Replay</Button>}
-      {inRoom && ownsRoom && <Button className="bg-tertiary text-white" disabled={busy || !connected}
+      {canStart && <Button className="bg-tertiary text-white" disabled={busy || !connected}
         onClick={() => start(waitingSlots, settings?.guessSeconds ?? null)}>Jogar novamente</Button>}
     </>,
   } : undefined;
@@ -190,7 +191,7 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
           <div className="grid min-h-[40dvh] content-center justify-items-center gap-4">
             <h1 className="text-3xl font-semibold">{options?.name}</h1>
             <p role="status" className="text-center text-sm text-muted">Host deve iniciar a partida</p>
-            {inRoom && ownsRoom && setup("Iniciar partida")}
+            {canStart && setup("Iniciar partida")}
             <div className="flex flex-wrap items-center justify-center gap-2">
               {roomControls}{exit}
             </div>

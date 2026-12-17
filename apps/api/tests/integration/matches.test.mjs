@@ -875,12 +875,21 @@ test("PostgreSQL: novo host fica confirmado e reentrada aceita o valor atual",as
  await assert.rejects(lobby(room.code,1,"start",{expectedVersion:current.version}),{code:"ENTRY_NOT_CONFIRMED"});
 });
 
-test("PostgreSQL: testes restritos a admin/convite, sem economia nem histórico oficial",async t=>{
- const {pool,actors,sessions}=await environment(t);
+test("PostgreSQL: desenvolvedor hospeda testes e convida usuários sem acesso administrativo ou economia",async t=>{
+ const {pool,actors,sessions,tokens,cleanup}=await environment(t);
+ const {readOwnMatchReplay}=await import("../../dist/modules/admin/match-history.js");
  const {endTest,inviteLobbyPlayer,stepTest}=await import('../../dist/modules/matches/service.js');
  const input={requestId:randomUUID(),game:'flip7',capacity:3,options:{mode:'classic',brutal:false},development:true,bots:1,onlyBots:false,entryAmount:0};
- await assert.rejects(createMatch(pool,actors[0],sessions[0],input),{code:'ADMIN_ONLY'});
- await pool.query("update users set role='admin' where id=$1",[actors[0]]);
+ await assert.rejects(createMatch(pool,actors[0],sessions[0],input),{code:'GAME_TEST_FORBIDDEN'});
+ await pool.query("update users set role='developer' where id=$1",[actors[0]]);
+ const config = { APP_ENV: "test", WEB_ORIGIN: "http://localhost:3000", CSRF_SECRET: "test-secret-game-tester-32-characters" };
+ const app = createApp(async () => {});
+ cleanup.push(() => app.close());
+ await app.register(authRoutes, { pool, config });
+ const headers = { cookie: `croebet-session=${tokens[0]}` };
+ const session = await app.inject({ url: "/api/v1/me", headers });
+ assert.equal(session.json().user.role, "developer");
+ assert.equal((await app.inject({ url: "/api/v1/admin/users", headers })).statusCode, 404);
  await assert.rejects(createMatch(pool,actors[0],sessions[0],{...input,entryAmount:5}),{code:'TEST_ECONOMY'});
  const room=await createMatch(pool,actors[0],sessions[0],input);
  assert.equal((await listLobbies(pool,null)).items.some(r=>r.id===room.id),false);
@@ -889,7 +898,7 @@ test("PostgreSQL: testes restritos a admin/convite, sem economia nem histórico 
  await inviteLobbyPlayer(pool,actors[0],sessions[0],room.code,actors[1]);
  const joined=await lobbyAction(pool,actors[1],sessions[1],room.code,'join',{commandId:randomUUID()});
  assert.equal(joined.participants.length,2);
- await assert.rejects(lobbyAction(pool,actors[1],sessions[1],room.code,'start',{commandId:randomUUID(),expectedVersion:joined.version}),{code:'ADMIN_ONLY'});
+ await assert.rejects(lobbyAction(pool,actors[1],sessions[1],room.code,'start',{commandId:randomUUID(),expectedVersion:joined.version}),{code:'GAME_TEST_FORBIDDEN'});
  for(const actor of actors.slice(0,2))await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')",[randomUUID(),room.id,actor]);
  const started=await lobbyAction(pool,actors[0],sessions[0],room.code,'start',{commandId:randomUUID(),expectedVersion:joined.version});
  assert.equal(started.state.players.length,3);assert.equal(started.development,true);
@@ -911,6 +920,7 @@ test("PostgreSQL: testes restritos a admin/convite, sem economia nem histórico 
  const {room:ended}=await getRoomSync(pool,actors[0],testRoom.code);
  assert.equal(ended.status,'abandoned');
  assert.equal(ended.version,state.version+2);
+ assert.equal((await readOwnMatchReplay(pool, actors[0], testRoom.code, 0, 100)).match.code, testRoom.code);
  }
 });
 
@@ -1170,7 +1180,7 @@ for (const game of ['flip7','love-letter']) test(`PostgreSQL: ${game} arquiva te
  await pool.query("update users set role='admin' where id=$1",[actors[0]]);
  const lobby=await createMatch(pool,actors[0],sessions[0],{requestId:randomUUID(),game,capacity:2,options:{mode:'classic',brutal:false},development:true,bots:2,onlyBots:true});
  let room=await lobbyAction(pool,actors[0],sessions[0],lobby.code,'start',{commandId:randomUUID(),expectedVersion:lobby.version});
- await assert.rejects(trackTestPlayback(pool,actors[1],sessions[1],room.code,true),{code:'ADMIN_ONLY'});
+ await assert.rejects(trackTestPlayback(pool,actors[1],sessions[1],room.code,true),{code:'GAME_TEST_FORBIDDEN'});
  await assert.rejects(readOwnMatchReplay(pool,actors[1],room.code,0,100),{code:'NOT_FOUND'});
  await trackTestPlayback(pool,actors[0],sessions[0],room.code,true);
  // Expired lease: 10 seconds of playback, then 50 seconds away from the tab.

@@ -48,7 +48,14 @@ export const changeUsernameSchema = z.object({ username: usernameSchema }).stric
 export const profileSchema = z.object({ displayName: z.string().trim().min(1).max(40).regex(/^[^\u0000-\u001f\u007f]+$/u) }).strict();
 export const avatarUrlSchema = z.string().regex(/^\/api\/v1\/avatars\/[0-9a-f-]{36}\.webp$/).nullable().default(null);
 export const profileOnboardingSchema = z.object({ nameProvided: z.boolean(), remindAt: z.iso.datetime().nullable() }).strict();
-export const publicUserSchema = z.object({ id: z.uuid(), username: usernameSchema, displayName: z.string(), avatarUrl: avatarUrlSchema, usernameChangeAvailableAt: z.iso.datetime().nullable().default(null), role: z.enum(["user", "admin"]), onboarding: profileOnboardingSchema.nullable().default(null) }).strict();
+export const gameTestRoles = ["admin", "developer"] as const;
+export const roleSchema = z.enum(["user", ...gameTestRoles]);
+
+export function canTestGames(role: z.infer<typeof roleSchema> | undefined) {
+  return gameTestRoles.some(testRole => testRole === role);
+}
+
+export const publicUserSchema = z.object({ id: z.uuid(), username: usernameSchema, displayName: z.string(), avatarUrl: avatarUrlSchema, usernameChangeAvailableAt: z.iso.datetime().nullable().default(null), role: roleSchema, onboarding: profileOnboardingSchema.nullable().default(null) }).strict();
 export const sessionSchema = z.object({ user: publicUserSchema.nullable() }).strict();
 export type PublicUser = z.infer<typeof publicUserSchema>;
 export const profileActivityDaySchema = z.object({
@@ -109,7 +116,6 @@ export type DailyStatus = z.infer<typeof dailyStatusSchema>;
 export const dailyClaimSchema = z.object({ requestId: z.uuid() }).strict();
 export const couponAmountSchema = signedCroinsSchema.refine(value => value !== 0, "O valor do cupom deve ser diferente de zero.");
 
-export const roleSchema = z.enum(["user", "admin"]);
 export const userStatusSchema = z.enum(["active", "suspended"]);
 export const reasonSchema = z.string().trim().max(256).regex(/^[^\u0000-\u001f\u007f]*$/u).default("");
 export const adminQuerySchema = z.object({
