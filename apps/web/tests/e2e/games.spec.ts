@@ -7,7 +7,7 @@ import { gameDriver, gameDriverForVersion } from "../../../api/src/modules/games
 import { flip7Driver } from "../../../api/src/modules/games/flip7/driver";
 import { applySolo, createSolo, projectSolo, soloDeck } from "../../../api/src/modules/games/solo/engine";
 import { Server as SocketServer } from "socket.io";
-import { dixitDeckEditorSchema, dixitDeckWriteSchema, gameDefinitions, socialIds, socialSettings, socialViewSchema, gameReplaySchema, gameRoomSchema, gameMatchSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
+import { coupCardRole, dixitDeckEditorSchema, dixitDeckWriteSchema, gameDefinitions, socialIds, socialSettings, socialViewSchema, gameReplaySchema, gameRoomSchema, gameMatchSchema, lobbySchema, realtimeRequestSchema, seoFieldsSchema, type PersonalMatches } from "@croebet/shared";
 import { createServer, type Server } from "node:http";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page, type Locator } from "@playwright/test";
@@ -2399,15 +2399,15 @@ for (const moduleId of socialIds) {
     if (moduleId === "coup") {
       const cards = history.getByRole("img");
       const expectedCards = [
-        ["Bot 1 bloqueou a Ajuda externa de Ana com", "Duque", "duque.png"],
-        ["Bot 1 perdeu uma influência", "Condessa", "condessa.png"],
-        ["Ana perdeu uma influência", "Assassino", "assassino.png"],
-        ["A influência mostrada no desafio foi trocada", "Capitão", "capitao.png"],
-        ["Bot 1 bloqueou com", "Duque", "duque.png"],
-        ["Ana cobrou Imposto como", "Duque", "duque.png"],
-        ["A influência mostrada no desafio foi trocada", "Embaixador", "embaixador.png"],
-        ["Bot 1 bloqueou com", "Embaixador", "embaixador.png"],
-        ["Ana tentou roubar de Bot 1 como", "Capitão", "capitao.png"],
+        ["Bot 1 bloqueou a Ajuda externa de Ana com", "Duque", "duque.webp"],
+        ["Bot 1 perdeu uma influência", "Condessa", "condessa.webp"],
+        ["Ana perdeu uma influência", "Assassino", "assassino.webp"],
+        ["A influência mostrada no desafio foi trocada", "Capitão", "capitao.webp"],
+        ["Bot 1 bloqueou com", "Duque", "duque.webp"],
+        ["Ana cobrou Imposto como", "Duque", "duque.webp"],
+        ["A influência mostrada no desafio foi trocada", "Embaixador", "embaixador.webp"],
+        ["Bot 1 bloqueou com", "Embaixador", "embaixador.webp"],
+        ["Ana tentou roubar de Bot 1 como", "Capitão", "capitao.webp"],
       ];
       const income = history.getByRole("listitem").filter({ hasText: "Bot 1 pediu Renda." });
       await expect(income).toBeVisible();
@@ -2496,8 +2496,8 @@ for (const moduleId of socialIds) {
       const deckArt = deck.locator("img");
       const firstCard = ownHand.locator("[data-coup-hidden]").first();
       const faceArt = firstCard.locator("img").first();
-      await expect(deckArt).toHaveAttribute("src", "/games/coup/card.png");
-      await expect(faceArt).toHaveAttribute("src", /^\/games\/coup\/(assassino|capitao|condessa|duque|embaixador)\.png$/);
+      await expect(deckArt).toHaveAttribute("src", "/games/coup/card.webp");
+      await expect(faceArt).toHaveAttribute("src", /^\/games\/coup\/(assassino|capitao|condessa|duque|embaixador)\.webp$/);
       for (const art of [deckArt, faceArt]) {
         await expect.poll(() => art.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
       }
@@ -2516,7 +2516,7 @@ for (const moduleId of socialIds) {
       await expect(firstCard).toBeVisible();
       const roleActions: Record<string, string> = { Duque: "tax", Capitão: "steal", Embaixador: "exchange", Assassino: "kill" };
       const available = new Set(projection.choices.map(choice => choice.key.split("@", 1)[0].split(":")[0]));
-      await expect(ownHand.getByRole("button")).toHaveCount(projection.coup!.ownHand.filter(role => available.has(roleActions[role] ?? "")).length);
+      await expect(ownHand.getByRole("button")).toHaveCount(projection.coup!.ownHand.filter(card => available.has(roleActions[coupCardRole(card)] ?? "")).length);
       const guide = board.getByRole("region", { name: "Ações do turno" });
       const bar = board.locator("[data-game-actions]");
       await expect(guide.getByRole("listitem")).toHaveCount(7);
@@ -2633,11 +2633,16 @@ for (const moduleId of socialIds) {
       await expect(status.locator('[data-slot="avatar-fallback"]')).toBeVisible();
       await expect(income).toHaveCount(0);
 
-      state = driver.parse({ ...(state as object), hands: [["Condessa", "Capitão"], ["Duque", "Assassino"]] });
+      state = driver.parse({ ...(state as object), hands: [
+        [{ role: "Condessa", variant: 3 }, "Capitão"], [{ role: "Duque", variant: 2 }, "Assassino"],
+      ] });
       move(1, "tax");
-      loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 13, state: driver.projectFor(state, seat) });
+      loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 13, options: { ...loveRoom!.options, variantCards: true }, state: driver.projectFor(state, seat) });
       sockets.emit("room", { room: loveRoom, frames: [], reset: true });
       await expect(bar.getByRole("button", { name: /^Eu duvido/ })).toBeEnabled();
+      const ownVariant = ownHand.locator("[data-coup-hidden]").first().locator("img").first();
+      await expect(ownVariant).toHaveAttribute("src", "/games/coup/condessa-3.webp");
+      await expect(opponent.locator('img[src*="duque-2"]')).toHaveCount(0);
       move(0, "challenge");
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 14, state: driver.projectFor(state, seat) });
       sockets.emit("room", { room: loveRoom, frames: [], reset: true });
@@ -2653,11 +2658,11 @@ for (const moduleId of socialIds) {
       sockets.emit("room", { room: loveRoom, frames: [], reset: true });
       const proof = board.locator("[data-coup-proof]");
       await expect(proof).toBeVisible();
-      await expect(proof.locator("img").first()).toHaveAttribute("src", /duque\.png/);
+      await expect(proof.locator("img").first()).toHaveAttribute("src", "/games/coup/duque-2.webp");
       await expect(proof).toBeHidden();
       await expect(opponent.getByRole("img", { name: "Oculta", exact: true })).toHaveCount(2);
       const proofEntry = history.getByRole("listitem").filter({ hasText: /^Bot 1 venceu o desafio de Ana e trocou a carta$/ });
-      await expect(proofEntry.getByRole("img", { name: "Duque", exact: true })).toHaveAttribute("src", "/games/coup/duque.png");
+      await expect(proofEntry.getByRole("img", { name: "Duque", exact: true })).toHaveAttribute("src", "/games/coup/duque.webp");
 
       for (const pair of [ownHand.getByRole("button"), opponent.getByRole("img", { name: "Oculta", exact: true })]) {
         await expect(pair).toHaveCount(2);
@@ -2676,7 +2681,7 @@ for (const moduleId of socialIds) {
       const lossMarker = lost.locator("[data-coup-loss-marker]");
       await expect(lossMarker).toHaveCSS("opacity", "1");
       const lostArt = lost.locator("img").first();
-      await expect(lostArt).toHaveAttribute("src", "/games/coup/condessa.png");
+      await expect(lostArt).toHaveAttribute("src", "/games/coup/condessa-3.webp");
       await expect(lostArt).toHaveCSS("filter", "none");
       await expect(remaining).toBeEnabled();
       await expect.poll(async () => {
@@ -3164,7 +3169,7 @@ for (const entryAmount of [0, 5]) test(`Coup público: uma conta comum cria, ini
   await expect.poll(() => gameCommands.at(-1)).toMatchObject({ type: "social-choice", game: gameId, key: "income" });
 });
 
-test("Coup: cria sala com dez bots e tempo de reação configurado", async ({ page }) => {
+test("Coup: cria sala com dez bots, cartas variantes e tempo de reação configurado", async ({ page }) => {
   const gameId = "coup";
   const code = "ABCDEF654321";
   let creation: Record<string, unknown> | undefined;
@@ -3185,13 +3190,17 @@ test("Coup: cria sala com dez bots e tempo de reação configurado", async ({ pa
   await expect(reaction.getByRole("option")).toHaveText(["10 s", "15 s", "20 s", "30 s"]);
   await expect(reaction).toHaveValue("15");
   await reaction.selectOption("30");
+  const variants = dialog.getByRole("switch", { name: "Cartas variantes" });
+  await expect(variants).not.toBeChecked();
+  await variants.click();
+  await expect(variants).toBeChecked();
   const capacity = dialog.getByRole("combobox", { name: "Número de jogadores" });
   await expect(capacity.getByRole("option")).toHaveText(["2", "3", "4", "5", "6", "7", "8", "9", "10"]);
   await capacity.selectOption("10");
   await dialog.getByRole("switch", { name: "Somente bots" }).click();
   await expect(dialog.getByRole("combobox", { name: "Bots" })).toHaveValue("10");
   await dialog.getByRole("button", { name: "Criar sala" }).click();
-  await expect.poll(() => creation).toMatchObject({ game: gameId, capacity: 10, bots: 10, onlyBots: true, development: true, options: { reactionSeconds: "30" } });
+  await expect.poll(() => creation).toMatchObject({ game: gameId, capacity: 10, bots: 10, onlyBots: true, development: true, options: { reactionSeconds: "30", variantCards: true } });
 });
 
 test("Coup: um avanço do teste resolve a janela de reação dos bots", async ({ page }) => {
@@ -3697,7 +3706,7 @@ test("Coup: devolve as duas cartas da troca ao baralho com animação", async ({
     loveRoom = gameRoomSchema.parse({ ...loveRoom, version: loveRoom!.version + 1, state: driver.projectFor(state, 0) });
     sockets.emit("room", { room: loveRoom, frames: [], reset: false });
     await expect(returning).toBeVisible();
-    await expect(returning.locator("img").first()).toHaveAttribute("src", `/games/coup/${art}.png`);
+    await expect(returning.locator("img").first()).toHaveAttribute("src", `/games/coup/${art}.webp`);
     await expect(board).toHaveAttribute("data-coup-animating", "");
     await expect(returning).toHaveCount(0);
     await expect(hand.locator("[data-coup-hidden]")).toHaveCount(remaining);

@@ -1,13 +1,17 @@
 import type { RefObject } from "react";
-import { coupActionLabels, type SocialView } from "@croebet/shared";
+import { coupActionLabels, type CoupCard, type SocialView } from "@croebet/shared";
 import { cardFace, flipCard, floatingPiece, landCard, moveTokens, relativeRect, tableAnchor, tableTiming, travelCard, useTableTimeline, type TableMotionOptions } from "../table-2d/motion";
 
 type Court = NonNullable<SocialView["coup"]>;
+function cardKey(card: CoupCard) {
+  return typeof card === "string" ? card : `${card.role}:${card.variant}`;
+}
+
 type ExchangeCard = { art: HTMLElement; rect: ReturnType<typeof relativeRect> };
 type TableSnapshot = {
   coins: number[];
   pending: Court["pending"];
-  ownHand: Court["ownHand"];
+  ownHand: string[];
   exchangeHand?: ExchangeCard[];
 };
 
@@ -17,7 +21,7 @@ export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, cour
   motion: TableMotionOptions, live: boolean,
 ) {
   useTableTimeline(boardRef, step, `${motion.scope ?? ""}:${ownSeat ?? "public"}`, motion, (board): TableSnapshot => {
-    const current: TableSnapshot = { coins: court.seats.map(seat => seat.coins), pending: court.pending, ownHand: court.ownHand };
+    const current: TableSnapshot = { coins: court.seats.map(seat => seat.coins), pending: court.pending, ownHand: court.ownHand.map(cardKey) };
     if (!enabled || phase !== "exchange") return current;
     // A returned card leaves the DOM on commit. Capture only the current viewer's rendered exchange.
     const bounds = board.getBoundingClientRect();
@@ -61,7 +65,8 @@ export function useCoupTableMotion(boardRef: RefObject<HTMLElement | null>, cour
               const overlap = Number(getComputedStyle(hand).getPropertyValue("--coup-card-overlap"));
               const offset = overlap * parseFloat(getComputedStyle(document.documentElement).fontSize) / 2;
               const [first, second] = previous.ownHand;
-              const lostFirst = local && first !== second && second === court.ownHand[0];
+              const [remainingCard] = court.ownHand;
+              const lostFirst = local && remainingCard !== undefined && first !== second && second === cardKey(remainingCard);
               const start = !hidden.length ? distance : lostFirst ? distance - offset : offset;
               travelCard(timeline, remaining, { x: start }, { x: 0 }, at, 0.43);
               travelCard(timeline, revealed, { x: -start }, { x: 0 }, at, 0.43);

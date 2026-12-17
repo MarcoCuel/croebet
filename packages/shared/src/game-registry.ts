@@ -94,10 +94,11 @@ export const gameDefinitions = {
     croins: true,
     options: coupOptionsSchema,
     defaults: coupOptionsSchema.parse({ mode: "social" }),
-    settings: [{
-      key: "reactionSeconds", label: "Tempo de reação", type: "select",
-      choices: coupReactionSecondsSchema.unwrap().options.map(value => ({ value, label: `${value} s` })),
-    }],
+    settings: [
+      { key: "reactionSeconds", label: "Tempo de reação", type: "select",
+        choices: coupReactionSecondsSchema.unwrap().options.map(value => ({ value, label: `${value} s` })) },
+      { key: "variantCards", label: "Cartas variantes", type: "switch" },
+    ],
   },
   codenames: {
     options: codenamesOptionsSchema, action: codenamesActionSchema, view: codenamesViewSchema,

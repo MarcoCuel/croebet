@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { coupActionLabels, coupCardEventSchema, coupOptionsSchema, coupReactionSchema, coupReactionSecondsSchema } from "@croebet/shared";
+import { coupActionLabels, coupCardEventSchema, coupCardRole, coupCardSchema, coupOptionsSchema, coupReactionSchema, coupReactionSecondsSchema, type CoupCard } from "@croebet/shared";
 import {
   base,
   initial,
@@ -27,9 +27,9 @@ const claim: Record<string, string> = {
 };
 const names: Readonly<Record<string, string>> = coupActionLabels;
 const schema = base.extend({
-  deck: z.array(z.string()),
-  hands: z.array(z.array(z.string())),
-  shown: z.array(z.array(z.string())),
+  deck: z.array(coupCardSchema),
+  hands: z.array(z.array(coupCardSchema)),
+  shown: z.array(z.array(coupCardSchema)),
   coins: z.array(z.number()),
   actor: z.number(),
   target: z.number(),
@@ -66,10 +66,10 @@ function copiesPerRole(seats: number) {
 function botView(s: S, seat: number) {
   return {
     seat,
-    hand: s.hands[seat],
+    hand: s.hands[seat].map(coupCardRole),
     coins: s.coins,
     influences: s.hands.map(hand => hand.length),
-    shown: s.shown,
+    shown: s.shown.map(hand => hand.map(coupCardRole)),
     copies: copiesPerRole(s.players.length),
     round: s.round,
     history: s.botHistory ?? [],
@@ -151,15 +151,15 @@ function forcedDoubleLoss(s: S, seat: number) {
   if (s.turn !== seat || !hasTwoTargetInfluences(s, seat)) return false;
   if (s.phase === "loss") return s.after === "block" || s.after === "resolve";
   return s.phase === "answer-challenge" && s.challenge?.counter === true
-    && s.blockRole === "Condessa" && !s.hands[seat].includes(s.blockRole);
+    && s.blockRole === "Condessa" && !s.hands[seat].some(card => coupCardRole(card) === s.blockRole);
 }
 function revealLoss(s: S, seat: number, slot: number | "both", after: S["after"]) {
   s.turn = seat;
   s.after = after;
-  const roles = slot === "both" ? s.hands[seat].splice(0) : s.hands[seat].splice(slot, 1);
-  s.shown[seat].push(...roles);
+  const cards = slot === "both" ? s.hands[seat].splice(0) : s.hands[seat].splice(slot, 1);
+  s.shown[seat].push(...cards);
   (s.cardEvents ??= []).push({ kind: "loss", seat, ...(slot === "both" && { count: 2 }) });
-  for (const role of roles) log(s, `${s.players[seat].name} perdeu uma influência: ${role}.`);
+  for (const card of cards) log(s, `${s.players[seat].name} perdeu uma influência: ${coupCardRole(card)}.`);
   if (!s.hands[seat].length) {
     // A confirmed theft takes its coins before the eliminated target returns the rest.
     if (s.action === "steal" && s.target === seat && (after === "block" || after === "resolve")) steal(s);
@@ -362,10 +362,10 @@ function turnChoices(s: S, seat: number) {
     );
   }
   if (s.phase !== "answer-challenge" && s.phase !== "loss" && s.phase !== "exchange") return [];
-  const cards = s.hands[seat].map((role, index) => opt("card:" + index, role));
+  const cards = s.hands[seat].map((card, index) => opt("card:" + index, coupCardRole(card)));
   if (!s.challenge) return cards;
   const role = s.challenge.counter ? s.blockRole : claim[s.action];
-  const slot = s.hands[seat].indexOf(role);
+  const slot = cards.findIndex(card => card.label === role);
   if (slot < 0) return cards;
   return [...cards.filter(card => card.label !== role), opt("prove:" + slot, role)];
 }
@@ -382,9 +382,12 @@ export const coup: Rules<S> = {
   id: "coup",
   schema,
   setup: (people, options) => {
-    const { reactionSeconds } = coupOptionsSchema.parse(options);
+    const { reactionSeconds, variantCards } = coupOptionsSchema.parse(options);
     const copies = copiesPerRole(people.length);
-    const deck = shuffled(roles.flatMap(role => Array<string>(copies).fill(role)));
+    const deck = shuffled(roles.flatMap(role => Array.from({ length: copies }, (_, index): CoupCard => {
+      const variant = index % 3 + 1;
+      return variantCards && (variant === 2 || variant === 3) ? { role, variant } : role;
+    })));
     const state: S = {
       ...initial(people),
       phase: "action",
@@ -426,7 +429,7 @@ export const coup: Rules<S> = {
         ? "Última ação: " + names[s.action]
         : "Use Renda, Ajuda externa ou Golpe, ou declare uma ação de personagem.",
     ],
-    privateInfo: i === null ? [] : s.hands[i].map((v) => "Influência · " + v),
+    privateInfo: i === null ? [] : s.hands[i].map(card => "Influência · " + coupCardRole(card)),
     coup: {
       deckCount: s.deck.length,
       ownHand: i === null ? [] : s.hands[i],
@@ -451,7 +454,7 @@ export const coup: Rules<S> = {
         " moedas · " +
         s.hands[j].length +
         " ocultas" +
-        (r.length ? " · reveladas: " + r.join(", ") : ""),
+        (r.length ? " · reveladas: " + r.map(coupCardRole).join(", ") : ""),
     ),
   }),
   choices: (s, i) => {
@@ -497,11 +500,12 @@ export const coup: Rules<S> = {
       delete s.challenge;
       if (k === "prove") {
         const slot = Number(arg);
-        const role = s.hands[i][slot];
-        s.deck = shuffled([...s.deck, role]);
+        const card = s.hands[i][slot];
+        const role = coupCardRole(card);
+        s.deck = shuffled([...s.deck, card]);
         s.hands[i][slot] = s.deck.pop()!;
         forgetBotHand(s, i);
-        s.cardEvents.push({ kind: "proof", seat: i, role });
+        s.cardEvents.push({ kind: "proof", seat: i, role, ...(typeof card !== "string" && { variant: card.variant }) });
         s.proofSlot = slot;
         log(s, `${s.players[i].name} venceu o desafio de ${s.players[challenger].name} e trocou a carta que mostrou: ${role}.`);
         if (!counter && hasTwoTargetInfluences(s, challenger)) revealLoss(s, challenger, "both", "end");

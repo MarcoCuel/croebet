@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { ArrowLeftRight, Banknote, Coins, Gift, HandCoins, MessageCircleQuestion, PanelLeftClose, PanelLeftOpen, Shield, Skull, Sword, ThumbsUp } from "lucide-react";
-import { coupActionLabels, type Choice, type SocialView } from "@croebet/shared";
+import { coupActionLabels, coupCardRole, type Choice, type CoupCard, type SocialView } from "@croebet/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -21,11 +21,11 @@ import type { TableMotionOptions } from "../table-2d/motion";
 import { useCoupTableMotion } from "./coup-table-motion";
 
 const roles = new Map([
-  ["Duque", { badge: "bg-quaternary", art: "/games/coup/duque.png" }],
-  ["Embaixador", { badge: "bg-tertiary", art: "/games/coup/embaixador.png" }],
-  ["Capitão", { badge: "bg-secondary", art: "/games/coup/capitao.png" }],
-  ["Condessa", { badge: "bg-brand", art: "/games/coup/condessa.png" }],
-  ["Assassino", { badge: "bg-[#795037]", art: "/games/coup/assassino.png" }],
+  ["Duque", { badge: "bg-quaternary", art: "/games/coup/duque.webp" }],
+  ["Embaixador", { badge: "bg-tertiary", art: "/games/coup/embaixador.webp" }],
+  ["Capitão", { badge: "bg-secondary", art: "/games/coup/capitao.webp" }],
+  ["Condessa", { badge: "bg-brand", art: "/games/coup/condessa.webp" }],
+  ["Assassino", { badge: "bg-[#795037]", art: "/games/coup/assassino.webp" }],
 ]);
 
 function RoleBadge({ role }: { role: string }) {
@@ -232,20 +232,21 @@ export function formatCoupHistory(message: string, player?: string): Pick<GameHi
 const cardShape = "relative aspect-[586/888] w-(--table-card-width) shrink-0 flex flex-col justify-between items-center pt-4 overflow-hidden rounded-lg [perspective:700px]";
 const ownCardButtonShape = cn(cardShape, "p-0 disabled:opacity-100");
 const influenceBorder = "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-contrast/15";
-const cardBack = "/games/coup/card.png";
+const cardBack = "/games/coup/card.webp";
 
-function InfluenceArt({ role }: { role?: string }) {
-  const art = role ? roles.get(role)?.art : undefined;
+function InfluenceArt({ card }: { card?: CoupCard }) {
+  const baseArt = card === undefined ? undefined : roles.get(coupCardRole(card))?.art;
+  const art = typeof card === "object" ? baseArt?.replace(".webp", `-${card.variant}.webp`) : baseArt;
   return <CardFaces data-coup-flip className={influenceBorder}
     front={art && <Image src={art} alt="" draggable={false} fill unoptimized loading="eager" className="object-contain" />}
     back={<Image src={cardBack} alt="" draggable={false} fill unoptimized loading="eager" className="object-contain" />} />;
 }
 
-function RevealedInfluences({ roles }: { roles: string[] }) {
-  return roles.map((role, index) => {
-    const label = `${role} · Influência perdida`;
+function RevealedInfluences({ cards }: { cards: CoupCard[] }) {
+  return cards.map((card, index) => {
+    const label = `${coupCardRole(card)} · Influência perdida`;
     return <GameCard key={index} label={label} title={label} data-coup-revealed className={cardShape}>
-      <InfluenceArt role={role} />
+      <InfluenceArt card={card} />
       <span aria-hidden="true" data-coup-loss-marker className="absolute inset-0 grid place-items-center">
         <span className="rounded-full bg-background/80 p-3 text-foreground max-sm:p-1.5">
           <Skull className="size-4" />
@@ -259,7 +260,7 @@ export function CoupCoinCount({ coins }: { coins: number }) {
   return <PlayerCounter icon={Coins} label={coins === 1 ? "moeda" : "moedas"}>{coins}</PlayerCounter>;
 }
 
-const coinArtwork = "/games/coup/coin.png";
+const coinArtwork = "/games/coup/coin.webp";
 
 function CoupSeat({ state, participants, seat, coins, current, play, targeting, compact, local, children }: {
   state: SocialView;
@@ -453,19 +454,20 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
   const ownPlayer = ownSeat === undefined ? undefined : court.seats[ownSeat];
   const hand = ownSeat !== undefined && ownPlayer ? (
     <CoupSeat local state={state} participants={participants} seat={ownSeat} coins={ownPlayer.coins} current={currentSeat === ownSeat} play={visiblePlay}>
-      {court.ownHand.map((role, index) => {
+      {court.ownHand.map((card, index) => {
+        const role = coupCardRole(card);
         const choice = choices.find(option => option.key === `card:${index}`);
         if (choice) {
           const key = shortcut(choice.key);
           return (
             <GameCard key={index} label={role} aria-keyshortcuts={key} title={key ? `${role} (${shortcutLabel(key)})` : role} data-coup-hidden data-table-stacked inHand disabled={busy} onChoose={() => choose(choice)}
               className={ownCardButtonShape}>
-              <InfluenceArt role={role} />
+              <InfluenceArt card={card} />
             </GameCard>
           );
         }
         const playable = onTurn ? actions.find(entry => entry.role === role && entry.available) : undefined;
-        if (!playable) return <GameCard key={index} label={role} data-coup-hidden data-table-stacked inHand className={cardShape}><InfluenceArt role={role} /></GameCard>;
+        if (!playable) return <GameCard key={index} label={role} data-coup-hidden data-table-stacked inHand className={cardShape}><InfluenceArt card={card} /></GameCard>;
         const key = canConfigure ? shortcut(playable.id) : undefined;
         const label = `${role} · ${coupActionLabels[playable.id]}`;
         return (
@@ -473,11 +475,11 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
             data-coup-hidden data-table-stacked inHand selected={playable.targeted ? playable.selected && targetPrompt?.cardIndex === index : undefined}
             disabled={busy} onChoose={() => playable.run?.(index)}
             className={ownCardButtonShape}>
-            <InfluenceArt role={role} />
+            <InfluenceArt card={card} />
           </GameCard>
         );
       })}
-      <RevealedInfluences roles={ownPlayer.revealed} />
+      <RevealedInfluences cards={ownPlayer.revealed} />
     </CoupSeat>
   ) : undefined;
 
@@ -520,7 +522,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
                   {Array.from({ length: hiddenCount }, (_, index) => <GameCard key={index} label="Oculta" data-coup-hidden data-table-stacked className={cardShape}>
                     <InfluenceArt />
                   </GameCard>)}
-                  <RevealedInfluences roles={revealed} />
+                  <RevealedInfluences cards={revealed} />
                 </CoupSeat>
               );
             }}
@@ -579,7 +581,7 @@ export function CoupTable({ state, court, name, participants, ownSeat, playing, 
         </div>
         <TableMotionLayer data-coup-motion-layer />
         {proof && <GameCard aria-hidden="true" data-coup-proof className={cn(cardShape, "pointer-events-none invisible absolute top-0 left-0 z-40")}>
-          <InfluenceArt role={proof.role} />
+          <InfluenceArt card={proof.variant ? { role: proof.role, variant: proof.variant } : proof.role} />
         </GameCard>}
         {tableOnly ? <TableLocalHand>{hand}</TableLocalHand> : <GameActionBar contained={!liveLayout} anchor={playAreaRef} above={hand} inlineStatus={!replayControls} wide={Boolean(replayControls) || canConfigure}
           settings={canConfigure ? settings : undefined}

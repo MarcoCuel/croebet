@@ -1233,16 +1233,17 @@ test("PostgreSQL/Socket.IO: Coup confirma reações concorrentes e retoma um des
     await inviteLobbyPlayer(pool, actors[0], sessions[0], room.code, actors[index]);
     ready = await lobby(room.code, index, "join");
   }
-  const settings = { expectedVersion: ready.version, capacity: ready.capacity, options: { ...ready.options, reactionSeconds: "20" } };
+  const settings = { expectedVersion: ready.version, capacity: ready.capacity, options: { ...ready.options, reactionSeconds: "20", variantCards: true } };
   ready = await lobby(room.code, 0, "update", settings);
-  assert.equal((await getMatch(pool, actors[1], room.code)).options.reactionSeconds, "20");
+  assert.deepEqual((await getMatch(pool, actors[1], room.code)).options, settings.options);
   const started = await lobby(room.code, 0, "start", { expectedVersion: ready.version });
-  assert.equal(started.options.reactionSeconds, "20");
+  assert.deepEqual(started.options, settings.options);
   await assert.rejects(lobby(room.code, 0, "update", { ...settings, expectedVersion: started.version }), { code: "LOBBY_CLOSED" });
   const seat = index => started.participants.find(person => person.userId === actors[index]).seat;
   const actor = actors.findIndex((_, index) => seat(index) === started.state.turn);
   const [target, first, second] = [0, 1, 2, 3].filter(index => index !== actor);
-  await pool.query("update game_matches set state=jsonb_set(state, array['hands',$2], to_jsonb($3::text[])) where id=$1", [room.id, String(seat(target)), ["Condessa", "Embaixador"]]);
+  const targetHand = ["Condessa", { role: "Embaixador", variant: 2 }];
+  await pool.query("update game_matches set state=jsonb_set(state, array['hands',$2], $3::jsonb) where id=$1", [room.id, String(seat(target)), JSON.stringify(targetHand)]);
   const command = (index, expectedVersion, key, commandId = randomUUID()) => commandMatch(pool, actors[index], sessions[index], room.code, {
     commandId, expectedVersion,
     action: { type: "social-choice", game: "coup", seat: seat(index), key },
@@ -1293,7 +1294,7 @@ test("PostgreSQL/Socket.IO: Coup confirma reações concorrentes e retoma um des
   await connect();
   const observed = await watch(blocking.version);
   assert.equal(observed.room.version, blocking.version);
-  assert.deepEqual(observed.room.state.coup.ownHand, ["Condessa", "Embaixador"]);
+  assert.deepEqual(observed.room.state.coup.ownHand, targetHand);
   assert.deepEqual(observed.room.state.choices, []);
   socket.disconnect();
 
@@ -1323,10 +1324,12 @@ test("PostgreSQL/Socket.IO: Coup confirma reações concorrentes e retoma um des
   assert.equal(owner.version, challenged.version + 1);
   assert.equal(owner.state.coup.proofSlot, 1);
   assert.equal(opponent.state.coup.proofSlot, undefined);
-  assert.deepEqual(opponent.state.coup.cardEvents, [{ kind: "proof", seat: seat(target), role: "Embaixador" }]);
+  const proof = [{ kind: "proof", seat: seat(target), role: "Embaixador", variant: 2 }];
+  assert.deepEqual(opponent.state.coup.cardEvents, proof);
   const { rows: [{ event }] } = await pool.query("select event from game_match_events where match_id=$1 and version=$2", [room.id, owner.version]);
   assert.deepEqual(event.action, { type: "step" });
   assert.deepEqual(event.state.coup.ownHand, []);
+  assert.deepEqual(event.state.coup.cardEvents, proof);
   assert.deepEqual(event.state.choices, []);
   assert.equal(event.state.coup.proofSlot, undefined);
 });

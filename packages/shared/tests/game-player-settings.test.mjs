@@ -20,14 +20,14 @@ test("jogos de limite fixo preservam modo e opções ao ajustar jogadores",()=>{
   assert.deepEqual(gameOptionsForPlayers(definition,options,12),options);
 });
 
-test("Coup preserva o tempo da sala e mostra 15 s para opções legadas",()=>{
+test("Coup preserva a configuração da sala e aplica os padrões às opções legadas",()=>{
   const definition=gameDefinitions.coup;
   const legacy={mode:"social",brutal:false};
-  const options={...legacy,reactionSeconds:"30"};
+  const options={...legacy,reactionSeconds:"30",variantCards:true};
   const input={requestId:"93089d02-0b34-4b78-9d3e-f2679c190b5c",game:"coup",capacity:10,options,development:true};
-  assert.equal(definition.options.parse(legacy).reactionSeconds,"15");
+  assert.deepEqual(definition.options.parse(legacy),{...legacy,reactionSeconds:"15",variantCards:false});
   assert.deepEqual(gameSettingLabels(definition,legacy),["15 s"]);
-  assert.deepEqual(gameSettingLabels(definition,options),["30 s"]);
+  assert.deepEqual(gameSettingLabels(definition,options),["30 s","Cartas variantes"]);
   assert.deepEqual(gameOptionsForPlayers(definition,options,10),options);
   assert.deepEqual(createMatchSchema.parse(input).options,options);
   assert.equal(createMatchSchema.safeParse({...input,options:{...options,reactionSeconds:"25"}}).success,false);

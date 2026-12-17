@@ -45,7 +45,17 @@ export const socialOptionsSchema = z
 export const coupReactionSecondsSchema = z.enum(["10", "15", "20", "30"]).default("15");
 export const coupOptionsSchema = socialOptionsSchema.extend({
   reactionSeconds: coupReactionSecondsSchema,
+  variantCards: z.boolean().default(false),
 });
+const coupCardVariantSchema = z.union([z.literal(2), z.literal(3)]);
+export const coupCardSchema = z.union([
+  z.string(),
+  z.object({ role: z.string(), variant: coupCardVariantSchema }),
+]);
+export type CoupCard = z.infer<typeof coupCardSchema>;
+export function coupCardRole(card: CoupCard) {
+  return typeof card === "string" ? card : card.role;
+}
 const seat = z.number().int().min(0).max(11);
 export const coupReactionSchema = z.object({
   seat,
@@ -60,7 +70,7 @@ const coupPlaySchema = z.object({
   block: z.object({ seat, role: z.string() }).optional(),
 });
 export const coupCardEventSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("proof"), seat, role: z.string() }),
+  z.object({ kind: z.literal("proof"), seat, role: z.string(), variant: coupCardVariantSchema.optional() }),
   z.object({ kind: z.literal("loss"), seat, count: z.literal(2).optional() }),
   z.object({ kind: z.literal("draw"), seat }),
   z.object({ kind: z.literal("return"), seat }),
@@ -102,7 +112,7 @@ export const socialViewSchema = z
     dixit: dixitTableSchema.optional(),
     coup: z.object({
       deckCount: z.number().int().nonnegative(),
-      ownHand: z.array(z.string()),
+      ownHand: z.array(coupCardSchema),
       pending: coupPlaySchema.optional(),
       lastPlay: coupPlaySchema.extend({ reactions: z.array(coupReactionSchema) }).optional(),
       cardEvents: z.array(coupCardEventSchema).optional(),
@@ -111,7 +121,7 @@ export const socialViewSchema = z
       seats: z.array(z.object({
         coins: z.number().int().nonnegative(),
         hiddenCount: z.number().int().nonnegative(),
-        revealed: z.array(z.string()),
+        revealed: z.array(coupCardSchema),
       })),
     }).optional(),
     choices: z.array(choiceSchema),

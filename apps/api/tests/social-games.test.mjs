@@ -2,7 +2,7 @@ import { imageDeck } from "./fixtures/dixit.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gameDriver as currentGameDriver } from "../dist/modules/games/registry.js";
-import { socialIds, socialSettings, gameDefinitions, socialViewSchema } from "@croebet/shared";
+import { socialIds, socialSettings, gameDefinitions, coupCardRole, socialViewSchema } from "@croebet/shared";
 const gameDriver = currentGameDriver;
 function setup(id, n = socialSettings[id].min, options = gameDefinitions[id].defaults) {
   return gameDriver(id).create(
@@ -100,6 +100,27 @@ for (const [count, copies] of [[2, 3], [3, 3], [4, 3], [5, 3], [6, 3], [7, 4], [
     state.eliminations.slice().reverse().forEach((seat, index) => assert.equal(state.players[seat].placement, index + 2));
   });
 }
+
+test("Coup: as variantes distribuem três artes por personagem e preservam o sigilo", () => {
+  const driver = gameDriver("coup");
+  const roles = ["Assassino", "Capitão", "Condessa", "Duque", "Embaixador"];
+  for (const [seats, variants] of [[2, [1, 2, 3]], [7, [1, 1, 2, 3]], [10, [1, 1, 2, 2, 3]]]) {
+    const state = setup("coup", seats, { mode: "social", variantCards: true });
+    const saved = driver.parse(JSON.parse(JSON.stringify(state)));
+    assert.deepEqual(saved, state);
+    const cards = [...saved.deck, ...saved.hands.flat()];
+    for (const role of roles) {
+      const arts = cards.filter(card => coupCardRole(card) === role)
+        .map(card => typeof card === "string" ? 1 : card.variant);
+      assert.deepEqual(arts.sort(), variants);
+    }
+    const spectator = socialViewSchema.parse(driver.project(saved));
+    assert.deepEqual(spectator.coup.ownHand, []);
+    assert.ok(spectator.coup.seats.every(seat => seat.revealed.length === 0));
+    const player = socialViewSchema.parse(driver.projectFor(saved, 0));
+    assert.deepEqual(player.coup.ownHand, saved.hands[0]);
+  }
+});
 
 test("Coup: recusa uma partida com onze jogadores", () => {
   assert.throws(() => setup("coup", 11), /Quantidade de jogadores inválida/);
@@ -439,13 +460,17 @@ test("Coup: o Embaixador contestado pode ser mostrado, e só outra carta pode se
   assert.equal(secondReturn.phase, "action");
   assert.equal(secondReturn.hands[0].length, 2);
 
-  const identical = { ...challenged, hands: [["Embaixador", "Embaixador"], ...challenged.hands.slice(1)] };
+  const ambassadors = [{ role: "Embaixador", variant: 2 }, { role: "Embaixador", variant: 3 }];
+  const identical = { ...challenged, hands: [ambassadors, ...challenged.hands.slice(1)] };
   assert.equal(driver.automatic(identical), null);
   assert.deepEqual(driver.projectFor(identical, 0).choices.map(choice => choice.key), ["prove:0"]);
   assert.equal(driver.automatic(driver.replace(identical, 0)).key, "prove:0");
   const identicalProof = driver.apply(identical, response("prove:0"));
   assert.equal(identicalProof.hands[0].length, 2);
-  assert.ok(identicalProof.hands[0].includes("Embaixador"));
+  assert.deepEqual(identicalProof.hands[0][1], ambassadors[1]);
+  assert.deepEqual(driver.project(identicalProof).coup.cardEvents, [
+    { kind: "proof", seat: 0, role: "Embaixador", variant: 2 },
+  ]);
   const bluff = { ...challenged, hands: [["Assassino", "Duque"], ...challenged.hands.slice(1)] };
   assert.deepEqual(driver.projectFor(bluff, 0).choices.map(choice => choice.key), ["card:0", "card:1"]);
 });
