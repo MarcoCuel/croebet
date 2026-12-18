@@ -73,16 +73,22 @@ export function AdminShop({ items }: { items: AdminShopItem[] }) {
         {visible.length ? <ul aria-label="Itens da loja" className="divide-y divide-contrast/6">
           {visible.map(item => <li key={item.id}>
             <Link href={`/admin/loja/${item.id}`} className="flex flex-wrap items-center gap-3 p-4 hover:bg-contrast/4">
-              <Image src={item.imageUrl} width={40} height={40} unoptimized alt="" className="size-10 shrink-0 object-contain" />
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+              <div className="bg-contrast/3 size-14 rounded-xl flex justify-center items-center">
+                <Image src={item.imageUrl} width={40} height={40} unoptimized alt="" className="size-10 shrink-0 object-contain" />
+              </div>
+              <div className="grid min-w-0 flex-1 grid-cols-3 items-center gap-4">
                 <div className="min-w-0">
                   <p className="break-words font-medium">{item.name}</p>
                   <p className="text-sm text-muted">{shopCategoryLabels[item.category]}</p>
                 </div>
-                <Badge variant="secondary">{item.archived ? "Arquivado" : item.active ? "À venda" : "Fora da loja"}</Badge>
+
+                <Balance value={item.price} />
+
+                <Badge variant={item.active && !item.archived ? "default" : "secondary"}>
+                  {item.archived ? "Arquivado" : item.active ? "À venda" : "Fora da loja"}
+                </Badge>
               </div>
-              <Balance value={item.price} />
-              <ChevronRight className="size-4 text-muted" aria-hidden="true" />
+              <ChevronRight className="size-6 text-muted" aria-hidden="true" />
             </Link>
           </li>)}
         </ul> : <EmptyState title={items.length === 0 ? "Nenhum item cadastrado." : "Nenhum item encontrado."} />}
