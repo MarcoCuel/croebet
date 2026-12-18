@@ -8,7 +8,7 @@ const user = {
 const item = {
   id: "93089d02-0b34-4b78-9d3e-f2679c190b5d", name: "Coroa rosa", category: "hat", price: 8, imageUrl: "/host.svg", active: true,
 };
-const otherHat = { ...item, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", name: "Coroa verde", owned: false };
+const otherHat = { ...item, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", name: "Chapéu verde", owned: false };
 let closeApi: () => Promise<void>;
 test.beforeAll(async () => {
   closeApi = await startPublicApi(request => request.headers.cookie?.includes("shop-test") ? user : null);
@@ -38,6 +38,17 @@ test("compra, equipa e desequipa o chapéu pela própria loja", async ({ context
 
   await page.goto("/loja");
   const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: item.name, exact: true }) });
+  const filters = page.getByRole("navigation", { name: "Filtrar itens da loja" });
+  const search = page.getByRole("searchbox", { name: "Buscar itens da loja" });
+  const otherCard = page.getByRole("heading", { name: otherHat.name, exact: true });
+  await filters.getByRole("button", { name: "À venda" }).click();
+  await search.fill("chapeu");
+  await expect(otherCard).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await filters.getByRole("button", { name: "Adquiridos" }).click();
+  await expect(page.getByText("Nenhum item encontrado.")).toBeVisible();
+  await search.clear();
+  await filters.getByRole("button", { name: "Todos" }).click();
   const preview = card.getByRole("img", { name: `Prévia de ${item.name} no avatar` });
   await expect(preview.locator(`img[src="${user.avatarUrl}"]`)).toBeVisible();
   const hat = preview.locator(`img[src="${item.imageUrl}"]`);
@@ -54,13 +65,23 @@ test("compra, equipa e desequipa o chapéu pela própria loja", async ({ context
   await confirmation.getByRole("button", { name: "Confirmar compra" }).click();
 
   await expect(card.getByText("Adquirido")).toBeVisible();
+  await filters.getByRole("button", { name: "À venda" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(otherCard).toBeVisible();
+  await filters.getByRole("button", { name: "Adquiridos" }).click();
+  await expect(otherCard).toHaveCount(0);
   expect(await preview.boundingBox()).toMatchObject({ height: previewHeight });
   expect(await card.boundingBox()).toMatchObject({ height: cardHeight });
   await card.getByRole("button", { name: "Equipar", exact: true }).click();
   await expect(card.getByText("Equipado", { exact: true })).toBeVisible();
+  await filters.getByRole("button", { name: "Equipado" }).click();
+  await expect(card).toBeVisible();
   expect(await preview.boundingBox()).toMatchObject({ height: previewHeight });
   expect(await card.boundingBox()).toMatchObject({ height: cardHeight });
   await page.reload();
+  await filters.getByRole("button", { name: "Equipado" }).click();
   await card.getByRole("button", { name: "Desequipar" }).click();
+  await expect(page.getByText("Nenhum item encontrado.")).toBeVisible();
+  await filters.getByRole("button", { name: "Adquiridos" }).click();
   await expect(card.getByRole("button", { name: "Equipar", exact: true })).toBeVisible();
 });

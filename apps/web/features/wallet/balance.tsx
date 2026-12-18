@@ -60,17 +60,22 @@ export function BalanceValue({ value }: { value: number | null }) {
   );
 }
 
-export function Balance({ value, showCurrency = false }: { value: number | null; showCurrency?: boolean }) {
+export function Balance({ value, showCurrency = false, size = "default" }: {
+  value: number | null;
+  showCurrency?: boolean;
+  size?: "default" | "sm";
+}) {
+  const iconSize = size === "sm" ? 16 : 24;
   return (
     <span className="flex min-w-0 items-center gap-2 tabular-nums">
       <Image
         src="/croin.png"
         alt=""
-        width={24}
-        height={24}
+        width={iconSize}
+        height={iconSize}
         unoptimized
-        sizes="24px"
-        className="w-6 h-6"
+        sizes={`${iconSize}px`}
+        className={size === "sm" ? "size-4" : "size-6"}
       />
       <span className="inline-flex items-center gap-1 whitespace-nowrap">
         <BalanceValue value={value} />

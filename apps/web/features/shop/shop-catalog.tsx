@@ -2,11 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { shopCategoryLabels, shopSchema, type Shop } from "@croebet/shared";
+import { shopSchema, type Shop } from "@croebet/shared";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ListFilterBar, ListFilterCount } from "@/components/shared/list-filter-bar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { SearchInput } from "@/components/ui/search-input";
 import { ManagementRequestError, managementRequest } from "@/features/admin/management-api";
 import { useSession } from "@/features/auth/session-context";
 import { ProfileAvatar } from "@/features/profile/profile-link";
@@ -16,6 +19,24 @@ import { HostHat } from "./host-hat";
 
 type Item = Shop["items"][number];
 const purchaseButtonClass = "bg-tertiary";
+const shopFilters = [
+  { value: "all", label: "Todos" },
+  { value: "available", label: "À venda" },
+  { value: "owned", label: "Adquiridos" },
+  { value: "equipped", label: "Equipado" },
+] as const;
+type ShopFilter = (typeof shopFilters)[number]["value"];
+
+function matchesFilter(item: Item, filter: ShopFilter, equippedHatId: string | null) {
+  switch (filter) {
+    case "all": return true;
+    case "available": return item.active && !item.owned;
+    case "owned": return item.owned;
+    case "equipped": return item.id === equippedHatId;
+  }
+}
+
+const normalizeSearch = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 
 export function ShopCatalog() {
   const { userId, sessionReady } = useSession();
@@ -31,6 +52,8 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
   const [attempt, setAttempt] = useState(0);
   const [pending, setPending] = useState<string>();
   const [confirmation, setConfirmation] = useState<Item | null>(null);
+  const [filter, setFilter] = useState<ShopFilter>("all");
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -82,44 +105,56 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
   </Card>;
 
   if (!data) return <p role="status" className="text-sm text-muted">Carregando loja…</p>;
-  if (!data.items.length) return <Card className="text-sm text-muted">A loja ainda não tem itens disponíveis.</Card>;
+  const query = normalizeSearch(search.trim());
+  const matchingStatus = data.items.filter(item => matchesFilter(item, filter, data.equippedHatId));
+  const visible = matchingStatus.filter(item => normalizeSearch(item.name).includes(query));
 
   return (
-    <section aria-labelledby="shop-hats">
-      <h1 id="shop-hats" className="mb-4 text-lg font-semibold">{shopCategoryLabels.hat}</h1>
-      <ul className="grid content-start grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-4">
-        {data.items.map(item => {
+    <section aria-label="Catálogo da loja" className="grid min-w-0 gap-4">
+      <ListFilterBar
+        filterLabel="Filtrar itens da loja"
+        filters={signedIn ? shopFilters.map(({ value, label }) => <Button key={value} type="button" size="sm"
+          variant={filter === value ? "secondary" : "ghost"} aria-pressed={filter === value} onClick={() => setFilter(value)}>
+          {label} {filter === value && <ListFilterCount count={matchingStatus.length} />}
+        </Button>) : undefined}
+        search={<SearchInput aria-label="Buscar itens da loja" placeholder="Buscar por nome" value={search}
+          onChange={event => setSearch(event.target.value)} />}
+      />
+      {visible.length ? <ul className="grid content-start grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-4">
+        {visible.map(item => {
           const equipped = data.equippedHatId === item.id;
-          return <Card asChild key={item.id} className="grid grid-rows-[auto_1fr_auto] gap-4">
+          return <Card asChild key={item.id} className="grid grid-rows-[auto_1fr_auto]">
             <li>
-              <div role="img" aria-label={`Prévia de ${item.name} no avatar`} className="grid h-36 place-items-center rounded-lg bg-contrast/3">
+              <div role="img" aria-label={`Prévia de ${item.name} no avatar`} className="grid h-48 place-items-center">
                 <div className="relative size-14">
                   <ProfileAvatar profile={profile} className="size-14" />
                   <HostHat imageUrl={item.imageUrl} decorative />
                 </div>
               </div>
-              <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 self-start">
-                <h2 className="min-w-0 wrap-break-word font-medium">{item.name}</h2>
-                {item.owned ? <Badge variant="secondary">{equipped ? "Equipado" : "Adquirido"}</Badge>
-                  : <Balance value={item.price} showCurrency />}
+              <div className="flex justify-between items-end">
+                <div className="grid gap-2">
+                  <h2 className="text-lg font-medium">{item.name}</h2>
+                  {item.owned ? <Badge variant="secondary">{equipped ? "Equipado" : "Adquirido"}</Badge>
+                    : <Balance value={item.price} showCurrency size="sm" />}
+                </div>
+                <Button
+                  variant={equipped ? "secondary" : "default"}
+                  className={item.owned ? undefined : purchaseButtonClass}
+                  disabled={!!pending}
+                  loading={pending === item.id}
+                  onClick={() => {
+                    if (!signedIn) openLogin();
+                    else if (item.owned) void equip(item);
+                    else setConfirmation(item);
+                  }}
+                >
+                  {item.owned ? equipped ? "Desequipar" : "Equipar" : "Comprar"}
+                </Button>
               </div>
-              <Button
-                variant={equipped ? "secondary" : "default"}
-                className={item.owned ? undefined : purchaseButtonClass}
-                disabled={!!pending}
-                loading={pending === item.id}
-                onClick={() => {
-                  if (!signedIn) openLogin();
-                  else if (item.owned) void equip(item);
-                  else setConfirmation(item);
-                }}
-              >
-                {item.owned ? equipped ? "Desequipar" : "Equipar" : "Comprar"}
-              </Button>
             </li>
           </Card>;
         })}
-      </ul>
+      </ul> : <Card><EmptyState title={data.items.length ? "Nenhum item encontrado." : "A loja ainda não tem itens disponíveis."} /></Card>}
       <Dialog open={!!confirmation} onOpenChange={open => { if (!open && !pending) setConfirmation(null); }}>
         {confirmation && <DialogContent>
           <DialogTitle>Comprar {confirmation.name}</DialogTitle>
