@@ -3,6 +3,7 @@ import { startPublicApi } from '../public-api-fixture';
 let closeApi: (()=>Promise<void>) | undefined;
 let unavailable=false;
 let showLosers=false;
+let expanded=false;
 const avatar = (width: number, height: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="black"/></svg>`)}`;
 test.beforeAll(async()=>{closeApi=await startPublicApi(()=>null,async(req,res)=>{
   if (!req.url?.startsWith('/api/v1/rankings?')) return false;
@@ -10,9 +11,10 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>null,async(req,res)=>
   res.setHeader('content-type','application/json');
   if(unavailable){res.statusCode=503;res.end('{}');return true;}
   const category=q.get('category');
-  const items=category==='losers' && !showLosers?[]:Array.from({length:4},(_,i)=>({userId:`93089d02-0b34-4b78-9d3e-f2679c190b${60+i}`,username:`Player${i}`,displayName:`Jogador ${i}`,avatarUrl:i===2?null:avatar(i===0?80:160,i===0?160:80),position:i+1,value:category==='losers'?4-i:100-i,games:100}));
-  res.end(JSON.stringify({category,period:q.get('period'),page:Number(q.get('page')),items,own:null,hasMore:false}));return true;
+  const items=category==='losers' && !showLosers?[]:Array.from({length:expanded?10:4},(_,i)=>({userId:`93089d02-0b34-4b78-9d3e-f2679c190b${60+i}`,username:`Player${i}`,displayName:`Jogador ${i}`,avatarUrl:i===2?null:avatar(i===0?80:160,i===0?160:80),position:i+1,value:category==='losers'?4-i:100-i,games:100}));
+  res.end(JSON.stringify({category,period:q.get('period'),page:Number(q.get('page')),items,own:null,hasMore:expanded}));return true;
 });});
+test.afterEach(()=>{expanded=false;});
 test.afterAll(async()=>{await closeApi?.();});
 test('fotos verticais e horizontais mantêm recorte circular no destaque e na lista',async({page})=>{
   unavailable=false;await page.goto('/rankings');
@@ -42,16 +44,16 @@ test('cards seguem o pódio do Figma, filtros independentes e empty state',async
   const [first,second,third] = columns;
   expect(second!.x).toBeLessThan(first!.x);
   expect(first!.x).toBeLessThan(third!.x);
-  expect(first!.height).toBe(72);
-  expect(second!.height).toBe(48);
-  expect(third!.height).toBe(35);
+  expect(first!.height).toBe(144);
+  expect(second!.height).toBe(112);
+  expect(third!.height).toBe(88);
   expect(Math.abs(first!.y + first!.height - second!.y - second!.height)).toBeLessThan(1);
   expect(Math.abs(first!.y + first!.height - third!.y - third!.height)).toBeLessThan(1);
   const list = wins.getByRole('list',{name:'Classificação de Mais vitoriosos'});
   await expect(list.getByRole('listitem')).toHaveCount(1);
   await expect(list.getByRole('listitem').first()).toHaveAttribute('value','4');
   await expect(rich.getByRole('navigation')).toHaveCount(0);
-  await expect(losers.getByText('Ninguém perdeu ainda. Suspeito.')).toBeVisible();
+  await expect(losers.getByText('Ninguém perdeu ainda')).toBeVisible();
   await wins.getByRole('link',{name:'Geral',exact:true}).click();
   await expect(wins.getByRole('link',{name:'Geral',exact:true})).toHaveAttribute('aria-current','page');
   await expect(losers.getByRole('link',{name:'Este mês',exact:true})).toHaveAttribute('aria-current','page');
@@ -78,3 +80,46 @@ test('maiores perdedores mostra derrotas na lista, com singular e plural',async(
     await expect(losers.getByText('4derrotas',{exact:true})).toBeVisible();
   } finally {showLosers=false;}
 });
+
+ test('rolagem acumula posições, permite retentativa e reinicia ao trocar período', async ({page}) => {
+  unavailable=false;expanded=true;
+  const requests: number[] = [];
+  let fail = true;
+  await page.route('**/api/v1/rankings?**', async route => {
+    const query = new URL(route.request().url()).searchParams;
+    const current = Number(query.get('page'));
+    requests.push(current);
+    if (fail) { await route.fulfill({status:503, json:{}}); return; }
+    const items = Array.from({length:10}, (_,i) => ({userId:`93089d02-0b34-4b78-9d3e-${String(current*10+i).padStart(12,'0')}`,username:`Extra${current*10+i}`,displayName:`Extra ${current*10+i}`,avatarUrl:null,position:(current-1)*10+i+1,value:10,games:100}));
+    await route.fulfill({json:{category:query.get('category'),period:query.get('period'),page:current,items,own:null,hasMore:current<3}});
+  });
+  await page.goto('/rankings');
+  const wins = page.getByRole('region',{name:'Mais vitoriosos',exact:true});
+  const list = wins.getByRole('list',{name:'Classificação de Mais vitoriosos'});
+  const scroll = wins.getByRole('region',{name:'Posições de Mais vitoriosos',exact:true});
+  const podium = wins.getByRole('list',{name:'Pódio de Mais vitoriosos'});
+  await expect(scroll).toHaveCSS('border-radius', '12px');
+  const initialHeight = await wins.evaluate(element => element.getBoundingClientRect().height);
+  const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+  await expect.poll(() => scroll.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  await wins.locator('[aria-live="polite"]').scrollIntoViewIfNeeded();
+  await expect(wins.getByText('Não foi possível carregar mais posições.')).toBeVisible();
+  await expect(list.getByRole('listitem')).toHaveCount(7);
+  fail=false;
+  await wins.getByRole('button',{name:'Tentar novamente',exact:true}).click();
+  await expect(list.getByRole('listitem')).toHaveCount(17);
+  await wins.locator('[aria-live="polite"]').scrollIntoViewIfNeeded();
+  await expect(list.getByRole('listitem')).toHaveCount(27);
+  await expect(wins.getByRole('list',{name:'Pódio de Mais vitoriosos'}).getByRole('listitem')).toHaveCount(3);
+  expect(requests.filter(value => value===3).length).toBeGreaterThan(0);
+  await expect(wins.getByRole('link',{name:'Próxima',exact:true})).toHaveCount(0);
+  expect(await wins.evaluate(element => element.getBoundingClientRect().height)).toBe(initialHeight);
+  // Only the list moves: the podium remains outside the scroll container.
+  expect(await scroll.locator('ol').count()).toBe(1);
+  expect(await podium.evaluate(element => element.parentElement?.hasAttribute('data-lenis-prevent'))).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(pageHeight);
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  expanded=false;
+  await wins.getByRole('link',{name:'Geral',exact:true}).click();
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+ });
