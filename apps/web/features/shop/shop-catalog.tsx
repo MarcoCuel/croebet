@@ -135,7 +135,7 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
                 <div className="grid gap-2">
                   <h2 className="text-lg font-medium">{item.name}</h2>
                   {item.owned ? <Badge variant="secondary">{equipped ? "Equipado" : "Adquirido"}</Badge>
-                    : <Balance value={item.price} showCurrency size="sm" />}
+                    : <Balance value={item.price} showCurrency />}
                 </div>
                 <Button
                   variant={equipped ? "secondary" : "default"}
