@@ -86,7 +86,9 @@ async function roomView(client: Client, row: Row, members: MatchParticipant[], s
     }
   }
   if(room.status!=="lobby")return {...room,cancellation:row.status==="playing"?await readCancellation(client,row.id):null};
-  room.hostHatUrl=(await readHostHats(client,[row.owner_id])).get(row.owner_id);
+  const hostHatUrl=(await readHostHats(client,[row.owner_id])).get(row.owner_id);
+  if(hostHatUrl===undefined)delete room.hostHatUrl;
+  else room.hostHatUrl=hostHatUrl;
   room.confirmedUserIds=Number(row.entry_amount)>0?(await client.query<{user_id:string}>("select user_id from game_match_players where match_id=$1 and (confirmed_entry_amount=$2 or user_id=$3) order by seat",[row.id,row.entry_amount,row.owner_id])).rows.map(p=>p.user_id):[];
   room.pendingInvitations=await reservations(client,row.id);
   room.onlineUserIds=(await client.query<{user_id:string}>("select distinct user_id from match_presence where match_id=$1 and expires_at>clock_timestamp() order by user_id",[row.id])).rows.map(p=>p.user_id);

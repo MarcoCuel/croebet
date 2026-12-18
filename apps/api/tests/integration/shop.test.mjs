@@ -52,7 +52,7 @@ test("PostgreSQL e Socket.IO: compra de chapéu e atualização do host em sala 
   const viewer = await actor("user");
   const request = (method, url, person, payload) => app.inject({ method, url: `/api/v1${url}`, headers: person?.headers, payload });
   const { rows: [{ id: imageId }] } = await pool.query(
-    "insert into media_assets(name,width,height,bytes,state,created_by) values('chapéu.png',24,24,100,'ready',$1) returning id", [admin.id],
+    "insert into media_assets(id,name,width,height,bytes,state,created_by) values($1,'chapéu.png',24,24,100,'ready',$2) returning id", [randomUUID(),admin.id],
   );
   const itemInput = { name: "Coroa rosa", category: "hat", imageId, price: 8, active: true };
   assert.equal((await request("POST", "/admin/shop", host, itemInput)).statusCode, 404);
