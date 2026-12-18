@@ -75,7 +75,7 @@ export function DeploymentUpdate() {
   }, []);
   return (
     <>
-    {!available && notice && <div role="status" className="pointer-events-none fixed inset-x-4 top-20 z-50 mx-auto max-w-lg rounded-xl border border-brand/30 bg-surface p-4 text-sm shadow-lg">
+    {!available && notice && <div role="status" className="pointer-events-none fixed inset-x-4 top-20 z-50 mx-auto max-w-lg rounded-xl border border-contrast/30 bg-surface p-4 text-sm shadow-lg">
       {notice.phase === "scheduled"
         ? "Vamos atualizar em instantes. Você pode continuar jogando; haverá uma breve pausa para retomar a mesa."
         : "Atualização em andamento. Aguarde nesta página: vamos reconectar sua mesa quando terminar."}
