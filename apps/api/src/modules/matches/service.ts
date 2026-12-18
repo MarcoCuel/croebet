@@ -1,3 +1,4 @@
+import { readHostHats } from "../shop/service.ts";
 import { recordEmblemPresence } from "../achievements/emblems.ts";
 import { reconcileOnlineAchievements } from "../achievements/service.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -85,6 +86,7 @@ async function roomView(client: Client, row: Row, members: MatchParticipant[], s
     }
   }
   if(room.status!=="lobby")return {...room,cancellation:row.status==="playing"?await readCancellation(client,row.id):null};
+  room.hostHatUrl=(await readHostHats(client,[row.owner_id])).get(row.owner_id);
   room.confirmedUserIds=Number(row.entry_amount)>0?(await client.query<{user_id:string}>("select user_id from game_match_players where match_id=$1 and (confirmed_entry_amount=$2 or user_id=$3) order by seat",[row.id,row.entry_amount,row.owner_id])).rows.map(p=>p.user_id):[];
   room.pendingInvitations=await reservations(client,row.id);
   room.onlineUserIds=(await client.query<{user_id:string}>("select distinct user_id from match_presence where match_id=$1 and expires_at>clock_timestamp() order by user_id",[row.id])).rows.map(p=>p.user_id);
@@ -162,13 +164,14 @@ async function listRoomViews(client: Client, rows: Row[], people: Map<string,Mat
   const online = await onlineUsersByMatch(client,ids);
   const confirmed = await confirmedByMatch(client,paid);
   const cancellations = await cancellationsByMatch(client,playing);
+  const hats = await readHostHats(client,rows.filter(row=>row.status==="lobby").map(row=>row.owner_id));
   const rooms=new Map<string,GameRoom>();
   for(const row of rows){
     const members=people.get(row.id) ?? [];
     if(row.status!=="lobby" && row.status!=="playing") { rooms.set(row.id,await roomView(client,row,members)); continue; }
     const base=view(row,members);
     if(base.status==="lobby"){
-      const room=lobbySchema.parse({...base,confirmedUserIds:Number(row.entry_amount)>0
+      const room=lobbySchema.parse({...base,hostHatUrl:hats.get(row.owner_id),confirmedUserIds:Number(row.entry_amount)>0
         ? (confirmed.get(row.id) ?? []).filter(person=>person.user_id===row.owner_id ||
           (person.confirmed_entry_amount!==null && BigInt(person.confirmed_entry_amount)===BigInt(row.entry_amount))).map(person=>person.user_id)
         : [],pendingInvitations:reservations.get(row.id) ?? [],onlineUserIds:online.get(row.id) ?? []});
@@ -361,7 +364,7 @@ export async function createMatch(pool: Pool, actor: string, sessionHash: string
     const previous=await client.query("select creation_hash,creation_response from game_matches where created_by=$1 and creation_request_id=$2",[actor,input.requestId]);
     if(previous.rows[0]) {
       if(previous.rows[0].creation_hash!==payloadHash) throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Este pedido já foi usado com outra configuração.");
-      return lobbySchema.parse(previous.rows[0].creation_response);
+      return { ...lobbySchema.parse(previous.rows[0].creation_response), hostHatUrl: (await readHostHats(client,[actor])).get(actor) };
     }
     const owned=await client.query("select 1 from game_matches where owner_id=$1 and game_slug=$2 and status='lobby'",[actor,input.game]);
     if(owned.rows.length)throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala aberta deste jogo.");
@@ -375,7 +378,7 @@ export async function createMatch(pool: Pool, actor: string, sessionHash: string
     await client.query(`insert into game_matches(id,code,game_id,game_slug,owner_id,created_by,rules_version,version,status,state,capacity,options,creation_request_id,creation_hash,creation_response,entry_amount,development,bots,only_bots) values($1,$2,$3,$4,$5,$5,$6,1,'lobby',null,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,[id,code,catalog.rows[0].id,input.game,actor,driver.rulesVersion,input.capacity,JSON.stringify(input.options),input.requestId,payloadHash,JSON.stringify(response),input.entryAmount ?? 0,input.development,input.bots,input.onlyBots]);
     if(input.onlyBots)await client.query("select pg_notify('croebet_matches',$1)",[JSON.stringify({kind:"account",userId:actor})]);
     if(!input.onlyBots)await client.query("insert into game_match_players(match_id,seat,user_id,controller_id,name,kind) values($1,0,$2,$2,$3,'user')",[id,actor,username]);
-    return response;
+    return { ...response, hostHatUrl: (await readHostHats(client,[actor])).get(actor) };
   }, true);
 }
 async function recordFrames(client: PoolClient, id: string, frames: Frame[]) {

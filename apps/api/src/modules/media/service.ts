@@ -67,6 +67,7 @@ async function findMediaReferences(db: Pool | PoolClient, ids: string[]) {
   const { rows } = await db.query<{ url: string; label: string }>(`
     with candidates(url,label) as (
       select image_url, 'Capa · ' || name from games
+      union all select '/api/v1/media/' || image_id || '.webp', 'Loja · ' || name from shop_items
       union all select image_url, 'Spyfall · ' || name from spyfall_locations
       union all select seo->>'image', 'Compartilhamento · ' || name from games
       union all select image_url, 'Emblema · ' || name from emblems
@@ -162,6 +163,8 @@ async function unlinkMedia(client: PoolClient, id: string) {
 async function removeReadyMedia(client: PoolClient, actorId: string, id: string) {
   const row = (await client.query("select * from media_assets where id=$1 and state='ready' for update", [id])).rows[0];
   if (!row) return false;
+  if ((await client.query("select 1 from shop_items where image_id=$1 limit 1", [row.id])).rows.length)
+    throw new ManagementError(409, "SHOP_IMAGE_IN_USE", "Troque a imagem do item da loja antes de excluir esta arte.");
   const references = await unlinkMedia(client, row.id);
   const { rows: [{ state }] } = await client.query<{ state: "archived" | "deleted" }>(`
     update media_assets set state=case

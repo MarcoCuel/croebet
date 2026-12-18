@@ -100,6 +100,8 @@ Valores iniciais aprovados em 19 de novembro de 2026:
 
 As configurações são centralizadas no backend. O cadastro e os resgates movimentam a carteira e registram lançamentos auditáveis na mesma transação. Probabilidades e demais aspectos de balanceamento continuam sujeitos a definição.
 
+A loja aceita Croins em troca de itens cosméticos individuais. Chapéus comprados ficam na coleção da conta e podem ser equipados ou desequipados na própria loja. O chapéu só aparece como identificação do host nos lobbies, com retorno à coroa padrão ao desequipar.
+
 ### 4.4. Rankings e gamificação
 
 Rankings estão disponíveis publicamente em `/rankings`: Vitórias, Mais ricos pelo saldo atual e Maiores perdedores pela quantidade de derrotas em partidas finalizadas. Vitórias e perdas têm filtros independentes de mês atual/geral, no fuso de Brasília; saldo é sempre atual. O lobby de cada jogo apresenta um ranking compacto de vitórias no período geral. No lobby do Flip 7, as abas “Vitórias” e “Flip 7” alternam entre vitórias e a quantidade de vezes em que cada pessoa completou um Flip 7 no período geral. Conquistas ficam disponíveis em `/conquistas` para contas autenticadas, com acesso pelo menu somente quando logadas.

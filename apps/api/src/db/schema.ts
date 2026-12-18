@@ -491,3 +491,38 @@ export const codenamesVotes = pgTable("codenames_votes", {
   primaryKey({ columns: [table.suggestionId, table.userId] }),
   check("codenames_vote_value", sql`${table.vote} in (-1,1)`),
 ]);
+
+export const shopItems = pgTable("shop_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  category: text("category").notNull(),
+  imageId: uuid("image_id").notNull().references(() => mediaAssets.id),
+  price: bigint("price", { mode: "bigint" }).notNull(),
+  active: boolean("active").notNull().default(false),
+  version: integer("version").notNull().default(1),
+}, table => [
+  check("shop_item_name_check", sql`length(trim(${table.name})) between 1 and 100`),
+  check("shop_item_category_check", sql`${table.category} = 'hat'`),
+  check("shop_item_price_check", sql`${table.price} between 1 and 9007199254740991`),
+  check("shop_item_version_check", sql`${table.version} > 0`),
+  index("shop_items_image_idx").on(table.imageId),
+]);
+
+export const shopPurchases = pgTable("shop_purchases", {
+  accountId: uuid("account_id").notNull().references(() => walletAccounts.id),
+  itemId: uuid("item_id").notNull().references(() => shopItems.id),
+  operationId: uuid("operation_id").notNull().unique().references(() => walletOperations.id),
+  itemName: text("item_name").notNull(),
+  price: bigint("price", { mode: "bigint" }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  primaryKey({ columns: [table.accountId, table.itemId] }),
+  check("shop_purchase_price_check", sql`${table.price} between 1 and 9007199254740991`),
+]);
+
+export const shopEquippedHats = pgTable("shop_equipped_hats", {
+  accountId: uuid("account_id").primaryKey(),
+  itemId: uuid("item_id").notNull(),
+}, table => [
+  foreignKey({ columns: [table.accountId, table.itemId], foreignColumns: [shopPurchases.accountId, shopPurchases.itemId], name: "shop_equipped_hat_owned_fk" }),
+]);

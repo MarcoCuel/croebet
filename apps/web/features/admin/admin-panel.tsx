@@ -17,6 +17,7 @@ import {
   Users,
   ListTree,
   Sparkles,
+  ShoppingBag,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/session-context";
@@ -26,6 +27,7 @@ const sections = [
   { id: "overview", label: "Visão geral", Icon: LayoutDashboard },
   { id: "games", label: "Jogos", Icon: PlayingCards },
   { id: "markets", label: "Apostas", Icon: Tickets },
+  { id: "shop", label: "Loja", Icon: ShoppingBag },
   { id: "coupons", label: "Cupons", Icon: Ticket },
   { id: "achievements", label: "Conquistas", Icon: Award },
   { id: "users", label: "Usuários", Icon: Users },

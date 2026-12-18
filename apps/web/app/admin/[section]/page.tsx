@@ -1,3 +1,5 @@
+import { adminShopSchema } from "@croebet/shared";
+import { AdminShop } from "@/features/admin/admin-shop";
 import { achievementDefinitionsSchema, achievementMetrics, emblemCatalogSchema } from "@croebet/shared";
 import { lucideIconNodes } from "@croebet/shared/lucide-icon-nodes";
 import { AdminAchievements, type AdminAchievementEntry } from "@/features/admin/admin-achievements";
@@ -29,6 +31,7 @@ const titles = {
   games: "Jogos",
   markets: "Apostas",
   coupons: "Cupons",
+  shop: "Loja",
   achievements: "Conquistas",
   users: "Usuários",
   pages: "Páginas",
@@ -65,6 +68,10 @@ export default async function AdminSectionPage({
   if (section === "configuracoes") {
     const data = await getManagement("/admin/seo", seoSettingsSchema);
     return <AdminAccess section="seo" content={data ? <AdminSeo initial={data} /> : <ManagementUnavailable />} />;
+  }
+  if (section === "loja") {
+    const data = await getManagement("/admin/shop", adminShopSchema);
+    return <AdminAccess section="shop" content={data ? <AdminShop initial={data.items} /> : <ManagementUnavailable />} />;
   }
   if (section === "extras") {
     const data = await getManagement("/admin/bonus-windows", bonusWindowSettingsSchema);

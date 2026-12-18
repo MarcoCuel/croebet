@@ -195,3 +195,5 @@ export * from "./chat.js";
 export * from "./table-visual-settings.js";
 
 export * from "./codenames.js";
+
+export * from "./shop.js";

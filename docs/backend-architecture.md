@@ -162,6 +162,16 @@ Regras e valores aprovados estão em [CROEBET.md, seção 4.3](../CROEBET.md#43-
 - Motivo é opcional nas ações administrativas. Ausência de motivo no ajuste usa a descrição padrão; a exigência interna de descrição do livro não cria campo obrigatório na interface.
 - `/me/wallet` e `/me/transactions` são autenticados; extrato paginado e filtrado na API, sem carteira local alternativa.
 
+### Loja
+
+O catálogo de `/shop` publica itens à venda e inclui itens retirados que já pertencem à conta autenticada. Admin → Loja usa `/admin/shop` e edição com versão esperada, mídia da biblioteca e auditoria. A biblioteca bloqueia a exclusão de artes ainda vinculadas a itens da loja.
+
+A compra valida preço confirmado, saldo e disponibilidade na API. Registra o item, nome e preço pagos junto ao lançamento da carteira, em uma transação. A compra é única por carteira e item. Gastos voltam à conta de emissão, e o extrato apresenta “Compra na loja” com o nome do item. A preferência é limitada a um chapéu adquirido por carteira e aceita desequipar. Retirar do catálogo interrompe novas vendas e preserva a posse e a opção de equipar.
+
+As projeções dos lobbies resolvem a arte equipada do host atual a partir da carteira. Alterar a preferência ou substituir a arte no admin notifica o Socket.IO após commit, sem modificar a versão da partida. A criação e a troca de host usam a mesma preferência da conta.
+
+Aplique a migration incremental `0071_shop.sql` antes da API e do web. Ela acrescenta as tabelas de catálogo, compras e equipamento. Em rollback, preserve as tabelas e os arquivos de mídia. O banco protege as imagens vinculadas mesmo se uma versão anterior da API tentar marcá-las para exclusão.
+
 ## Conquistas e emblemas
 
 `modules/achievements` concilia metas históricas ao consultar o próprio progresso ou a coleção. A presença autenticada também atualiza as metas das contas online, no máximo uma vez por minuto. Conciliações usam lock compartilhado do catálogo e são serializadas por conta. `achievement_unlocks` mantém unicidade por conta e versão do nível. Alterar a métrica, o jogo ou a meta de um nível já concedido retira a versão anterior do catálogo e mantém seus desbloqueios no histórico. Na mesma transação, a API recalcula os níveis alterados para quem já recebeu, preservando a data das concessões que continuam elegíveis. Contas sem histórico recebem níveis ativos na conciliação normal. Partidas concluídas, vitórias e derrotas usam os resultados oficiais válidos e aceitam filtro pelo UUID do jogo, mesmo após retirada do catálogo. Dias de acesso são registrados em `member_access_days` uma vez por conta e dia de Brasília a partir da presença autenticada. O histórico anterior de bônus mantém seu próprio critério.

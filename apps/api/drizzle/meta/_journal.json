@@ -498,6 +498,13 @@
       "when": 1797478294120,
       "tag": "0070_developer_role",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797572163670,
+      "tag": "0071_shop",
+      "breakpoints": true
     }
   ]
 }

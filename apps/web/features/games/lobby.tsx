@@ -13,7 +13,6 @@ import {
   type ReactNode,
 } from "react";
 import { Clock3, Edit, Eye, Play, Plus, UserRound, UsersRound } from "lucide-react";
-import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   getGameDefinition,
@@ -34,6 +33,7 @@ import type {
 import { useSession } from "@/features/auth/session-context";
 import { CroinIcon } from "@/components/shared/croin-icon";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
+import { HostHat } from "@/features/shop/host-hat";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -1139,20 +1139,7 @@ export function LobbyScreen({
                               </span>
                             )}
 
-                            {person.userId === lobby.hostId && (
-                              <span
-                                className="pointer-events-none absolute -top-2 -left-1"
-                                title="Host"
-                              >
-                                <Image
-                                  src="/host.svg"
-                                  width={21}
-                                  height={20}
-                                  className="h-5 w-auto"
-                                  alt="Host"
-                                />
-                              </span>
-                            )}
+                            {person.userId === lobby.hostId && <HostHat imageUrl={lobby.status === "lobby" ? lobby.hostHatUrl : undefined} />}
 
                             {!continuous && cardHost &&
                               member &&
@@ -1376,9 +1363,7 @@ export function LobbyScreen({
                           <ProfileAvatar profile={profile} className="size-14" />
                         </ProfileLink>
                         {person.userId === match.hostId && (
-                          <span className="pointer-events-none absolute -top-2 -left-1" title="Host">
-                            <Image src="/host.svg" width={21} height={20} className="h-5 w-auto" alt="Host" />
-                          </span>
+                          <HostHat />
                         )}
                       </li>
                     );

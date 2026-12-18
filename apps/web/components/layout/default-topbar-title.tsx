@@ -40,6 +40,7 @@ export default function DefaultTopbarTitle() {
               {
                 [adminRoutes.seo]: "Configurações",
                 [adminRoutes.extras]: "Extras",
+                [adminRoutes.shop]: "Loja",
                 "/admin/cupons": "Cupons",
                 [adminRoutes.achievements]: "Conquistas",
                 "/admin/jogos": "Jogos",

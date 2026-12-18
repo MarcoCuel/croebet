@@ -1,3 +1,5 @@
+import { shopEquipSchema, shopItemUpdateSchema, shopItemWriteSchema, shopPurchaseSchema } from "@croebet/shared";
+import { equipShopHat, purchaseShopItem, readAdminShop, readShop, saveShopItem } from "../shop/service.ts";
 import { wordAdminInputSchema, wordBankQuerySchema } from "@croebet/shared";
 import { manageWordBank, readWordBank, readWordVotes } from "../games/codenames/word-bank.ts";
 import { dixitDeckWriteSchema } from "@croebet/shared";
@@ -61,6 +63,18 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
       throw error;
     }
   }
+  app.get("/api/v1/shop", async request => readShop(pool, (await current(request.cookies[sessionName]))?.id ?? null));
+  app.post("/api/v1/shop/items/:id/purchase", (request, reply) => run(request, reply, false, (actor, hash) =>
+    purchaseShopItem(pool, actor.id, hash, id(request), shopPurchaseSchema.parse(request.body).price)));
+  app.put("/api/v1/shop/equipped-hat", (request, reply) => run(request, reply, false, (actor, hash) =>
+    equipShopHat(pool, actor.id, hash, shopEquipSchema.parse(request.body).itemId)));
+  app.get("/api/v1/admin/shop", (request, reply) => run(request, reply, true, () => readAdminShop(pool)));
+  app.post("/api/v1/admin/shop", (request, reply) => run(request, reply, true, (actor, hash) =>
+    saveShopItem(pool, actor.id, hash, shopItemWriteSchema.parse(request.body))));
+  app.patch("/api/v1/admin/shop/:id", (request, reply) => run(request, reply, true, (actor, hash) => {
+    const { version, ...input } = shopItemUpdateSchema.parse(request.body);
+    return saveShopItem(pool, actor.id, hash, input, { id: id(request), version });
+  }));
   app.get("/api/v1/admin/codenames/words", (request, reply) => run(request, reply, true, actor =>
     readWordBank(pool, actor.id, wordBankQuerySchema.parse(request.query), true)));
   app.put("/api/v1/admin/codenames/words", (request, reply) => run(request, reply, true, (actor, hash) =>

@@ -4,6 +4,7 @@ export const adminRoutes = {
   games: "/admin/jogos",
   markets: "/admin/apostas",
   achievements: "/admin/conquistas",
+  shop: "/admin/loja",
   coupons: "/admin/cupons",
   users: "/admin/usuarios",
   pages: "/admin/paginas",
