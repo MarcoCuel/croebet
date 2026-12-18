@@ -22,3 +22,26 @@ test("readiness sinaliza banco validado e configuração recusa valores inválid
   assert.throws(() => readConfig({ DATABASE_URL: "postgresql://localhost/db" }));
   assert.throws(() => readConfig({ APP_ENV: "test", DATABASE_URL: "postgresql://localhost/db", API_PORT: "0" }));
 });
+
+test("aviso de deploy é público, sem cache, expira e não expõe conteúdo inválido", async t => {
+  const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const root = await mkdtemp(join(tmpdir(), "croebet-notice-test-"));
+  const file = join(root, "deployment.json");
+  const app = createApp(async () => {}, false, file);
+  t.after(async () => { await app.close(); await rm(root, { recursive: true }); });
+  const get = () => app.inject("/api/v1/health/deployment");
+  assert.deepEqual((await get()).json(), { notice: null });
+  const notice = { phase: "scheduled", expiresAt: Date.now() + 30000 };
+  await writeFile(file, JSON.stringify(notice));
+  const result = await get();
+  assert.deepEqual(result.json(), { notice });
+  assert.match(result.headers["cache-control"], /no-store/);
+  await writeFile(file, JSON.stringify({ ...notice, expiresAt: 1 }));
+  assert.deepEqual((await get()).json(), { notice: null });
+  await writeFile(file, '{"secret":"postgresql://private"}');
+  const invalid = await get();
+  assert.equal(invalid.statusCode, 503);
+  assert.ok(!invalid.body.includes("private"));
+});

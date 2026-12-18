@@ -189,11 +189,11 @@ test("lobby e notificações compartilham o handshake mesmo com CSRF lento",asyn
 });
 async function lobby(page:Page){
   await page.goto("/jogos/flip7");
-  await page.getByRole("button",{name:"Jogar",exact:true}).click();
+  await page.getByRole("button",{name:"Criar sala",exact:true}).click();
   await page.getByRole("dialog").getByLabel("Número de jogadores").selectOption("6");
   await page.getByRole("dialog").getByRole("button",{name:"Criar sala",exact:true}).click();
-  await expect(page).toHaveURL(/partida=[A-F0-9]{12}/);
-  await expect(page.getByRole("button",{name:"Jogar",exact:true})).toBeDisabled();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Iniciar",exact:true})).toBeDisabled();
 }
 async function second(browser:Browser){
   const context=await browser.newContext();
@@ -205,9 +205,9 @@ async function start(page:Page,browser:Browser){
   await peer.page.goto("/jogos/flip7");
   await peer.page.getByRole("button",{name:"Entrar na sala de Marco, vaga 2",exact:true}).click();
   await expect(peer.page).toHaveURL(page.url());
-  await expect(peer.page.getByRole("button",{name:"Aguardando o host",exact:true})).toBeVisible();
-  await expect(page.getByRole("button",{name:"Jogar",exact:true})).toBeEnabled();
-  await page.getByRole("button",{name:"Jogar",exact:true}).click();
+  await expect(peer.page.getByText("Aguardando o host",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Iniciar",exact:true})).toBeEnabled();
+  await page.getByRole("button",{name:"Iniciar",exact:true}).click();
   await expect(page.getByRole("button",{name:"Comprar",exact:true})).toBeVisible();
   return peer;
 }
@@ -476,7 +476,7 @@ test("baralho fica acima da barra inferior e os jogadores ficam no aside, acima 
 });
 test("vários lobbies aceitam a mesma conta e iniciar uma sala preserva a outra e a tela de quem a acompanha",async({page,browser},testInfo)=>{
   await page.goto("/jogos/flip7");
-  await page.getByLabel("Apresentação do jogo").getByRole("button",{name:"Criar sala",exact:true}).click();
+  await page.getByRole("button",{name:"Criar sala",exact:true}).click();
   await page.getByRole("dialog").getByRole("button",{name:"Criar sala",exact:true}).click();
   await expect(page).toHaveURL(/partida=[A-F0-9]{12}/);
   const firstCode=new URL(page.url()).searchParams.get("partida")!;
@@ -999,6 +999,37 @@ test("resposta perdida permite repetir o mesmo comando sem comprar duas vezes",a
     await expect(page.locator('[data-player-hand="0"] [data-hand-card]')).toHaveCount(2);
     const room=[...fixture.states.values()][0].room;if(room.status==="lobby")throw Error("Partida não iniciada");
     expect(room.state.players[0].cards).toHaveLength(2);
+  }finally{await peer.context.close();}
+});
+test("aviso de manutenção permite jogar e preserva a mesa durante a troca",async({page,browser})=>{
+  const peer=await start(page,browser);
+  try{
+    const url=page.url();
+    const current=await (await page.request.get('/api/deployment')).json();
+    let phase: "scheduled" | "switching" | null="scheduled",offline=false;
+    await page.route("**/api/deployment",route=>route.fulfill({status:offline?503:200,json:offline?{error:"Atualização em andamento."}:{release:current.release,notice:phase?{phase,expiresAt:Date.now()+60000}:null}}));
+    const check=()=>page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+    await check();
+    await expect(page.getByRole("status").filter({hasText:"Vamos atualizar em instantes"})).toBeVisible();
+    await expect(page.getByRole("button",{name:"Comprar",exact:true})).toBeEnabled();
+    await page.getByRole("button",{name:"Comprar",exact:true}).click();
+    await expect(page.locator('[data-player-hand="0"] [data-hand-card]')).toHaveCount(2);
+    const saved=structuredClone([...fixture.states.values()][0].room),commands=fixture.commands.length;
+    await page.route("**/api/v1/auth/csrf",route=>offline?route.fulfill({status:503,json:{error:"Atualizando"}}):route.fallback());
+    const watches=fixture.watches.length;
+    offline=true;
+    fixture.disconnectUser(matchUsers[0].id);
+    const failed=page.waitForResponse(r=>r.url().endsWith('/api/deployment') && r.status()===503);
+    await check();await failed;
+    await expect(page).toHaveURL(url);
+    await expect(page.getByRole("status").filter({hasText:"Atualização em andamento"})).toBeVisible();
+    const reconnected=page.waitForEvent("websocket").then(socket=>socket.waitForEvent("framereceived",{predicate:event=>String(event.payload).includes('"invitations"')}));
+    offline=false;phase=null;await check();await reconnected;
+    await expect.poll(()=>fixture.watches.length).toBeGreaterThan(watches);
+    await expect(page.getByRole("region",{name:"Mesa de Flip7",exact:true})).toBeVisible();
+    await expect(page.getByText("Atualização em andamento. Aguarde nesta página",{exact:false})).toHaveCount(0);
+    expect([...fixture.states.values()][0].room).toEqual(saved);
+    expect(fixture.commands).toHaveLength(commands);
   }finally{await peer.context.close();}
 });
 test("atualização disponível recarrega a mesma mesa sem abandonar, repetir jogadas ou perder cartas",async({page,browser})=>{

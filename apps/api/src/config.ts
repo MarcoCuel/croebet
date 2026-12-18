@@ -24,6 +24,7 @@ const configSchema = z.object({
   VAPID_PRIVATE_KEY: z.string().regex(/^[A-Za-z0-9_-]{20,100}$/).optional(),
   VAPID_SUBJECT: z.string().max(300).optional(),
   TRUST_CLOUDFLARE_PROXY: z.enum(["true", "false"]).default("false").transform(value => value === "true"),
+  DEPLOYMENT_STATUS_FILE: z.string().refine(isAbsolute).optional(),
   API_HOST: z.string().default("127.0.0.1"),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { deploymentNoticeSchema, type DeploymentNotice } from "@croebet/shared";
 import { useEffect, useState } from "react";
 import { Dices } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,10 +11,12 @@ async function release(signal = AbortSignal.timeout(5000)) {
   const response = await fetch("/api/deployment", { cache: "no-store", signal });
   if (!response.ok) throw Error("Update unavailable");
   const data: unknown = await response.json();
-  return data && typeof data === "object" && "release" in data && typeof data.release === "string" ? data.release : null;
+  const notice = deploymentNoticeSchema.safeParse(data && typeof data === "object" && "notice" in data ? data.notice : null);
+  return { notice: notice.success && notice.data.expiresAt > Date.now() ? notice.data : null, release: data && typeof data === "object" && "release" in data && typeof data.release === "string" ? data.release : null };
 }
 
 export function DeploymentUpdate() {
+  const [notice, setNotice] = useState<DeploymentNotice | null>(null);
   const [available, setAvailable] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -27,7 +30,7 @@ export function DeploymentUpdate() {
     setRefreshing(true);
     setMessage(null);
     try {
-      if (!await release()) throw Error("Update unavailable");
+      if (!(await release()).release) throw Error("Update unavailable");
       if (hasPendingMatchRequest()) {
         setMessage("Aguarde a confirmação da jogada antes de atualizar.");
       } else {
@@ -49,11 +52,17 @@ export function DeploymentUpdate() {
       checking = true;
       try {
         const next = await release(AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]));
-        if (active && next && next !== initial) setAvailable(true);
-      } catch { /* Keep the confirmed page during an outage; the next check retries. */ }
+        if (active) {
+          setNotice(next.notice);
+          if (next.release && next.release !== initial) setAvailable(true);
+        }
+      } catch {
+        // An origin outage after the announcement means the swap may have begun.
+        if (active && !controller.signal.aborted) setNotice(current => current ? { ...current, phase: "switching" } : null);
+      }
       finally { checking = false; }
     }
-    const timer = setInterval(() => { void check(); }, 15000);
+    const timer = setInterval(() => { void check(); }, 5000);
     const visible = () => { if (!document.hidden) void check(); };
     window.addEventListener("online", visible);
     document.addEventListener("visibilitychange", visible);
@@ -65,6 +74,12 @@ export function DeploymentUpdate() {
     };
   }, []);
   return (
+    <>
+    {!available && notice && <div role="status" className="pointer-events-none fixed inset-x-4 top-20 z-50 mx-auto max-w-lg rounded-xl border border-brand/30 bg-surface p-4 text-sm shadow-lg">
+      {notice.phase === "scheduled"
+        ? "Vamos atualizar em instantes. Você pode continuar jogando; haverá uma breve pausa para retomar a mesa."
+        : "Atualização em andamento. Aguarde nesta página: vamos reconectar sua mesa quando terminar."}
+    </div>}
     <Dialog open={available}>
       <DialogContent
         showCloseButton={false}
@@ -82,5 +97,6 @@ export function DeploymentUpdate() {
         </Button>
       </DialogContent>
     </Dialog>
+    </>
   );
 }

@@ -100,3 +100,16 @@ test('retenção preserva a release ativa e duas publicadas com as mesmas migrat
   assert.deepEqual(releaseRetention(root, incompatible), {keep:[incompatible], remove:[]});
   assert.throws(() => releaseRetention(root, incomplete), /release ativa inválidos/);
 });
+
+test('snapshot de backup permanece aberto até dump e manifesto terminarem e desfaz falhas', async () => {
+  const { withBackupSnapshot } = await import('../production.mjs');
+  const queries=[];
+  const c={query:async sql=>{queries.push(sql);return {rows:[{snapshot:'00000001-1'}]};}};
+  await withBackupSnapshot(c,async snapshot=>{
+    assert.equal(snapshot,'00000001-1');
+    assert.equal(queries.at(-1),'select pg_export_snapshot() as snapshot');
+  });
+  assert.deepEqual(queries,['begin isolation level repeatable read read only','select pg_export_snapshot() as snapshot','commit']);
+  await assert.rejects(withBackupSnapshot(c,async()=>{throw Error('dump falhou');}),/dump falhou/);
+  assert.equal(queries.at(-1),'rollback');
+});

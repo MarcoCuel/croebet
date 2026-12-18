@@ -16,7 +16,7 @@ pool.on("error", () => console.error("Falha na conexão ociosa com PostgreSQL.")
 const app = createApp(async () => {
   const result = await pool.query("select environment from application_environment where id = 1");
   if (result.rows[0]?.environment !== config.APP_ENV) throw new Error("Ambiente do banco incompatível.");
-}, true);
+}, true, config.DEPLOYMENT_STATUS_FILE);
 const avatarStorage = createAvatarStorage(config);
 const mediaStorage = createImageStorage(config, "media");
 await app.register(authRoutes, { pool, config, avatarStorage, mediaStorage });

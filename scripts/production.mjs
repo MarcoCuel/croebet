@@ -164,20 +164,32 @@ async function stopRuntime() {
   for(let attempt=0;attempt<60;attempt++){if(!await running(shared))return;await delay(500);}
   throw new Error('O supervisor não encerrou. Banco e imagens não serão alterados.');
 }
-async function backup() {
+// The dump and manifest share one MVCC snapshot while players keep writing.
+export async function withBackupSnapshot(connection, save) {
+  await connection.query('begin isolation level repeatable read read only');
+  try {
+    const snapshot = (await connection.query('select pg_export_snapshot() as snapshot')).rows[0].snapshot;
+    const result = await save(snapshot, new Date().toISOString());
+    await connection.query('commit');
+    return result;
+  } catch (error) { await connection.query('rollback'); throw error; }
+}
+async function backup(online=false) {
   const dir=join(home,'backups',stamp()); mkdirSync(dir,{recursive:true,mode:0o700});
-  const fd=openSync(join(dir,'database.dump'),'wx',0o600);
-  try {await docker(['exec','-T','postgres','pg_dump','-U','croebet_migrator','-d','croebet_production','--format=custom','--no-owner','--no-acl'],{output:fd});}
-  finally{closeSync(fd);}
-  const check=openSync(join(dir,'database.dump'),'r');
-  try{await docker(['exec','-T','postgres','pg_restore','--list'],{input:check,capture:true});}finally{closeSync(check);}
-  cpSync(join(shared,'images'),join(dir,'images'),{recursive:true});
-  for(const file of ['api.env','migration.env','postgres.env','web.env','installation.json'])cpSync(join(shared,file),join(dir,file));
-  if(existsSync(join(shared,'tunnel-token')))cpSync(join(shared,'tunnel-token'),join(dir,'tunnel-token'));
   const c=await client(urls().migration.DATABASE_MIGRATION_URL);
-  try{
-    await verifyImages(c,join(dir,'images'));
-    jsonWrite(join(dir,'manifest.json'),{createdAt:new Date().toISOString(),release:activeRelease(),facts:await facts(c),activeMatchDigest:await activeMatchDigest(c),databaseSHA256:createHash('sha256').update(readFileSync(join(dir,'database.dump'))).digest('hex')});
+  try {
+    await withBackupSnapshot(c, async (snapshot, snapshotAt) => {
+      const fd=openSync(join(dir,'database.dump'),'wx',0o600);
+      try {await docker(['exec','-T','postgres','pg_dump','-U','croebet_migrator','-d','croebet_production','--snapshot='+snapshot,'--format=custom','--no-owner','--no-acl'],{output:fd});}
+      finally{closeSync(fd);}
+      const check=openSync(join(dir,'database.dump'),'r');
+      try{await docker(['exec','-T','postgres','pg_restore','--list'],{input:check,capture:true});}finally{closeSync(check);}
+      cpSync(join(shared,'images'),join(dir,'images'),{recursive:true});
+      for(const file of ['api.env','migration.env','postgres.env','web.env','installation.json'])cpSync(join(shared,file),join(dir,file));
+      if(existsSync(join(shared,'tunnel-token')))cpSync(join(shared,'tunnel-token'),join(dir,'tunnel-token'));
+      await verifyImages(c,join(dir,'images'));
+      jsonWrite(join(dir,'manifest.json'),{createdAt:new Date().toISOString(),snapshotAt,release:activeRelease(),online,facts:await facts(c),activeMatchDigest:await activeMatchDigest(c),databaseSHA256:createHash('sha256').update(readFileSync(join(dir,'database.dump'))).digest('hex')});
+    });
   }finally{await c.end();}
   console.log(`Backup completo: ${dir}`);return dir;
 }
@@ -281,7 +293,12 @@ function activate(release) {
 }
 async function publish() {
   const release=await snapshot();
-  let c, stopped=false, migrating=false;
+  let c, stopped=false, migrating=false, swapping=false, swapStarted;
+  const notice=join(shared,'deployment.json');
+  const phase = value => {
+    jsonWrite(notice+'.next',{phase:value,expiresAt:Date.now()+300000});
+    renameSync(notice+'.next',notice);
+  };
   try {
     const migrations=await import(pathToFileURL(join(release,'apps/api/dist/db/migrations.js')));
     const {readConfig}=await import(pathToFileURL(join(release,'apps/api/dist/config.js')));
@@ -289,16 +306,26 @@ async function publish() {
     readConfig({...runtime,...migration});
     c=await client(migration.DATABASE_MIGRATION_URL,release);
     await identity(c,'production');await validateRelease(c,release);
-    // Drain the old API before taking the lifecycle lock: an accepted start or
-    // abandonment may itself need that lock to finish its transaction.
-    await stopRuntime();stopped=true;
+    await migrations.lockMigrations(c);
+    console.log('Preparando backup e ensaio com o site online...');
+    const saved=await backup(true);await rehearsal(release,saved,migrations);
+    phase('scheduled');
+    console.log('Jogadores avisados. A troca começa em 20 segundos.');
+    await delay(20000);
+    swapStarted=Date.now();
+    phase('switching');
+    // Drain before lifecycle lock: accepted commands may need it to finish.
+    const supervisor=await running(shared);
+    swapping=supervisor?.deploymentSwap===true;
+    stopped=true;
+    if(swapping) await control(shared,{command:'pause'});
+    else await stopRuntime();
     await lockDeploymentDatabase(c,migrations);
     await validateRelease(c,release);
-    const saved=await backup();await rehearsal(release,saved,migrations);
+    const before={facts:await facts(c),activeMatchDigest:await activeMatchDigest(c)};
     migrating=true;
     await applyDeploymentMigrations(c,migrations,'de produção');
     await grants(c);
-    const before=JSON.parse(readFileSync(join(saved,'manifest.json'),'utf8'));
     if(JSON.stringify(await facts(c))!==JSON.stringify(before.facts) || await activeMatchDigest(c)!==before.activeMatchDigest)throw new Error('Conferência de preservação falhou. Backup preservado; produção permanece parada.');
     await validateRelease(c,release);
     activate(release);
@@ -308,11 +335,19 @@ async function publish() {
     if(!migrating){
       discardUnpublishedRelease(release);
       const previous=activeRelease();
-      if(stopped && previous)await background(shared,'production',previous);
+      if(stopped && previous) {
+        if(swapping) {
+          const state=await running(shared);
+          if(state?.paused) await control(shared,{command:'resume',release:previous});
+        }
+        else await background(shared,'production',previous);
+      }
     }
     throw error;
-  }finally{await c?.end();}
-  await background(shared,'production',release);
+  }finally{await c?.end();if(existsSync(notice))unlinkSync(notice);}
+  if(swapping) await control(shared,{command:'resume',release});
+  else await background(shared,'production',release);
+  console.log(`Troca concluída em ${((Date.now()-swapStarted)/1000).toFixed(1)}s; backup e ensaio ocorreram antes da pausa.`);
   try {
     privateWrite(join(release,'.release-ready'),new Date().toISOString()+'\n');
     await pruneReleases();
@@ -405,7 +440,7 @@ async function main() {
       if(installation().state!=='initialized')throw new Error('Instalação incompleta; preserve backups e volume e consulte installation.json antes de recuperar.');
       urls();
       if(command==='deploy')await publish();
-      else if(command==='start'){await docker(['up','-d','--wait','postgres']);const release=activeRelease();if(!release)throw new Error('Sem build publicado; execute prod:deploy.');await background(shared,'production',release);}
+      else if(command==='start'){await docker(['up','-d','--wait','postgres']);const release=activeRelease();if(!release)throw new Error('Sem build publicado; execute prod:deploy.');const state=await running(shared);if(state?.paused)await control(shared,{command:'resume',release});else await background(shared,'production',release);}
       else if(command==='stop')await stopOrBackup(false);
       else if(command==='backup')await stopOrBackup(true);
       else if(command==='prune')await pruneReleases();

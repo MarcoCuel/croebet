@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createServer, createConnection } from 'node:net';
-import { existsSync, readFileSync, mkdirSync, chmodSync, openSync, unlinkSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, chmodSync, openSync, unlinkSync, readdirSync, realpathSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
@@ -14,10 +14,10 @@ export function control(home, message) {
   return new Promise((done, reject) => {
     const socket = createConnection(join(home, 'run', 'control.sock'));
     let data = '';
-    socket.setTimeout(5000, () => socket.destroy(new Error('Supervisor sem resposta.')));
+    socket.setTimeout(['pause','resume'].includes(message.command) ? 120000 : 5000, () => socket.destroy(new Error('Supervisor sem resposta.')));
     socket.on('connect', () => socket.end(JSON.stringify(message) + '\n'));
     socket.on('data', chunk => { data += chunk; });
-    socket.on('end', () => { try { done(JSON.parse(data)); } catch { reject(new Error('Resposta inválida do supervisor.')); } });
+    socket.on('end', () => { try { const result=JSON.parse(data); if(result.error) reject(new Error(result.error)); else done(result); } catch { reject(new Error('Resposta inválida do supervisor.')); } });
     socket.on('error', reject);
   });
 }
@@ -57,9 +57,9 @@ export async function background(home, mode, release) {
   }
   throw new Error(`Inicialização não ficou pronta. Consulte os logs em ${home}/logs.`);
 }
-async function supervise(mode, home, release, foreground) {
+export async function supervise(mode, home, release, foreground, ports) {
   const production = mode === 'production';
-  const webPort = production ? 6767 : 3000, apiPort = production ? 6768 : 3001;
+  const webPort = ports?.web ?? (production ? 6767 : 3000), apiPort = ports?.api ?? (production ? 6768 : 3001);
   if (await running(home)) throw new Error('O ambiente já está iniciado.');
   await freePort(webPort); await freePort(apiPort);
   for (const dir of ['run','logs']) mkdirSync(join(home, dir), { recursive: true, mode: 0o700 });
@@ -69,22 +69,78 @@ async function supervise(mode, home, release, foreground) {
   const web = production ? envFile(join(home, 'web.env')) : envFile(join(release, 'apps/web/.env.local'));
   if (api.APP_ENV !== (production ? 'production' : 'development')) throw new Error('Ambiente da API incompatível.');
   const children = new Set();
-  let stopping = false, ready = false, tunnelRunning = false;
-  const logs = [];
+  let stopping = false, ready = false, tunnelRunning = false, paused = false, changing = false;
+  const applications = new Set();
+  const logs = new Set();
   const server = createServer({ allowHalfOpen: true }, socket => {
     let data = '';
     socket.on('data', chunk => { data += chunk; if (data.length > 1024) socket.destroy(); });
     socket.on('end', () => {
       try {
         const request = JSON.parse(data);
-        if (request.command === 'status') socket.end(JSON.stringify({ ready, mode, release, webPort, apiPort, tunnel: tunnelRunning }));
+        if (request.command === 'status') socket.end(JSON.stringify({ ready, mode, release, webPort, apiPort, tunnel: tunnelRunning, deploymentSwap: production, paused }));
         else if (request.command === 'stop') { socket.end('{"stopping":true}'); void stop(); }
+        else if (production && ['pause','resume'].includes(request.command)) {
+          if (changing || stopping) { socket.end('{"error":"Troca já em andamento."}'); return; }
+          changing=true;
+          void (async () => {
+            try {
+              if (request.command==='pause') await pauseApplications();
+              else {
+                if (!paused || applications.size) throw Error('Aplicações ainda não foram drenadas.');
+                const candidate=realpathSync(request.release);
+                if (!candidate.startsWith(join(resolve(home,'../releases'), '/'))) throw Error('Release inválida.');
+                release=candidate;
+                await startProductionApplications();
+                paused=false;
+              }
+              socket.end('{"ok":true}');
+            } catch (error) {
+              if(request.command==='resume' && paused) {
+                try { await pauseApplications(); }
+                catch(drainError) { socket.end(JSON.stringify({error:drainError.message})); return; }
+              }
+              socket.end(JSON.stringify({error:error.message}));
+            }
+            finally { changing=false; }
+          })();
+        }
         else socket.end('{"error":"Comando inválido"}');
       } catch { socket.destroy(); }
     });
   });
   await new Promise((done, reject) => { server.once('error', reject); server.listen(socketPath, done); });
   chmodSync(socketPath, 0o600);
+  async function pauseApplications() {
+    ready=false; paused=true;
+    // Never kill an accepted transaction to meet a deployment deadline.
+    const exits=[...applications].map(child => new Promise(done => {
+      child.once('exit',done);
+      try { process.kill(-child.pid,'SIGTERM'); } catch(error) { if(error.code!=='ESRCH') throw error; }
+    }));
+    let timer;
+    try {
+      await Promise.race([Promise.all(exits),new Promise((_,reject)=>{
+        timer=setTimeout(()=>reject(Error('Drenagem excedeu 90 segundos; migrations não foram iniciadas.')),90000);
+      })]);
+    } finally { clearTimeout(timer); }
+  }
+  async function waitReady() {
+    for (let attempt=0;attempt<180 && !stopping;attempt++) {
+      if (paused && applications.size!==2) throw Error('Uma aplicação encerrou durante a inicialização.');
+      if(await health(apiPort) && await health(webPort)) {ready=true;return;}
+      await delay(500);
+    }
+    throw Error('Aplicações não ficaram prontas. Consulte os logs.');
+  }
+  async function startProductionApplications() {
+    const api=envFile(join(home,'api.env')),web=envFile(join(home,'web.env'));
+    if(api.APP_ENV!=='production') throw Error('Ambiente da API incompatível.');
+    const releaseId=JSON.parse(readFileSync(join(release,'release.json'),'utf8')).id;
+    start('api',process.execPath,['dist/main.js'],join(release,'apps/api'),{...api,NODE_ENV:'production',API_HOST:'127.0.0.1',API_PORT:String(apiPort),DEPLOYMENT_STATUS_FILE:join(home,'deployment.json')});
+    start('web',process.execPath,['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port',String(webPort)],join(release,'apps/web'),{...web,NODE_ENV:'production',NEXT_PUBLIC_RELEASE_ID:releaseId});
+    await waitReady();
+  }
   async function stop(failed = false) {
     if (stopping) return;
     stopping = true; ready = false;
@@ -100,20 +156,21 @@ async function supervise(mode, home, release, foreground) {
   }
   function start(name, command, args, cwd, env) {
     const log = createLogSink(join(home, 'logs', `${name}.log`));
-    logs.push(log); log.write(`\n[${new Date().toISOString()}] ${release}\n`);
+    logs.add(log); log.write(`\n[${new Date().toISOString()}] ${release}\n`);
     const child = spawn(command, args, { cwd, env: { ...baseEnv(), ...env }, detached: true, stdio: ['ignore','pipe','pipe'] });
     children.add(child);
+    if(name!=='tunnel') applications.add(child);
     if (name === 'tunnel') child.once('spawn', () => { tunnelRunning = true; });
     for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { log.write(data); if (foreground) process.stdout.write(data); });
-    child.once('error', error => { children.delete(child); console.error(`Falha ao iniciar ${name}: ${error.message}`); void stop(true); });
-    child.once('exit', code => { if (name === 'tunnel') tunnelRunning = false; children.delete(child); if (!stopping) { console.error(`${name} encerrou (${code}).`); void stop(true); } });
+    child.once('error', error => { children.delete(child); applications.delete(child); console.error(`Falha ao iniciar ${name}: ${error.message}`); void stop(true); });
+    child.once('close', () => { log.end(); logs.delete(log); });
+    child.once('exit', code => { if (name === 'tunnel') tunnelRunning = false; children.delete(child); applications.delete(child); if (!stopping && (!paused || name==='tunnel')) { console.error(`${name} encerrou (${code}).`); void stop(true); } });
   }
   process.once('SIGINT', () => { void stop(); });
   process.once('SIGTERM', () => { void stop(); });
   if (production) {
-    const releaseId = JSON.parse(readFileSync(join(release, 'release.json'), 'utf8')).id;
-    start('api', process.execPath, ['dist/main.js'], join(release, 'apps/api'), { ...api, NODE_ENV:'production', API_HOST:'127.0.0.1', API_PORT:String(apiPort) });
-    start('web', process.execPath, ['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port',String(webPort)], join(release,'apps/web'), { ...web, NODE_ENV:'production', NEXT_PUBLIC_RELEASE_ID:releaseId });
+    try { await startProductionApplications(); }
+    catch(error) { await stop(true); throw error; }
   } else {
     // Não propagar URLs, segredos ou túneis de produção para o desenvolvimento.
     start('api', 'pnpm', ['--filter','@croebet/api','dev'], release, { ...api, NODE_ENV:'development', API_PORT:'3001', API_HOST:'127.0.0.1', WEB_ORIGIN:'http://localhost:3000' });

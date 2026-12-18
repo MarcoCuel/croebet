@@ -12,7 +12,7 @@ let connectController: AbortController | undefined;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let retryDelay = 300;
 let retryAttempts = 0;
-const MAX_RETRY_ATTEMPTS = 20;
+const RETRY_NOTICE_ATTEMPTS = 20;
 const failureListeners = new Set<(failure: RealtimeFailure) => void>();
 const retained = (connection: Socket) => socket === connection && users > 0;
 
@@ -35,10 +35,8 @@ function stop(connection: Socket) {
 
 function retry(connection: Socket) {
   if (!retained(connection) || retryTimer) return;
-  if (retryAttempts >= MAX_RETRY_ATTEMPTS) {
-    stop(connection);
-    fail({ code: "UNAVAILABLE", message: "Não foi possível conectar em tempo real. Recarregue a página para tentar novamente." });
-    return;
+  if (retryAttempts === RETRY_NOTICE_ATTEMPTS) {
+    fail({ code: "UNAVAILABLE", message: "Não foi possível conectar em tempo real. Continuaremos tentando reconectar sua mesa." });
   }
   retryAttempts++;
   retryTimer = setTimeout(() => {
