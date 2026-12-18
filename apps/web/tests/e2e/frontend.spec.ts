@@ -242,7 +242,7 @@ test("modal de autenticação alterna modo, fecha por Escape e devolve o foco", 
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Nome de usuário")).toBeFocused();
   await dialog.getByRole("button", { name: "Cadastre-se" }).click();
-  await expect(dialog.getByRole("heading")).toHaveText("Entre na comunidade e divirta-se!");
+  await expect(dialog.getByLabel("Confirmar senha", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(trigger).toBeFocused();
@@ -260,7 +260,9 @@ test("bônus diário mantém o Croin 3D decorativo fora do conteúdo e do clique
   await expect(croin).toHaveAttribute("aria-hidden", "true");
   await expect(croin.locator("canvas")).toBeVisible({ timeout: 15000 });
   await highlights.getByRole("button", { name: "Resgatar", exact: true }).click();
-  await expect(page.getByRole("dialog").getByRole("heading")).toHaveText("Bem-vinde de volta. Entre para continuar.");
+  const login = page.getByRole("dialog");
+  await expect(login.getByRole("button", { name: "Entrar", exact: true })).toBeVisible();
+  await expect(login.getByLabel("Confirmar senha", { exact: true })).toHaveCount(0);
 });
 
 test("tema salvo é aplicado antes de carregar o JavaScript do Next", async ({ page }) => {

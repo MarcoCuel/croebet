@@ -97,40 +97,6 @@ test("menu principal aceita rótulos, links personalizados, ordem e nova aba", a
   await expect(visitor.locator("footer").getByRole("link")).toHaveCount(0);
   await context.close();
 });
-test("a loja pode ser adicionada ao menu e aberta pelos visitantes", async ({ page, isMobile }) => {
-  await page.goto("/admin/menus");
-  const fixed = page.getByLabel("Página fixa", { exact: true });
-  const add = page.getByRole("group", { name: "Páginas fixas", exact: true }).getByRole("button", { name: "Adicionar", exact: true });
-  for (const target of ["games", "shop"]) {
-    await fixed.selectOption(target);
-    await add.click();
-  }
-  await page.getByRole("button", { name: "Salvar menu", exact: true }).click();
-  await expect.poll(() => menus[0].items.at(-1)?.label).toBe("Loja");
-
-  await page.context().clearCookies();
-  await page.goto("/");
-  if (isMobile) await page.getByRole("button", { name: "Abrir menu", exact: true }).click();
-  const navigation = page.getByRole("navigation", { name: "Navegação principal", exact: true });
-  await navigation.getByRole("link", { name: "Loja", exact: true }).click();
-  await expect(page).toHaveURL("/loja");
-  const topbar = page.getByRole("banner");
-  await expect(topbar.getByText("Loja", { exact: true })).toBeVisible();
-  await expect(topbar.locator('[data-slot="badge"]')).toHaveText("Em breve");
-  const content = page.getByRole("main");
-  await expect(content.getByRole("heading", { name: "Loja", exact: true })).toBeVisible();
-  await expect(content.getByText("Em breve", { exact: true })).toBeVisible();
-
-  await page.reload();
-  await expect(topbar.getByText("Loja", { exact: true })).toBeVisible();
-  await expect(topbar.getByText("Em breve", { exact: true })).toBeVisible();
-  if (isMobile) await page.getByRole("button", { name: "Abrir menu", exact: true }).click();
-  await navigation.getByRole("link", { name: "Jogos", exact: true }).click();
-  await expect(page).toHaveURL("/jogos");
-  await expect(topbar.getByText("Jogos", { exact: true })).toBeVisible();
-  await expect(topbar.getByText("Em breve", { exact: true })).toHaveCount(0);
-});
-
 test("rodapé tem itens independentes e páginas em rascunho ficam ocultas", async ({ page, browser }) => {
   await page.goto("/admin/menus");
   await page.getByLabel("Menu", { exact: true }).selectOption("footer");

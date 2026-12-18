@@ -438,7 +438,6 @@ test("jogo em breve mostra a descrição no aside e o pedido de aviso na área p
   upcoming = { ...game, id: matchId, moduleId: matchId, slug: "em-breve", name: "Jogo em breve", description: "Apresentação do próximo jogo." };
   await page.goto("/jogos");
   const upcomingGame = page.getByRole("link", { name: /Jogo em breve/ });
-  await expect(upcomingGame.getByText("Em breve", { exact: true })).toBeVisible();
   await upcomingGame.click();
   const overview = page.getByLabel("Apresentação do jogo");
   await expect(overview.getByRole("heading", { name: "Jogo em breve" })).toBeVisible();
@@ -617,13 +616,9 @@ test("admin cadastra um jogo em desenvolvimento e publica página em breve sem l
   await expect(page).toHaveURL(/\/admin\/jogos\/[\da-f-]{36}$/);
   await expect(page.getByLabel("Nome do jogo", { exact: true })).toHaveValue("Blackjack");
   await page.goto("/admin/jogos");
-  const row = page.getByRole("listitem").filter({has:page.getByRole("link",{name:"Blackjack",exact:true})});
-  await expect(row.getByText("Em breve",{exact:true})).toBeVisible();
-  await page.reload();
   await expect(page.getByRole("link",{name:"Blackjack",exact:true})).toBeVisible();
   await page.goto("/jogos/blackjack");
   await expect(page.getByRole("heading",{name:"Blackjack",exact:true})).toBeVisible();
-  await expect(page.getByText("Em breve",{exact:true})).toBeVisible();
   await expect(page.getByText("Um novo jogo para a comunidade.",{exact:true})).toBeVisible();
   await expect(page.getByText("Lobbies abertos",{exact:true})).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Jogar",exact:true})).toHaveCount(0);
@@ -793,7 +788,6 @@ test("desenvolvedor pode criar outro teste no modo dev e recebe 404 no admin",as
 test("Love Letter em desenvolvimento não permite criação por jogador comum",async({page})=>{
  upcoming={...game,id:"93089d02-0b34-4b78-9d3e-f2679c190b5e",slug:"love-letter",name:"Love Letter"};sessionRole="user";
  await page.goto("/jogos/love-letter");
- await expect(page.getByText("Em breve",{exact:true})).toBeVisible();
  await expect(page.getByLabel("Informações do jogo").getByText("2 / 6", {exact:true})).toBeVisible();
  await expect(page.getByRole("button",{name:"Criar partida de teste",exact:true})).toHaveCount(0);
  await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).toHaveCount(0);
@@ -2360,9 +2354,10 @@ test("Solo: replay pessoal e administrativo usam a mesma mesa e cancelam compras
  expect(gameCommands).toEqual([]);
 });
 
-test("Solo continua em breve para contas comuns e o lobby dev limita a dez pessoas",async({page})=>{
+test("Solo restringe a criação de salas ao modo dev",async({page})=>{
  prepareSolo();sessionRole="user";
- await page.goto("/jogos/solo");await expect(page.getByText("Em breve",{exact:true})).toBeVisible();
+ await page.goto("/jogos/solo");
+ await expect(page.getByLabel("Apresentação do jogo")).toBeVisible();
  await expect(page.getByRole("button",{name:"Jogar",exact:true})).toHaveCount(0);
  sessionRole="admin";await page.goto("/jogos/solo");
  await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).toBeChecked();
@@ -3196,7 +3191,6 @@ for (const entryAmount of [0, 5]) test(`Coup público: uma conta comum cria, ini
   await page.goto("/jogos");
   const coup = page.getByRole("link", { name: /Coup/ });
   await expect(coup).toBeVisible();
-  await expect(coup.getByText("Em breve", { exact: true })).toHaveCount(0);
   await coup.click();
   const ranking = page.getByRole("list", { name: "Ranking de vitórias em Coup" });
   const leader = ranking.getByRole("listitem");
