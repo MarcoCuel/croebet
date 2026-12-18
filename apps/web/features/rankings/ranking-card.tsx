@@ -81,7 +81,7 @@ export function RankingCard({ data: initialData, category, retry, period, monthH
               <ProfileLink profile={{ ...item, name: item.displayName }} aria-label={`Posição ${item.position} ${item.displayName}`} aria-describedby={`ranking-value-${category}-${item.userId}`} className="flex min-w-0 flex-col items-center gap-4">
                 <span className="relative shrink-0">
                   <UserAvatar username={item.username} className={cn("inset-shadow-primary-button",index === 0 ? "size-14" : "size-12")} aria-hidden="true"><AccountAvatarImage name={item.username} src={item.avatarUrl} /><AvatarFallback className="bg-contrast/6 text-sm">{item.displayName.slice(0,2).toUpperCase()}</AvatarFallback></UserAvatar>
-                  {index === 0 && <Image src="/host.svg" width={25} height={24} className="absolute -top-3 -left-1 h-6 w-auto" alt="" aria-hidden="true" />}
+                  {index === 0 && <Image src="/host.svg" width={25} height={24} className="absolute -top-4 -left-4 h-10 w-auto" alt="" aria-hidden="true" />}
                 </span>
                 <div className="w-full min-w-0 text-sm leading-none">
                   <span data-profile-name className="mx-auto block w-fit max-w-full truncate font-medium" title={item.displayName}>{item.displayName}{item.userId===data.own?.userId && <span className="ml-1 text-xs text-brand">Você</span>}</span>
