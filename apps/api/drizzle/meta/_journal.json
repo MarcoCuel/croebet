@@ -505,6 +505,13 @@
       "when": 1797572163670,
       "tag": "0071_shop",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797576862584,
+      "tag": "0072_shop_item_archive",
+      "breakpoints": true
     }
   ]
 }

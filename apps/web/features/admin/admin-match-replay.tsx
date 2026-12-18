@@ -102,7 +102,7 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
         <Button asChild variant="secondary" size="sm"><Link href={`/admin/jogos/${match.gameId}`}><ChevronLeft className="size-4" aria-hidden="true" />Voltar ao jogo</Link></Button>
       </div>
     </div>
-    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
+    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="grid min-w-0 gap-4">
         {(!loveState || loading || error) && <Card className="grid gap-4">
           <h2 className="font-semibold">Reprodução</h2>

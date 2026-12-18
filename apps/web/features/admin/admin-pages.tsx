@@ -186,7 +186,7 @@ export function AdminPageEditor({ page, authors, currentAuthor }: { page: SitePa
     setDialog(null);
   }
 
-  return <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
+  return <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
     <form id="page-editor" onSubmit={save} className="min-w-0">
       <Card className="grid min-w-0 gap-4" inert={!!pending}>
         <Field>Título<Input name="title" value={title} onChange={event => setTitle(event.target.value)} onBlur={event => setAutoSlug(normalizeSlug(event.currentTarget.value))} required maxLength={100} /></Field>

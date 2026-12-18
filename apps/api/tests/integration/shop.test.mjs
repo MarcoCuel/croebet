@@ -44,7 +44,7 @@ test("PostgreSQL e Socket.IO: compra de chapéu e atualização do host em sala 
     } finally {
       client.release();
     }
-    return { id, hash, csrf, headers: { origin: config.WEB_ORIGIN, cookie: `croebet-session=${token}; croebet-csrf=${nonce}`, "x-csrf-token": csrf } };
+    return { id, name, hash, csrf, headers: { origin: config.WEB_ORIGIN, cookie: `croebet-session=${token}; croebet-csrf=${nonce}`, "x-csrf-token": csrf } };
   }
 
   const admin = await actor("admin");
@@ -78,10 +78,44 @@ test("PostgreSQL e Socket.IO: compra de chapéu e atualização do host em sala 
     { amount: -8, description: "Compra na loja", reference: "Coroa rosa" },
   ]);
 
-  const withdrawn = await request("PATCH", `/admin/shop/${item.id}`, admin, { ...itemInput, active: false, version: item.version });
+  const detailPath = `/admin/shop/${item.id}`;
+  assert.equal((await request("GET", detailPath, host)).statusCode, 404);
+  assert.equal((await request("GET", `/admin/shop/${randomUUID()}`, admin)).statusCode, 404);
+  const withdrawn = await request("PATCH", detailPath, admin, {
+    ...itemInput, name: "Coroa renomeada", price: 12, active: false, version: item.version,
+  });
   assert.equal(withdrawn.statusCode, 200, withdrawn.body);
+  const detail = await request("GET", `${detailPath}?q=${host.name}`, admin);
+  assert.equal(detail.statusCode, 200, detail.body);
+  const { item: edited, purchases, audit } = detail.json();
+  assert.equal(edited.name, "Coroa renomeada");
+  assert.equal(edited.price, 12);
+  assert.equal(purchases.total, 1);
+  assert.equal(purchases.items.length, 1);
+  assert.equal(purchases.items[0].userId, host.id);
+  assert.equal(purchases.items[0].itemName, itemInput.name);
+  assert.equal(purchases.items[0].price, itemInput.price);
+  assert.ok(Number.isFinite(Date.parse(purchases.items[0].createdAt)));
+  assert.deepEqual(audit.items.map(entry => entry.action).sort(), ["shop.created", "shop.updated"]);
+  assert.deepEqual((await request("GET", `${detailPath}?q=${viewer.name}`, admin)).json().purchases,
+    { total: 1, items: [], hasMore: false });
   assert.equal((await request("GET", "/shop", viewer)).json().items.some(entry => entry.id === item.id), false);
   assert.equal((await request("GET", "/shop", host)).json().items.some(entry => entry.id === item.id && entry.owned), true);
+
+  const lifecycle = `${detailPath}/lifecycle`;
+  assert.equal((await request("POST", lifecycle, host, { action: "archive", version: edited.version })).statusCode, 404);
+  const blockedDelete = await request("POST", lifecycle, admin, { action: "delete", version: edited.version });
+  assert.equal(blockedDelete.json().error.code, "SHOP_ITEM_PURCHASED");
+  const archived = await request("POST", lifecycle, admin, { action: "archive", version: edited.version });
+  assert.equal(archived.statusCode, 200, archived.body);
+  const archivedDetail = (await request("GET", detailPath, admin)).json();
+  assert.equal(archivedDetail.item.archived, true);
+  assert.equal(archivedDetail.item.active, false);
+  assert.equal(archivedDetail.purchases.total, 1);
+  assert.ok(archivedDetail.audit.items.some(entry => entry.action === "shop.archived"));
+  assert.equal((await request("GET", "/shop", host)).json().items.some(entry => entry.id === item.id && entry.owned), true);
+  const blockedPublish = await request("PATCH", detailPath, admin, { ...itemInput, version: archivedDetail.item.version });
+  assert.equal(blockedPublish.json().error.code, "SHOP_ITEM_ARCHIVED");
 
   const room = await createMatch(pool, host.id, host.hash, {
     requestId: randomUUID(), game: "flip7", capacity: 3, options: { mode: "classic", brutal: false },
@@ -130,5 +164,16 @@ test("PostgreSQL e Socket.IO: compra de chapéu e atualização do host em sala 
   const transferred = await getMatch(pool, viewer.id, room.code);
   assert.equal(transferred.hostId, viewer.id);
   assert.equal(transferred.hostHatUrl, undefined);
+  const restored = await request("POST", lifecycle, admin, { action: "restore", version: archivedDetail.item.version });
+  assert.equal(restored.statusCode, 200, restored.body);
+  const restoredDetail = (await request("GET", detailPath, admin)).json();
+  assert.equal(restoredDetail.item.archived, false);
+  assert.equal(restoredDetail.item.active, false);
+  assert.equal(restoredDetail.purchases.total, 1);
+
+  const removed = await request("POST", `/admin/shop/${expensive.id}/lifecycle`, admin, { action: "delete", version: expensive.version });
+  assert.equal(removed.statusCode, 200, removed.body);
+  assert.equal((await request("GET", `/admin/shop/${expensive.id}`, admin)).statusCode, 404);
+  assert.equal((await request("GET", `/admin/audit/${expensive.id}`, admin)).json().items.some(entry => entry.action === "shop.deleted"), true);
   await pool.query("delete from game_matches where id=$1", [room.id]);
 });

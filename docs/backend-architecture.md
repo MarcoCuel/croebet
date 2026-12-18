@@ -164,13 +164,15 @@ Regras e valores aprovados estão em [CROEBET.md, seção 4.3](../CROEBET.md#43-
 
 ### Loja
 
-O catálogo de `/shop` publica itens à venda e inclui itens retirados que já pertencem à conta autenticada. Admin → Loja usa `/admin/shop` e edição com versão esperada, mídia da biblioteca e auditoria. A biblioteca bloqueia a exclusão de artes ainda vinculadas a itens da loja.
+O catálogo de `/shop` publica itens à venda e inclui itens retirados que já pertencem à conta autenticada. Admin → Loja usa `/admin/shop` e edição com versão esperada, mídia da biblioteca e auditoria. O detalhe administrativo em `GET /admin/shop/:id` retorna o item, a auditoria e as compras paginadas, com busca pelo nome ou @usuário. O histórico preserva data, nome e preço da venda e indica contas removidas. A biblioteca bloqueia a exclusão de artes ainda vinculadas a itens da loja.
 
 A compra valida preço confirmado, saldo e disponibilidade na API. Registra o item, nome e preço pagos junto ao lançamento da carteira, em uma transação. A compra é única por carteira e item. Gastos voltam à conta de emissão, e o extrato apresenta “Compra na loja” com o nome do item. A preferência é limitada a um chapéu adquirido por carteira e aceita desequipar. Retirar do catálogo interrompe novas vendas e preserva a posse e a opção de equipar.
 
 As projeções dos lobbies resolvem a arte equipada do host atual a partir da carteira. Alterar a preferência ou substituir a arte no admin notifica o Socket.IO após commit, sem modificar a versão da partida. A criação e a troca de host usam a mesma preferência da conta.
 
-Aplique a migration incremental `0071_shop.sql` antes da API e do web. Ela acrescenta as tabelas de catálogo, compras e equipamento. Em rollback, preserve as tabelas e os arquivos de mídia. O banco protege as imagens vinculadas mesmo se uma versão anterior da API tentar marcá-las para exclusão.
+A API permite excluir itens sem compras. Itens vendidos podem ser arquivados, saem da venda e preservam compras e equipamento. Restaurar um item arquivado mantém a venda desativada até publicação explícita. A mudança usa versão esperada e trava o item na mesma transação que consulta as compras e grava a auditoria.
+
+Aplique as migrations incrementais `0071_shop.sql` e `0072_shop_item_archive.sql` antes da API e do web. A primeira cria as tabelas de catálogo, compras e equipamento. A segunda acrescenta o estado de arquivamento e impede publicar um item arquivado no banco. Em rollback, preserve as tabelas e os arquivos de mídia. O banco protege as imagens vinculadas mesmo se uma versão anterior da API tentar marcá-las para exclusão.
 
 ## Conquistas e emblemas
 

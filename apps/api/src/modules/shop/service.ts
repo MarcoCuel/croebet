@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from "pg";
-import { adminShopSchema, adminShopItemSchema, shopSchema, type ShopItemWrite } from "@croebet/shared";
-import { adminTransaction, audit, ManagementError } from "../admin/service.ts";
+import { adminShopDetailSchema, adminShopSchema, adminShopItemSchema, shopSchema, type ShopItemLifecycle, type ShopItemWrite } from "@croebet/shared";
+import { adminTransaction, audit, ManagementError, readAudit } from "../admin/service.ts";
+import { avatarUrl } from "../avatars/storage.ts";
 import { issuanceAccountId } from "../economy/config.ts";
 import { mediaUrl } from "../media/service.ts";
 import { transferCroinsInTransaction, WalletError } from "../wallet/service.ts";
@@ -12,6 +13,7 @@ type ShopRow = {
   price: string;
   image_id: string;
   active: boolean;
+  archived: boolean;
   version: number;
 };
 const publicItem = (row: ShopRow) => ({
@@ -19,27 +21,89 @@ const publicItem = (row: ShopRow) => ({
   imageUrl: mediaUrl(row.image_id),
 });
 const adminItem = (row: ShopRow) => adminShopItemSchema.parse({
-  ...publicItem(row), imageId: row.image_id, version: row.version,
+  ...publicItem(row), imageId: row.image_id, version: row.version, archived: row.archived,
 });
 
 export async function readAdminShop(pool: Pool) {
-  const { rows } = await pool.query<ShopRow>("select * from shop_items order by name,id");
+  const { rows } = await pool.query<ShopRow>("select * from shop_items order by archived,name,id");
   return adminShopSchema.parse({ items: rows.map(adminItem) });
+}
+
+export async function readAdminShopItem(pool: Pool, id: string, { q, offset, limit }: { q: string; offset: number; limit: number }) {
+  const { rows: [item] } = await pool.query<ShopRow & { total: string }>(`
+    select i.*, (select count(*) from shop_purchases where item_id=i.id) as total
+    from shop_items i where i.id=$1`, [id]);
+  if (!item) throw new ManagementError(404, "NOT_FOUND", "Item não encontrado.");
+
+  const [purchases, auditPage] = await Promise.all([
+    pool.query<{
+      operation_id: string; user_id: string | null; username: string | null; display_name: string | null;
+      avatar_key: string | null; item_name: string; price: string; created_at: Date;
+    }>(`
+      select p.operation_id,u.id as user_id,u.username,u.display_name,u.avatar_key,p.item_name,p.price,p.created_at
+      from shop_purchases p join wallet_accounts a on a.id=p.account_id left join users u on u.id=a.user_id
+      where p.item_id=$1 and ($2='' or u.username ilike $3 or u.display_name ilike $3)
+      order by p.created_at desc,p.operation_id desc limit $4 offset $5`, [id, q, `%${q}%`, limit + 1, offset]),
+    readAudit(pool, id),
+  ]);
+  return adminShopDetailSchema.parse({
+    item: adminItem(item),
+    purchases: {
+      total: Number(item.total),
+      hasMore: purchases.rows.length > limit,
+      items: purchases.rows.slice(0, limit).map(row => ({
+        operationId: row.operation_id, userId: row.user_id, username: row.username, displayName: row.display_name,
+        avatarUrl: avatarUrl(row.avatar_key), itemName: row.item_name, price: Number(row.price),
+        createdAt: row.created_at.toISOString(),
+      })),
+    },
+    audit: auditPage,
+  });
 }
 
 async function notifyHostHat(client: PoolClient) {
   await client.query("select pg_notify('croebet_matches', $1)", [JSON.stringify({ kind: "host-hat" })]);
 }
 
+async function lockShopItem(client: PoolClient, id: string, version: number) {
+  const { rows: [item] } = await client.query<ShopRow>("select * from shop_items where id=$1 for update", [id]);
+  if (!item) throw new ManagementError(404, "NOT_FOUND", "Item não encontrado.");
+  if (item.version !== version)
+    throw new ManagementError(409, "VERSION_CONFLICT", "O item foi alterado. Recarregue a página.");
+  return item;
+}
+
+export async function changeShopItemLifecycle(pool: Pool, actor: string, hash: string, id: string, { action, version }: ShopItemLifecycle) {
+  return adminTransaction(pool, actor, hash, null, async client => {
+    const before = await lockShopItem(client, id, version);
+    const { rows } = await client.query("select 1 from shop_purchases where item_id=$1 limit 1", [id]);
+    const purchased = rows.length > 0;
+    if (action === "delete") {
+      if (purchased) throw new ManagementError(409, "SHOP_ITEM_PURCHASED", "Este item já teve compras e só pode ser arquivado.");
+      await client.query("delete from shop_items where id=$1", [id]);
+      await audit(client, actor, id, "shop.deleted", "Catálogo da loja", { before: adminItem(before) });
+    } else {
+      if (action === "archive" && !purchased)
+        throw new ManagementError(409, "SHOP_ITEM_WITHOUT_PURCHASES", "Itens sem compras podem ser retirados da venda ou excluídos.");
+      const archived = action === "archive";
+      if (before.archived !== archived) {
+        const { rows: [after] } = await client.query<ShopRow>(
+          "update shop_items set archived=$2,active=false,version=version+1 where id=$1 returning *", [id, archived]);
+        await audit(client, actor, id, archived ? "shop.archived" : "shop.restored", "Catálogo da loja", {
+          before: adminItem(before), after: adminItem(after),
+        });
+      }
+    }
+    return { ok: true };
+  });
+}
+
 export async function saveShopItem(pool: Pool, actor: string, hash: string, input: ShopItemWrite,
   existing?: { id: string; version: number }) {
   return adminTransaction(pool, actor, hash, null, async client => {
-    const before = existing
-      ? (await client.query<ShopRow>("select * from shop_items where id=$1 for update", [existing.id])).rows[0]
-      : undefined;
-    if (existing && !before) throw new ManagementError(404, "NOT_FOUND", "Item não encontrado.");
-    if (existing && before?.version !== existing.version)
-      throw new ManagementError(409, "VERSION_CONFLICT", "O item foi alterado. Recarregue antes de salvar.");
+    const before = existing ? await lockShopItem(client, existing.id, existing.version) : undefined;
+    if (before?.archived && input.active)
+      throw new ManagementError(409, "SHOP_ITEM_ARCHIVED", "Restaure o item antes de colocá-lo à venda.");
 
     const media = await client.query("select 1 from media_assets where id=$1 and state='ready'", [input.imageId]);
     if (!media.rows.length) throw new ManagementError(400, "INVALID_IMAGE", "Escolha uma imagem da biblioteca.");

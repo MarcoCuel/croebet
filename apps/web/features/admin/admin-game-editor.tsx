@@ -69,7 +69,7 @@ export function AdminGameEditor({ game: initialGame, dixitDeck, spyfallLocations
   const [autoSlug, setAutoSlug] = useState("");
   const [customSlug, setCustomSlug] = useState<string | null>(null);
   const [conflict, setConflict] = useState<{ id: string; version: number; deleted: boolean; message: string } | null>(null);
-  return <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
+  return <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
     <div className="grid min-w-0 gap-4">
       <form id="game-editor" className="min-w-0" onSubmit={async event => {
         event.preventDefault();

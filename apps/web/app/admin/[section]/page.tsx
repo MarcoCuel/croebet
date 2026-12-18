@@ -71,7 +71,7 @@ export default async function AdminSectionPage({
   }
   if (section === "loja") {
     const data = await getManagement("/admin/shop", adminShopSchema);
-    return <AdminAccess section="shop" content={data ? <AdminShop initial={data.items} /> : <ManagementUnavailable />} />;
+    return <AdminAccess section="shop" content={data ? <AdminShop items={data.items} /> : <ManagementUnavailable />} />;
   }
   if (section === "extras") {
     const data = await getManagement("/admin/bonus-windows", bonusWindowSettingsSchema);

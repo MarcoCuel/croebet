@@ -135,7 +135,7 @@ export function AdminAchievementEditor({ achievement, emblem, games = [], initia
 
   return <div className="grid gap-4">
     <h1 className="sr-only">{archived ? "Conquista arquivada" : initial ? "Editar conquista" : "Criar conquista"}</h1>
-    <form className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]" onSubmit={save}>
+    <form className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]" onSubmit={save}>
       <div className="grid gap-4">
         <Card className="grid gap-4">
           <Field>Nome<Input value={name} maxLength={80} required onChange={event => setName(event.target.value)} disabled={disabled} /></Field>

@@ -1,5 +1,5 @@
-import { shopEquipSchema, shopItemUpdateSchema, shopItemWriteSchema, shopPurchaseSchema } from "@croebet/shared";
-import { equipShopHat, purchaseShopItem, readAdminShop, readShop, saveShopItem } from "../shop/service.ts";
+import { shopEquipSchema, shopItemLifecycleSchema, shopItemUpdateSchema, shopItemWriteSchema, shopPurchaseSchema } from "@croebet/shared";
+import { changeShopItemLifecycle, equipShopHat, purchaseShopItem, readAdminShop, readAdminShopItem, readShop, saveShopItem } from "../shop/service.ts";
 import { wordAdminInputSchema, wordBankQuerySchema } from "@croebet/shared";
 import { manageWordBank, readWordBank, readWordVotes } from "../games/codenames/word-bank.ts";
 import { dixitDeckWriteSchema } from "@croebet/shared";
@@ -69,6 +69,10 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
   app.put("/api/v1/shop/equipped-hat", (request, reply) => run(request, reply, false, (actor, hash) =>
     equipShopHat(pool, actor.id, hash, shopEquipSchema.parse(request.body).itemId)));
   app.get("/api/v1/admin/shop", (request, reply) => run(request, reply, true, () => readAdminShop(pool)));
+  app.get("/api/v1/admin/shop/:id", (request, reply) => run(request, reply, true, () =>
+    readAdminShopItem(pool, id(request), adminQuerySchema.parse(request.query))));
+  app.post("/api/v1/admin/shop/:id/lifecycle", (request, reply) => run(request, reply, true, (actor, hash) =>
+    changeShopItemLifecycle(pool, actor.id, hash, id(request), shopItemLifecycleSchema.parse(request.body))));
   app.post("/api/v1/admin/shop", (request, reply) => run(request, reply, true, (actor, hash) =>
     saveShopItem(pool, actor.id, hash, shopItemWriteSchema.parse(request.body))));
   app.patch("/api/v1/admin/shop/:id", (request, reply) => run(request, reply, true, (actor, hash) => {

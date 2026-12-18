@@ -499,12 +499,14 @@ export const shopItems = pgTable("shop_items", {
   imageId: uuid("image_id").notNull().references(() => mediaAssets.id),
   price: bigint("price", { mode: "bigint" }).notNull(),
   active: boolean("active").notNull().default(false),
+  archived: boolean("archived").notNull().default(false),
   version: integer("version").notNull().default(1),
 }, table => [
   check("shop_item_name_check", sql`length(trim(${table.name})) between 1 and 100`),
   check("shop_item_category_check", sql`${table.category} = 'hat'`),
   check("shop_item_price_check", sql`${table.price} between 1 and 9007199254740991`),
   check("shop_item_version_check", sql`${table.version} > 0`),
+  check("shop_item_archive_check", sql`not (${table.active} and ${table.archived})`),
   index("shop_items_image_idx").on(table.imageId),
 ]);
 

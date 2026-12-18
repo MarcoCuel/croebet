@@ -73,7 +73,7 @@ export function AdminCouponEditor({ initial }: { initial: ReturnType<typeof coup
   }
   return <>
     <h1 className="sr-only">{coupon ? "Gerenciar cupom" : "Novo cupom"}</h1>
-    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <Card><h2 className="mb-5 font-semibold">Configuração</h2><form className="grid gap-5" onSubmit={async event => {
         event.preventDefault(); if (saving || archived) return;
         const form = new FormData(event.currentTarget);

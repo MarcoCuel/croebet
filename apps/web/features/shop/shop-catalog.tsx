@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import { toast } from "sonner";
 import { shopCategoryLabels, shopSchema, type Shop } from "@croebet/shared";
 import { Badge } from "@/components/ui/badge";
@@ -10,10 +9,13 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ManagementRequestError, managementRequest } from "@/features/admin/management-api";
 import { useSession } from "@/features/auth/session-context";
+import { ProfileAvatar } from "@/features/profile/profile-link";
 import { Balance } from "@/features/wallet/balance";
 import { formatBalance } from "@/features/wallet/wallet";
+import { HostHat } from "./host-hat";
 
 type Item = Shop["items"][number];
+const purchaseButtonClass = "bg-tertiary";
 
 export function ShopCatalog() {
   const { userId, sessionReady } = useSession();
@@ -22,7 +24,8 @@ export function ShopCatalog() {
 }
 
 function Catalog({ signedIn }: { signedIn: boolean }) {
-  const { openLogin, refreshWallet } = useSession();
+  const { avatar, displayName, username, openLogin, refreshWallet } = useSession();
+  const profile = { name: displayName ?? username ?? "Visitante", avatarUrl: avatar };
   const [data, setData] = useState<Shop>();
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -87,18 +90,22 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
       <ul className="grid content-start grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-4">
         {data.items.map(item => {
           const equipped = data.equippedHatId === item.id;
-          return <Card asChild key={item.id} className="relative grid grid-rows-[1fr_auto_auto] gap-4">
+          return <Card asChild key={item.id} className="grid grid-rows-[auto_1fr_auto] gap-4">
             <li>
-              <div className="relative grid min-h-36 place-items-center rounded-lg bg-contrast/3">
-                <Image src={item.imageUrl} alt="" width={112} height={96} unoptimized className="h-24 w-28 object-contain" />
+              <div role="img" aria-label={`Prévia de ${item.name} no avatar`} className="grid h-36 place-items-center rounded-lg bg-contrast/3">
+                <div className="relative size-14">
+                  <ProfileAvatar profile={profile} className="size-14" />
+                  <HostHat imageUrl={item.imageUrl} decorative />
+                </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-medium">{item.name}</h2>
+              <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 self-start">
+                <h2 className="min-w-0 wrap-break-word font-medium">{item.name}</h2>
                 {item.owned ? <Badge variant="secondary">{equipped ? "Equipado" : "Adquirido"}</Badge>
                   : <Balance value={item.price} showCurrency />}
               </div>
               <Button
                 variant={equipped ? "secondary" : "default"}
+                className={item.owned ? undefined : purchaseButtonClass}
                 disabled={!!pending}
                 loading={pending === item.id}
                 onClick={() => {
@@ -121,7 +128,7 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
           </DialogDescription>
           <div className="mt-5 flex justify-end gap-2">
             <Button variant="secondary" disabled={!!pending} onClick={() => setConfirmation(null)}>Cancelar</Button>
-            <Button loading={!!pending} onClick={() => void purchase(confirmation)}>Confirmar compra</Button>
+            <Button className={purchaseButtonClass} loading={!!pending} onClick={() => void purchase(confirmation)}>Confirmar compra</Button>
           </div>
         </DialogContent>}
       </Dialog>

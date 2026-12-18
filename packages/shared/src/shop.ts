@@ -19,7 +19,12 @@ export const shopItemSchema = shopItemWriteSchema.omit({ imageId: true }).extend
   id: z.uuid(),
   imageUrl: z.string(),
 });
-export const adminShopItemSchema = shopItemSchema.extend({ imageId: z.uuid(), version: z.number().int().positive() });
+export const shopItemLifecycleSchema = z.object({
+  action: z.enum(["archive", "restore", "delete"]),
+  version: z.number().int().positive(),
+}).strict();
+export type ShopItemLifecycle = z.infer<typeof shopItemLifecycleSchema>;
+export const adminShopItemSchema = shopItemSchema.extend({ imageId: z.uuid(), version: z.number().int().positive(), archived: z.boolean() });
 export const adminShopSchema = z.object({ items: z.array(adminShopItemSchema) });
 export type AdminShopItem = z.infer<typeof adminShopItemSchema>;
 

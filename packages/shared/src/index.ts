@@ -1,5 +1,6 @@
 import { publicEmblemSchema } from "./emblems.js";
 import { z } from "zod";
+import { adminShopItemSchema } from "./shop.js";
 import { gameImageSchema } from "./games.js";
 import { matchCodeSchema } from "./matches.js";
 export * from "./matches.js";
@@ -166,6 +167,20 @@ export const redemptionsSchema = z.object({
   hasMore: z.boolean(),
 }).strict();
 export const couponDetailSchema = z.object({ coupon: couponSchema, redemptions: redemptionsSchema, audit: auditPageSchema }).strict();
+export const adminShopDetailSchema = z.object({
+  item: adminShopItemSchema,
+  purchases: z.object({
+    total: z.number().int().nonnegative(),
+    hasMore: z.boolean(),
+    items: z.array(z.object({
+      operationId: z.uuid(), userId: z.uuid().nullable(), username: z.string().nullable(),
+      displayName: z.string().nullable(), avatarUrl: avatarUrlSchema,
+      itemName: z.string(), price: adminShopItemSchema.shape.price, createdAt: z.iso.datetime(),
+    })),
+  }),
+  audit: auditPageSchema,
+});
+export type AdminShopDetail = z.infer<typeof adminShopDetailSchema>;
 export const redeemCouponSchema = z.object({ code: couponCodeSchema, requestId: z.uuid() }).strict();
 export const resourceIdSchema = z.uuid();
 export const commandResultSchema = z.object({ ok: z.literal(true) }).strict();

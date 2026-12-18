@@ -79,11 +79,14 @@ export function Topbar({
   }, [pathname, sessionReady, userId]);
 
   const isInternalPage = pathname !== "/";
+  const isAdminShopItem = permissions.canManageSite && pathname.startsWith(`${adminRoutes.shop}/`);
 
   const backLink =
     pathname.startsWith("/admin/") && permissions.canManageSite
       ? pathname.startsWith("/admin/conquistas/")
         ? { href: adminRoutes.achievements, label: "Voltar para Conquistas do admin" }
+        : isAdminShopItem
+        ? { href: adminRoutes.shop, label: "Voltar à loja" }
         : pathname.startsWith("/admin/cupons/")
         ? { href: adminRoutes.coupons, label: "Voltar para Cupons do admin" }
         : pathname.startsWith("/admin/usuarios/")
@@ -134,10 +137,11 @@ export function Topbar({
         )}
 
         {isInternalPage && (
-          <Suspense fallback={<BackButton backLink={backLink} />}>
+          <Suspense fallback={<BackButton backLink={backLink} showOnMobile={isAdminShopItem} />}>
             <MatchBackButton
               pathname={pathname}
               backLink={backLink}
+              showOnMobile={isAdminShopItem}
             />
           </Suspense>
         )}
@@ -227,9 +231,11 @@ type BackLink = {
 function MatchBackButton({
   pathname,
   backLink,
+  showOnMobile,
 }: {
   pathname: string;
   backLink: BackLink;
+  showOnMobile: boolean;
 }) {
   const searchParams = useSearchParams();
   const games = useGameLinks();
@@ -239,7 +245,7 @@ function MatchBackButton({
   );
 
   if (!pathname.startsWith("/jogos/") || !searchParams.has("partida")) {
-    return <BackButton backLink={backLink} />;
+    return <BackButton backLink={backLink} showOnMobile={showOnMobile} />;
   }
 
   return (

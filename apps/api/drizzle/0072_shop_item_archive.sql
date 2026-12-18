@@ -1,0 +1,2 @@
+ALTER TABLE "shop_items" ADD COLUMN "archived" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "shop_items" ADD CONSTRAINT "shop_item_archive_check" CHECK (not ("shop_items"."active" and "shop_items"."archived"));
