@@ -147,7 +147,9 @@ const historyActionNames = {
   kill: "o assassinato",
 } as const;
 
-export function formatCoupHistory(message: string, player?: string): Pick<GameHistoryEntry, "message" | "card"> {
+export function formatCoupHistory(message: string, player?: string, variantCards = false): Pick<GameHistoryEntry, "message" | "card"> {
+  const revealedVariant = / · variante ([1-4])\.$/.exec(message)?.[1];
+  message = message.replace(/ · variante [1-4]\.$/, ".");
   const event = player ? message.slice(player.length + 1) : "";
   const challenge = /^desafiou (o bloqueio|a ação) de (.+) e contestou o papel: .+\.$/.exec(event);
   if (challenge) {
@@ -216,7 +218,9 @@ export function formatCoupHistory(message: string, player?: string): Pick<GameHi
   const role = legacyLoss?.[1] ?? legacyBlock?.[1] ?? legacyProof?.[1] ?? proof?.[2]
     ?? / (?:como|com) ([^ ]+)\.$/.exec(message)?.[1]
     ?? /^perdeu uma influência: (.+)\.$/.exec(event)?.[1];
-  const art = role ? roles.get(role)?.art : undefined;
+  const baseArt = role ? roles.get(role)?.art : undefined;
+  const variant = revealedVariant ?? (variantCards ? "none" : "1");
+  const art = variant === "1" ? baseArt : baseArt?.replace(".webp", `-${variant}.webp`);
   if (!role || !art) return { message };
   const description = legacyLoss ? `${player} perdeu uma influência`
     : legacyBlock ? `${player} bloqueou com`

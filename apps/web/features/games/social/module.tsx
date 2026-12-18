@@ -136,8 +136,9 @@ function TableChoices({ state, seat, busy, play }: { state: SocialView; seat: nu
 }
 
 export function SocialBoard({ state, name, participants, ownSeat, playing = false, replaying = false, busy = false, header,
-  replayControls, replayDelay, tableMotion, onAnimating, play, resultControl, roomCode }: {
+  replayControls, replayDelay, tableMotion, onAnimating, play, resultControl, roomCode, variantCards = false }: {
   roomCode?: string;
+  variantCards?: boolean;
   state: SocialView; name: string; participants: Parameters<typeof Players>[0]["participants"];
   ownSeat?: number; playing?: boolean; replaying?: boolean; busy?: boolean; header?: ReactNode; replayControls?: ReactNode;
   replayDelay?: GameTableProps["replayDelay"];
@@ -157,7 +158,7 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
       : state.players.findIndex(player => message.startsWith(player.name + " "));
     const name = state.players[seat]?.name;
     return {
-      ...(state.game === "coup" ? formatCoupHistory(message, name) : { message }),
+      ...(state.game === "coup" ? formatCoupHistory(message, name, variantCards) : { message }),
       player: name === undefined ? undefined : playerProfile(participants, seat, name),
     };
   });
@@ -236,7 +237,7 @@ function Table({ game, room, viewerId, busy, controls, exit, play, replayControl
     {room.entryAmount > 0 && <Badge className="gap-2 tabular-nums"><CroinIcon />Pote: {room.potTotal.toLocaleString("pt-BR")} Croins</Badge>}
   </>;
   const controlsInHeader = <GameControls audio={audio} exit={exit} developmentControls={controls}><TableRules game={state.game} name={game.name} /></GameControls>;
-  return <SocialBoard roomCode={room.code} key={room.code} state={state} name={game.name} participants={room.participants}
+  return <SocialBoard variantCards={"variantCards" in room.options && room.options.variantCards === true} roomCode={room.code} key={room.code} state={state} name={game.name} participants={room.participants}
     ownSeat={ownSeat} playing={room.status === "playing" && !replayControls} replaying={Boolean(replayControls)} busy={busy}
     play={play} replayControls={replayControls} replayDelay={replayDelay} tableMotion={tableMotion} onAnimating={onAnimating} resultControl={resultControl} header={<MatchHeader identity={identity} controls={controlsInHeader}>
       <div className="flex flex-wrap items-center gap-2">{identity}{controlsInHeader}</div>

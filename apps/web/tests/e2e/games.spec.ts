@@ -2439,7 +2439,7 @@ for (const moduleId of socialIds) {
     });
     await page.goto(`/jogos/${moduleId}?partida=${code}`);
     const board = page.getByTestId(`${moduleId}-table`);
-    const players = page.getByRole("region", { name: "Jogadores da mesa" });
+    const players = page.getByLabel("Jogadores da mesa", { exact: true });
     const history = page.getByRole("complementary", { name: "Histórico da partida" });
     await expect(players.getByRole("listitem")).toHaveCount(setup.length);
     if (moduleId !== "coup") await expect(players.getByText("você", { exact: true })).toBeVisible();
@@ -2682,15 +2682,16 @@ for (const moduleId of socialIds) {
       await expect(income).toHaveCount(0);
 
       state = driver.parse({ ...(state as object), hands: [
-        [{ role: "Condessa", variant: 3 }, "Capitão"], [{ role: "Duque", variant: 2 }, "Assassino"],
+        [{ role: "Condessa", variant: 4 }, "Capitão"], [{ role: "Duque", variant: 2 }, "Assassino"],
       ] });
       move(1, "tax");
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 13, options: { ...loveRoom!.options, variantCards: true }, state: driver.projectFor(state, seat) });
       sockets.emit("room", { room: loveRoom, frames: [], reset: true });
       await expect(bar.getByRole("button", { name: /^Eu duvido/ })).toBeEnabled();
       const ownVariant = ownHand.locator("[data-coup-hidden]").first().locator("img").first();
-      await expect(ownVariant).toHaveAttribute("src", "/games/coup/condessa-3.webp");
+      await expect(ownVariant).toHaveAttribute("src", "/games/coup/condessa-4.webp");
       await expect(opponent.locator('img[src*="duque-2"]')).toHaveCount(0);
+      await expect(history.getByRole("listitem").filter({ hasText: "Bot 1 cobrou Imposto como" }).getByRole("img", { name: "Duque", exact: true })).toHaveAttribute("src", "/games/coup/duque-none.webp");
       move(0, "challenge");
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 14, state: driver.projectFor(state, seat) });
       sockets.emit("room", { room: loveRoom, frames: [], reset: true });
@@ -2710,7 +2711,7 @@ for (const moduleId of socialIds) {
       await expect(proof).toBeHidden();
       await expect(opponent.getByRole("img", { name: "Oculta", exact: true })).toHaveCount(2);
       const proofEntry = history.getByRole("listitem").filter({ hasText: /^Bot 1 venceu o desafio de Ana e trocou a carta$/ });
-      await expect(proofEntry.getByRole("img", { name: "Duque", exact: true })).toHaveAttribute("src", "/games/coup/duque.webp");
+      await expect(proofEntry.getByRole("img", { name: "Duque", exact: true })).toHaveAttribute("src", "/games/coup/duque-2.webp");
 
       for (const pair of [ownHand.getByRole("button"), opponent.getByRole("img", { name: "Oculta", exact: true })]) {
         await expect(pair).toHaveCount(2);
@@ -2724,12 +2725,13 @@ for (const moduleId of socialIds) {
       move(0, "card:0");
       loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 16, state: driver.projectFor(state, seat) });
       sockets.emit("room", { room: loveRoom, frames: [], reset: false });
+      await expect(history.getByRole("listitem").filter({ hasText: "Ana perdeu uma influência" }).getByRole("img", { name: "Condessa", exact: true })).toHaveAttribute("src", "/games/coup/condessa-4.webp");
       const lost = ownHand.getByRole("img", { name: "Condessa · Influência perdida", exact: true });
       const remaining = ownHand.getByRole("button", { name: "Capitão · Roubar", exact: true });
       const lossMarker = lost.locator("[data-coup-loss-marker]");
       await expect(lossMarker).toHaveCSS("opacity", "1");
       const lostArt = lost.locator("img").first();
-      await expect(lostArt).toHaveAttribute("src", "/games/coup/condessa-3.webp");
+      await expect(lostArt).toHaveAttribute("src", "/games/coup/condessa-4.webp");
       await expect(lostArt).toHaveCSS("filter", "none");
       await expect(remaining).toBeEnabled();
       await expect.poll(async () => {
@@ -2742,6 +2744,38 @@ for (const moduleId of socialIds) {
     }
   });
 }
+
+test("Coup: histórico preserva variantes reveladas e usa arte neutra nas declarações", async ({ page }) => {
+  const driver = gameDriver("coup");
+  const setup = [{ name: "Ana", kind: "human" as const }, { name: "Bot 1", kind: "human" as const }];
+  upcoming = { ...game, moduleId: "coup", slug: "coup", name: "Coup" };
+  for (const variantCards of [false, true]) {
+    const options = { ...gameDefinitions.coup.defaults, variantCards };
+    const state = socialViewSchema.parse(driver.projectFor(driver.create({ setup, options }, "Ana"), 0));
+    state.log = [
+      "Ana declarou a ação Imposto.",
+      `Bot 1 perdeu uma influência: Capitão · variante ${variantCards ? 4 : 1}.`,
+      `Ana venceu o desafio de Bot 1 e trocou a carta que mostrou: Duque · variante ${variantCards ? 2 : 1}.`,
+    ];
+    loveRoom = gameRoomSchema.parse({
+      id: matchId, code: "ABCDEF654321", game: "coup", rulesVersion: driver.rulesVersion, version: 2,
+      capacity: 2, options, hostId: id, development: true, status: "playing", bots: 1,
+      participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }], state,
+    });
+    await page.goto("/jogos/coup?partida=ABCDEF654321");
+    const history = page.getByRole("complementary", { name: "Histórico da partida" });
+    for (const [message, role, art] of [
+      ["Ana cobrou Imposto como", "Duque", variantCards ? "duque-none" : "duque"],
+      ["Bot 1 perdeu uma influência", "Capitão", variantCards ? "capitao-4" : "capitao"],
+      ["Ana venceu o desafio de Bot 1 e trocou a carta", "Duque", variantCards ? "duque-2" : "duque"],
+    ]) {
+      const image = history.getByRole("listitem").filter({ hasText: message }).getByRole("img", { name: role, exact: true });
+      await expect(image).toHaveAttribute("src", `/games/coup/${art}.webp`);
+      await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    }
+    await expect(history).not.toContainText("variante");
+  }
+});
 
 test("Coup: reduz o painel e expande apenas o card sobre a mesa", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

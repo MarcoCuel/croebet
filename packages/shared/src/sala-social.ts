@@ -47,7 +47,7 @@ export const coupOptionsSchema = socialOptionsSchema.extend({
   reactionSeconds: coupReactionSecondsSchema,
   variantCards: z.boolean().default(false),
 });
-const coupCardVariantSchema = z.union([z.literal(2), z.literal(3)]);
+const coupCardVariantSchema = z.union([z.literal(2), z.literal(3), z.literal(4)]);
 export const coupCardSchema = z.union([
   z.string(),
   z.object({ role: z.string(), variant: coupCardVariantSchema }),

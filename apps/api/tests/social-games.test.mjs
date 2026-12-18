@@ -101,10 +101,10 @@ for (const [count, copies] of [[2, 3], [3, 3], [4, 3], [5, 3], [6, 3], [7, 4], [
   });
 }
 
-test("Coup: as variantes distribuem três artes por personagem e preservam o sigilo", () => {
+test("Coup: as variantes distribuem até quatro artes por personagem e preservam o sigilo", () => {
   const driver = gameDriver("coup");
   const roles = ["Assassino", "Capitão", "Condessa", "Duque", "Embaixador"];
-  for (const [seats, variants] of [[2, [1, 2, 3]], [7, [1, 1, 2, 3]], [10, [1, 1, 2, 2, 3]]]) {
+  for (const [seats, variants] of [[2, [1, 2, 3]], [7, [1, 2, 3, 4]], [10, [1, 1, 2, 3, 4]]]) {
     const state = setup("coup", seats, { mode: "social", variantCards: true });
     const saved = driver.parse(JSON.parse(JSON.stringify(state)));
     assert.deepEqual(saved, state);
@@ -120,6 +120,22 @@ test("Coup: as variantes distribuem três artes por personagem e preservam o sig
     const player = socialViewSchema.parse(driver.projectFor(saved, 0));
     assert.deepEqual(player.coup.ownHand, saved.hands[0]);
   }
+});
+
+test("Coup: perdas e provas preservam a variante pública no histórico", () => {
+  const driver = gameDriver("coup");
+  const state = setup("coup", 7, { mode: "social", variantCards: true });
+  state.hands[0] = [{ role: "Duque", variant: 4 }, "Condessa"];
+  state.hands[1] = [{ role: "Capitão", variant: 3 }, "Assassino"];
+  const declared = act(state, "coup", "tax", 0);
+  assert.ok(!declared.log.some(message => message.includes("variante")));
+  const challenged = act(declared, "coup", "challenge", 1);
+  const proved = act(challenged, "coup", "prove:0", 0);
+  assert.ok(proved.log.includes("Pessoa 0 venceu o desafio de Pessoa 1 e trocou a carta que mostrou: Duque · variante 4."));
+  const lost = act(proved, "coup", "card:0", 1);
+  const view = socialViewSchema.parse(driver.project(lost));
+  assert.deepEqual(view.coup.seats[1].revealed, [{ role: "Capitão", variant: 3 }]);
+  assert.ok(view.log.includes("Pessoa 1 perdeu uma influência: Capitão · variante 3."));
 });
 
 test("Coup: recusa uma partida com onze jogadores", () => {
@@ -310,9 +326,9 @@ test("Coup: provar o Assassino revela automaticamente as duas influências do al
   assert.deepEqual(finished.winners, [0]);
   assert.deepEqual(finished.eliminations, [1]);
   assert.deepEqual(finished.log.slice(-5), [
-    "Pessoa 0 venceu o desafio de Pessoa 1 e trocou a carta que mostrou: Assassino.",
-    "Pessoa 1 perdeu uma influência: Capitão.",
-    "Pessoa 1 perdeu uma influência: Condessa.",
+    "Pessoa 0 venceu o desafio de Pessoa 1 e trocou a carta que mostrou: Assassino · variante 1.",
+    "Pessoa 1 perdeu uma influência: Capitão · variante 1.",
+    "Pessoa 1 perdeu uma influência: Condessa · variante 1.",
     "Pessoa 1 ficou sem influência e saiu da disputa.",
     "Pessoa 0 venceu a partida.",
   ]);

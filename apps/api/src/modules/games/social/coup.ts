@@ -159,7 +159,7 @@ function revealLoss(s: S, seat: number, slot: number | "both", after: S["after"]
   const cards = slot === "both" ? s.hands[seat].splice(0) : s.hands[seat].splice(slot, 1);
   s.shown[seat].push(...cards);
   (s.cardEvents ??= []).push({ kind: "loss", seat, ...(slot === "both" && { count: 2 }) });
-  for (const card of cards) log(s, `${s.players[seat].name} perdeu uma influência: ${coupCardRole(card)}.`);
+  for (const card of cards) log(s, `${s.players[seat].name} perdeu uma influência: ${coupCardRole(card)} · variante ${typeof card === "string" ? 1 : card.variant}.`);
   if (!s.hands[seat].length) {
     // A confirmed theft takes its coins before the eliminated target returns the rest.
     if (s.action === "steal" && s.target === seat && (after === "block" || after === "resolve")) steal(s);
@@ -385,8 +385,8 @@ export const coup: Rules<S> = {
     const { reactionSeconds, variantCards } = coupOptionsSchema.parse(options);
     const copies = copiesPerRole(people.length);
     const deck = shuffled(roles.flatMap(role => Array.from({ length: copies }, (_, index): CoupCard => {
-      const variant = index % 3 + 1;
-      return variantCards && (variant === 2 || variant === 3) ? { role, variant } : role;
+      const variant = index % 4 + 1;
+      return variantCards && (variant === 2 || variant === 3 || variant === 4) ? { role, variant } : role;
     })));
     const state: S = {
       ...initial(people),
@@ -507,7 +507,7 @@ export const coup: Rules<S> = {
         forgetBotHand(s, i);
         s.cardEvents.push({ kind: "proof", seat: i, role, ...(typeof card !== "string" && { variant: card.variant }) });
         s.proofSlot = slot;
-        log(s, `${s.players[i].name} venceu o desafio de ${s.players[challenger].name} e trocou a carta que mostrou: ${role}.`);
+        log(s, `${s.players[i].name} venceu o desafio de ${s.players[challenger].name} e trocou a carta que mostrou: ${role} · variante ${typeof card === "string" ? 1 : card.variant}.`);
         if (!counter && hasTwoTargetInfluences(s, challenger)) revealLoss(s, challenger, "both", "end");
         else lose(s, challenger, counter ? "blocked" : "block");
         return;
