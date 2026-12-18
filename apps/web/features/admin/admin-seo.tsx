@@ -70,22 +70,33 @@ export function AdminSeo({ initial }: { initial: SeoSettings }) {
       return false;
     }
   }
-  return <div className="grid min-w-0 gap-5">
+  return <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_30rem]">
     <h1 className="sr-only">Configurações</h1>
-    <Card className="min-w-0"><h2 className="mb-2 font-semibold">Padrões do site</h2>
-      <div>
-        <SettingsRow field="siteName" label="Nome do site" value={value.siteName} maxLength={80} onSave={siteName => save({ ...value, siteName: String(siteName) })} />
-        <SettingsRow field="titleTemplate" label="Formato dos títulos" value={value.titleTemplate} maxLength={200} placeholder="{título} · Croebet" onSave={titleTemplate => save({ ...value, titleTemplate: String(titleTemplate) })} />
-        {seoFields.map(props => <SettingsRow key={props.field} {...props} value={value[props.field]} onSave={next => save({ ...value, [props.field]: next })} />)}
+    <div className="grid gap-4">
+      <Card className="min-w-0"><h2 className="mb-2 font-semibold">Padrões do site</h2>
+        <div>
+          <SettingsRow field="siteName" label="Nome do site" value={value.siteName} maxLength={80} onSave={siteName => save({ ...value, siteName: String(siteName) })} />
+          <SettingsRow field="titleTemplate" label="Formato dos títulos" value={value.titleTemplate} maxLength={200} placeholder="{título} · Croebet" onSave={titleTemplate => save({ ...value, titleTemplate: String(titleTemplate) })} />
+          {seoFields.map(props => <SettingsRow key={props.field} {...props} value={value[props.field]} onSave={next => save({ ...value, [props.field]: next })} />)}
+        </div>
+        <p className="mt-4 text-sm text-muted">Use {'{título}'} para o nome da página. Exemplo: Jogos · Croebet.</p>
+        <p className="mt-2 text-sm text-muted">Desenvolvimento e teste permanecem fora da indexação.</p>
+      </Card>
+      {([['home', 'Página inicial'], ['games', 'Listagem de jogos']] as const).map(([key, label]) => <Card key={key} className="min-w-0">
+        <h2 className="font-semibold">{label}</h2>
+        <p className="mb-2 mt-2 text-sm text-muted">Opcional. Campos vazios usam os padrões do site.</p>
+        <div>{seoFields.map(props => <SettingsRow key={props.field} {...props} inherited value={value[key][props.field]} onSave={next => save({ ...value, [key]: { ...value[key], [props.field]: next } })} />)}</div>
+      </Card>)}
+    </div>
+    <Card className="grid min-w-0 gap-2 sticky top-17">
+      <p className="text-muted">Prévia</p>
+      <div className="border border-contrast/6 rounded-xl">
+        <div className="p-4">
+          <p className="text-lg font-medium">{value.title}</p>
+          <p className="text-sm text-muted">{value.description}</p>
+        </div>
+        {value.image && <div className="aspect-[1.91] w-full rounded-panel bg-cover bg-center bg-no-repeat" role="img" aria-label={value.imageAlt || "Imagem de compartilhamento"} style={{ backgroundImage: `url(${JSON.stringify(value.image)})` }} />}
       </div>
-      <p className="mt-4 text-sm text-muted">Use {'{título}'} para o nome da página. Exemplo: Jogos · Croebet.</p>
-      <p className="mt-2 text-sm text-muted">Desenvolvimento e teste permanecem fora da indexação.</p>
     </Card>
-    {([['home', 'Página inicial'], ['games', 'Listagem de jogos']] as const).map(([key, label]) => <Card key={key} className="min-w-0">
-      <h2 className="font-semibold">{label}</h2>
-      <p className="mb-2 mt-2 text-sm text-muted">Opcional. Campos vazios usam os padrões do site.</p>
-      <div>{seoFields.map(props => <SettingsRow key={props.field} {...props} inherited value={value[key][props.field]} onSave={next => save({ ...value, [key]: { ...value[key], [props.field]: next } })} />)}</div>
-    </Card>)}
-    <Card className="grid min-w-0 gap-2"><p className="text-xs text-muted">Prévia dos padrões</p><p className="break-words text-lg font-medium">{value.title}</p><p className="break-words text-sm text-muted">{value.description}</p>{value.image && <div className="mt-3 aspect-[1.91] max-w-lg rounded-panel bg-cover bg-center bg-no-repeat" role="img" aria-label={value.imageAlt || "Imagem de compartilhamento"} style={{ backgroundImage: `url(${JSON.stringify(value.image)})` }} />}</Card>
   </div>;
 }
