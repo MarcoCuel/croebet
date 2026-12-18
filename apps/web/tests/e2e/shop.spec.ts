@@ -50,7 +50,16 @@ test("compra, equipa e desequipa o chapéu pela própria loja", async ({ context
   await search.clear();
   await filters.getByRole("button", { name: "Todos" }).click();
   const preview = card.getByRole("img", { name: `Prévia de ${item.name} no avatar` });
-  await expect(preview.locator(`img[src="${user.avatarUrl}"]`)).toBeVisible();
+  await expect(preview.locator('[data-slot="avatar-image"]')).toBeVisible();
+  await expect(preview.locator('[data-slot="avatar-image"]')).toHaveJSProperty("complete", true);
+  const avatar = preview.locator('[data-slot="avatar"]');
+  const shadow = await avatar.evaluate(element => {
+    const style = getComputedStyle(element, "::before");
+    return { shadow: style.boxShadow, pointerEvents: style.pointerEvents, radius: style.borderRadius };
+  });
+  expect(shadow.shadow).toContain("inset");
+  expect(shadow.pointerEvents).toBe("none");
+  expect(shadow.radius).toBe(await avatar.evaluate(element => getComputedStyle(element).borderRadius));
   const hat = preview.locator(`img[src="${item.imageUrl}"]`);
   await expect(hat).toBeVisible();
   expect(await hat.boundingBox()).toMatchObject({ width: 40, height: 40 });

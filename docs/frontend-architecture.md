@@ -65,6 +65,8 @@ A apresentação exibe título, mensagens e campo de envio. As duas visualizaç�
 
 ## Componentes e acessibilidade
 
+- `components/ui/avatar.tsx` aplica a sombra interna compartilhada em uma camada decorativa sobre a foto ou inicial. `UserAvatar` mantém o indicador online e permite acessórios fora do círculo, sem recorte. Consumidores não precisam repetir a sombra.
+
 - `components/ui/badge.tsx` oferece `size="sm"` para rótulos compactos. Omitir o tamanho usa as dimensões padrão.
 
 - `components/ui/checkbox.tsx` é o controle nativo compartilhado para marcar itens e opções. O indicador usa `bg-brand` quando marcado e acompanha o foco por teclado. As grades podem ampliar a área de clique para o card inteiro.

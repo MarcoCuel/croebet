@@ -13,7 +13,7 @@ export function Avatar({
     <AvatarPrimitive.Root
       data-slot="avatar"
       className={cn(
-        "relative flex size-8 shrink-0 overflow-hidden rounded-full",
+        "relative flex size-8 shrink-0 overflow-hidden rounded-full before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:inset-shadow-primary-button",
         className,
       )}
       {...props}
@@ -56,7 +56,7 @@ export function AvatarFallback({
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       className={cn(
-        "grid size-full place-items-center rounded-[inherit] bg-contrast/10 text-xs text-white font-semibold inset-shadow-primary-button peer-data-[avatar-visible=true]:hidden",
+        "grid size-full place-items-center rounded-[inherit] bg-contrast/10 text-xs text-white font-semibold peer-data-[avatar-visible=true]:hidden",
         className,
       )}
       {...props}
