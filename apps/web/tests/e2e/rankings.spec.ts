@@ -149,3 +149,27 @@ test('própria posição fica dentro do bloco da lista e some ao ser carregada',
   await expect(footer).toHaveCount(0);
   await expect(scroll.locator('li[value="11"]')).toContainText('Minha conta');
 });
+
+test('prévia abre apenas no avatar e nome, sem acionar pelo espaço ou pódio', async ({page, isMobile}) => {
+  test.skip(isMobile, 'Hover usa ponteiro de mouse.');
+  unavailable=false;
+  await page.goto('/rankings');
+  const card=page.getByRole('region',{name:'Mais ricos',exact:true});
+  const preview=page.locator('[data-slot="hover-card-content"]');
+  const row=card.getByRole('list',{name:'Classificação de Mais ricos'}).getByRole('link');
+  await row.hover({position:{x:1,y:1}});
+  await page.waitForTimeout(500);
+  await expect(preview).toHaveCount(0);
+  await row.locator('[data-slot="avatar"]').hover();
+  await expect(preview).toBeVisible();
+  await row.hover({position:{x:1,y:1}});
+  await expect(preview).toHaveCount(0);
+  await row.locator('[data-profile-name]').hover();
+  await expect(preview).toBeVisible();
+  await page.getByRole('heading',{name:'Mais ricos',exact:true}).hover();
+  await expect(preview).toHaveCount(0);
+  const leader=card.getByRole('link',{name:'Posição 1 Jogador 0',exact:true});
+  await leader.locator('span[aria-hidden="true"]').last().hover();
+  await page.waitForTimeout(500);
+  await expect(preview).toHaveCount(0);
+});

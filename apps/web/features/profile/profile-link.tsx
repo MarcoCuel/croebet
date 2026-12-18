@@ -38,12 +38,20 @@ export function ProfileHover({ profile, children, onNavigate }: {
   profile: ProfileIdentity; children: ReactElement; onNavigate?: () => void;
 }) {
   const trigger = useRef<HTMLElement>(null);
+  const pointerOpen = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const eligible = useRef(false);
+  function cancelPointerOpen() {
+    if (pointerOpen.current) clearTimeout(pointerOpen.current);
+    pointerOpen.current = null;
+  }
+  useEffect(() => cancelPointerOpen, []);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [placement, setPlacement] = useState<{ container: HTMLElement | null } | null>(null);
   if (!profile.username || !usernameSchema.safeParse(profile.username).success) return children;
 
   const username = profile.username;
   function changeOpen(open: boolean) {
+    if (open && !eligible.current) return;
     const parent = trigger.current?.closest<HTMLElement>("[data-slot=dialog-content]");
     const fullscreen = document.fullscreenElement;
     setPlacement(open ? { container: parent ?? (fullscreen instanceof HTMLElement ? fullscreen : null) } : null);
@@ -55,14 +63,23 @@ export function ProfileHover({ profile, children, onNavigate }: {
         if (event.pointerType === "touch" || !(event.target instanceof Element)) return;
         trigger.current = event.currentTarget;
         const part = event.target.closest<HTMLElement>('[data-slot="avatar"], [data-profile-name]');
-        if (part && event.currentTarget.contains(part)) setAnchor(part);
-        else if (!event.relatedTarget || !(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setAnchor(null);
+        const hasParts = !!event.currentTarget.querySelector('[data-slot="avatar"], [data-profile-name]');
+        eligible.current = !!part || !hasParts;
+        cancelPointerOpen();
+        if (!eligible.current) {
+          setPlacement(null);
+          return;
+        }
+        setAnchor(part ?? null);
+        pointerOpen.current = setTimeout(() => changeOpen(true), 350);
       }}
+      onPointerLeave={cancelPointerOpen}
       onFocus={event => {
+        eligible.current = true;
         trigger.current = event.currentTarget;
         setAnchor(null);
       }}
-      onPointerDown={() => setPlacement(null)}
+      onPointerDown={() => { cancelPointerOpen(); setPlacement(null); }}
     >{children}</HoverCardTrigger>
     {placement && <HoverCardContent align="center" container={placement.container} onClick={event => event.stopPropagation()}>
       <ProfilePreviewContent key={username} profile={profile} username={username} onNavigate={() => { setPlacement(null); onNavigate?.(); }} />
