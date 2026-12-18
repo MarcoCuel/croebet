@@ -4,6 +4,7 @@ let closeApi: (()=>Promise<void>) | undefined;
 let unavailable=false;
 let showLosers=false;
 let expanded=false;
+let ownPosition=false;
 const avatar = (width: number, height: number) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="black"/></svg>`)}`;
 test.beforeAll(async()=>{closeApi=await startPublicApi(()=>null,async(req,res)=>{
   if (!req.url?.startsWith('/api/v1/rankings?')) return false;
@@ -12,9 +13,9 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>null,async(req,res)=>
   if(unavailable){res.statusCode=503;res.end('{}');return true;}
   const category=q.get('category');
   const items=category==='losers' && !showLosers?[]:Array.from({length:expanded?10:4},(_,i)=>({userId:`93089d02-0b34-4b78-9d3e-f2679c190b${60+i}`,username:`Player${i}`,displayName:`Jogador ${i}`,avatarUrl:i===2?null:avatar(i===0?80:160,i===0?160:80),position:i+1,value:category==='losers'?4-i:100-i,games:100}));
-  res.end(JSON.stringify({category,period:q.get('period'),page:Number(q.get('page')),items,own:null,hasMore:expanded}));return true;
+  res.end(JSON.stringify({category,period:q.get('period'),page:Number(q.get('page')),items,own:ownPosition?{userId:'93089d02-0b34-4b78-9d3e-f2679c190b99',username:'Own',displayName:'Minha conta',avatarUrl:null,position:11,value:175,games:100}:null,hasMore:expanded}));return true;
 });});
-test.afterEach(()=>{expanded=false;});
+test.afterEach(()=>{expanded=false;ownPosition=false;});
 test.afterAll(async()=>{await closeApi?.();});
 test('fotos verticais e horizontais mantêm recorte circular no destaque e na lista',async({page})=>{
   unavailable=false;await page.goto('/rankings');
@@ -123,3 +124,28 @@ test('maiores perdedores mostra derrotas na lista, com singular e plural',async(
   await wins.getByRole('link',{name:'Geral',exact:true}).click();
   await expect(list.getByRole('listitem')).toHaveCount(1);
  });
+
+test('própria posição fica dentro do bloco da lista e some ao ser carregada', async ({page}) => {
+  unavailable=false;expanded=true;ownPosition=true;
+  let release: (() => void) | undefined;
+  const ready = new Promise<void>(resolve => { release=resolve; });
+  await page.route('**/api/v1/rankings?**', async route => {
+    await ready;
+    const query = new URL(route.request().url()).searchParams;
+    const own={userId:'93089d02-0b34-4b78-9d3e-f2679c190b99',username:'Own',displayName:'Minha conta',avatarUrl:null,position:11,value:175,games:100};
+    await route.fulfill({json:{category:query.get('category'),period:query.get('period'),page:2,items:[own],own,hasMore:false}});
+  });
+  await page.goto('/rankings');
+  const card=page.getByRole('region',{name:'Mais ricos',exact:true});
+  const scroll=card.getByRole('region',{name:'Posições de Mais ricos',exact:true});
+  const footer=card.getByText('Sua posição:',{exact:false});
+  try {
+    await expect(footer).toBeVisible();
+    expect(await footer.evaluate(element => element.parentElement === element.previousElementSibling?.parentElement && element.previousElementSibling?.hasAttribute('data-lenis-prevent'))).toBe(true);
+    const before=await footer.boundingBox();
+    await scroll.evaluate(element => { element.scrollTop=element.scrollHeight; });
+    await expect.poll(async () => (await footer.boundingBox())?.y).toBe(before?.y);
+  } finally { release?.(); }
+  await expect(footer).toHaveCount(0);
+  await expect(scroll.locator('li[value="11"]')).toContainText('Minha conta');
+});

@@ -91,7 +91,8 @@ export function RankingCard({ data: initialData, category, retry, period, monthH
               </ProfileLink>
             </li>)}
           </ol>}
-          <div ref={scrollArea} role="region" aria-label={`Posições de ${title}`} tabIndex={0} data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-xl bg-contrast/6">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-contrast/6">
+          <div ref={scrollArea} role="region" aria-label={`Posições de ${title}`} tabIndex={0} data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-xl">
           {listItems.length > 0 && <ol role="list" aria-label={`Classificação de ${title}`} start={4} className="divide-y divide-contrast/6">
             {listItems.map(item => <li key={item.userId} value={item.position} className="flex items-center gap-4 px-4 py-2 @min-[26rem]:gap-4">
               <span className="min-w-2.5 shrink-0 text-center text-sm font-medium text-muted tabular-nums" aria-hidden="true">{item.position}</span>
@@ -103,8 +104,9 @@ export function RankingCard({ data: initialData, category, retry, period, monthH
           {failed ? <><p>Não foi possível carregar mais posições.</p><Button variant="secondary" size="sm" onClick={() => void loadMore()}>Tentar novamente</Button></> : <span role="status">{loading ? "Carregando mais posições…" : "Role para carregar mais posições"}</span>}
         </div>}
           </div>
+        {data.own && !data.items.some(item => item.userId===data.own?.userId) && <p className="shrink-0 border-t border-contrast/6 p-4 text-sm text-muted">Sua posição: <span className="font-semibold text-foreground">{data.own.position}º</span><span className="float-right"><Amount item={data.own} category={category} /></span></p>}
+          </div>
         </>}
-        {data.own && !data.items.some(item => item.userId===data.own?.userId) && <p className="shrink-0 mt-4 border-t border-contrast/6 pt-4 text-sm text-muted">Sua posição: <span className="font-semibold text-foreground">{data.own.position}º</span><span className="float-right"><Amount item={data.own} category={category} /></span></p>}
       </>}
     </div>
   </section></Card>;
