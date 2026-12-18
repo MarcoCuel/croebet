@@ -31,15 +31,17 @@ import { Footer } from "./footer";
 import { cn } from "@/lib/utils";
 import { brandLinkClass, Wordmark } from "./brand";
 
-export function Navigation({ children }: { children: ReactNode }) {
+type NavigationProps = { children: ReactNode; topbar: ReactNode };
+
+export function Navigation({ children, topbar }: NavigationProps) {
   return (
     <ChatProvider>
-      <NavigationLayout>{children}</NavigationLayout>
+      <NavigationLayout topbar={topbar}>{children}</NavigationLayout>
     </ChatProvider>
   );
 }
 
-function NavigationLayout({ children }: { children: ReactNode }) {
+function NavigationLayout({ children, topbar }: NavigationProps) {
   const { username, balance, walletReady } = useSession();
   const invitations = useLobbyInvitations();
 
@@ -130,6 +132,7 @@ function NavigationLayout({ children }: { children: ReactNode }) {
           />
 
           <Topbar
+            title={topbar}
             mobileMenuOpen={mobileMenuOpen}
             onOpenMenu={() => {
               menuTrigger.current =

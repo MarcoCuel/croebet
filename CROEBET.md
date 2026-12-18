@@ -237,6 +237,7 @@ A acidez deve ser calibrada conforme o contexto: mensagens de erro e regras prec
 | Apostas | Listar eventos e permitir apostas em Croins | Situação, regras, prazos e resultado bem identificados |
 | Rankings | Dar visibilidade a ganhadores e perdedores | Competitivo e debochado, especialmente no ranking de perdas |
 | Conta / saldo | Mostrar Croins, bônus e histórico quando existirem | Transparência em primeiro lugar |
+| Loja | Apresentar a futura loja de Croins | Página fixa `/loja`, com aviso “Em breve” no conteúdo e na barra superior |
 | Sobre | Contar a origem da piada e explicar a plataforma | Mais espaço para humor, contexto e esclarecimento |
 
 ## 10. Futuro e possibilidades — ainda não são funcionalidades confirmadas

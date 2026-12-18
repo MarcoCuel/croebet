@@ -42,7 +42,7 @@ export function AdminMenus({ initial }: { initial: MenuAdmin }) {
   }
   const replace = (id: string, change: (item: MenuItem) => MenuItem) => update(current.items.map(item => item.id === id ? change(item) : item));
   return <div className="grid items-start gap-4 xl:grid-cols-[20rem_minmax(0,1fr)]">
-    <aside className="xl:sticky xl:top-[calc(var(--header-height)+1rem)]" aria-label="Adicionar itens ao menu">
+    <aside className="xl:sticky xl:top-[calc(var(--header-height))]" aria-label="Adicionar itens ao menu">
       <Card className="divide-y divide-contrast/6 overflow-hidden p-0 sm:p-0 xl:max-h-[calc(100dvh-var(--header-height)-2rem)] xl:overflow-y-auto" data-lenis-prevent>
         <div role="group" aria-label="Páginas fixas" className="grid gap-4 p-4">
           <Field>Página fixa<Select aria-label="Página fixa" value={fixed} onChange={event => setFixed(event.target.value as keyof typeof fixedMenuPages)} disabled={saving}>

@@ -11,6 +11,7 @@ export const fixedMenuPages = {
   rankings: { label: "Rankings", href: "/rankings", disabled: false },
   achievements: { label: "Conquistas", href: "/conquistas", disabled: false },
   history: { label: "Carteira", href: "/carteira", disabled: false },
+  shop: { label: "Loja", href: "/loja", disabled: false },
   profile: { label: "Perfil", href: "/perfil", disabled: false },
   chat: { label: "Chat", href: "/chat", disabled: false },
   settings: { label: "Configurações", href: null, disabled: false },

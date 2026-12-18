@@ -9,6 +9,7 @@ Todos os caminhos de implementação abaixo são relativos a `apps/web`. Stack e
 | `app/` | Rotas, metadata e composição; Server Components por padrão |
 | `components/ui/` | Primitives shadcn/ui, Radix, CVA e controles genéricos |
 | `components/layout/` | Navegação, PageShell, sidebar/topbar, rodapé, providers e Motion |
+| `app/@topbar/` | Conteúdo da barra superior por rota, com título padrão em `components/layout/default-topbar-title.tsx` |
 | `components/shared/` | Componentes visuais reutilizáveis, sem estado de domínio |
 | `features/<domínio>/` | Componentes, estado e integração HTTP da funcionalidade |
 | `lib/` | Utilitários sem dependência de features; `cn` em `@/lib/utils` |

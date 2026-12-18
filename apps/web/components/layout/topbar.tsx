@@ -3,7 +3,7 @@
 import { ChevronLeft, Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { onlineCountSchema } from "@croebet/shared";
 import { useSession } from "@/features/auth/session-context";
 import { AccountMenu } from "@/features/auth/account-menu";
@@ -24,19 +24,18 @@ import {
 } from "./match-navbar";
 import { usePageBack } from "./page-back";
 import { cn } from "@/lib/utils";
-import { usePageLinks } from "@/features/pages/page-links";
 import { realtimeSocket, retainRealtimeSocket } from "@/lib/realtime";
 
 export function Topbar({
+  title,
   mobileMenuOpen,
   onOpenMenu,
 }: {
+  title: ReactNode;
   mobileMenuOpen: boolean;
   onOpenMenu: () => void;
 }) {
   const pathname = usePathname();
-  const games = useGameLinks();
-  const pages = usePageLinks() ?? [];
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
 
   const {
@@ -78,62 +77,6 @@ export function Topbar({
       stop?.();
     };
   }, [pathname, sessionReady, userId]);
-
-  const game = games.find((item) => pathname === `/jogos/${item.slug}`);
-
-  const pageTitle =
-    (pathname.startsWith("/admin/") && permissions.canManageSite
-      ? pathname.startsWith("/admin/conquistas/")
-        ? pathname.endsWith("/nova") ? "Criar conquista" : "Editar conquista"
-        : pathname.startsWith("/admin/cupons/")
-        ? pathname.endsWith("/novo") ? "Novo cupom" : "Gerenciar cupom"
-        : pathname.startsWith("/admin/usuarios/")
-        ? "Usuário"
-        : pathname.startsWith("/admin/apostas/")
-        ? pathname.endsWith("/nova")
-          ? "Nova aposta"
-          : "Gerenciar aposta"
-        : pathname.startsWith("/admin/paginas/")
-          ? pathname.endsWith("/nova") ? "Nova página" : "Editar página"
-        : pathname === "/admin/jogos/laboratorio"
-          ? "Laboratório de jogos"
-        : pathname === "/admin/jogos/laboratorio-2d"
-          ? "Laboratório 2D"
-        : pathname === "/admin/jogos/laboratorio/love-letter"
-          ? "Cartas do Love Letter"
-        : pathname.startsWith("/admin/jogos/")
-          ? pathname.endsWith("/novo") ? "Criar jogo" : "Editar jogo"
-          : (
-              {
-                [adminRoutes.seo]: "Configurações",
-                [adminRoutes.extras]: "Extras",
-                "/admin/cupons": "Cupons",
-                [adminRoutes.achievements]: "Conquistas",
-                "/admin/jogos": "Jogos",
-                "/admin/apostas": "Apostas",
-                "/admin/paginas": "Páginas",
-                "/admin/menus": "Menus",
-                [adminRoutes.media]: "Biblioteca de mídia",
-                "/admin/usuarios": "Usuários",
-              } as Record<string, string>
-            )[pathname]
-      : undefined) ??
-    pages.find((page) => pathname === `/${page.slug}`)?.title ??
-    game?.name ??
-    (
-      {
-        "/admin": permissions.canManageSite ? "Admin" : "Página não encontrada",
-        "/chat": "Chat geral",
-        "/jogos": "Jogos",
-        "/apostas": "Apostas",
-        "/rankings": "Rankings",
-        "/conquistas": "Conquistas",
-        "/carteira": "Carteira",
-      } as Record<string, string>
-    )[pathname] ??
-    (pathname === "/perfil" || pathname.startsWith("/perfil/")
-      ? "Perfil"
-      : "Página não encontrada");
 
   const isInternalPage = pathname !== "/";
 
@@ -201,19 +144,7 @@ export function Topbar({
 
         {isInternalPage && (
           <>
-            {/* {game && (
-              <GameCover
-                imageUrl={game.imageUrl}
-                name={game.name}
-                className="size-11 shrink-0 rounded-md mr-2"
-                iconClassName="size-4"
-              />
-            )} */}
-
-            <span className="truncate text-sm font-medium md:text-base">
-              {pageTitle}
-            </span>
-
+            {title}
             <MatchNavbarIdentity />
           </>
         )}

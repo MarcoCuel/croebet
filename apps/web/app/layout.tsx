@@ -37,7 +37,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { ...metadata, alternates: undefined, robots: { index: false, follow: true }, appleWebApp: { capable: true, title: "Croebet", statusBarStyle: "default" }, icons: { icon: { url: "/favicon.png", type: "image/png", sizes: "512x512" }, apple: { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" } } };
 }
 
-export default async function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children, topbar }: { children: ReactNode; topbar: ReactNode }) {
   const apiUrl = process.env.API_INTERNAL_URL ?? "http://127.0.0.1:3001";
   const [initialSession, initialPages, initialNavigation, initialGames] = await Promise.all([getInitialSession(), loadPageLinks(apiUrl), loadNavigation(apiUrl), getPublicGames()]);
   return (
@@ -49,7 +49,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <PushRegistration />
           <AppInstallProvider>
             <GameLinksProvider games={initialGames?.items ?? []}>
-              <Navigation>
+              <Navigation topbar={topbar}>
                 {children}
               </Navigation>
             </GameLinksProvider>
