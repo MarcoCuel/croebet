@@ -53,7 +53,7 @@ test("compra, equipa e desequipa o chapéu pela própria loja", async ({ context
   await expect(preview.locator(`img[src="${user.avatarUrl}"]`)).toBeVisible();
   const hat = preview.locator(`img[src="${item.imageUrl}"]`);
   await expect(hat).toBeVisible();
-  expect(await hat.boundingBox()).toMatchObject({ width: 28, height: 28 });
+  expect(await hat.boundingBox()).toMatchObject({ width: 40, height: 40 });
 
   const otherPreview = page.getByRole("img", { name: `Prévia de ${otherHat.name} no avatar` });
   const previewHeight = (await otherPreview.boundingBox())!.height;
