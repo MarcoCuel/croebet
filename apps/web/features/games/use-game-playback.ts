@@ -47,7 +47,14 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     cueFrame(next.state);
     setRoom(next);
     const summary = next.status !== "lobby" && next.state.phase === "summary";
-    timer.current = setTimeout(nextFrame, next.game === "coup" ? coupFrameSpacing : next.game === "love-letter" ? 2800 : summary ? 2400 : 1400);
+    // The confirmed Love Letter frame already authorizes the next decision.
+    // Its card timeline can finish without an extra presentation-only pause.
+    if (next.game === "love-letter" && !queue.current.length && next.version === confirmed.current?.version) {
+      timer.current = null;
+      setAnimating(false);
+      return;
+    }
+    timer.current = setTimeout(nextFrame, next.game === "coup" ? coupFrameSpacing : next.game === "love-letter" ? summary ? 1800 : 1000 : summary ? 2400 : 1400);
   }, [stop, cueFrame]);
   useEffect(() => { resume.current = advance; }, [advance]);
   const setPresentationBusy = useCallback((busy: boolean) => {

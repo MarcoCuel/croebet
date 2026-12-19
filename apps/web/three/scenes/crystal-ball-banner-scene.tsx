@@ -1,11 +1,12 @@
 
 "use client";
 
+import { BannerSceneReady } from "./banner-scene-ready";
 import { SceneCanvas } from "@/three/canvas/scene-canvas";
 import { CrystalBallModel } from "@/three/models/crystal-ball-model";
 import { StudioLighting } from "@/three/lighting/studio-lighting";
 
-export default function CrystalBallBannerScene() {
+export default function CrystalBallBannerScene({ onReady }: { onReady: (image: string) => void }) {
   return (
     <SceneCanvas
       camera={{
@@ -15,6 +16,7 @@ export default function CrystalBallBannerScene() {
       fallback={null}
     >
       <StudioLighting />
+      <BannerSceneReady onReady={onReady} />
 
       <CrystalBallModel
         position={[0, -0.08, 0]}

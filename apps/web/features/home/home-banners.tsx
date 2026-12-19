@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/shared/heading";
 import { cn } from "@/lib/utils";
 import { CroinBanner } from "@/three/scenes/croin-banner";
-import CrystalBallBannerScene from "@/three/scenes/crystal-ball-banner-scene";
+import { DecorativeBanner } from "@/three/scenes/decorative-banner";
 
 function Banner({ className, ...props }: ComponentProps<"div">) {
   return (
@@ -63,7 +63,7 @@ export function HomeBanners() {
       </Banner>
       <Banner className="bg-radial-[circle_at_center_right] from-quaternary to-surface justify-between inset-shadow-[0_0_4rem_0] inset-shadow-quaternary/50">
         <div className="pointer-events-none absolute -bottom-16 left-[50%] w-[22rem] h-[25rem] -z-1">
-          <CrystalBallBannerScene />
+          <DecorativeBanner kind="crystal" className="h-full w-full" />
         </div>
         <Heading variant="banner" className="text-foreground">
           Resgate seu <br />bônus diário

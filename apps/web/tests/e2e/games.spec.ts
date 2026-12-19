@@ -5701,3 +5701,22 @@ test("Love Letter mantém histórico contínuo com marcadores de rodada e result
  await expect(history.getByText("Bot 2 jogou Padre em Bot 3",{exact:true})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });
+
+
+test("Love Letter libera a decisão confirmada sem pausa extra de apresentação", async ({ page }) => {
+ prepareLoveTable();
+ if (!loveRoom || loveRoom.status === "lobby" || !("privateInfo" in loveRoom.state)) throw Error("Fixture Love Letter ausente");
+ loveRoom.state.turn = 1;
+ loveRoom.state.legalActions = [];
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ await expect(page.getByTestId("love-table-scene")).toBeVisible();
+ await expect.poll(() => sockets.sockets.sockets.size).toBeGreaterThan(0);
+ loveRoom.version++;
+ loveRoom.state.turn = 0;
+ loveRoom.state.legalActions = [{ type: "play", card: 4 }];
+ sockets.emit("room", { room: loveRoom, frames: [], reset: false });
+ const card = page.getByRole("button", { name: "Descartar 4 · Criado", exact: true });
+ await expect(card).toBeEnabled({ timeout: 1800 });
+ await card.click();
+ await expect.poll(() => gameCommands).toEqual([{ type: "play", card: 4 }]);
+});

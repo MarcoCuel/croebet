@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { Group } from "three";
 
+import { BannerSceneReady } from "./banner-scene-ready";
 import { SceneCanvas } from "@/three/canvas/scene-canvas";
 import {
   CroinModel,
@@ -622,7 +623,7 @@ function FallingCroins() {
   );
 }
 
-export default function CroinBannerScene() {
+export default function CroinBannerScene({ onReady }: { onReady: (image: string) => void }) {
   return (
     <SceneCanvas
       camera={{
@@ -632,6 +633,7 @@ export default function CroinBannerScene() {
       fallback={null}
     >
       <StudioLighting />
+      <BannerSceneReady onReady={onReady} />
       <FallingCroins />
     </SceneCanvas>
   );

@@ -1,8 +1,8 @@
 
 "use client";
 
-import { memo, useMemo } from "react";
-import { Vector2 } from "three";
+import { memo } from "react";
+import { Vector2, LatheGeometry, ExtrudeGeometry } from "three";
 import type { ThreeElements } from "@react-three/fiber";
 import { BrandMaterial } from "@/three/materials/brand-material";
 import { createCroinEmblem } from "@/three/models/croin-emblem";
@@ -16,12 +16,12 @@ export const CROIN_BOUNDING_RADIUS = Math.hypot(
   CROIN_THICKNESS / 2,
 );
 
-/** Procedural Croin, shared by previews and decorative scenes. */
-export const CroinModel = memo(function CroinModel(
-  props: ThreeElements["group"],
-) {
-  const profile = useMemo(
-    () => [
+// Two immutable CPU geometries are reused across coins and scene remounts.
+// The module owns them for its lifetime; each renderer owns its GPU buffers.
+let geometry: { body: LatheGeometry; emblem: ExtrudeGeometry } | undefined;
+function getGeometry() {
+  if (!geometry) {
+    const profile = [
       new Vector2(0, -0.105),
       new Vector2(0.64, -0.105),
       new Vector2(0.67, -0.11),
@@ -38,16 +38,24 @@ export const CroinModel = memo(function CroinModel(
       new Vector2(0.67, 0.11),
       new Vector2(0.64, 0.105),
       new Vector2(0, 0.105),
-    ],
-    [],
-  );
+    ];
+    geometry = {
+      body: new LatheGeometry(profile, 64),
+      emblem: new ExtrudeGeometry(createCroinEmblem(), {
+        depth: 0.012, bevelEnabled: true, bevelSize: 0.005,
+        bevelThickness: 0.005, bevelSegments: 2, steps: 1, curveSegments: 32,
+      }),
+    };
+  }
+  return geometry;
+}
 
-  const emblem = useMemo(createCroinEmblem, []);
-
+/** Procedural Croin, shared by previews and decorative scenes. */
+export const CroinModel = memo(function CroinModel(props: ThreeElements["group"]) {
+  const geometry = getGeometry();
   return (
     <group {...props}>
-      <mesh rotation={[Math.PI / 2, 0, 0]}>
-        <latheGeometry args={[profile, 64]} />
+      <mesh geometry={geometry.body} rotation={[Math.PI / 2, 0, 0]}>
 
         <BrandMaterial
           roughness={0.4}
@@ -64,21 +72,7 @@ export const CroinModel = memo(function CroinModel(
             0,
           ]}
         >
-          <mesh position={[0, 0, 0.105]}>
-            <extrudeGeometry
-              args={[
-                emblem,
-                {
-                  depth: 0.012,
-                  bevelEnabled: true,
-                  bevelSize: 0.005,
-                  bevelThickness: 0.005,
-                  bevelSegments: 2,
-                  steps: 1,
-                  curveSegments: 32,
-                },
-              ]}
-            />
+          <mesh geometry={geometry.emblem} position={[0, 0, 0.105]}>
 
             <meshStandardMaterial
               roughness={0.4}
