@@ -10,10 +10,10 @@ const rules = [
   { name: "Rei", count: 1, color: "#B85B5B", text: "Troquem as mãos." },
   { name: "Chanceler", count: 2, color: "#B0A3B6", text: "Compre duas cartas, mantenha uma das três e devolva as demais ao fundo." },
   { name: "Príncipe", count: 2, color: "#C6895D", text: "Escolha quem descarta a mão e compra outra." },
-  { name: "Criado", count: 2, color: "#99AAB4", text: "Imune às outras cartas até seu próximo turno." },
-  { name: "Barão", count: 2, color: "#5D7E66", text: "Compare as mãos. A menor perde." },
+  { name: "Criado", count: 2, color: "#99AAB4", text: "Imune até seu próximo turno." },
+  { name: "Barão", count: 2, color: "#5D7E66", text: "Compare as mãos. (A maior vence)." },
   { name: "Padre", count: 2, color: "#783951", text: "Olhe a mão de outro jogador." },
-  { name: "Guarda", count: 6, color: "#BBA38D", text: "Adivinhe a mão, exceto Guarda." },
+  { name: "Guarda", count: 6, color: "#BBA38D", text: "Adivinhe a mão. (Exceto Guarda)" },
   { name: "Espiã", count: 2, color: "#725654", text: "Ganhe uma ficha extra se for o único sobrevivente que jogou ou descartou uma Espiã." },
 ];
 
@@ -33,7 +33,7 @@ export function LoveCardRules({ mode }: { mode: LoveView["mode"] }) {
           <li key={card.name}>
             <strong>
               <span style={{ color: card.color }}>
-                {cards.length - index - (mode === "classic" ? 0 : 1)} - {card.name}
+                ({cards.length - index - (mode === "classic" ? 0 : 1)}) {card.name}
               </span>{" "}
               <Badge variant="secondary" size="sm">
                 x{mode === "classic" && card.name === "Guarda" ? 5 : card.count}

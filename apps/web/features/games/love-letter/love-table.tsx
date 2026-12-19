@@ -69,19 +69,18 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
   const playerLabel = (seat: number) => <GameActionPlayer profile={playerProfile(participants, seat, state.players[seat].name)} />;
   const winners = state.winners.map((seat, index) => <Fragment key={seat}>{index > 0 && ", "}{playerLabel(seat)}</Fragment>);
   const comparison = inspection?.kind === "baron" && inspection.cards.every(card => card.value !== null)
-    ? inspection.cards[0].value === inspection.cards[1].value ? "Empate: ninguém será eliminado."
-      : <>{playerLabel(inspection.cards[0].value! < inspection.cards[1].value! ? inspection.actor : inspection.target)} tem a menor carta.</>
+    ? inspection.cards[0].value === inspection.cards[1].value ? "Empate"
+      : <>{playerLabel(inspection.cards[0].value! < inspection.cards[1].value! ? inspection.actor : inspection.target)} tem a menor carta</>
     : "";
+  const turnStatus = <>Vez de {playerLabel(state.turn)}</>;
   const status = inspection ? inspection.kind === "priest" ? "Revelação do Padre" : "Comparação do Barão"
     : state.phase === "over" ? <>Vitória: {winners}</>
     : state.phase === "summary" ? <>Rodada encerrada · {winners}</>
-    : viewerSeat === state.turn ? "Escolha uma carta para descartar" : <>Vez de {playerLabel(state.turn)}</>;
-  const instruction = busy ? "Aguarde a jogada…"
-    : inspection ? inspecting ? <>
-      {inspection.cards.map(({ seat }, index) => <Fragment key={seat}>{index > 0 && " · "}{playerLabel(seat)}</Fragment>)}
-      {comparison && <> · {comparison}</>}
-      {canContinue ? <> · <InspectionClock deadline={inspection.deadline} /> · Clique em Continuar para antecipar.</> : " · Aguarde a confirmação."}
-    </> : <>{playerLabel(inspection.controller)} está observando as cartas.</>
+    : viewerSeat === state.turn ? "Escolha uma carta para descartar" : turnStatus;
+  const instruction = inspection ? inspecting ? <>
+      {inspection.kind === "priest" ? <>Carta de {playerLabel(inspection.target)}</> : comparison}
+      {canContinue ? <> · <InspectionClock deadline={inspection.deadline} /></> : " · Aguarde a confirmação"}
+    </> : <>{playerLabel(inspection.controller)} está olhando as cartas</>
     : state.pending && myTurn ? chosen.length ? "Toque nas cartas restantes na ordem de devolução ao fundo." : "Escolha a carta que deseja manter."
     : card === null ? "" : target === null && targets.length ? "Toque no jogador que receberá a carta." : guesses.length ? "Qual carta você acha que ele tem?" : "";
 
@@ -103,10 +102,10 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
     setActionNotice("");
     setPreview(null);
     const actions = plays.filter(action => action.card === value);
-    if (actions.length === 1 && actions[0].target === undefined) { void play(actions[0]); return; }
-    const guardTargets = value === 1 ? [...new Set(actions.flatMap(action => action.target === undefined ? [] : [action.target]))] : [];
+    if (actions.length === 1 && actions[0].guess === undefined) { void play(actions[0]); return; }
+    const cardTargets = [...new Set(actions.flatMap(action => action.target === undefined ? [] : [action.target]))];
     setCardIndex(cardIndex === index ? null : index);
-    setTarget(cardIndex !== index && guardTargets.length === 1 ? guardTargets[0] : null);
+    setTarget(cardIndex !== index && cardTargets.length === 1 ? cardTargets[0] : null);
   }
   function chooseTarget(seat: number) {
     if (blocked) return;
@@ -153,7 +152,7 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
   const actionBar = isReplay ? replayControls ? { wide: true, children: replayControls } : undefined
     : resultControl ? { inlineStatus: true, status, children: resultControl }
     : {
-      settings, status: moving ? "Movendo cartas" : actionNotice || search || instruction || status,
+      settings, status: blocked && state.phase === "playing" && !inspection ? turnStatus : actionNotice || search || instruction || status,
       children: <>
         {canContinue && <GameShortcutButton label="Continuar" shortcut={continueShortcut} disabled={blocked} onClick={continueInspection} />}
         {next && <GameShortcutButton label="Próxima rodada" shortcut={nextShortcut} onClick={next} />}
@@ -192,5 +191,5 @@ function InspectionClock({ deadline }: { deadline?: number | null }) {
     return () => { window.clearTimeout(initial); window.clearInterval(timer); };
   }, []);
   const seconds = deadline != null && now !== null ? Math.max(0, Math.ceil((deadline - now) / 1000)) : 30;
-  return <span role="timer" aria-label="Tempo de inspeção">{seconds ? `Encerra em ${seconds}s` : "Encerrando…"}</span>;
+  return <span role="timer" aria-label="Tempo de inspeção">{seconds ? `${seconds}s` : "Encerrando…"}</span>;
 }

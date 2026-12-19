@@ -1173,6 +1173,18 @@ test("Guarda com um único alvo válido abre palpites sem confirmar jogador",asy
  await expect.poll(()=>commands).toEqual([{type:"play",card:1,target:2,guess:9}]);
 });
 
+for (const card of [2,3,5,7]) test(`Love Letter resolve carta ${card} com alvo único ao clicar`, async ({page})=>{
+ prepareLoveTable();
+ const state=loveRoom!.state as LoveView;
+ state.players[0].hand=[card,4];state.players[0].handCount=2;
+ state.legalActions=[{type:"play",card,target:2},{type:"play",card:4}];
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ const names:Record<number,string>={2:"Padre",3:"Barão",5:"Príncipe",7:"Rei"};
+ await page.getByRole("button",{name:`Descartar ${card} · ${names[card]}`,exact:true}).click();
+ await expect.poll(()=>gameCommands).toEqual([{type:"play",card,target:2}]);
+ await expect(page.getByRole("button",{name:"Escolher jogador Bot 2",exact:true})).toHaveCount(0);
+});
+
 test("Love Letter escolhe Padre pela tecla 2 e ignora digitação", async ({page})=>{
  prepareLoveTable();
  const state=loveRoom!.state as LoveView;
@@ -1184,9 +1196,8 @@ test("Love Letter escolhe Padre pela tecla 2 e ignora digitação", async ({page
  await page.keyboard.press("2");expect(gameCommands).toEqual([]);
  await page.locator('#typing-fixture').evaluate(node=>node.remove());
  await page.keyboard.press("2");
- await expect(page.getByRole("button",{name:"Escolher jogador Bot 2",exact:true})).toBeVisible();
- await page.getByRole("button",{name:"Escolher jogador Bot 2",exact:true}).click();
  await expect.poll(()=>gameCommands).toEqual([{type:"play",card:2,target:2}]);
+ await expect(page.getByRole("button",{name:"Escolher jogador Bot 2",exact:true})).toHaveCount(0);
 });
 
 for(const kind of ["priest","baron"] as const)test(`${kind}: revelação permanece até Continuar e sobrevive à recarga`,async({page})=>{
@@ -1201,6 +1212,8 @@ for(const kind of ["priest","baron"] as const)test(`${kind}: revelação permane
  const scene=page.getByTestId("love-table-scene");
  await expect(scene).toHaveAttribute("data-staging-count",kind==="priest"?"1":"2");
  await expect(page.getByRole("button",{name:"Continuar",exact:true})).toBeEnabled();
+ const status = page.locator("[data-game-actions]").getByRole("status");
+ await expect(status).toHaveText(kind === "priest" ? /^Carta de B\s*Bot 2 · \d+s$/ : /^A\s*Ana tem a menor carta · \d+s$/);
  await expect(scene.getByLabel("Bot 2 · 9",{exact:true})).toBeAttached();
  await expect(scene.getByRole("group", { name: "Revelação", exact: true })).toBeVisible();
  for (const width of [1440, 390]) {
@@ -1246,7 +1259,7 @@ test("revelação privada mostra somente versos e espera para os demais jogadore
  await expect(scene.getByLabel("Bot 3 · Carta oculta",{exact:true})).toBeAttached();
  await expect(page.getByRole("button",{name:"Continuar",exact:true})).toHaveCount(0);
  const status = page.locator("[data-game-actions]").getByRole("status");
- await expect(status).toHaveText("B Bot 2 está observando as cartas.");
+ await expect(status).toHaveText("BBot 2 está olhando as cartas");
  await expect(status.locator('[data-slot="avatar-fallback"]')).toBeVisible();
 });
 
@@ -1473,16 +1486,21 @@ test("Love Letter mantém a mão privada visível ao receber frames públicos do
 
 test("Love Letter abre resultado após as jogadas, permite reabrir e voltar ao lobby dev",async({page})=>{
  prepareLoveTable();
+ await page.emulateMedia({reducedMotion:"no-preference"});
  if(!loveRoom || loveRoom.status==="lobby" || !("privateInfo" in loveRoom.state))throw Error("Fixture ausente");
  await page.goto("/jogos/love-letter?partida=ABCDEF654321&teste=1");
  await expect(page.getByLabel("Mesa do Love Letter")).toBeVisible();
+ await expect.poll(()=>roomWatches.some(watch=>watch.code===loveRoom!.code)).toBe(true);
+ await expect(page.getByRole("button",{name:"Descartar 1 · Guarda",exact:true})).toBeEnabled();
  const result=page.getByRole("dialog",{name:"Resultado da partida"});
  await expect(result).toHaveCount(0);
  const initial=structuredClone(loveRoom);
  const finalState={...initial.state,phase:"over",round:5,winners:[0,1],legalActions:[],players:initial.state.players.map((player,seat)=>({...player,tokens:seat<2?3:0}))};
  loveRoom=gameRoomSchema.parse({...initial,status:"finished",version:4,durationSeconds:125,state:finalState});
  sockets.emit("room",{room:loveRoom,reset:false,frames:[{version:3,action:{type:"step"},state:{...initial.state,turn:2,legalActions:[]}},{version:4,action:{type:"step"},state:finalState}]});
- await expect(page.locator("[data-game-actions]").getByRole("status")).toHaveText(/Aguarde a jogada…|Movendo cartas/);
+ const status = page.locator("[data-game-actions]").getByRole("status");
+ await expect(status).toHaveText(/^Vez de B\s*Bot 2$/);
+ await expect(status.locator('[data-slot="avatar-fallback"]')).toBeVisible();
  await expect(result).toBeVisible({timeout:10000});
  await expect(result.getByText("Ana e Bot 1",{exact:true})).toBeVisible();
  await expect(result.getByText("2 min 05 s",{exact:true})).toBeVisible();
