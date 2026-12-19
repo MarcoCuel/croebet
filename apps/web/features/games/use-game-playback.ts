@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loveViewSchema, type GameRoom, type GameRoomSync } from "@croebet/shared";
-import { retainLoveHand } from "./love-letter/presentation-frames";
+import { retainLoveHand, revealConfirmedLoveHand } from "./love-letter/presentation-frames";
 import { standardLogLength } from "./standard-decision";
 
 const coupFrameSpacing = 220;
@@ -147,12 +147,18 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
       stop(); setRoom(sync.room); setAnimating(false); logLength.current = standardLogLength(sync.room.state); return;
     }
     const finalRoom = sync.room;
+    const loveConfirmed = finalRoom.game === "love-letter" ? loveViewSchema.safeParse(finalRoom.state) : null;
     let lovePrevious = finalRoom.game === "love-letter" ? loveViewSchema.safeParse(previous.state) : null;
     const frames = sync.frames.filter(frame => frame.version > previous.version).map(frame => {
       let state = frame.state;
       if (finalRoom.game === "love-letter") {
         if (frame.version === finalRoom.version) state = finalRoom.state;
-        else if (lovePrevious?.success) state = retainLoveHand(lovePrevious.data, loveViewSchema.parse(frame.state));
+        else {
+          let projected = loveViewSchema.parse(frame.state);
+          if (lovePrevious?.success) projected = retainLoveHand(lovePrevious.data, projected);
+          if (loveConfirmed?.success) projected = revealConfirmedLoveHand(projected, loveConfirmed.data);
+          state = projected;
+        }
         lovePrevious = loveViewSchema.safeParse(state);
       }
       return { ...finalRoom, version: frame.version, status: "playing" as const, state };

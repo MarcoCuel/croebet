@@ -1,10 +1,8 @@
 import { useRef, useState, type ComponentProps } from "react";
-import { loveTokenGoal, type LoveView, type MatchParticipant } from "@croebet/shared";
-import { Coins } from "lucide-react";
+import { type LoveView, type MatchParticipant } from "@croebet/shared";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { playerProfile } from "../player-name";
-import { PlayerCounter } from "../player-counter";
 import type { PlayerTargetSelection } from "../player-target-picker";
 import { CardTable } from "../table-2d/card-table";
 import {
@@ -40,7 +38,10 @@ const coinArtwork = "/games/love-letter/coin.png";
 const reserveSize = "h-12 w-10 shrink-0 sm:h-16 sm:w-16";
 
 export function LoveTokenCount({ tokens, goal }: { tokens: number; goal: number }) {
-  return <PlayerCounter icon={Coins} label="fichas de vitória">{tokens}/{goal}</PlayerCounter>;
+  return <span role="img" aria-label={`${tokens} de ${goal} fichas para vencer`} className="inline-flex shrink-0 items-center gap-1">
+    {Array.from({ length: goal }, (_, index) => <span key={index} aria-hidden="true" data-love-token={index < tokens ? "earned" : "missing"}
+      className={cn("block size-3.5 rounded-full outline outline-background/25 -outline-offset-3", index < tokens ? "bg-quaternary" : "bg-contrast/6")} />)}
+  </span>;
 }
 
 export function LoveScene({ view, viewer, participants, selected, labels, chosen, onCard, nextRound,
@@ -49,7 +50,6 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
   const model = useTableState(view, version, scope, loveTableState);
   const board = useRef<HTMLElement>(null);
   const tokenCounts = view.players.map(player => player.tokens);
-  const tokenGoal = loveTokenGoal(view.mode, view.players.length);
   const [tokenSnapshot, setTokenSnapshot] = useState(() => ({ scope, version, counts: tokenCounts, gained: tokenCounts.map(() => 0) }));
   let gained = tokenSnapshot.gained;
   if (tokenSnapshot.scope !== scope || tokenSnapshot.version !== version) {
@@ -96,9 +96,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
         : "[--table-card-width:clamp(2rem,9cqi,2.75rem)] sm:[--table-card-width:clamp(2.5rem,5.6cqi,4.75rem)]")}
       identityClassName="flex-wrap justify-center [&>div]:max-w-full [&>div]:shrink-0"
       identityBadge={(player.out || player.protected) && <Badge variant="secondary" size="sm" className="shrink-0 whitespace-nowrap">{player.out ? "Eliminado" : "Protegido"}</Badge>}
-      summary={<span className="shrink-0" role="img" aria-label={`${player.tokens} de ${tokenGoal} fichas para vencer`}>
-        <LoveTokenCount tokens={player.tokens} goal={tokenGoal} />
-      </span>}>
+      >
       <Row data-love-card-row data-lenis-prevent dir="rtl"
         role="group" aria-label={`Cartas na mesa de ${player.name}`} tabIndex={0}
         className={local ? undefined : "w-full max-w-full justify-center-safe overflow-x-auto overscroll-x-contain"}>
