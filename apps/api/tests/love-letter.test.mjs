@@ -94,3 +94,23 @@ test('snapshots anteriores continuam válidos sem inspeção',()=>{
  const s=createLove(setup(2),'classic');delete s.inspection;
  assert.equal(loveDriver.parse(s).inspection,null);
 });
+
+for(const [mode,princess] of [['classic',8],['modern',9]]) {
+ test(`Princesa elimina imediatamente e descarta a mão restante em ${mode}`,()=>{
+  const s=createLove(setup(3),mode);s.turn=0;s.players[0].hand=[princess,3];
+  const next=applyLove(s,{type:'play',card:princess});
+  assert.equal(next.players[0].out,true);
+  assert.deepEqual(next.players[0].hand,[]);
+  assert.deepEqual(next.players[0].discard,[princess,3]);
+  assert.ok(next.log.includes('P0 saiu da rodada.'));
+  assert.equal(next.log.some(line=>line.startsWith('P0 jogou 3')),false);
+ });
+ test(`bot preserva Princesa e joga Barão quando tem alternativa em ${mode}`,()=>{
+  const s=createLove(setup(3),mode);s.turn=0;s.players[0].hand=[princess,3];
+  for(let i=0;i<30;i++){
+   const action=botLove(s);
+   assert.equal(action.type,'play');assert.equal(action.card,3);
+   assert.ok(legalLove(s).some(legal=>JSON.stringify(legal)===JSON.stringify(action)));
+  }
+ });
+}

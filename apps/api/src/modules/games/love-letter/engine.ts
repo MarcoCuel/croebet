@@ -89,5 +89,11 @@ export function projectLove(s:LoveState,seat:number|null){
  privateInfo:seat===null?[]:s.players[seat].notes,legalActions:seat===loveDecisionSeat(s)?legalLove(s):[]});
 }
 /** Bot receives the same projection as a human; no deck or opponent hand access. */
-export function botLove(s:LoveState){const view=projectLove(s,loveDecisionSeat(s));return view.legalActions[randomInt(view.legalActions.length)];}
+export function botLove(s:LoveState){
+ const view=projectLove(s,loveDecisionSeat(s));
+ const princess=value(s,"princess");
+ const safe=view.legalActions.filter(action=>action.type!=="play" || action.card!==princess);
+ const actions=safe.length?safe:view.legalActions;
+ return actions[randomInt(actions.length)];
+}
 export function automateLove(initial:LoveState){let s=initial;for(let i=0;i<1000;i++){if(s.phase==="over" || (s.phase==="playing" && s.players[loveDecisionSeat(s)].kind==="human"))return s;s=applyLove(s,s.phase==="summary"?{type:"next"}:botLove(s));}throw Error("AUTOMATION_LIMIT");}

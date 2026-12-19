@@ -1116,6 +1116,10 @@ test("Love Letter sobrepõe descartes e mostra a mão fora da vez", async ({ pag
    const badge = await seat.getByText("Eliminado", { exact: true }).boundingBox();
    const name = await seat.locator('p[title]').boundingBox();
    expect(badge).not.toBeNull(); expect(name).not.toBeNull();
+   const score = (await seat.getByRole("img", { name: /fichas para vencer/ }).boundingBox())!;
+   const disjoint = badge!.x + badge!.width <= score.x + 1 || score.x + score.width <= badge!.x + 1 || badge!.y + badge!.height <= score.y + 1 || score.y + score.height <= badge!.y + 1;
+   expect(disjoint).toBe(true);
+   expect(name!.width).toBeGreaterThan(10);
    expect(Math.abs(badge!.y + badge!.height / 2 - name!.y - name!.height / 2)).toBeLessThan(2);
  }
 });

@@ -94,9 +94,9 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
       className={cn("mx-auto w-full max-w-full [--table-card-height:calc(var(--table-card-width)*888/586)]", local
         ? "[--table-card-width:clamp(3.5rem,min(16vw,14dvh),8rem)] sm:[--table-card-width:clamp(5.5rem,min(13vw,14dvh),8rem)]"
         : "[--table-card-width:clamp(2rem,9cqi,2.75rem)] sm:[--table-card-width:clamp(2.5rem,5.6cqi,4.75rem)]")}
-      identityClassName="justify-center"
-      identityBadge={(player.out || player.protected) && <Badge variant="secondary" size="sm">{player.out ? "Eliminado" : "Protegido"}</Badge>}
-      summary={<span role="img" aria-label={`${player.tokens} de ${tokenGoal} fichas para vencer`}>
+      identityClassName="flex-wrap justify-center [&>div]:max-w-full [&>div]:shrink-0"
+      identityBadge={(player.out || player.protected) && <Badge variant="secondary" size="sm" className="shrink-0 whitespace-nowrap">{player.out ? "Eliminado" : "Protegido"}</Badge>}
+      summary={<span className="shrink-0" role="img" aria-label={`${player.tokens} de ${tokenGoal} fichas para vencer`}>
         <LoveTokenCount tokens={player.tokens} goal={tokenGoal} />
       </span>}>
       <Row data-love-card-row data-lenis-prevent dir="rtl"
