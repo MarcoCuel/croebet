@@ -137,7 +137,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
       count: view.players.length, localSeat: viewer, speechSpace: true,
       centerSpace: <><span className={shape} /><span className={reserveSize} /></>,
       seat: (seat, compact) => renderSeat(seat, false, compact),
-      center: <div className={cn("pointer-events-auto relative grid max-w-full justify-items-center gap-2 @[47rem]/table-oval:-translate-y-4",
+      center: <div className={cn("pointer-events-auto relative grid max-w-full justify-items-center gap-2 @[47rem]/table-oval:-translate-y-12",
         (guesses.length > 0 || model.staging.length > 0) && "z-20")}>
         <div className={cn("flex items-center justify-center gap-2 sm:gap-4", (model.staging.length > 0 || guesses.length > 0) && "invisible")} aria-hidden={model.staging.length > 0 || guesses.length > 0 || undefined}>
           <CardDeck count={view.deckCount} label={nextRound ? "Distribuir próxima rodada" : "Baralho"} className={shape} onChoose={nextRound}>
