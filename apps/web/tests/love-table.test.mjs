@@ -51,8 +51,9 @@ test('carta oculta revelada no descarte anima com a mesma identidade sem inferir
 });
 test('edições compartilham arquivos existentes e corrigem a numeração clássica por personagem', async () => {
   for (const artwork of Object.values(loveArtwork)) for (const asset of [artwork.back, ...Object.values(artwork.faces)]) await access(new URL(`../public${asset.src}`, import.meta.url));
-  assert.equal(loveArtwork.classic.faces[6].src, loveArtwork.modern.faces[7].src);
-  assert.equal(loveArtwork.classic.faces[6].valueOverride, 6);
+  assert.equal(loveArtwork.classic.faces[7].src, loveArtwork.modern.faces[7].src);
+  assert.equal(loveArtwork.classic.faces[7].valueOverride, undefined);
+  assert.equal(loveArtwork.classic.faces[6], undefined);
   assert.equal(loveArtwork.modern.faces[0].src, '/games/love-letter/0.webp');
 });
 

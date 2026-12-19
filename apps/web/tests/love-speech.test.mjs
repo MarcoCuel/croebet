@@ -22,7 +22,7 @@ test('Barão não anuncia resultado durante inspeção privada e só usa elimina
  assert.deepEqual(loveSpeech(publicInspection,resolved),loveSpeech(inspection,resolved));
 });
 for(const mode of ['classic','modern'])test(`textos aprovados e ações silenciosas em ${mode}`,()=>{
- const old=view(mode),king=mode==='classic'?6:7,princess=mode==='classic'?8:9,countess=mode==='classic'?7:8;
+ const old=view(mode),king=7,princess=9,countess=8;
  assert.equal(loveSpeech(old,played(old,2,1))[0].text,'Vou olhar sua carta.');
  assert.equal(loveSpeech(old,played(old,4))[0].text,'Estou protegido.');
  assert.equal(loveSpeech(old,played(old,5,1))[0].text,'Troque sua carta.');

@@ -40,7 +40,7 @@ export function loveTableState(view: LoveView, previous?: LoveTableState): LoveT
   // The public King action identifies the two seats; concealed values are never guessed.
   const swapped = new Map<number, number>();
   if (previous) for (const [source, player] of view.players.entries()) {
-    const king = view.mode === "classic" ? 6 : 7;
+    const king = 7;
     if (player.discard.at(-1) !== king || player.discard.length === (previous.exposed[source]?.length ?? 0)) continue;
     const targets = view.players.flatMap((other, seat) => seat !== source && (view.log ?? []).slice(previous.logLength).includes(`${player.name} jogou ${king} em ${other.name}.`) ? [seat] : []);
     if (targets.length === 1) { swapped.set(source, targets[0]); swapped.set(targets[0], source); }

@@ -20,10 +20,10 @@ for(const [mode,total,max] of [['classic',16,4],['modern',21,6]]){
  });
 }
 test('Love Letter: Condessa obrigatória, alvo protegido e Princesa',()=>{
- const s=createLove(setup(3),'classic');s.turn=0;s.players[0].hand=[7,6];assert.deepEqual(legalLove(s),[{type:'play',card:7}]);
- assert.throws(()=>applyLove(s,{type:'play',card:6,target:1}),/ILLEGAL_ACTION/);
- s.players[0].hand=[1,8];s.players[1].protected=true;assert.ok(legalLove(s).every(a=>a.target!==1));
- const next=applyLove(s,{type:'play',card:8});assert.ok(next.players[0].out);assert.equal(s.players[0].out,false);
+ const s=createLove(setup(3),'classic');s.turn=0;s.players[0].hand=[8,7];assert.deepEqual(legalLove(s),[{type:'play',card:8}]);
+ assert.throws(()=>applyLove(s,{type:'play',card:7,target:1}),/ILLEGAL_ACTION/);
+ s.players[0].hand=[1,9];s.players[1].protected=true;assert.ok(legalLove(s).every(a=>a.target!==1));
+ const next=applyLove(s,{type:'play',card:9});assert.ok(next.players[0].out);assert.equal(s.players[0].out,false);
 });
 test('Love Letter: Chanceler mantém escolha privada e devolve cartas na ordem escolhida',()=>{
  const s=createLove(setup(3),'modern');s.turn=0;s.players[0].hand=[6,9];s.deck=[1,2,3,4];
@@ -95,7 +95,7 @@ test('snapshots anteriores continuam válidos sem inspeção',()=>{
  assert.equal(loveDriver.parse(s).inspection,null);
 });
 
-for(const [mode,princess] of [['classic',8],['modern',9]]) {
+for(const [mode,princess] of [['classic',9],['modern',9]]) {
  test(`Princesa elimina imediatamente e descarta a mão restante em ${mode}`,()=>{
   const s=createLove(setup(3),mode);s.turn=0;s.players[0].hand=[princess,3];
   const next=applyLove(s,{type:'play',card:princess});
@@ -192,4 +192,22 @@ test('Love Letter: carta vencedora só entra no histórico ao encerrar e permane
  const next=applyLove(done,{type:'next'});
  assert.deepEqual(next.history.find(event=>event.type==='summary').winnerCards,expected);
  assert.ok(projectLove(next,null).players.every(player=>player.hand===null));
+});
+
+test('Clássico mantém os números das artes e só permite palpites presentes no baralho',()=>{
+ const s=createLove(setup(4),'classic');
+ const cards=[...s.deck,s.aside,...s.removed,...s.players.flatMap(p=>p.hand)];
+ assert.deepEqual([...new Set(cards)].sort((a,b)=>a-b),[1,2,3,4,5,7,8,9]);
+ assert.equal(cards.filter(c=>c===1).length,5);
+ s.turn=0;s.players[0].hand=[1,9];
+ assert.deepEqual([...new Set(legalLove(s).filter(a=>a.card===1).map(a=>a.guess))],[2,3,4,5,7,8,9]);
+});
+test('snapshot clássico anterior é convertido sem alterar a entrada e sem conversão repetida',()=>{
+ const s=createLove(setup(3),'classic');delete s.numbering;
+ s.deck=s.deck.map(v=>v>=7?v-1:v);s.aside=s.aside>=7?s.aside-1:s.aside;
+ for(const p of s.players)p.hand=p.hand.map(v=>v>=7?v-1:v);
+ s.players[0].hand=[6,8];s.players[1].discard=[7];s.deck=[1,2,3];
+ const before=structuredClone(s),loaded=loveDriver.parse(s);
+ assert.deepEqual(s,before);assert.deepEqual(loaded.players[0].hand,[7,9]);
+ assert.deepEqual(loaded.players[1].discard,[8]);assert.deepEqual(loveDriver.parse(loaded),loaded);
 });

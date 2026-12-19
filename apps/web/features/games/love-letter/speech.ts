@@ -25,8 +25,8 @@ export function loveSpeech(previous: LoveView, view: LoveView): LoveSpeech[] {
   const targets = view.players.flatMap((player, seat) => player.name === action[2] ? [seat] : []);
   const target = targets.length === 1 ? targets[0] : undefined;
   const names = view.mode === "classic" ? classic : modern;
-  const princess = view.mode === "classic" ? 8 : 9;
-  const king = view.mode === "classic" ? 6 : 7;
+  const princess = 9;
+  const king = 7;
   const say = (text: string): LoveSpeech[] => [{ seat: actor, text }];
   if (card === princess) return say("Estou fora!");
   if (card === 1 && action[3] !== undefined) {

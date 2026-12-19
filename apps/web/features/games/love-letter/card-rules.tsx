@@ -1,3 +1,4 @@
+import { modern } from "./card-names";
 import { useId } from "react";
 import { Info } from "lucide-react";
 import type { LoveView } from "@croebet/shared";
@@ -29,11 +30,11 @@ export function LoveCardRules({ mode }: { mode: LoveView["mode"] }) {
       className="fixed inset-auto bottom-24 left-4 m-0 max-h-[calc(100dvh-7rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-panel border border-contrast/10 bg-surface p-4 text-foreground shadow-xl">
       <h2 className="mb-3 text-sm font-semibold">Regras das cartas</h2>
       <ul className="space-y-2 text-xs leading-relaxed">
-        {cards.map((card, index) => (
+        {cards.map((card) => (
           <li key={card.name}>
             <strong>
               <span style={{ color: card.color }}>
-                ({cards.length - index - (mode === "classic" ? 0 : 1)}) {card.name}
+                ({modern.indexOf(card.name)}) {card.name}
               </span>{" "}
               <Badge variant="secondary" size="sm">
                 x{mode === "classic" && card.name === "Guarda" ? 5 : card.count}

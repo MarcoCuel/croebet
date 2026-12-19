@@ -2,12 +2,24 @@ import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { loveHistoryEventSchema, loveTokenGoal, loveActionSchema, loveViewSchema, loveInspectionSchema, type LoveAction } from "@croebet/shared";
 const playerSchema=z.object({name:z.string(),kind:z.enum(["human","normal"]),hand:z.array(z.number().int().min(0).max(9)),discard:z.array(z.number().int()),protected:z.boolean(),out:z.boolean(),tokens:z.number().int(),notes:z.array(z.string())});
-const stateSchema=z.object({mode:z.enum(["classic","modern"]),players:z.array(playerSchema).min(2).max(6),deck:z.array(z.number().int()),aside:z.number().int().nullable(),removed:z.array(z.number().int()),round:z.number().int(),turn:z.number().int(),phase:z.enum(["playing","summary","over"]),winners:z.array(z.number().int()),pending:z.boolean(),inspection:loveInspectionSchema.nullable().default(null),log:z.array(z.string()),history:z.array(loveHistoryEventSchema).default([])});
+const stateSchema=z.object({numbering:z.literal("original").optional(),mode:z.enum(["classic","modern"]),players:z.array(playerSchema).min(2).max(6),deck:z.array(z.number().int()),aside:z.number().int().nullable(),removed:z.array(z.number().int()),round:z.number().int(),turn:z.number().int(),phase:z.enum(["playing","summary","over"]),winners:z.array(z.number().int()),pending:z.boolean(),inspection:loveInspectionSchema.nullable().default(null),log:z.array(z.string()),history:z.array(loveHistoryEventSchema).default([])});
 export type LoveState=z.infer<typeof stateSchema>;
-export const parseLove=(value:unknown)=>stateSchema.parse(value);
-const value=(s:LoveState,role:"king"|"countess"|"princess")=>({king:s.mode==="classic"?6:7,countess:s.mode==="classic"?7:8,princess:s.mode==="classic"?8:9})[role];
+export const parseLove=(input:unknown)=>{
+ const s=stateSchema.parse(input);
+ if(s.mode==="classic" && !s.numbering){
+  const card=(v:number)=>v>=6?v+1:v;
+  const text=(v:string)=>v.replace(/: ([6-8]) (?=\()/g,(_,n)=>`: ${card(Number(n))} `);
+  s.deck=s.deck.map(card);s.aside=s.aside===null?null:card(s.aside);s.removed=s.removed.map(card);
+  for(const p of s.players){p.hand=p.hand.map(card);p.discard=p.discard.map(card);p.notes=p.notes.map(text);}
+  if(s.inspection)s.inspection.cards=s.inspection.cards.map(c=>({...c,value:c.value===null?null:card(c.value)}));
+  s.log=s.log.map(line=>line.replace(/( jogou |palpite: )([6-8])(?=[ .)]|$)/g,(_,prefix,n)=>`${prefix}${card(Number(n))}`));
+  s.history=s.history.map(e=>e.type==="play"?{...e,card:card(e.card),...(e.guess===undefined?{}:{guess:card(e.guess)}),...(e.discarded===undefined?{}:{discarded:card(e.discarded)})}:e.type==="summary"?{...e,winnerCards:e.winnerCards?.map(c=>({...c,value:card(c.value)}))}:e);
+ }
+ s.numbering="original";return s;
+};
+const value=(_s:LoveState,role:"king"|"countess"|"princess")=>({king:7,countess:8,princess:9})[role];
 export function startRound(s:LoveState){
- const counts=s.mode==="classic"?[0,5,2,2,2,2,1,1,1]:[2,6,2,2,2,2,2,1,1,1];
+ const counts=s.mode==="classic"?[0,5,2,2,2,2,0,1,1,1]:[2,6,2,2,2,2,2,1,1,1];
  s.deck=counts.flatMap((n,v)=>Array(n).fill(v) as number[]);
  for(let i=s.deck.length-1;i>0;i--){const j=randomInt(i+1);[s.deck[i],s.deck[j]]=[s.deck[j],s.deck[i]];}
  s.aside=s.deck.pop()!;s.removed=s.players.length===2?s.deck.splice(-3):[];s.pending=false;s.inspection=null;s.phase="playing";
@@ -17,7 +29,7 @@ export function startRound(s:LoveState){
 }
 export function createLove(setup:{name:string;kind:"human"|"normal"}[],mode:"classic"|"modern"){
  if(setup.length<2 || setup.length>(mode==="classic"?4:6))throw Error("ILLEGAL_ACTION");
- return startRound({mode,players:setup.map(p=>({...p,hand:[],discard:[],out:false,protected:false,tokens:0,notes:[]})),deck:[],aside:0,removed:[],round:1,turn:randomInt(setup.length),phase:"playing",winners:[],pending:false,inspection:null,log:[],history:[]});
+ return startRound({numbering:"original",mode,players:setup.map(p=>({...p,hand:[],discard:[],out:false,protected:false,tokens:0,notes:[]})),deck:[],aside:0,removed:[],round:1,turn:randomInt(setup.length),phase:"playing",winners:[],pending:false,inspection:null,log:[],history:[]});
 }
 function targets(s:LoveState,card:number){return s.players.flatMap((p,i)=>!p.out && !p.protected && (card===5 || i!==s.turn)?[i]:[]);}
 export const loveDecisionSeat=(s:LoveState)=>s.inspection?.controller ?? s.turn;
@@ -31,7 +43,7 @@ export function legalLove(s:LoveState):LoveAction[]{
  return [...new Set(p.hand)].filter(c=>!forced || c===value(s,"countess")).flatMap((card):LoveAction[]=>{
   if(![1,2,3,5,value(s,"king")].includes(card))return [{type:"play",card}];
   const ts=targets(s,card);if(!ts.length)return [{type:"play",card}];
-  return ts.flatMap(target=>card===1?Array.from({length:s.mode==="classic"?8:10},(_,i)=>s.mode==="classic"?i+1:i).filter(n=>n!==1).map(guess=>({type:"play" as const,card,target,guess})):[{type:"play" as const,card,target}]);
+  return ts.flatMap(target=>card===1?Array.from({length:10},(_,i)=>i).filter(n=>n!==1 && (s.mode!=="classic" || (n!==0 && n!==6))).map(guess=>({type:"play" as const,card,target,guess})):[{type:"play" as const,card,target}]);
  });
 }
 function eliminate(s:LoveState,i:number){const p=s.players[i];p.out=true;p.discard.push(...p.hand);p.hand=[];s.log.push(`${p.name} saiu da rodada.`);}

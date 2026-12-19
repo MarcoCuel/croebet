@@ -55,7 +55,7 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
   const keeps = legal.filter(action => action.type === "keep");
   const myTurn = state.phase === "playing" && viewerSeat === state.turn && legal.length > 0;
   const hand = me?.hand ?? [];
-  const countess = state.mode === "classic" ? 7 : 8;
+  const countess = 8;
   const forcedCountess = !state.pending && hand.includes(countess) && plays.length > 0 && plays.every(action => action.card === countess);
   const card = cardIndex === null ? null : hand[cardIndex] ?? null;
   const selected = plays.filter(action => action.card === card);

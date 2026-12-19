@@ -1265,8 +1265,8 @@ test("revelação privada mostra somente versos e espera para os demais jogadore
 
 for(const mode of ["classic","modern"] as const)for(const other of ["king","prince"] as const)test(`Love Letter avisa Condessa obrigatória com ${other} em ${mode}`,async({page})=>{
  prepareLoveTable();
- const countess=mode==="classic"?7:8;
- const card=other==="prince"?5:mode==="classic"?6:7;
+ const countess=8;
+ const card=other==="prince"?5:7;
  const state=loveRoom!.state as LoveView;
  loveRoom=gameRoomSchema.parse({...loveRoom!,options:{mode,brutal:false},capacity:4,bots:3,state:{...state,mode,players:state.players.slice(0,4).map((player,seat)=>seat===0?{...player,hand:[card,countess],handCount:2}:player),legalActions:[{type:"play",card:countess}]}});
  await page.goto("/jogos/love-letter?partida=ABCDEF654321");
@@ -1315,6 +1315,19 @@ test("Love Letter preserva escolha do Chanceler, Condessa obrigatória e próxim
 });
 
 
+test("Love Letter clássico mantém 7, 8 e 9 nas regras e omite 0 e 6", async ({page}) => {
+ prepareLoveTable();
+ const state=loveRoom!.state as LoveView;
+ loveRoom=gameRoomSchema.parse({...loveRoom!,options:{mode:"classic",brutal:false},capacity:4,bots:3,state:{...state,mode:"classic",players:state.players.slice(0,4)}});
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ await page.getByRole("button",{name:"Regras das cartas",exact:true}).click();
+ const rules=page.getByRole("region",{name:"Regras das cartas",exact:true});
+ await expect(rules.getByRole("listitem")).toHaveCount(8);
+ for(const text of ["(9) Princesa","(8) Condessa","(7) Rei","x5"])await expect(rules).toContainText(text);
+ await expect(rules).not.toContainText("Chanceler");
+ await expect(rules).not.toContainText("Espiã");
+});
+
 test("Love Letter abre regras das cartas acima do Info sem bloquear a mesa", async ({page}) => {
  prepareLoveTable();
  await page.goto("/jogos/love-letter?partida=ABCDEF654321");
@@ -1324,9 +1337,9 @@ test("Love Letter abre regras das cartas acima do Info sem bloquear a mesa", asy
  await trigger.click();
  await expect(rules).toBeVisible();
  await expect(rules.getByRole("listitem")).toHaveCount(10);
- await expect(rules).toContainText("9 - Princesa (x1):");
- await expect(rules).toContainText("1 - Guarda (x6):");
- await expect(rules).toContainText("0 - Espiã (x2):");
+ await expect(rules).toContainText("(9) Princesa x1");
+ await expect(rules).toContainText("(1) Guarda x6");
+ await expect(rules).toContainText("(0) Espiã x2");
  const popup=(await rules.boundingBox())!, button=(await trigger.boundingBox())!;
  expect(popup.y+popup.height).toBeLessThan(button.y);
  expect(popup.x).toBeGreaterThanOrEqual(0);
@@ -1666,9 +1679,9 @@ test("catálogo Love Letter reutiliza cartas, miniaturas e versos das duas ediç
  await expect(page.getByRole("heading",{name:"Cartas do Love Letter",exact:true})).toBeVisible();
  await expect(page.getByRole("region",{name:"Edição clássica"}).getByRole("article")).toHaveCount(8);
  await expect(page.getByRole("region",{name:"Edição moderna"}).getByRole("article")).toHaveCount(10);
- const classicKing = page.getByRole("region", { name: "Edição clássica" }).getByRole("article").filter({ hasText: "6 · Rei" });
- await expect(classicKing.locator('img[src="/games/love-letter/8.png"]')).toHaveCount(3);
- await expect(classicKing.locator('span[aria-hidden="true"]').filter({ hasText: /^6$/ })).toHaveCount(3);
+ const classicKing = page.getByRole("region", { name: "Edição clássica" }).getByRole("article").filter({ hasText: "7 · Rei" });
+ await expect(classicKing.locator('img[src="/games/love-letter/7.webp"]')).toHaveCount(3);
+ await expect(classicKing.locator('span[aria-hidden="true"]').filter({ hasText: /^6$/ })).toHaveCount(0);
  await expect(page.getByText("Verso · normal, reduzido e miniatura",{exact:true})).toHaveCount(2);
  const layout=await page.evaluate(()=>({
   viewport:window.innerWidth,
