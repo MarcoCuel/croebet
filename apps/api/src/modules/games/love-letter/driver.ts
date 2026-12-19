@@ -4,6 +4,12 @@ import { createLove, parseLove, projectLove, applyLove, botLove, loveDecisionSea
 
 export const loveDriver:MatchDriver<GameView,GameEngineAction> = {
   rulesVersion:1,
+  timedAutomatic:{minimumMs:1000,action:(state,elapsedMs)=>{
+    const s=parseLove(state);
+    if(!s.inspection || s.phase!=="playing")return null;
+    const expired=s.inspection.deadline==null?elapsedMs>=30000:Date.now()>=s.inspection.deadline;
+    return expired?{type:"continue"}:null;
+  }},
   create:input=>createLove(input.setup,loveOptionsSchema.parse(input.options).mode),
   parse:parseLove,
   project:state=>projectLove(parseLove(state),null),

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { TableHeader } from "../table-2d/components";
 import type { TableMotionOptions } from "../table-2d/motion";
 import { X } from "lucide-react";
@@ -75,7 +75,7 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
     : inspection ? inspecting ? <>
       {inspection.cards.map(({ seat }, index) => <Fragment key={seat}>{index > 0 && " · "}{playerLabel(seat)}</Fragment>)}
       {comparison && <> · {comparison}</>}
-      {canContinue ? " · Observe pelo tempo que quiser e clique em Continuar." : " · Aguarde a confirmação."}
+      {canContinue ? <> · <InspectionClock deadline={inspection.deadline} /> · Clique em Continuar para antecipar.</> : " · Aguarde a confirmação."}
     </> : <>{playerLabel(inspection.controller)} está observando as cartas.</>
     : state.pending && myTurn ? chosen.length ? "Toque nas cartas restantes na ordem de devolução ao fundo." : "Escolha a carta que deseja manter."
     : card === null ? "" : target === null && targets.length ? "Toque no jogador que receberá a carta." : guesses.length ? "Qual carta você acha que ele tem?" : "";
@@ -125,9 +125,14 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
   const next = !blocked && legal.some(action => action.type === "next") ? () => { void play({ type: "next" }); } : undefined;
   const continueInspection = () => { void play({ type: "continue" }); };
   const settings = useGameActionBar("love-letter", [
-    { id: "continue", label: "Continuar", run: canContinue && !blocked ? continueInspection : undefined },
+    { id: "continue", label: "Continuar", defaultKey: "Enter", run: canContinue && !blocked ? continueInspection : undefined },
     { id: "next", label: "Próxima rodada", run: next },
     { id: "cancel", label: "Cancelar escolha", defaultKey: "Escape", run: choosing ? cancelChoice : undefined },
+    ...Array.from({ length: 10 }, (_, value) => {
+      const index = hand.findIndex((card, index) => card === value && !!labels[index]);
+      return { id: `card-${value}`, label: `Carta ${value}`, defaultKey: String(value),
+        run: myTurn && !blocked && !inspection && (state.pending || !choosing) && index >= 0 ? () => state.pending ? chooseKeep(index) : chooseCard(index) : undefined };
+    }),
   ]);
   const [continueShortcut, nextShortcut, cancelShortcut] = settings.shortcuts.map(shortcut => shortcut.key);
   const targeting = !blocked && targets.length ? { seats: targets, selected: target ?? preview, choose: chooseTarget } : undefined;
@@ -175,4 +180,15 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
       guesses={guesses.map(value => ({ value, label: `Adivinhar ${value} · ${names[value]}` }))} onGuess={submitGuess} />;
   if (tableOnly) return table;
   return <GameTableLayout history={history} aside={players}>{notice}{table}</GameTableLayout>;
+}
+
+function InspectionClock({ deadline }: { deadline?: number | null }) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const initial = window.setTimeout(() => setNow(Date.now()), 0);
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => { window.clearTimeout(initial); window.clearInterval(timer); };
+  }, []);
+  const seconds = deadline != null && now !== null ? Math.max(0, Math.ceil((deadline - now) / 1000)) : 30;
+  return <span role="timer" aria-label="Tempo de inspeção">{seconds ? `Encerra em ${seconds}s` : "Encerrando…"}</span>;
 }

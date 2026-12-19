@@ -114,3 +114,16 @@ for(const [mode,princess] of [['classic',8],['modern',9]]) {
   }
  });
 }
+
+test('inspeção usa prazo absoluto de 30s e aceita snapshots anteriores sem prazo',()=>{
+ const s=createLove(setup(3),'modern');s.turn=0;s.players[0].hand=[2,9];s.players[1].hand=[3];
+ const before=Date.now(),pending=applyLove(s,{type:'play',card:2,target:1});
+ assert.ok(pending.inspection.deadline>=before+30000);
+ assert.ok(pending.inspection.deadline<=Date.now()+30000);
+ assert.equal(loveDriver.timedAutomatic.action(pending,60000),null);
+ pending.inspection.deadline=Date.now()-1;
+ assert.deepEqual(loveDriver.timedAutomatic.action(pending,1000),{type:'continue'});
+ delete pending.inspection.deadline;
+ assert.equal(loveDriver.timedAutomatic.action(pending,29999),null);
+ assert.deepEqual(loveDriver.timedAutomatic.action(pending,30000),{type:'continue'});
+});

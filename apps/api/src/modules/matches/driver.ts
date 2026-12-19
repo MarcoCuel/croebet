@@ -30,6 +30,8 @@ export class SetupUnavailable extends Error {
 
 /** Unknown values cross the registry boundary only through the module's parsers. */
 export type MatchDriver<View, Action> = GameDriver<unknown,View,GameSetup,Action> & {
+  /** Timed rules run under the match lock without deferring ordinary bot chains. */
+  timedAutomatic?: { minimumMs: number; action: (state: unknown, elapsedMs: number) => Action | null };
   membership?: (state: unknown, seat: number, name: string | null) => unknown;
   prepareCommand?: (client: PoolClient, roomId: string, state: unknown, seat: number, action: Action) => Promise<Action>;
   transient?: (action: Action) => boolean;

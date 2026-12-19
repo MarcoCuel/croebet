@@ -73,7 +73,7 @@ export function applyLove(initial:LoveState,input:LoveAction){
  else if((card===2 || card===3) && t){
   if(card===2)p.notes.push(`${t.name}: ${t.hand[0]} (ao jogar Sacerdote).`);
   else {p.notes.push(`${t.name}: ${t.hand[0]} (comparação).`);t.notes.push(`${p.name}: ${p.hand[0]} (comparação).`);}
-  s.inspection={kind:card===2?"priest":"baron",actor:s.turn,target:action.target!,
+  s.inspection={deadline:Date.now()+30000,kind:card===2?"priest":"baron",actor:s.turn,target:action.target!,
    controller:p.kind==="human" || card===2 || t.kind!=="human"?s.turn:action.target!,
    cards:(card===2?[action.target!]:[s.turn,action.target!]).map(seat=>({seat,value:s.players[seat].hand[0]}))};
   return s;

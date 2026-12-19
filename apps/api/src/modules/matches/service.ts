@@ -1113,8 +1113,8 @@ export async function trackTestPlayback(pool:Pool,actor:string,sessionHash:strin
 export async function advanceDeferredMatches(pool:Pool){
  for(const game of Object.keys(gameDefinitions) as GameId[]){
   for(const driver of gameDriverVersions(game)){
-   const delay=driver.deferredAutomaticMs;if(!delay)continue;
-   const minimumMs=typeof delay==="number"?delay:delay.minimumMs;
+   const delay=driver.deferredAutomaticMs,timed=driver.timedAutomatic;if(!delay && !timed)continue;
+   const minimumMs=typeof delay==="number"?delay:delay?.minimumMs ?? timed!.minimumMs;
    const client=await pool.connect();
    try{
     await client.query("begin");
@@ -1123,8 +1123,16 @@ export async function advanceDeferredMatches(pool:Pool){
       and updated_at<=statement_timestamp()-($3 * interval '1 millisecond') order by updated_at for update skip locked`,[game,driver.rulesVersion,minimumMs]);
     for(const row of rooms.rows){
      const current=driver.parse(row.state);
-     if(typeof delay!=="number" && row.elapsed_ms<delay.forState(current))continue;
-     const action=driver.automatic(current);if(!action)continue;
+     if(delay && typeof delay!=="number" && row.elapsed_ms<delay.forState(current))continue;
+     const timedAction=timed?.action(current,row.elapsed_ms);
+     const action=timedAction ?? (delay?driver.automatic(current):null);if(!action)continue;
+     if(timedAction && !delay){
+      const result=execute(driver,current,row.version,action);
+      if(!row.development)await settleMatch(client,row.id,row.code,result.status,driver.outcome(result.state));
+      await recordFrames(client,row.id,result.frames.map(frame=>({...frame,action:driver.eventAction(frame.action)})));
+      await client.query("update game_matches set state=$2,status=$3,version=$4,updated_at=clock_timestamp() where id=$1",[row.id,JSON.stringify(result.state),result.status,result.version]);
+      continue;
+     }
      const state=driver.apply(current,action);driver.parse(state);const status=driver.finished(state)?"finished":"playing";
      if(!row.development)await settleMatch(client,row.id,row.code,status,driver.outcome(state));
      await recordFrames(client,row.id,[{action:driver.eventAction(action),state:driver.project(state),version:row.version+1}]);

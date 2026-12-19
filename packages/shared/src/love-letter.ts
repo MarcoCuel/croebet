@@ -6,7 +6,7 @@ export const loveActionSchema = z.discriminatedUnion("type",[
  z.object({type:z.literal("continue")}).strict(),
  z.object({type:z.literal("next")}).strict()
 ]);
-export const loveInspectionSchema=z.object({kind:z.enum(["priest","baron"]),actor:z.number().int().min(0).max(5),target:z.number().int().min(0).max(5),controller:z.number().int().min(0).max(5),cards:z.array(z.object({seat:z.number().int().min(0).max(5),value:z.number().int().min(0).max(9).nullable()})).min(1).max(2)}).strict();
+export const loveInspectionSchema=z.object({kind:z.enum(["priest","baron"]),actor:z.number().int().min(0).max(5),target:z.number().int().min(0).max(5),controller:z.number().int().min(0).max(5),deadline:z.number().int().nonnegative().nullable().optional(),cards:z.array(z.object({seat:z.number().int().min(0).max(5),value:z.number().int().min(0).max(9).nullable()})).min(1).max(2)}).strict();
 export const loveViewSchema=z.object({mode:z.enum(["classic","modern"]),round:z.number().int(),turn:z.number().int(),phase:z.enum(["playing","summary","over"]),deckCount:z.number().int(),removed:z.array(z.number().int()),winners:z.array(z.number().int()),log:z.array(z.string()),pending:z.boolean(),
  players:z.array(z.object({name:z.string(),kind:z.enum(["human","normal"]),hand:z.array(z.number().int()).nullable(),handCount:z.number().int(),discard:z.array(z.number().int()),protected:z.boolean(),out:z.boolean(),tokens:z.number().int()})),
  inspection:loveInspectionSchema.nullable().default(null),privateInfo:z.array(z.string()),legalActions:z.array(loveActionSchema)

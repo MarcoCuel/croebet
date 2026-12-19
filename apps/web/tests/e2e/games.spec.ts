@@ -1170,12 +1170,28 @@ test("Guarda com um único alvo válido abre palpites sem confirmar jogador",asy
  await expect.poll(()=>commands).toEqual([{type:"play",card:1,target:2,guess:9}]);
 });
 
+test("Love Letter escolhe Padre pela tecla 2 e ignora digitação", async ({page})=>{
+ prepareLoveTable();
+ const state=loveRoom!.state as LoveView;
+ state.players[0].hand=[2,4];state.players[0].handCount=2;
+ state.legalActions=[{type:"play",card:2,target:2},{type:"play",card:4}];
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ await expect(page.getByRole("button",{name:"Descartar 2 · Sacerdote",exact:true})).toBeEnabled();
+ await page.evaluate(()=>{const input=document.createElement('input');input.id='typing-fixture';document.body.append(input);input.focus();});
+ await page.keyboard.press("2");expect(gameCommands).toEqual([]);
+ await page.locator('#typing-fixture').evaluate(node=>node.remove());
+ await page.keyboard.press("2");
+ await expect(page.getByRole("button",{name:"Escolher jogador Bot 2",exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Escolher jogador Bot 2",exact:true}).click();
+ await expect.poll(()=>gameCommands).toEqual([{type:"play",card:2,target:2}]);
+});
+
 for(const kind of ["priest","baron"] as const)test(`${kind}: revelação permanece até Continuar e sobrevive à recarga`,async({page})=>{
  prepareLoveTable();
  if(!loveRoom || loveRoom.status==="lobby" || !("privateInfo" in loveRoom.state))throw Error("Fixture Love Letter ausente");
  const state=loveRoom.state;
  state.players[0].hand=[4];state.players[0].handCount=1;
- state.inspection={kind,actor:0,target:2,controller:0,cards:kind==="priest"?[{seat:2,value:9}]:[{seat:0,value:4},{seat:2,value:9}]};
+ state.inspection={kind,actor:0,target:2,controller:0,deadline:Date.now()+30000,cards:kind==="priest"?[{seat:2,value:9}]:[{seat:0,value:4},{seat:2,value:9}]};
  state.legalActions=[{type:"continue"}];
  const commands=gameCommands;
  await page.goto("/jogos/love-letter?partida=ABCDEF654321");
@@ -1205,7 +1221,9 @@ for(const kind of ["priest","baron"] as const)test(`${kind}: revelação permane
  expect(commands).toEqual([]);
  await page.reload();
  await expect(scene).toHaveAttribute("data-staging-count",kind==="priest"?"1":"2");
- await page.getByRole("button",{name:"Continuar",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Continuar",exact:true})).toHaveAttribute("aria-keyshortcuts", "Enter");
+ await page.locator("body").click({position:{x:2,y:2}});
+ await page.keyboard.press("Enter");
  await expect.poll(()=>commands).toEqual([{type:"continue"}]);
  state.inspection=null;state.turn=1;state.legalActions=[];
  loveRoom.version++;
