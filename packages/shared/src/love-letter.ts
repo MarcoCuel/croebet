@@ -12,7 +12,7 @@ export const loveHistoryEventSchema = z.discriminatedUnion("type", [
  z.object({type:z.literal("round"),round:z.number().int()}),
  z.object({type:z.literal("play"),round:z.number().int(),actor:loveSeat,card:z.number().int().min(0).max(9),target:loveSeat.optional(),guess:z.number().int().min(0).max(9).optional(),
   result:z.enum(["pending","miss","eliminated","protected","inspected","compared","tied","replaced","swapped","returned","discarded","no-target"]),eliminated:loveSeat.optional(),discarded:z.number().int().min(0).max(9).optional()}),
- z.object({type:z.literal("summary"),round:z.number().int(),winners:z.array(loveSeat),reason:z.enum(["last-standing","highest-card","discard-tiebreak","shared"]),awards:z.array(z.object({seat:loveSeat,tokens:z.number().int(),gained:z.number().int(),spy:z.boolean()})),matchWinners:z.array(loveSeat)})
+ z.object({type:z.literal("summary"),round:z.number().int(),winners:z.array(loveSeat),winnerCards:z.array(z.object({seat:loveSeat,value:z.number().int().min(0).max(9)})).optional(),reason:z.enum(["last-standing","highest-card","discard-tiebreak","shared"]),awards:z.array(z.object({seat:loveSeat,tokens:z.number().int(),gained:z.number().int(),spy:z.boolean()})),matchWinners:z.array(loveSeat)})
 ]);
 export type LoveHistoryEvent = z.infer<typeof loveHistoryEventSchema>;
 export const loveViewSchema=z.object({mode:z.enum(["classic","modern"]),round:z.number().int(),turn:z.number().int(),phase:z.enum(["playing","summary","over"]),deckCount:z.number().int(),removed:z.array(z.number().int()),winners:z.array(z.number().int()),log:z.array(z.string()),history:z.array(loveHistoryEventSchema).optional(),pending:z.boolean(),

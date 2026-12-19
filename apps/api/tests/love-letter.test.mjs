@@ -170,6 +170,7 @@ test('Love Letter: resumo preserva vencedores da rodada, bônus da Espiã, placa
  const s=createLove(setup(3),'modern');s.turn=0;s.deck=[];
  s.players[0].hand=[4,5];s.players[1].hand=[5];s.players[2].hand=[2];s.players[1].discard=[0];s.players[1].tokens=4;
  const done=applyLove(s,{type:'play',card:4});const summary=done.history.at(-1);
+ assert.deepEqual(summary.winnerCards,[{seat:0,value:5},{seat:1,value:5}]);
  assert.equal(summary.type,'summary');assert.equal(summary.reason,'shared');assert.deepEqual(summary.winners,[0,1]);assert.deepEqual(summary.matchWinners,[1]);
  assert.deepEqual(summary.awards[1],{seat:1,tokens:6,gained:2,spy:true});
 });
@@ -178,4 +179,17 @@ test('Love Letter: snapshots sem histórico continuam jogáveis sem reconstruir 
  const s=createLove(setup(3),'classic');delete s.history;
  const restored=loveDriver.parse(JSON.parse(JSON.stringify(s)));assert.deepEqual(restored.history,[]);
  const done=applyLove(restored,legalLove(restored)[0]);assert.ok(done.history.some(e=>e.type==='play'));
+});
+
+
+test('Love Letter: carta vencedora só entra no histórico ao encerrar e permanece após a próxima rodada',()=>{
+ const s=createLove(setup(3),'modern');s.turn=0;s.deck=[];
+ s.players[0].hand=[4,9];s.players[1].hand=[5];s.players[2].hand=[2];
+ assert.ok(projectLove(s,null).history.every(event=>event.type!=='summary'));
+ const done=applyLove(s,{type:'play',card:4});
+ const expected=[{seat:0,value:9}];
+ assert.deepEqual(projectLove(done,null).history.at(-1).winnerCards,expected);
+ const next=applyLove(done,{type:'next'});
+ assert.deepEqual(next.history.find(event=>event.type==='summary').winnerCards,expected);
+ assert.ok(projectLove(next,null).players.every(player=>player.hand===null));
 });

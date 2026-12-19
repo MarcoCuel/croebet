@@ -1342,6 +1342,7 @@ test("Love Letter encadeia balões públicos do Guarda e o resultado do Barão",
  await expect(speech(0)).toContainText("Você é a Princesa!");
  await expect(speech(2)).not.toContainText("Não sou a Princesa.");
  await expect(speech(2)).toContainText("Não sou a Princesa.");
+ await expect(speech(2).locator('> div')).toHaveCSS("font-size", "14px");
  for(const [width,height] of [[1440,900],[1061,617],[390,844]]){
   await page.setViewportSize({width,height});
   const box=(await speech(2).locator('> div').boundingBox())!;
@@ -5599,7 +5600,7 @@ test("Love Letter organiza histórico por rodada com resultados públicos e resu
  if (!loveRoom || loveRoom.status === "lobby" || !("privateInfo" in loveRoom.state)) throw new Error("Fixture Love Letter ausente");
  loveRoom.state.round=2;
  loveRoom.state.history=[{type:"round",round:1},{type:"play",round:1,actor:0,card:1,target:1,guess:5,result:"eliminated",eliminated:1},
-  {type:"summary",round:1,winners:[0],reason:"last-standing",awards:loveRoom.state.players.map((p,seat)=>({seat,tokens:seat===0?1:0,gained:seat===0?1:0,spy:false})),matchWinners:[]},
+  {type:"summary",round:1,winners:[0],winnerCards:[{seat:0,value:9}],reason:"highest-card",awards:loveRoom.state.players.map((p,seat)=>({seat,tokens:seat<=1?1:0,gained:seat<=1?1:0,spy:seat===1})),matchWinners:[]},
   {type:"round",round:2},{type:"play",round:2,actor:0,card:5,target:4,discarded:2,result:"replaced"},{type:"play",round:2,actor:4,card:0,result:"discarded"},
   {type:"play",round:2,actor:3,card:1,target:1,guess:2,result:"miss"},
   {type:"play",round:2,actor:2,card:2,target:3,result:"inspected"}];
@@ -5628,10 +5629,20 @@ test("Love Letter organiza histórico por rodada com resultados públicos e resu
  await expect(history).not.toContainText("o alvo continua na rodada");
  await expect(history).not.toContainText("Consultou a carta do alvo");
  await expect(history.getByText("Bot 2 jogou Padre em Bot 3",{exact:true})).toBeVisible();
- await expect(history.getByText("Ana venceu a rodada")).not.toBeVisible();
+ await expect(history.getByText("Ana ganhou a rodada")).not.toBeVisible();
  await history.getByText("Rodada 1",{exact:true}).click();
- await expect(history.getByText("Ana venceu a rodada")).toBeVisible();
- await expect(history.getByText("Ana: +1 ficha",{exact:true})).toBeVisible();
+ await expect(history.getByText("Ana ganhou a rodada")).toBeVisible();
+ const winner=history.getByRole("listitem").filter({hasText:"Ana ganhou a rodada"}).last();
+ await expect(winner.locator('[data-slot="avatar"]')).toHaveText("A");
+ await expect(winner.getByRole("img",{name:"9 · Princesa",exact:true})).toBeVisible();
+ const spy=history.getByRole("listitem").filter({hasText:"Bot 1 ganhou uma ficha pela Espiã"}).last();
+ await expect(spy).toBeVisible();
+ await expect(spy.locator('[data-slot="avatar"]')).toHaveText("B");
+ await expect(spy.getByRole("img",{name:"0 · Espiã",exact:true})).toBeVisible();
+ await expect(winner).not.toContainText("Espiã");
+ await expect(history).not.toContainText("Placar:");
+ await expect(history).not.toContainText("Maior carta");
+ await expect(history).not.toContainText("+1 ficha");
  await expect(history.getByText("Palpite: Príncipe")).toBeVisible();
  const play=history.getByRole("listitem").filter({hasText:"Ana jogou Guarda em Bot 1"}).last();
  await expect(play.getByRole("img",{name:"1 · Guarda",exact:true})).toBeVisible();

@@ -49,7 +49,7 @@ function finishTurn(s:LoveState){
   s.log.push(`Rodada vencida por ${wins.map(i=>s.players[i].name).join(", ")}.`);
   if(s.phase==="over")s.winners=s.players.flatMap((p,i)=>p.tokens>=goal?[i]:[]);
   const spies=alive.filter(i=>s.players[i].discard.includes(0));
-  s.history.push({type:"summary",round:s.round,winners:wins,
+  s.history.push({type:"summary",round:s.round,winners:wins,winnerCards:wins.map(seat=>({seat,value:s.players[seat].hand[0]})),
    reason:alive.length===1?"last-standing":wins.length>1?"shared":tied && s.mode==="classic"?"discard-tiebreak":"highest-card",
    awards:s.players.map((p,seat)=>({seat,tokens:p.tokens,gained:p.tokens-before[seat],spy:s.mode==="modern" && spies.length===1 && spies[0]===seat})),matchWinners:s.phase==="over"?s.winners:[]});
   return;

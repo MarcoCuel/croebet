@@ -83,14 +83,14 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
     </GameCard>;
   }
 
-  function renderSeat(seat: number, local: boolean) {
+  function renderSeat(seat: number, local: boolean, compact = false) {
     const player = view.players[seat];
     const cards = model.hands[seat];
     const Seat = local ? LocalPlayerSeat : PlayerSeat;
     const Row = local ? LocalCardHand : CardHand;
     return <Seat label="Cartas da sua vaga" regionClassName="w-full min-w-0"
       profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
-      speech={<SeatSpeech compact={!local}>{speeches.some(line => line.seat === seat) && speeches.filter(line => line.seat === seat).map(line => <span key={line.text} className="block break-words"><span className="sr-only">{player.name}: </span>{line.text}</span>)}</SeatSpeech>}
+      speech={<SeatSpeech compact={compact}>{speeches.some(line => line.seat === seat) && speeches.filter(line => line.seat === seat).map(line => <span key={line.text} className="block break-words"><span className="sr-only">{player.name}: </span>{line.text}</span>)}</SeatSpeech>}
       turnHighlight="seat" inactive={player.out} chosen={targeting?.selected === seat} targetLabel={`Escolher jogador ${player.name}`}
       choose={targeting?.seats.includes(seat) ? () => targeting.choose(seat) : undefined} number
       style={{ minWidth: `min(100%, ${local ? 12 : 10}rem)`, width: `calc(var(--table-card-width) * ${cards.length + (model.exposed[seat].length ? (model.exposed[seat].length + 1) / 2 : 0)} + ${2 + Math.max(0, cards.length - 1) * 0.5 + (model.exposed[seat].length && cards.length ? 1.5 : 0) + (player.tokens ? 2.75 : 0)}rem)` }}
@@ -98,7 +98,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
         ? "[--table-card-width:clamp(3.5rem,min(16vw,14dvh),8rem)] sm:[--table-card-width:clamp(5.5rem,min(13vw,14dvh),8rem)]"
         : "[--table-card-width:clamp(2rem,9cqi,2.75rem)] sm:[--table-card-width:clamp(2.5rem,5.6cqi,4.75rem)]")}
       identityClassName="flex-wrap justify-center [&>div]:max-w-full [&>div]:shrink-0"
-      identityBadge={(player.out || player.protected) && <Badge variant="secondary" size="sm" className="shrink-0 whitespace-nowrap">{player.out ? "Eliminado" : "Protegido"}</Badge>}
+      identityBadge={(player.out || player.protected) && <Badge variant="secondary" size="sm" className={cn("shrink-0 whitespace-nowrap", !player.out && player.protected && "bg-secondary text-secondary-foreground")}>{player.out ? "Eliminado" : "Protegido"}</Badge>}
       >
       <Row data-love-card-row data-lenis-prevent dir="rtl"
         role="group" aria-label={`Cartas na mesa de ${player.name}`} tabIndex={0}
@@ -136,7 +136,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
     table={{
       count: view.players.length, localSeat: viewer, speechSpace: true,
       centerSpace: <><span className={shape} /><span className={reserveSize} /></>,
-      seat: seat => renderSeat(seat, false),
+      seat: (seat, compact) => renderSeat(seat, false, compact),
       center: <div className={cn("pointer-events-auto relative grid max-w-full justify-items-center gap-2 @[47rem]/table-oval:-translate-y-4",
         (guesses.length > 0 || model.staging.length > 0) && "z-20")}>
         <div className={cn("flex items-center justify-center gap-2 sm:gap-4", (model.staging.length > 0 || guesses.length > 0) && "invisible")} aria-hidden={model.staging.length > 0 || guesses.length > 0 || undefined}>
