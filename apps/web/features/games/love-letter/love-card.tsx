@@ -2,6 +2,8 @@ import { Crown, Eye, Feather, Heart, Mail, Search, Shield, Swords, UserRound, ty
 import type { LoveView } from "@croebet/shared";
 import { cn } from "@/lib/utils";
 import { CardArtwork } from "@/components/shared/card-artwork";
+import { classic, modern } from "./card-names";
+export { classic, modern } from "./card-names";
 import { loveArtwork } from "./artwork";
 
 export const loveRoles: Record<string, { icon: LucideIcon; effect: string }> = {
@@ -16,8 +18,6 @@ export const loveRoles: Record<string, { icon: LucideIcon; effect: string }> = {
   Condessa: { icon: Crown, effect: "Descarte se tiver o Rei ou o Príncipe." },
   Princesa: { icon: Heart, effect: "Se descartar esta carta, você é eliminado." },
 };
-export const classic = ["", "Guarda", "Sacerdote", "Barão", "Aia", "Príncipe", "Rei", "Condessa", "Princesa"];
-export const modern = ["Espiã", "Guarda", "Sacerdote", "Barão", "Aia", "Príncipe", "Chanceler", "Rei", "Condessa", "Princesa"];
 export function LoveCard({ value, mode, small = false, compact = false, fill = false, decorative = false }: {
   value?: number;
   mode: LoveView["mode"];

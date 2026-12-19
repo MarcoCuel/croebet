@@ -13,7 +13,7 @@ export function Avatar({
     <AvatarPrimitive.Root
       data-slot="avatar"
       className={cn(
-        "relative flex size-8 shrink-0 overflow-hidden rounded-full before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:inset-shadow-primary-button",
+        "relative flex size-8 shrink-0 overflow-hidden rounded-full backdrop-blur-md before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:inset-shadow-primary-button",
         className,
       )}
       {...props}

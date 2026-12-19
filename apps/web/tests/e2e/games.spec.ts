@@ -1304,6 +1304,43 @@ test("Love Letter preserva escolha do Chanceler, Condessa obrigatória e próxim
 });
 
 
+test("Love Letter encadeia balões públicos do Guarda e o resultado do Barão",async({page})=>{
+ prepareLoveTable();
+ await page.emulateMedia({reducedMotion:"no-preference"});
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ await expect.poll(()=>roomWatches.some(watch=>watch.code===loveRoom!.code)).toBe(true);
+ const speech=(seat:number)=>page.locator(`[data-table-seat="${seat}"] [aria-live="polite"]`);
+ const initial=loveRoom!.state as LoveView;
+ const wrong={...initial,turn:1,legalActions:[],log:[...initial.log,"Ana jogou 1 em Bot 2 (palpite: 9)."],players:initial.players.map((p,i)=>i===0?{...p,hand:[4],handCount:1,discard:[...p.discard,1]}:p)};
+ loveRoom=gameRoomSchema.parse({...loveRoom!,version:loveRoom!.version+1,state:wrong});
+ sockets.emit("room",{room:loveRoom,reset:false,frames:[]});
+ await expect(speech(0)).toContainText("Você é a Princesa!");
+ await expect(speech(2)).not.toContainText("Não sou a Princesa.");
+ await expect(speech(2)).toContainText("Não sou a Princesa.");
+ for(const [width,height] of [[1440,900],[1061,617],[390,844]]){
+  await page.setViewportSize({width,height});
+  const box=(await speech(2).locator('> div').boundingBox())!;
+  const header=(await page.getByRole("banner").boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(header.y+header.height-1);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x+box.width).toBeLessThanOrEqual(width+1);
+ }
+ await expect(speech(0).locator('> div')).toBeVisible();
+ const inspection={kind:"baron" as const,actor:1,target:0,controller:0,cards:[{seat:1,value:3},{seat:0,value:4}]};
+ const compare={...wrong,inspection,log:[...wrong.log,"Bot 1 jogou 3 em Ana."],legalActions:[{type:"continue" as const}],players:wrong.players.map((p,i)=>i===1?{...p,discard:[...p.discard,3]}:p)};
+ loveRoom=gameRoomSchema.parse({...loveRoom!,version:loveRoom!.version+1,state:compare});
+ sockets.emit("room",{room:loveRoom,reset:false,frames:[]});
+ await expect(speech(1)).toContainText("Vamos comparar.");
+ await expect(speech(0)).not.toContainText("Venci!");
+ const resolved={...compare,inspection:null,legalActions:[],turn:2,players:compare.players.map((p,i)=>i===1?{...p,out:true,hand:null,handCount:0,discard:[...p.discard,3]}:p),log:[...compare.log,"Bot 1 saiu da rodada."]};
+ loveRoom=gameRoomSchema.parse({...loveRoom!,version:loveRoom!.version+1,state:resolved});
+ sockets.emit("room",{room:loveRoom,reset:false,frames:[]});
+ await expect(speech(1)).toContainText("Perdi!");
+ await expect(speech(0)).toContainText("Venci!");
+ await page.reload();
+ await expect(speech(0)).not.toContainText("Venci!");
+});
+
 test("Love Letter simula bots com descartes animados em sequência", async ({ page }) => {
  prepareLoveTable();
  const initial = loveRoom!.state as LoveView;

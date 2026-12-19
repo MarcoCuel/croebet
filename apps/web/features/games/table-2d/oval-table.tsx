@@ -11,11 +11,12 @@ type Props = ComponentProps<"div"> & {
   live: boolean;
   center: ReactNode;
   centerSpace: ReactNode;
+  speechSpace?: boolean;
   seat: (seat: number, compact: boolean) => ReactNode;
   surfaceData?: Record<`data-${string}`, boolean | string>;
 };
 
-export function OvalTable({ count, localSeat, live, center, centerSpace, seat, surfaceData, className, ...props }: Props) {
+export function OvalTable({ count, localSeat, live, center, centerSpace, speechSpace = false, seat, surfaceData, className, ...props }: Props) {
   const { seats, expanded, lastRow } = tableSeats(count, localSeat);
   const spectator = localSeat === undefined;
   return <div {...props} data-table-playfield className={cn(
@@ -33,6 +34,7 @@ export function OvalTable({ count, localSeat, live, center, centerSpace, seat, s
         lastRow === 4 && "@[47rem]/table-oval:grid-rows-[repeat(4,minmax(0,1fr))]",
       ],
       "max-sm:gap-y-3 max-sm:pt-6 max-sm:pb-12",
+      speechSpace && "pt-16 max-sm:pt-10 @[47rem]/table-oval:pt-[clamp(2.5rem,calc(100dvh-42rem),3.5rem)]",
       spectator && "max-sm:pb-6",
       live && spectator && !expanded && "@[47rem]/table-oval:pb-0",
       live ? "max-sm:min-h-[calc(100dvh-var(--header-height)-7.5rem)]" : "max-sm:min-h-[calc(3.5rem+85cqi)]",

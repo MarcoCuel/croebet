@@ -7,12 +7,13 @@ import type { PlayerTargetSelection } from "../player-target-picker";
 import { CardTable } from "../table-2d/card-table";
 import {
   CardDeck, CardDiscard, CardFaces, CardHand, GameCard, LocalCardHand,
-  LocalPlayerSeat, PlayerSeat, TableCoin, tableCoinPileOffsets, TokenPile,
+  LocalPlayerSeat, PlayerSeat, SeatSpeech, TableCoin, tableCoinPileOffsets, TokenPile,
 } from "../table-2d/components";
 import { useCardMotion, type TableCardSnapshot } from "../table-2d/card-motion";
 import type { TableMotionOptions } from "../table-2d/motion";
 import { useTableState } from "../table-2d/use-table-state";
 import { classic, modern, LoveCard } from "./love-card";
+import { useLoveSpeech } from "./use-love-speech";
 import { loveTableState } from "./table-model";
 
 type Props = Pick<ComponentProps<typeof CardTable>, "header" | "actionBar" | "isReplay" | "tableOnly"> & {
@@ -47,6 +48,7 @@ export function LoveTokenCount({ tokens, goal }: { tokens: number; goal: number 
 export function LoveScene({ view, viewer, participants, selected, labels, chosen, onCard, nextRound,
   targeting, guesses, onGuess, actionBar, header, onAnimating, version, motion, isReplay, tableOnly, disabled }: Props) {
   const scope = `${motion.scope ?? ""}:${viewer ?? "public"}`;
+  const speeches = useLoveSpeech(view, version, scope);
   const model = useTableState(view, version, scope, loveTableState);
   const board = useRef<HTMLElement>(null);
   const tokenCounts = view.players.map(player => player.tokens);
@@ -88,6 +90,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
     const Row = local ? LocalCardHand : CardHand;
     return <Seat label="Cartas da sua vaga" regionClassName="w-full min-w-0"
       profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
+      speech={<SeatSpeech compact={!local}>{speeches.some(line => line.seat === seat) && speeches.filter(line => line.seat === seat).map(line => <span key={line.text} className="block break-words"><span className="sr-only">{player.name}: </span>{line.text}</span>)}</SeatSpeech>}
       turnHighlight="seat" inactive={player.out} chosen={targeting?.selected === seat} targetLabel={`Escolher jogador ${player.name}`}
       choose={targeting?.seats.includes(seat) ? () => targeting.choose(seat) : undefined} number
       style={{ minWidth: `min(100%, ${local ? 12 : 10}rem)`, width: `calc(var(--table-card-width) * ${cards.length + (model.exposed[seat].length ? (model.exposed[seat].length + 1) / 2 : 0)} + ${2 + Math.max(0, cards.length - 1) * 0.5 + (model.exposed[seat].length && cards.length ? 1.5 : 0) + (player.tokens ? 2.75 : 0)}rem)` }}
@@ -131,7 +134,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
     onClickCapture={event => captureCardOrigin(event.target)} aria-label="Mesa do Love Letter" data-testid="love-table-scene"
     data-choice={String(guesses.length > 0)} data-staging-count={model.staging.length}
     table={{
-      count: view.players.length, localSeat: viewer,
+      count: view.players.length, localSeat: viewer, speechSpace: true,
       centerSpace: <><span className={shape} /><span className={reserveSize} /></>,
       seat: seat => renderSeat(seat, false),
       center: <div className={cn("pointer-events-auto relative grid max-w-full justify-items-center gap-2 @[47rem]/table-oval:-translate-y-4",
