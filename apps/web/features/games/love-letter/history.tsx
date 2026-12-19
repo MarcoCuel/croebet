@@ -46,9 +46,11 @@ export function loveHistory(state: LoveView, participants: MatchParticipant[]): 
         </div> }, action];
     }
     if (event.card !== 1 || event.target === undefined || event.guess === undefined || !["miss", "eliminated"].includes(event.result)) return [action];
-    const answer = event.result === "miss" ? `Não sou ${names[event.guess]}.` : "Acertou!";
+    const role = names[event.guess];
+    const article = ["Espiã", "Condessa", "Princesa"].includes(role) ? "a" : "o";
+    const answer = event.result === "miss" ? `não era ${article} ${role}.` : `era ${article} ${role}.`;
     // Latest first: the target's response follows the action in time, above it in the feed.
-    return [{ player: profile(event.target), message: <p><ProfileLink profile={profile(event.target)}>{name(event.target)}</ProfileLink>: {answer}</p> }, action];
+    return [{ player: profile(event.target), card: event.result === "eliminated" ? <LoveCard value={event.guess} mode={state.mode} small compact /> : undefined, message: <p><ProfileLink profile={profile(event.target)}>{name(event.target)}</ProfileLink> {answer}</p> }, action];
   };
   const rounds = [...new Set(events.map(event => event.round))].reverse();
   const grouped: GameHistoryEntry[] = rounds.map(round => ({ message: <details key={round} open={round === state.round} className="w-full">

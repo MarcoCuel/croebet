@@ -5630,7 +5630,7 @@ test("Love Letter organiza histórico por rodada com resultados públicos e resu
  prepareLoveTable();
  if (!loveRoom || loveRoom.status === "lobby" || !("privateInfo" in loveRoom.state)) throw new Error("Fixture Love Letter ausente");
  loveRoom.state.round=2;
- loveRoom.state.history=[{type:"round",round:1},{type:"play",round:1,actor:0,card:1,target:1,guess:5,result:"eliminated",eliminated:1},
+ loveRoom.state.history=[{type:"round",round:1},{type:"play",round:1,actor:0,card:1,target:1,guess:9,result:"eliminated",eliminated:1},
   {type:"summary",round:1,winners:[0],winnerCards:[{seat:0,value:9}],reason:"highest-card",awards:loveRoom.state.players.map((p,seat)=>({seat,tokens:seat<=1?1:0,gained:seat<=1?1:0,spy:seat===1})),matchWinners:[]},
   {type:"round",round:2},{type:"play",round:2,actor:0,card:5,target:4,discarded:2,result:"replaced"},{type:"play",round:2,actor:4,card:0,result:"discarded"},
   {type:"play",round:2,actor:3,card:1,target:1,guess:2,result:"miss"},
@@ -5647,7 +5647,7 @@ test("Love Letter organiza histórico por rodada com resultados públicos e resu
  await expect(prince).not.toContainText("descartou");
  await expect(prince.getByRole("img",{name:"5 · Príncipe",exact:true})).toBeVisible();
  await expect(history.getByText("Palpite: Padre",{exact:true})).toBeVisible();
- const response=history.getByRole("listitem").filter({hasText:"Bot 1: Não sou Padre."}).last();
+ const response=history.getByRole("listitem").filter({hasText:"Bot 1 não era o Padre."}).last();
  await expect(response).toBeVisible();
  await expect(response.locator('[data-slot="avatar"]')).toHaveText("B");
  await expect(response.getByRole("img")).toHaveCount(0);
@@ -5674,14 +5674,16 @@ test("Love Letter organiza histórico por rodada com resultados públicos e resu
  await expect(history).not.toContainText("Placar:");
  await expect(history).not.toContainText("Maior carta");
  await expect(history).not.toContainText("+1 ficha");
- await expect(history.getByText("Palpite: Príncipe")).toBeVisible();
+ await expect(history.getByText("Palpite: Princesa")).toBeVisible();
  const play=history.getByRole("listitem").filter({hasText:"Ana jogou Guarda em Bot 1"}).last();
  await expect(play.getByRole("img",{name:"1 · Guarda",exact:true})).toBeVisible();
  await expect(play.locator('[data-slot="avatar"]')).toHaveCount(1);
  await expect(play.getByRole("link",{name:"Ana",exact:true}).last()).toBeVisible();
  await page.screenshot({path:testInfo.outputPath("love-history.png"),fullPage:true});
- const hit=history.getByRole("listitem").filter({hasText:"Bot 1: Acertou!"}).last();
+ const hit=history.getByRole("listitem").filter({hasText:"Bot 1 era a Princesa."}).last();
  await expect(hit).toBeVisible();
+ await expect(hit.getByRole("img",{name:"9 · Princesa",exact:true})).toBeVisible();
+ await expect(hit).not.toContainText("Acertou");
  await expect(hit.locator('[data-slot="avatar"]')).toHaveText("B");
  await expect(hit.locator("xpath=following-sibling::li[1]")).toContainText("Ana jogou Guarda em Bot 1");
  await expect(play).not.toContainText("Acertou");
