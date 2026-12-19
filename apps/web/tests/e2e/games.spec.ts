@@ -1077,6 +1077,49 @@ test("Love Letter exibe a meta e empilha as fichas conquistadas", async ({ page 
  await expect(stack.locator('[data-table-token][src="/games/love-letter/coin.png"]')).toHaveCount(3);
 });
 
+test("Love Letter sobrepõe descartes e mostra a mão fora da vez", async ({ page }) => {
+ prepareLoveTable();
+ const state = loveRoom!.state as LoveView;
+ loveRoom = gameRoomSchema.parse({ ...loveRoom!, state: { ...state, turn: 1, legalActions: [], players: state.players.map((player, seat) => ({ ...player,
+   ...(seat === 0 ? { hand: [4], handCount: 1, discard: [0, 1, 5] } : {}),
+   ...(seat === 2 ? { out: true, hand: null, handCount: 0, discard: [1, 3] } : {}),
+ })) } });
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ const table = page.getByTestId("love-table-scene");
+ await expect(table.locator('[data-table-seat="1"]')).toHaveClass(/shadow-\[/);
+ await expect(table.locator('[data-table-seat="1"] [data-slot="avatar"]')).not.toHaveClass(/ring-brand/);
+ await expect(page.locator('[data-table-seat="0"]')).not.toHaveClass(/shadow-\[/);
+ for (const width of [1440, 390]) {
+   await page.setViewportSize({ width, height: 900 });
+   const hand = page.locator('[data-table-anchor="hand:0"]');
+   await expect(hand.getByRole("img", { name: "4 · Aia", exact: true })).toBeVisible();
+   await expect(hand.locator('[data-table-hidden]')).toHaveCount(0);
+   const localSeat = page.locator('[data-table-seat="0"]');
+   const content = localSeat.locator('[data-love-card-row] > div');
+   const rem = await page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
+   const seatBox = (await localSeat.boundingBox())!;
+   expect(seatBox.width).toBeGreaterThan(150);
+   const nameBox = (await localSeat.locator('p[title]').boundingBox())!;
+   expect(nameBox.width).toBeGreaterThan(15);
+   const rowSize = await localSeat.locator('[data-love-card-row]').evaluate(node => ({ client: node.clientWidth, scroll: node.scrollWidth }));
+   expect(rowSize.scroll).toBeLessThanOrEqual(rowSize.client + 1);
+   const contentBox = (await content.boundingBox())!;
+   expect(seatBox.width).toBeLessThanOrEqual(contentBox.width + 4 * rem);
+   const discard = page.locator('[data-table-anchor="discard:0"] [data-table-card]');
+   const boxes = await discard.evaluateAll(cards => cards.map(card => { const r = card.getBoundingClientRect(); return { x: r.x, width: r.width }; }));
+   expect(boxes).toHaveLength(3);
+   expect(Math.abs(boxes[1].x - boxes[0].x - boxes[0].width / 2)).toBeLessThan(1);
+   const seat = table.locator('[data-table-seat="2"]');
+   const opponentBox = (await seat.boundingBox())!;
+   const opponentCards = (await seat.locator('[data-love-card-row] > div').boundingBox())!;
+   expect(opponentBox.width).toBeLessThanOrEqual(Math.max(10 * rem, opponentCards.width + 4 * rem));
+   const badge = await seat.getByText("Eliminado", { exact: true }).boundingBox();
+   const name = await seat.locator('p[title]').boundingBox();
+   expect(badge).not.toBeNull(); expect(name).not.toBeNull();
+   expect(Math.abs(badge!.y + badge!.height / 2 - name!.y - name!.height / 2)).toBeLessThan(2);
+ }
+});
+
 test("Guarda com um único alvo válido abre palpites sem confirmar jogador",async({page})=>{
  prepareLoveTable();
  if(!loveRoom || loveRoom.status==="lobby" || !("privateInfo" in loveRoom.state))throw Error("Fixture Love Letter ausente");
@@ -1104,23 +1147,39 @@ for(const kind of ["priest","baron"] as const)test(`${kind}: revelação permane
  state.legalActions=[{type:"continue"}];
  const commands=gameCommands;
  await page.goto("/jogos/love-letter?partida=ABCDEF654321");
- const table=page.getByLabel("Mesa do Love Letter"),scene=table.getByTestId("love-table-scene");
+ const scene=page.getByTestId("love-table-scene");
  await expect(scene).toHaveAttribute("data-staging-count",kind==="priest"?"1":"2");
- await expect(table.getByRole("button",{name:"Continuar",exact:true})).toBeEnabled();
+ await expect(page.getByRole("button",{name:"Continuar",exact:true})).toBeEnabled();
  await expect(scene.getByLabel("Bot 2 · 9",{exact:true})).toBeAttached();
  await expect(scene.getByRole("group", { name: "Revelação", exact: true })).toBeVisible();
+ for (const width of [1440, 390]) {
+   await page.setViewportSize({ width, height: 900 });
+   const reveal = scene.locator('[data-table-anchor="reveal"]');
+   const cards = reveal.locator('[data-table-card]');
+   const area = await scene.locator('[data-table-anchor="deck"]').evaluate(node => {
+     const r = node.parentElement!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };
+   });
+   const box = (await reveal.boundingBox())!;
+   expect(Math.abs(box.y + box.height / 2 - area.y - area.height / 2)).toBeLessThan(1);
+   expect(Math.abs(box.x + box.width / 2 - area.x - area.width / 2)).toBeLessThan(1);
+   await expect(cards.first()).toBeVisible();
+   const local = (await page.locator('[data-table-seat="0"]').boundingBox())!;
+   const card = (await cards.first().boundingBox())!;
+   expect(card.y + card.height).toBeLessThanOrEqual(local.y + 1);
+ }
+
  expect(commands).toEqual([]);
  await page.waitForTimeout(1800); // Longer than the normal playback frame: reading has no automatic timeout.
  expect(commands).toEqual([]);
  await page.reload();
  await expect(scene).toHaveAttribute("data-staging-count",kind==="priest"?"1":"2");
- await table.getByRole("button",{name:"Continuar",exact:true}).click();
+ await page.getByRole("button",{name:"Continuar",exact:true}).click();
  await expect.poll(()=>commands).toEqual([{type:"continue"}]);
  state.inspection=null;state.turn=1;state.legalActions=[];
  loveRoom.version++;
  sockets.emit("room",{room:loveRoom,frames:[],reset:true});
  await expect(scene).toHaveAttribute("data-staging-count","0");
- await expect(table.getByRole("button",{name:"Continuar",exact:true})).toHaveCount(0);
+ await expect(page.getByRole("button",{name:"Continuar",exact:true})).toHaveCount(0);
 });
 
 test("revelação privada mostra somente versos e espera para os demais jogadores",async({page})=>{
@@ -1167,7 +1226,30 @@ test("Love Letter preserva escolha do Chanceler, Condessa obrigatória e próxim
 });
 
 
-test("Love Letter apresenta bots em sequência e libera apenas a decisão final privada",async({page})=>{
+test("Love Letter simula bots com descartes animados em sequência", async ({ page }) => {
+ prepareLoveTable();
+ const initial = loveRoom!.state as LoveView;
+ const publicState = { ...initial, legalActions: [], turn: 1, players: initial.players.map(player => ({ ...player, hand: null, handCount: 1 })) };
+ loveRoom = gameRoomSchema.parse({ ...loveRoom!, participants: [], onlyBots: true, bots: initial.players.length, state: publicState });
+ await page.emulateMedia({ reducedMotion: "no-preference" });
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321&teste=1");
+ const scene = page.getByTestId("love-table-scene");
+ await expect(scene).toBeVisible();
+ const first = { ...publicState, turn: 2, players: publicState.players.map((player, seat) => seat === 1 ? { ...player, discard: [...player.discard, 4] } : player) };
+ const second = { ...first, turn: 3, players: first.players.map((player, seat) => seat === 2 ? { ...player, discard: [...player.discard, 1] } : player) };
+ await expect.poll(() => roomWatches.some(watch => watch.code === loveRoom!.code)).toBe(true);
+ const version = loveRoom!.version;
+ loveRoom = gameRoomSchema.parse({ ...loveRoom!, version: version + 2, state: second });
+ sockets.emit("room", { room: loveRoom, reset: false, frames: [
+   { version: version + 1, action: { type: "step" }, state: first },
+   { version: version + 2, action: { type: "step" }, state: second },
+ ] });
+ await expect(scene.locator('[data-table-anchor="discard:1"] [data-table-card]')).toHaveCount(first.players[1].discard.length);
+ await expect(scene.locator('[data-table-anchor="discard:2"] [data-table-card]')).toHaveCount(publicState.players[2].discard.length);
+ await expect(scene.locator('[data-table-anchor="discard:2"] [data-table-card]')).toHaveCount(second.players[2].discard.length);
+});
+
+test("Love Letter mantém a mão privada visível ao receber frames públicos dos bots",async({page})=>{
  prepareLoveTable();
  if(!loveRoom || loveRoom.status==="lobby" || !("privateInfo" in loveRoom.state))throw Error("Fixture ausente");
  await page.goto("/jogos/love-letter?partida=ABCDEF654321");
@@ -1181,14 +1263,13 @@ test("Love Letter apresenta bots em sequência e libera apenas a decisão final 
  loveRoom=gameRoomSchema.parse({...initial,version:5,state:{...initial.state,log:second.log,deckCount:9}});
  sockets.emit("room",{room:loveRoom,reset:false,frames:[{version:3,action:{type:"step"},state:publicState},{version:4,action:{type:"step"},state:second},{version:5,action:{type:"step"},state:finalState}]});
  const table=page.getByLabel("Mesa do Love Letter");
- await expect(turnStatus).toHaveText(/Aguarde a jogada…|Movendo cartas/);
- await expect(table.getByLabel("Carta oculta",{exact:true})).toHaveCount(6);
+ await expect(page.locator('[data-table-anchor="hand:0"] [data-table-hidden]')).toHaveCount(0);
  await expect(table.getByRole("img",{name:"Baralho",exact:true})).toBeVisible();
- // A duplicate final snapshot must not cancel the active frame queue.
+ // Repeated snapshots preserve the authorized local hand.
  sockets.emit("room",{room:loveRoom,reset:false,frames:[]});
  await expect(turnStatus).toHaveText("Escolha uma carta para descartar");
- await expect(table.getByRole("button",{name:"Descartar 1 · Guarda",exact:true})).toBeEnabled({timeout:10000});
- await expect(table.getByRole("button",{name:"Descartar 1 · Guarda",exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Descartar 1 · Guarda",exact:true})).toBeEnabled({timeout:10000});
+ await expect(page.getByRole("button",{name:"Descartar 1 · Guarda",exact:true})).toBeVisible();
 });
 
 test("Love Letter abre resultado após as jogadas, permite reabrir e voltar ao lobby dev",async({page})=>{

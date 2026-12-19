@@ -67,7 +67,12 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  async function run(action:()=>Promise<void>){if(busy)return;setBusy(true);setError("");try{await action();}catch(e){setRunning(false);setError(e instanceof Error?e.message:"Não foi possível concluir.");}finally{setBusy(false);}}
  async function refresh(nextCode=code){setRoom(await managementRequest(`/matches/${nextCode}`,gameRoomSchema));}
  function openTest(nextCode:string){window.history.replaceState(null,"",gameUrl(game.slug,{code:nextCode,development:query.get("teste")==="1"}));void refresh(nextCode).catch(e=>setError(e instanceof Error?e.message:"Não foi possível abrir a partida."));}
- async function step(){await run(async()=>{await managementRequest(`/matches/${code}/test-step`,commandResultSchema,"POST",{commandId:randomUUID(),expectedVersion:playback.confirmed.current!.version});await refresh();});}
+ async function step(){await run(async()=>{await managementRequest(`/matches/${code}/test-step`,commandResultSchema,"POST",{commandId:randomUUID(),expectedVersion:playback.confirmed.current!.version});
+  if(room?.game==="love-letter"){
+   const next=await managementRequest(`/matches/${code}`,gameRoomSchema);
+   playback.receive({room:next,frames:[],reset:false});
+  }else await refresh();
+ });}
  useEffect(()=>{
   if(!code || !canTest || room?.hostId!==userId || !room.onlyBots || room.status!=="playing")return;
   const report=(value:boolean)=>{const next=timingQueue.current.catch(()=>{}).then(()=>managementRequest(`/matches/${code}/test-playback`,commandResultSchema,"POST",{running:value})).then(()=>{});timingQueue.current=next;return next;};

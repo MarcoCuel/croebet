@@ -88,16 +88,17 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
     const Row = local ? LocalCardHand : CardHand;
     return <Seat label="Cartas da sua vaga" regionClassName="w-full min-w-0"
       profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
-      inactive={player.out} chosen={targeting?.selected === seat} targetLabel={`Escolher jogador ${player.name}`}
+      turnHighlight="seat" inactive={player.out} chosen={targeting?.selected === seat} targetLabel={`Escolher jogador ${player.name}`}
       choose={targeting?.seats.includes(seat) ? () => targeting.choose(seat) : undefined} number
-      className={cn("w-full [--table-card-height:calc(var(--table-card-width)*888/586)]", local
+      style={{ minWidth: `min(100%, ${local ? 12 : 10}rem)`, width: `calc(var(--table-card-width) * ${cards.length + (model.exposed[seat].length ? (model.exposed[seat].length + 1) / 2 : 0)} + ${2 + Math.max(0, cards.length - 1) * 0.5 + (model.exposed[seat].length && cards.length ? 1.5 : 0) + (player.tokens ? 2.75 : 0)}rem)` }}
+      className={cn("mx-auto w-full max-w-full [--table-card-height:calc(var(--table-card-width)*888/586)]", local
         ? "[--table-card-width:clamp(3.5rem,min(16vw,14dvh),8rem)] sm:[--table-card-width:clamp(5.5rem,min(13vw,14dvh),8rem)]"
         : "[--table-card-width:clamp(2rem,9cqi,2.75rem)] sm:[--table-card-width:clamp(2.5rem,5.6cqi,4.75rem)]")}
-      identityClassName="justify-center [contain:inline-size]"
+      identityClassName="justify-center"
+      identityBadge={(player.out || player.protected) && <Badge variant="secondary" size="sm">{player.out ? "Eliminado" : "Protegido"}</Badge>}
       summary={<span role="img" aria-label={`${player.tokens} de ${tokenGoal} fichas para vencer`}>
         <LoveTokenCount tokens={player.tokens} goal={tokenGoal} />
       </span>}>
-      {(player.out || player.protected) && <Badge variant="secondary" size="sm">{player.out ? "Eliminado" : "Protegido"}</Badge>}
       <Row data-love-card-row data-lenis-prevent dir="rtl"
         role="group" aria-label={`Cartas na mesa de ${player.name}`} tabIndex={0}
         className={local ? undefined : "w-full max-w-full justify-center-safe overflow-x-auto overscroll-x-contain"}>
@@ -108,7 +109,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
               data-table-token="" className="max-sm:w-5" style={{ bottom: 2 + index * 5 }} />)}
           </TokenPile>
           {model.exposed[seat].length > 0 && <CardDiscard aria-label={`Descartes de ${player.name}`} anchor={`discard:${seat}`}
-            className="flex gap-1.5 sm:gap-2">
+            className="flex shrink-0 [&>*+*]:-ml-[calc(var(--table-card-width)/2)]">
             {model.exposed[seat].map(item => showCard(item))}
           </CardDiscard>}
           <CardHand data-table-anchor={`hand:${seat}`} aria-label={local ? "Sua mão" : `Cartas de ${player.name}`}
@@ -139,8 +140,8 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
       count: view.players.length, localSeat: viewer,
       centerSpace: <><span className={shape} /><span className={reserveSize} /></>,
       seat: seat => renderSeat(seat, false),
-      center: <div className="pointer-events-auto grid max-w-full justify-items-center gap-2 @[47rem]/table-oval:-translate-y-4">
-        <div className="flex items-center justify-center gap-2 sm:gap-4">
+      center: <div className="pointer-events-auto relative grid max-w-full justify-items-center gap-2 @[47rem]/table-oval:-translate-y-4">
+        <div className={cn("flex items-center justify-center gap-2 sm:gap-4", model.staging.length > 0 && "invisible")} aria-hidden={model.staging.length > 0 || undefined}>
           <CardDeck count={view.deckCount} label={nextRound ? "Distribuir próxima rodada" : "Baralho"} className={shape} onChoose={nextRound}>
             {faces()}
           </CardDeck>
@@ -155,7 +156,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
           <CardHand className="gap-1">{view.removed.map((value, index) =>
             <GameCard key={index} label={`${value} · ${names[value]}`} className={shape}>{faces(value)}</GameCard>)}</CardHand>
         </CardDiscard>}
-        {model.staging.length > 0 && <div role="group" aria-label="Revelação" data-table-anchor="reveal" className="flex items-center justify-center gap-1">
+        {model.staging.length > 0 && <div role="group" aria-label="Revelação" data-table-anchor="reveal" className="absolute inset-0 z-20 flex items-center justify-center gap-1">
           {model.staging.map(item => showCard(item))}
         </div>}
       </div>,

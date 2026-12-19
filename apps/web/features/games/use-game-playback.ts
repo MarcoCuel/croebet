@@ -127,8 +127,10 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
         (previous.code !== latest.code || latest.version > previous.version + 1)) {
       setMotionEpoch(epoch => epoch + 1);
     }
-    if (latest.game === "dixit" && latest.status !== "lobby" && "dixit" in latest.state && latest.state.dixit) {
-      // Live image cards transition between viewer projections. Public frames omit the hand.
+    if ((latest.game === "love-letter" && !latest.onlyBots && latest.status !== "lobby" && "players" in latest.state &&
+         latest.state.players.some(player => "hand" in player && player.hand !== null)) ||
+        (latest.game === "dixit" && latest.status !== "lobby" && "dixit" in latest.state && latest.state.dixit)) {
+      // Live hands transition between authorized viewer projections. Public frames omit the hand.
       stop();
       if (sync.reset && previous?.code === latest.code && latest.version > previous.version + 1) setMotionEpoch(epoch => epoch + 1);
       setRoom(latest);

@@ -117,7 +117,7 @@ export function SeatSpeech({ compact, children }: { compact?: boolean; children:
   </div>;
 }
 
-export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", inactive, chosen, choose, targetLabel, number, summary, speech, className, identityClassName, avatarClassName, children }: {
+export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", inactive, chosen, choose, targetLabel, number, identityBadge, summary, speech, style, className, identityClassName, avatarClassName, children }: {
   profile: ComponentProps<typeof ProfileAvatar>["profile"];
   seat: number;
   current?: boolean;
@@ -127,6 +127,8 @@ export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", i
   choose?: () => void;
   targetLabel?: string;
   number?: boolean;
+  style?: CSSProperties;
+  identityBadge?: ReactNode;
   summary?: ReactNode;
   speech?: ReactNode;
   className?: string;
@@ -134,7 +136,7 @@ export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", i
   avatarClassName?: string;
   children: ReactNode;
 }) {
-  return <div role="group" aria-label={`Jogador ${profile.name}`} aria-current={current || undefined} data-table-seat={seat} data-target-preview={chosen || undefined}
+  return <div role="group" aria-label={`Jogador ${profile.name}`} aria-current={current || undefined} data-table-seat={seat} data-target-preview={chosen || undefined} style={style}
     className={cn(
       "relative grid min-w-0 justify-items-center gap-2 p-2 max-sm:gap-1 max-sm:p-0",
       turnHighlight === "seat" && "rounded-panel transition-shadow duration-300 ease-in-out motion-reduce:transition-none",
@@ -150,6 +152,7 @@ export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", i
         )} />
         {number && choose && <span className="shrink-0 text-xs text-muted tabular-nums">#{seat + 1}</span>}
         <p className="truncate text-xs font-semibold sm:text-sm" title={profile.name}>{profile.name}</p>
+        {identityBadge}
       </div>
       {summary}
     </div>
