@@ -858,7 +858,7 @@ test("abrir teste do Love Letter mantém link, recarga e volta para o jogo",asyn
 
 function prepareLoveTable() {
  upcoming={...game,id:"93089d02-0b34-4b78-9d3e-f2679c190b5e",slug:"love-letter",name:"Love Letter"};
- loveRoom=gameRoomSchema.parse({id:matchId,code:"ABCDEF654321",game:"love-letter",rulesVersion:1,version:2,capacity:6,options:{mode:"modern",brutal:false},hostId:id,participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0}],development:true,bots:5,onlyBots:false,status:"playing",state:{mode:"modern",round:1,turn:0,phase:"playing",deckCount:12,removed:[],winners:[],log:["Rodada 1 iniciada.","Bot 1 jogou 4."],pending:false,players:[{name:"Ana",kind:"human",hand:[1,4],handCount:2,discard:[],protected:false,out:false,tokens:1},...[1,2,3,4,5].map(index=>({name:`Bot ${index}`,kind:"normal",hand:null,handCount:1,discard:[4],protected:index===1,out:index===5,tokens:0}))],privateInfo:["Bot 2: 4 (ao jogar Sacerdote)."],legalActions:[{type:"play",card:1,target:2,guess:9},{type:"play",card:1,target:3,guess:8},{type:"play",card:4}]}});
+ loveRoom=gameRoomSchema.parse({id:matchId,code:"ABCDEF654321",game:"love-letter",rulesVersion:1,version:2,capacity:6,options:{mode:"modern",brutal:false},hostId:id,participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0}],development:true,bots:5,onlyBots:false,status:"playing",state:{mode:"modern",round:1,turn:0,phase:"playing",deckCount:12,removed:[],winners:[],log:["Rodada 1 iniciada.","Bot 1 jogou 4."],history:[{type:"round",round:1},{type:"play",round:1,actor:1,card:4,result:"protected"}],pending:false,players:[{name:"Ana",kind:"human",hand:[1,4],handCount:2,discard:[],protected:false,out:false,tokens:1},...[1,2,3,4,5].map(index=>({name:`Bot ${index}`,kind:"normal",hand:null,handCount:1,discard:[4],protected:index===1,out:index===5,tokens:0}))],privateInfo:["Bot 2: 4 (ao jogar Padre)."],legalActions:[{type:"play",card:1,target:2,guess:9},{type:"play",card:1,target:3,guess:8},{type:"play",card:4}]}});
 }
 
 test("carteira fica no centro do topbar durante a partida", async ({ page, isMobile }) => {
@@ -943,7 +943,7 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await expect(table.getByRole("status")).toHaveText("Escolha uma carta para descartar");
  await expect(table.getByText("Toque na carta que deseja descartar.",{exact:true})).toHaveCount(0);
  await expect(table.getByLabel("Informações privadas")).toHaveCount(0);
- await expect(table.getByText("Bot 2: 4 (ao jogar Sacerdote).",{exact:true})).toHaveCount(0);
+ await expect(table.getByText("Bot 2: 4 (ao jogar Padre).",{exact:true})).toHaveCount(0);
  await expect(page.getByLabel("Carta oculta",{exact:true})).toHaveCount(5);
  await expect(table.getByText("Protegido",{exact:false})).toBeVisible();
  await expect(table.getByText("Eliminado",{exact:false})).toBeVisible();
@@ -1038,14 +1038,14 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await assertActionsBelowHand();
  await selectLoveCard(page, "Adivinhar 9 · Princesa");
  await expect(table.getByTestId("love-table-scene")).toHaveAttribute("data-choice", "false");
- await expect(table.getByLabel("Descartes de Bot 1", { exact: true }).getByRole("img", { name: "4 · Aia" })).toBeVisible();
+ await expect(table.getByLabel("Descartes de Bot 1", { exact: true }).getByRole("img", { name: "4 · Criado" })).toBeVisible();
  await expect.poll(()=>commands).toEqual([{type:"play",card:1,target:2,guess:9}]);
- await selectLoveCard(page, "Descartar 4 · Aia");
+ await selectLoveCard(page, "Descartar 4 · Criado");
  await expect.poll(()=>commands.length).toBe(2);
  expect(commands[1]).toEqual({type:"play",card:4});
  const history=page.getByRole("complementary",{name:"Histórico da partida"});
- const played=history.getByRole("listitem").filter({hasText:"Bot 1 jogou 4."});
- const thumbnail=played.getByRole("img",{name:"4 · Aia",exact:true});
+ const played=history.getByRole("listitem").filter({hasText:"Bot 1 jogou Criado"}).last();
+ const thumbnail=played.getByRole("img",{name:"4 · Criado",exact:true});
  await expect(thumbnail).toBeAttached();
  await expect(played.locator('[data-slot="avatar"]')).toHaveText("B");
  const row=await played.evaluate(element=>{
@@ -1053,10 +1053,8 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
   return {avatarWidth:avatar.width,cardWidth:card.width,cardHeight:card.height,ordered:avatar.right<=message.left && message.right<=card.left};
  });
  expect(row).toEqual({avatarWidth:28,cardWidth:36,cardHeight:56,ordered:true});
- const round=history.getByRole("listitem").filter({hasText:"Rodada 1 iniciada."});
- await expect(round.locator('[data-slot="avatar"]')).toHaveCount(0);
- await expect(round.getByRole("img")).toHaveCount(0);
- await expect(history.getByRole("listitem").first()).toHaveText("BBot 1 jogou 4.");
+ await expect(history.getByText("Protegido",{exact:true})).toBeVisible();
+ await expect(history.locator("summary")).toHaveText("Rodada 1");
  const navbar = page.getByRole("banner");
  await expect(navbar).toContainText("Love Letter");
  await expect(page.getByTestId("love-table-scene").getByLabel("Controles da partida", {exact:true})).toHaveCount(0);
@@ -1099,7 +1097,7 @@ test("Love Letter sobrepõe descartes e mostra a mão fora da vez", async ({ pag
  for (const width of [1440, 390]) {
    await page.setViewportSize({ width, height: 900 });
    const hand = page.locator('[data-table-anchor="hand:0"]');
-   await expect(hand.getByRole("img", { name: "4 · Aia", exact: true })).toBeVisible();
+   await expect(hand.getByRole("img", { name: "4 · Criado", exact: true })).toBeVisible();
    await expect(hand.locator('[data-table-hidden]')).toHaveCount(0);
    const localSeat = page.locator('[data-table-seat="0"]');
    const content = localSeat.locator('[data-love-card-row] > div');
@@ -1181,7 +1179,7 @@ test("Love Letter escolhe Padre pela tecla 2 e ignora digitação", async ({page
  state.players[0].hand=[2,4];state.players[0].handCount=2;
  state.legalActions=[{type:"play",card:2,target:2},{type:"play",card:4}];
  await page.goto("/jogos/love-letter?partida=ABCDEF654321");
- await expect(page.getByRole("button",{name:"Descartar 2 · Sacerdote",exact:true})).toBeEnabled();
+ await expect(page.getByRole("button",{name:"Descartar 2 · Padre",exact:true})).toBeEnabled();
  await page.evaluate(()=>{const input=document.createElement('input');input.id='typing-fixture';document.body.append(input);input.focus();});
  await page.keyboard.press("2");expect(gameCommands).toEqual([]);
  await page.locator('#typing-fixture').evaluate(node=>node.remove());
@@ -1289,7 +1287,7 @@ test("Love Letter preserva escolha do Chanceler, Condessa obrigatória e próxim
  await expect.poll(() => cards.evaluateAll(([first, , selected]) =>
   first.querySelector("[data-table-hand-face]")!.getBoundingClientRect().top -
     selected.querySelector("[data-table-hand-face]")!.getBoundingClientRect().top)).toBeGreaterThan(8);
- await selectLoveCard(page, "Devolver carta 2: 4 · Aia");
+ await selectLoveCard(page, "Devolver carta 2: 4 · Criado");
  await expect.poll(()=>commands[0]).toEqual({type:"keep",cards:[9,4,1]});
  state.pending=false;state.players[0].hand=[7,8];state.players[0].handCount=2;
  state.legalActions=[{type:"play",card:8}];
@@ -1303,6 +1301,33 @@ test("Love Letter preserva escolha do Chanceler, Condessa obrigatória e próxim
  await expect.poll(()=>commands[2]).toEqual({type:"next"});
 });
 
+
+test("Love Letter abre regras das cartas acima do Info sem bloquear a mesa", async ({page}) => {
+ prepareLoveTable();
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ const trigger=page.getByRole("button",{name:"Regras das cartas",exact:true});
+ const rules=page.getByRole("region",{name:"Regras das cartas",exact:true});
+ await expect(rules).not.toBeVisible();
+ await trigger.click();
+ await expect(rules).toBeVisible();
+ await expect(rules.getByRole("listitem")).toHaveCount(10);
+ await expect(rules).toContainText("9 - Princesa (x1):");
+ await expect(rules).toContainText("1 - Guarda (x6):");
+ await expect(rules).toContainText("0 - Espiã (x2):");
+ const popup=(await rules.boundingBox())!, button=(await trigger.boundingBox())!;
+ expect(popup.y+popup.height).toBeLessThan(button.y);
+ expect(popup.x).toBeGreaterThanOrEqual(0);
+ expect(popup.x+popup.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+ await expect(page.getByRole("dialog")).toHaveCount(0);
+ await page.keyboard.press("Escape");
+ await expect(rules).not.toBeVisible();
+ await trigger.click();
+ await page.mouse.click(page.viewportSize()!.width-4, 100);
+ await expect(rules).not.toBeVisible();
+ await trigger.click();
+ await trigger.click();
+ await expect(rules).not.toBeVisible();
+});
 
 test("Love Letter encadeia balões públicos do Guarda e o resultado do Barão",async({page})=>{
  prepareLoveTable();
@@ -1414,11 +1439,11 @@ test("Love Letter mostra a carta distribuída antes da primeira vez na nova roda
  ]});
  const hand=page.locator('[data-table-anchor="hand:0"]');
  await expect(hand.locator('[data-table-card]')).toHaveCount(1);
- await expect(hand.getByRole("img",{name:"4 · Aia",exact:true})).toBeVisible();
+ await expect(hand.getByRole("img",{name:"4 · Criado",exact:true})).toBeVisible();
  await expect(hand.locator('[data-table-hidden]')).toHaveCount(0);
  await expect(page.locator('[data-table-seat="1"]')).toHaveAttribute("aria-current","true");
- await expect(hand.getByRole("img",{name:"2 · Sacerdote",exact:true})).toHaveCount(0);
- await expect(page.getByRole("button",{name:"Descartar 4 · Aia",exact:true})).toBeEnabled({timeout:10000});
+ await expect(hand.getByRole("img",{name:"2 · Padre",exact:true})).toHaveCount(0);
+ await expect(page.getByRole("button",{name:"Descartar 4 · Criado",exact:true})).toBeEnabled({timeout:10000});
  await expect(hand.locator('[data-table-card]')).toHaveCount(2);
 });
 
@@ -1506,8 +1531,8 @@ test("Love Letter anima o descarte local e a compra seguinte", async ({ page }) 
  await page.goto(`/jogos/love-letter?partida=${loveRoom.code}`);
  const table = page.getByTestId("love-table-scene");
  await expect.poll(() => roomWatches.some(watch => watch.code === loveRoom!.code)).toBe(true);
- await expect(page.getByRole("button", { name: "Descartar 4 · Aia", exact: true })).toBeEnabled();
- await selectLoveCard(page, "Descartar 4 · Aia");
+ await expect(page.getByRole("button", { name: "Descartar 4 · Criado", exact: true })).toBeEnabled();
+ await selectLoveCard(page, "Descartar 4 · Criado");
  await expect.poll(() => gameCommands).toEqual([{ type: "play", card: 4 }]);
  const played = applyLove(engine, { type: "play", card: 4 });
  const version = loveRoom.version + 1;
@@ -1528,7 +1553,7 @@ for (const mode of ["classic", "modern"] as const) for (const count of (mode ===
    name: seat === 0 ? "Ana" : `Bot ${seat}`, kind: seat === 0 ? "human" : "normal",
   })), mode);
   engine.turn = 0;
-  // Aia produz um descarte público e a compra automática do próximo assento.
+  // Criado produz um descarte público e a compra automática do próximo assento.
   engine.players.forEach((player, seat) => { player.hand = seat === 0 ? [4, 2] : [1]; });
   const played = applyLove(engine, { type: "play", card: 4 });
   const initial = projectLove(engine, null);
@@ -1545,7 +1570,7 @@ for (const mode of ["classic", "modern"] as const) for (const count of (mode ===
   await expect(table.locator("[data-table-surface]")).toBeVisible();
   await expect(table.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem")).toHaveCount(count - 1);
   await expect(table.getByLabel("Cartas fora da rodada", { exact: true })).toHaveCount(count === 2 ? 1 : 0);
-  const card = table.getByRole("button", { name: "Descartar 4 · Aia" });
+  const card = table.getByRole("button", { name: "Descartar 4 · Criado" });
   await expect(card).toBeEnabled();
   const handFace = card.locator("[data-table-hand-face]");
   const restY = (await handFace.boundingBox())!.y;
@@ -1559,7 +1584,7 @@ for (const mode of ["classic", "modern"] as const) for (const count of (mode ===
   sockets.emit("room", { room: loveRoom, frames: [], reset: false });
   await expect(table).toHaveAttribute("data-table-animating", "");
   await expect(table.locator("[data-table-motion-layer] > *")).toHaveCount(2);
-  const playedCard = table.getByLabel("Descartes de Ana").getByRole("img", { name: "4 · Aia" });
+  const playedCard = table.getByLabel("Descartes de Ana").getByRole("img", { name: "4 · Criado" });
   await expect(playedCard).toBeVisible();
   await expect(playedCard.locator('img[src="/games/love-letter/4.png"]')).toHaveCount(1);
   await expect.poll(async () => {
@@ -1592,7 +1617,7 @@ for (const mode of ["classic", "modern"] as const) for (const count of (mode ===
    await expect(table).toHaveAttribute("data-table-animating", "");
    await controls.getByRole("button", { name: "Final", exact: true }).click();
    await expect(table).not.toHaveAttribute("data-table-animating", "");
-   await expect(table.getByLabel("Descartes de Ana").getByRole("img", { name: "4 · Aia" })).toBeVisible();
+   await expect(table.getByLabel("Descartes de Ana").getByRole("img", { name: "4 · Criado" })).toBeVisible();
    await expect(table.locator("[data-table-motion-layer] > *")).toHaveCount(0);
   }
   await verifyReplay();
@@ -5566,4 +5591,60 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
   await actionBar.getByRole("button", { name: "Rolar dados", exact: true }).click();
   await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "hexisland-move", move: { type: "rollDice" } });
+});
+
+
+test("Love Letter organiza histórico por rodada com resultados públicos e resumo das fichas", async ({ page }, testInfo) => {
+ prepareLoveTable();
+ if (!loveRoom || loveRoom.status === "lobby" || !("privateInfo" in loveRoom.state)) throw new Error("Fixture Love Letter ausente");
+ loveRoom.state.round=2;
+ loveRoom.state.history=[{type:"round",round:1},{type:"play",round:1,actor:0,card:1,target:1,guess:5,result:"eliminated",eliminated:1},
+  {type:"summary",round:1,winners:[0],reason:"last-standing",awards:loveRoom.state.players.map((p,seat)=>({seat,tokens:seat===0?1:0,gained:seat===0?1:0,spy:false})),matchWinners:[]},
+  {type:"round",round:2},{type:"play",round:2,actor:0,card:5,target:4,discarded:2,result:"replaced"},{type:"play",round:2,actor:4,card:0,result:"discarded"},
+  {type:"play",round:2,actor:3,card:1,target:1,guess:2,result:"miss"},
+  {type:"play",round:2,actor:2,card:2,target:3,result:"inspected"}];
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321&teste=1");
+ const history=page.getByRole("complementary",{name:"Histórico da partida"});
+ await expect(history.locator("summary")).toHaveText(["Rodada 2","Rodada 1"]);
+ const discard=history.getByRole("listitem").filter({hasText:"Bot 4 descartou Padre"}).last();
+ await expect(discard).toBeVisible();
+ await expect(discard.locator('[data-slot="avatar"]')).toHaveText("B");
+ await expect(discard.getByRole("img",{name:"2 · Padre",exact:true})).toBeVisible();
+ await expect(discard.locator("xpath=following-sibling::li[1]")).toContainText("Ana jogou Príncipe em Bot 4");
+ const prince=history.getByRole("listitem").filter({hasText:"Ana jogou Príncipe em Bot 4"}).last();
+ await expect(prince).not.toContainText("descartou");
+ await expect(prince.getByRole("img",{name:"5 · Príncipe",exact:true})).toBeVisible();
+ await expect(history.getByText("Palpite: Padre",{exact:true})).toBeVisible();
+ const response=history.getByRole("listitem").filter({hasText:"Bot 1: Não sou Padre."}).last();
+ await expect(response).toBeVisible();
+ await expect(response.locator('[data-slot="avatar"]')).toHaveText("B");
+ await expect(response.getByRole("img")).toHaveCount(0);
+ const guard=history.getByRole("listitem").filter({hasText:"Bot 3 jogou Guarda em Bot 1"}).last();
+ await expect(guard).not.toContainText("Não sou");
+ await expect(guard).not.toContainText("Errou");
+ await expect(response.locator("xpath=following-sibling::li[1]")).toContainText("Bot 3 jogou Guarda em Bot 1");
+ await expect(history.getByRole("listitem").filter({hasText:"Bot 4 jogou Espiã"}).last()).toHaveText("BBot 4 jogou Espiã");
+ await expect(history).not.toContainText("Carta descartada");
+ await expect(history).not.toContainText("o alvo continua na rodada");
+ await expect(history).not.toContainText("Consultou a carta do alvo");
+ await expect(history.getByText("Bot 2 jogou Padre em Bot 3",{exact:true})).toBeVisible();
+ await expect(history.getByText("Ana venceu a rodada")).not.toBeVisible();
+ await history.getByText("Rodada 1",{exact:true}).click();
+ await expect(history.getByText("Ana venceu a rodada")).toBeVisible();
+ await expect(history.getByText("Ana: +1 ficha",{exact:true})).toBeVisible();
+ await expect(history.getByText("Palpite: Príncipe")).toBeVisible();
+ const play=history.getByRole("listitem").filter({hasText:"Ana jogou Guarda em Bot 1"}).last();
+ await expect(play.getByRole("img",{name:"1 · Guarda",exact:true})).toBeVisible();
+ await expect(play.locator('[data-slot="avatar"]')).toHaveCount(1);
+ await expect(play.getByRole("link",{name:"Ana",exact:true}).last()).toBeVisible();
+ await page.screenshot({path:testInfo.outputPath("love-history.png"),fullPage:true});
+ const hit=history.getByRole("listitem").filter({hasText:"Bot 1: Acertou!"}).last();
+ await expect(hit).toBeVisible();
+ await expect(hit.locator('[data-slot="avatar"]')).toHaveText("B");
+ await expect(hit.locator("xpath=following-sibling::li[1]")).toContainText("Ana jogou Guarda em Bot 1");
+ await expect(play).not.toContainText("Acertou");
+ await expect(history).not.toContainText("Bot 2: 4 (ao jogar Padre).");
+ await history.getByText("Rodada 2",{exact:true}).click();
+ await expect(history.getByText("Bot 2 jogou Padre em Bot 3",{exact:true})).not.toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });

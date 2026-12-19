@@ -127,3 +127,55 @@ test('inspeção usa prazo absoluto de 30s e aceita snapshots anteriores sem pra
  assert.equal(loveDriver.timedAutomatic.action(pending,29999),null);
  assert.deepEqual(loveDriver.timedAutomatic.action(pending,30000),{type:'continue'});
 });
+
+test('Love Letter: histórico agrupa acerto/erro do Guarda e descarte do Príncipe sem alterar a entrada',()=>{
+ const s=createLove(setup(3),'modern');s.turn=0;s.players[0].hand=[1,9];s.players[1].hand=[5];s.deck=[2,3,4];
+ const before=structuredClone(s);
+ const hit=applyLove(s,{type:'play',card:1,target:1,guess:5});
+ assert.deepEqual(s,before);
+ assert.deepEqual(hit.history.at(-1),{type:'play',round:1,actor:0,card:1,target:1,guess:5,result:'eliminated',eliminated:1});
+ const miss=applyLove(s,{type:'play',card:1,target:1,guess:8});assert.equal(miss.history.at(-1).result,'miss');
+ s.players[0].hand=[5,9];s.players[1].hand=[4];
+ const replaced=applyLove(s,{type:'play',card:5,target:1});
+ assert.equal(replaced.history.at(-1).discarded,4);assert.equal(replaced.history.at(-1).result,'replaced');
+ assert.equal('drawn' in projectLove(replaced,null).history.at(-1),false);
+ s.players[1].hand=[9];const eliminated=applyLove(s,{type:'play',card:5,target:1});
+ assert.equal(eliminated.history.at(-1).eliminated,1);assert.equal(eliminated.history.at(-1).discarded,9);
+ for(const result of [hit,miss,replaced,eliminated])assert.deepEqual(result.history,JSON.parse(JSON.stringify(result.history)));
+});
+
+test('Love Letter: histórico do Barão só resolve após confirmação e não inclui mãos privadas',()=>{
+ for(const targetCard of [4,8]){
+  const s=createLove(setup(3),'modern');s.turn=0;s.players[0].hand=[3,8];s.players[1].hand=[targetCard];s.deck=[1,2,5];
+  const pending=applyLove(s,{type:'play',card:3,target:1});assert.equal(pending.history.at(-1).result,'pending');
+  const done=applyLove(pending,{type:'continue'});const event=done.history.at(-1);
+  assert.equal(event.result,targetCard===8?'tied':'compared');assert.equal(event.eliminated,targetCard===8?undefined:1);
+  assert.deepEqual(projectLove(done,null).history,projectLove(done,0).history);
+  assert.deepEqual(Object.keys(event).sort(),['actor','card','result','round','target','type',...(targetCard===8?[]:['eliminated'])].sort());
+  assert.equal(pending.history.at(-1).result,'pending');
+ }
+});
+
+test('Love Letter: histórico não registra carta inspecionada nem escolhas do Chanceler',()=>{
+ const s=createLove(setup(3),'modern');s.turn=0;s.players[0].hand=[2,9];s.players[1].hand=[8];s.deck=[1,3,4];
+ const inspected=applyLove(s,{type:'play',card:2,target:1});
+ assert.equal(inspected.history.at(-1).result,'inspected');assert.equal(JSON.stringify(projectLove(inspected,null).history).includes('8'),false);
+ s.players[0].hand=[6,9];const pending=applyLove(s,{type:'play',card:6});
+ const done=applyLove(pending,{type:'keep',cards:[9,4,3]});
+ assert.equal(done.history.at(-1).result,'returned');
+ assert.equal(JSON.stringify(projectLove(done,null).history).includes('9'),false);
+});
+
+test('Love Letter: resumo preserva vencedores da rodada, bônus da Espiã, placar e vencedores da partida',()=>{
+ const s=createLove(setup(3),'modern');s.turn=0;s.deck=[];
+ s.players[0].hand=[4,5];s.players[1].hand=[5];s.players[2].hand=[2];s.players[1].discard=[0];s.players[1].tokens=4;
+ const done=applyLove(s,{type:'play',card:4});const summary=done.history.at(-1);
+ assert.equal(summary.type,'summary');assert.equal(summary.reason,'shared');assert.deepEqual(summary.winners,[0,1]);assert.deepEqual(summary.matchWinners,[1]);
+ assert.deepEqual(summary.awards[1],{seat:1,tokens:6,gained:2,spy:true});
+});
+
+test('Love Letter: snapshots sem histórico continuam jogáveis sem reconstruir eventos antigos',()=>{
+ const s=createLove(setup(3),'classic');delete s.history;
+ const restored=loveDriver.parse(JSON.parse(JSON.stringify(s)));assert.deepEqual(restored.history,[]);
+ const done=applyLove(restored,legalLove(restored)[0]);assert.ok(done.history.some(e=>e.type==='play'));
+});

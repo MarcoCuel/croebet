@@ -8,7 +8,9 @@ import { loveTokenGoal, type LoveAction, type LoveView, type MatchParticipant } 
 import { GameActionPlayer, GameShortcutButton } from "../game-action-bar";
 import { playerProfile } from "../player-name";
 import { useGameActionBar } from "../use-game-action-bar";
-import { classic, modern, LoveCard, loveRoles } from "./love-card";
+import { classic, modern, loveRoles } from "./love-card";
+import { loveHistory } from "./history";
+import { LoveCardRules } from "./card-rules";
 import { LoveScene, LoveTokenCount } from "./love-scene";
 import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { GameTableLayout } from "../game-table-layout";
@@ -171,16 +173,7 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
       summary={<LoveTokenCount tokens={player.tokens} goal={goal} />} />)}
   </GamePlayersPanel>;
 
-  const history = useMemo(() => [...state.log].reverse().map(message => {
-    const seat = state.players.findIndex(player => message.startsWith(`${player.name} jogou `) || message === `${player.name} saiu da rodada.`);
-    const player = state.players[seat];
-    const played = player && message.slice(player.name.length).match(/^ jogou (\d+)(?: em | \(|\.)/);
-    return {
-      message,
-      player: player ? playerProfile(participants, seat, player.name) : undefined,
-      card: played ? <LoveCard value={Number(played[1])} mode={state.mode} small compact /> : undefined,
-    };
-  }), [participants, state.log, state.mode, state.players]);
+  const history = useMemo(() => loveHistory(state, participants), [state, participants]);
 
   const table = <LoveScene header={header} actionBar={actionBar} version={version} motion={motion} isReplay={isReplay} tableOnly={tableOnly}
       chosen={chosen} disabled={blocked} view={state} viewer={viewerSeat} participants={participants} selected={cardIndex} labels={labels}
@@ -188,7 +181,7 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
       onCard={state.pending ? chooseKeep : chooseCard} nextRound={next}
       guesses={guesses.map(value => ({ value, label: `Adivinhar ${value} · ${names[value]}` }))} onGuess={submitGuess} />;
   if (tableOnly) return table;
-  return <GameTableLayout history={history} aside={players}>{notice}{table}</GameTableLayout>;
+  return <><GameTableLayout history={history} aside={players}>{notice}{table}</GameTableLayout><LoveCardRules mode={state.mode} /></>;
 }
 
 function InspectionClock({ deadline }: { deadline?: number | null }) {

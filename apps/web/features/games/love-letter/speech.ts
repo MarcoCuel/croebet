@@ -32,7 +32,7 @@ export function loveSpeech(previous: LoveView, view: LoveView): LoveSpeech[] {
   if (card === 1 && action[3] !== undefined) {
     const role = names[Number(action[3])];
     if (!role) return [];
-    const article = ["Espiã", "Aia", "Condessa", "Princesa"].includes(role) ? "a" : "o";
+    const article = ["Espiã", "Condessa", "Princesa"].includes(role) ? "a" : "o";
     const lines = say(`Você é ${article} ${role}!`);
     if (target !== undefined && plays.length === 1) lines.push({ seat: target, text: !previous.players[target].out && view.players[target].out ? "Acertou!" : `Não sou ${article} ${role}.` });
     return lines;

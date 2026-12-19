@@ -9,9 +9,9 @@ import { loveArtwork } from "./artwork";
 export const loveRoles: Record<string, { icon: LucideIcon; effect: string }> = {
   Espiã: { icon: Eye, effect: "Sobreviva para disputar uma ficha extra." },
   Guarda: { icon: Search, effect: "Adivinhe a carta de outro jogador." },
-  Sacerdote: { icon: Eye, effect: "Veja a mão de outro jogador." },
+  Padre: { icon: Eye, effect: "Veja a mão de outro jogador." },
   Barão: { icon: Swords, effect: "Compare mãos. A menor é eliminada." },
-  Aia: { icon: Shield, effect: "Proteja-se até seu próximo turno." },
+  Criado: { icon: Shield, effect: "Proteja-se até seu próximo turno." },
   Príncipe: { icon: UserRound, effect: "Escolha quem descarta e compra outra carta." },
   Chanceler: { icon: Feather, effect: "Compre duas cartas e escolha uma para manter." },
   Rei: { icon: Crown, effect: "Troque sua mão com outro jogador." },

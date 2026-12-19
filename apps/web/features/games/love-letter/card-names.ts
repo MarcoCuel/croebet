@@ -1,2 +1,2 @@
-export const classic = ["", "Guarda", "Sacerdote", "Barão", "Aia", "Príncipe", "Rei", "Condessa", "Princesa"];
-export const modern = ["Espiã", "Guarda", "Sacerdote", "Barão", "Aia", "Príncipe", "Chanceler", "Rei", "Condessa", "Princesa"];
+export const classic = ["", "Guarda", "Padre", "Barão", "Criado", "Príncipe", "Rei", "Condessa", "Princesa"];
+export const modern = ["Espiã", "Guarda", "Padre", "Barão", "Criado", "Príncipe", "Chanceler", "Rei", "Condessa", "Princesa"];
