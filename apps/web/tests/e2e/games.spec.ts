@@ -1123,16 +1123,44 @@ test("Love Letter sobrepõe descartes e mostra a mão fora da vez", async ({ pag
 test("Guarda com um único alvo válido abre palpites sem confirmar jogador",async({page})=>{
  prepareLoveTable();
  if(!loveRoom || loveRoom.status==="lobby" || !("privateInfo" in loveRoom.state))throw Error("Fixture Love Letter ausente");
- loveRoom.state.legalActions=[{type:"play",card:1,target:2,guess:9},{type:"play",card:1,target:2,guess:8},{type:"play",card:4}];
+ loveRoom.state.legalActions=[...[0,2,3,4,5,6,7,8,9].map(guess => ({type:"play" as const,card:1,target:2,guess})),{type:"play",card:4}];
  const commands=gameCommands;
+ await page.emulateMedia({ reducedMotion: "no-preference" });
  await page.goto("/jogos/love-letter?partida=ABCDEF654321");
  const table=page.getByLabel("Mesa do Love Letter");
+ await page.evaluate(() => document.addEventListener("transitionrun", event => {
+   if (event.target instanceof Element && event.target.closest('[aria-label="Palpites"]')) document.documentElement.dataset.guardEntry = "animated";
+ }));
+ await expect(page.getByRole("button", { name: "Descartar 1 · Guarda", exact: true })).toBeEnabled();
  await selectLoveCard(page,"Descartar 1 · Guarda");
- await expect(table.getByTestId("love-table-scene")).toHaveAttribute("data-choice","true");
- await expect(table.getByText("Qual carta você acha que ele tem?",{exact:true})).toBeVisible();
+ await expect(table).toHaveAttribute("data-choice","true");
+ await expect(page.getByText("Qual carta você acha que ele tem?",{exact:true})).toBeVisible();
+ const guesses = table.getByRole("group", { name: "Palpites", exact: true });
+ await expect(guesses).toBeVisible();
+ await expect(page.locator("html")).toHaveAttribute("data-guard-entry", "animated");
+ await expect(guesses.getByRole("button")).toHaveCount(9);
+ for (const width of [1440, 1050, 390]) {
+   await page.setViewportSize({ width, height: 900 });
+   const options = guesses.getByRole("button");
+   for (const option of await options.all()) {
+     const size = (await option.boundingBox())!;
+     await option.click({ trial: true, position: { x: size.width / 4, y: size.height / 2 } });
+   }
+   const first = (await options.nth(0).boundingBox())!;
+   const second = (await options.nth(1).boundingBox())!;
+   expect(Math.abs(second.x - first.x - first.width / 2)).toBeLessThan(1);
+   const box = (await guesses.boundingBox())!;
+   const deck = await table.locator('[data-table-anchor="deck"]').evaluate(node => {
+     const r = node.parentElement!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };
+   });
+   expect(Math.abs(box.x + box.width / 2 - deck.x - deck.width / 2)).toBeLessThan(1);
+   expect(Math.abs(box.y + box.height / 2 - deck.y - deck.height / 2)).toBeLessThan(1);
+   await expect(page.locator('[data-table-seat="0"]').getByRole("group", { name: "Palpites", exact: true })).toHaveCount(0);
+ }
  expect(commands).toEqual([]);
- await table.getByRole("button",{name:"Cancelar escolha",exact:true}).click();
- await expect(table.getByTestId("love-table-scene")).toHaveAttribute("data-choice","false");
+ await page.getByRole("button",{name:"Cancelar escolha",exact:true}).click();
+ await expect(table).toHaveAttribute("data-choice","false");
+ await expect(page.getByRole("button", { name: "Descartar 1 · Guarda", exact: true })).toBeEnabled();
  await selectLoveCard(page,"Descartar 1 · Guarda");
  await selectLoveCard(page,"Adivinhar 9 · Princesa");
  await expect.poll(()=>commands).toEqual([{type:"play",card:1,target:2,guess:9}]);
@@ -1238,6 +1266,13 @@ test("Love Letter simula bots com descartes animados em sequência", async ({ pa
  const first = { ...publicState, turn: 2, players: publicState.players.map((player, seat) => seat === 1 ? { ...player, discard: [...player.discard, 4] } : player) };
  const second = { ...first, turn: 3, players: first.players.map((player, seat) => seat === 2 ? { ...player, discard: [...player.discard, 1] } : player) };
  await expect.poll(() => roomWatches.some(watch => watch.code === loveRoom!.code)).toBe(true);
+ await scene.evaluate(node => {
+   const layer = node.querySelector('[data-table-motion-layer]')!;
+   new MutationObserver(records => {
+     const added = records.reduce((sum, record) => sum + record.addedNodes.length, 0);
+     node.setAttribute('data-observed-motions', String(Number(node.getAttribute('data-observed-motions')) + added));
+   }).observe(layer, { childList: true });
+ });
  const version = loveRoom!.version;
  loveRoom = gameRoomSchema.parse({ ...loveRoom!, version: version + 2, state: second });
  sockets.emit("room", { room: loveRoom, reset: false, frames: [
@@ -1245,6 +1280,7 @@ test("Love Letter simula bots com descartes animados em sequência", async ({ pa
    { version: version + 2, action: { type: "step" }, state: second },
  ] });
  await expect(scene.locator('[data-table-anchor="discard:1"] [data-table-card]')).toHaveCount(first.players[1].discard.length);
+ await expect.poll(() => scene.getAttribute("data-observed-motions").then(Number)).toBeGreaterThan(0);
  await expect(scene.locator('[data-table-anchor="discard:2"] [data-table-card]')).toHaveCount(publicState.players[2].discard.length);
  await expect(scene.locator('[data-table-anchor="discard:2"] [data-table-card]')).toHaveCount(second.players[2].discard.length);
 });
@@ -1257,7 +1293,7 @@ test("Love Letter mantém a mão privada visível ao receber frames públicos do
  await expect(turnStatus).toHaveText("Escolha uma carta para descartar");
  const initial=structuredClone(loveRoom);
  if(!("privateInfo" in initial.state))throw Error("Fixture Love Letter ausente");
- const publicState={...initial.state,turn:2,legalActions:[],privateInfo:[],players:initial.state.players.map((p,i)=>({...p,hand:null,handCount:i===0?1:p.handCount}))};
+ const publicState={...initial.state,turn:2,legalActions:[],privateInfo:[],players:initial.state.players.map((p,i)=>({...p,hand:null,discard:i===0?[...p.discard,1]:p.discard,handCount:i===0?1:p.handCount}))};
  const second={...publicState,turn:3,deckCount:10,log:[...publicState.log,"Bot 2 jogou 4."],players:publicState.players.map((p,i)=>i===2?{...p,discard:[4,4]}:p)};
  const finalState={...second,turn:0,legalActions:initial.state.legalActions};
  loveRoom=gameRoomSchema.parse({...initial,version:5,state:{...initial.state,log:second.log,deckCount:9}});
@@ -1299,6 +1335,29 @@ test("Love Letter abre resultado após as jogadas, permite reabrir e voltar ao l
  await result.getByRole("button",{name:"Jogar novamente",exact:true}).click();
  await expect(page).toHaveURL("/jogos/love-letter?teste=1");
  await expect(result).toHaveCount(0);
+});
+
+test("Love Letter anima o descarte local e a compra seguinte", async ({ page }) => {
+ prepareLoveTable();
+ const engine = createLove(Array.from({ length: 4 }, (_, seat) => ({ name: seat === 0 ? "Ana" : `Bot ${seat}`, kind: seat === 0 ? "human" : "normal" })), "modern");
+ engine.turn = 0;
+ engine.players.forEach((player, seat) => { player.hand = seat === 0 ? [4, 2] : [1]; });
+ loveRoom = gameRoomSchema.parse({ ...loveRoom!, capacity: 4, bots: 3, state: projectLove(engine, 0) });
+ await page.emulateMedia({ reducedMotion: "no-preference" });
+ await page.goto(`/jogos/love-letter?partida=${loveRoom.code}`);
+ const table = page.getByTestId("love-table-scene");
+ await expect.poll(() => roomWatches.some(watch => watch.code === loveRoom!.code)).toBe(true);
+ await expect(page.getByRole("button", { name: "Descartar 4 · Aia", exact: true })).toBeEnabled();
+ await selectLoveCard(page, "Descartar 4 · Aia");
+ await expect.poll(() => gameCommands).toEqual([{ type: "play", card: 4 }]);
+ const played = applyLove(engine, { type: "play", card: 4 });
+ const version = loveRoom.version + 1;
+ loveRoom = gameRoomSchema.parse({ ...loveRoom, version, state: projectLove(played, 0) });
+ sockets.emit("room", { room: loveRoom, reset: false, frames: [{ version, action: { type: "step" }, state: projectLove(played, null) }] });
+ await expect(table).toHaveAttribute("data-table-animating", "");
+ await expect(table.locator("[data-table-motion-layer] > *")).toHaveCount(2);
+ await expect(table).not.toHaveAttribute("data-table-animating", "");
+ await expect(table.locator("[data-table-motion-layer] > *")).toHaveCount(0);
 });
 
 for (const mode of ["classic", "modern"] as const) for (const count of (mode === "classic" ? [2, 3, 4] : [2, 3, 4, 5, 6])) {

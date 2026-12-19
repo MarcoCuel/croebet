@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GameRoom, GameRoomSync } from "@croebet/shared";
+import { loveViewSchema, type GameRoom, type GameRoomSync } from "@croebet/shared";
+import { retainLoveHand } from "./love-letter/presentation-frames";
 import { standardLogLength } from "./standard-decision";
 
 const coupFrameSpacing = 220;
@@ -43,7 +44,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     if (!next || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       stop(); setRoom(confirmed.current); setAnimating(false); logLength.current = standardLogLength(confirmed.current?.state); return;
     }
-    cueFrame(next);
+    cueFrame(next.state);
     setRoom(next);
     const summary = next.status !== "lobby" && next.state.phase === "summary";
     timer.current = setTimeout(nextFrame, next.game === "coup" ? coupFrameSpacing : summary ? 2400 : 1400);
@@ -127,9 +128,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
         (previous.code !== latest.code || latest.version > previous.version + 1)) {
       setMotionEpoch(epoch => epoch + 1);
     }
-    if ((latest.game === "love-letter" && !latest.onlyBots && latest.status !== "lobby" && "players" in latest.state &&
-         latest.state.players.some(player => "hand" in player && player.hand !== null)) ||
-        (latest.game === "dixit" && latest.status !== "lobby" && "dixit" in latest.state && latest.state.dixit)) {
+    if (latest.game === "dixit" && latest.status !== "lobby" && "dixit" in latest.state && latest.state.dixit) {
       // Live hands transition between authorized viewer projections. Public frames omit the hand.
       stop();
       if (sync.reset && previous?.code === latest.code && latest.version > previous.version + 1) setMotionEpoch(epoch => epoch + 1);
@@ -140,7 +139,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
       return;
     }
     if (previous?.code === sync.room.code && previous.version === sync.room.version) {
-      if (sync.reset) { stop(); setAnimating(false); logLength.current = standardLogLength(sync.room.state); }
+      if (sync.reset && latest.game !== "love-letter") { stop(); setAnimating(false); logLength.current = standardLogLength(sync.room.state); }
       if (!timer.current) setRoom(sync.room);
       return;
     }
@@ -148,11 +147,16 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
       stop(); setRoom(sync.room); setAnimating(false); logLength.current = standardLogLength(sync.room.state); return;
     }
     const finalRoom = sync.room;
-    const frames = sync.frames.filter(frame => frame.version > previous.version).map(frame => ({
-      ...finalRoom, version: frame.version, status: "playing" as const,
-      // Only the matching confirmed revision can supply the private projection.
-      state: finalRoom.game === "love-letter" && frame.version === finalRoom.version ? finalRoom.state : frame.state,
-    }));
+    let lovePrevious = finalRoom.game === "love-letter" ? loveViewSchema.safeParse(previous.state) : null;
+    const frames = sync.frames.filter(frame => frame.version > previous.version).map(frame => {
+      let state = frame.state;
+      if (finalRoom.game === "love-letter") {
+        if (frame.version === finalRoom.version) state = finalRoom.state;
+        else if (lovePrevious?.success) state = retainLoveHand(lovePrevious.data, loveViewSchema.parse(frame.state));
+        lovePrevious = loveViewSchema.safeParse(state);
+      }
+      return { ...finalRoom, version: frame.version, status: "playing" as const, state };
+    });
     if (document.hidden) {
       // A hidden tab advances the presentation logically and hears each new
       // action once; returning shows the confirmed state without replaying.

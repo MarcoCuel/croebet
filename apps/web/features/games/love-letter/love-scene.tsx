@@ -124,11 +124,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
           </CardHand>
         </div>
       </Row>
-      {local && guesses.length > 0 && <CardHand crowded count={guesses.length} data-lenis-prevent aria-label="Palpites"
-        className="justify-center-safe [--table-card-width:clamp(2.375rem,9vw,4rem)]">
-        {guesses.map(guess => <GameCard key={guess.value} label={guess.label} disabled={disabled} onChoose={() => onGuess(guess.value)}
-          className={cn(shape, "hover:z-20 focus-visible:z-20")}>{faces(guess.value)}</GameCard>)}
-      </CardHand>}
+
     </Seat>;
   }
 
@@ -140,8 +136,9 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
       count: view.players.length, localSeat: viewer,
       centerSpace: <><span className={shape} /><span className={reserveSize} /></>,
       seat: seat => renderSeat(seat, false),
-      center: <div className="pointer-events-auto relative grid max-w-full justify-items-center gap-2 @[47rem]/table-oval:-translate-y-4">
-        <div className={cn("flex items-center justify-center gap-2 sm:gap-4", model.staging.length > 0 && "invisible")} aria-hidden={model.staging.length > 0 || undefined}>
+      center: <div className={cn("pointer-events-auto relative grid max-w-full justify-items-center gap-2 @[47rem]/table-oval:-translate-y-4",
+        (guesses.length > 0 || model.staging.length > 0) && "z-20")}>
+        <div className={cn("flex items-center justify-center gap-2 sm:gap-4", (model.staging.length > 0 || guesses.length > 0) && "invisible")} aria-hidden={model.staging.length > 0 || guesses.length > 0 || undefined}>
           <CardDeck count={view.deckCount} label={nextRound ? "Distribuir próxima rodada" : "Baralho"} className={shape} onChoose={nextRound}>
             {faces()}
           </CardDeck>
@@ -156,6 +153,13 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
           <CardHand className="gap-1">{view.removed.map((value, index) =>
             <GameCard key={index} label={`${value} · ${names[value]}`} className={shape}>{faces(value)}</GameCard>)}</CardHand>
         </CardDiscard>}
+        {guesses.length > 0 && <div className="absolute inset-0 z-20 flex items-center justify-center">
+          <CardHand role="group" aria-label="Palpites" className="w-max shrink-0 gap-0 [&>*+*]:-ml-[calc(var(--table-card-width)/2)] [--table-card-width:clamp(3rem,9cqi,6rem)]">
+            {guesses.map((guess, index) => <GameCard key={guess.value} label={guess.label} disabled={disabled} onChoose={() => onGuess(guess.value)}
+              className={cn(shape, "motion-safe:transition-[opacity,translate] motion-safe:duration-300 motion-safe:ease-out motion-safe:starting:opacity-0 motion-safe:starting:translate-y-4")}
+              style={{ transitionDelay: `${index * 40}ms` }}>{faces(guess.value)}</GameCard>)}
+          </CardHand>
+        </div>}
         {model.staging.length > 0 && <div role="group" aria-label="Revelação" data-table-anchor="reveal" className="absolute inset-0 z-20 flex items-center justify-center gap-1">
           {model.staging.map(item => showCard(item))}
         </div>}
