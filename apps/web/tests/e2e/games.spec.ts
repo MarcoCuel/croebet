@@ -1341,6 +1341,29 @@ test("Love Letter encadeia balões públicos do Guarda e o resultado do Barão",
  await expect(speech(0)).not.toContainText("Venci!");
 });
 
+test("Love Letter preserva troca do Rei e revelação do Guarda antes da nova rodada", async ({page}) => {
+ prepareLoveTable();
+ await page.emulateMedia({reducedMotion:"no-preference"});
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ await expect.poll(()=>roomWatches.some(watch=>watch.code===loveRoom!.code)).toBe(true);
+ const initial=loveRoom!.state as LoveView;
+ const scene=page.getByTestId("love-table-scene");
+ const king={...initial,turn:1,legalActions:[],log:[...initial.log,"Ana jogou 7 em Bot 2."],players:initial.players.map((p,i)=>i===0?{...p,hand:[9],handCount:1,discard:[...p.discard,7]}:p)};
+ const caught={...king,phase:"summary",winners:[1],log:[...king.log,"Bot 1 jogou 1 em Ana (palpite: 9).","Ana saiu da rodada."],players:king.players.map((p,i)=>i===0?{...p,out:true,hand:[],handCount:0,discard:[...p.discard,9]}:i===1?{...p,discard:[...p.discard,1]}:p)};
+ const next={...initial,round:initial.round+1,legalActions:[],log:[...caught.log,"Nova rodada."],players:initial.players.map(p=>({...p,discard:[],out:false,protected:false}))};
+ const version=loveRoom!.version;
+ for(const [index,state] of [king,caught,next].entries()) {
+   loveRoom=gameRoomSchema.parse({...loveRoom!,version:version+index+1,state});
+   sockets.emit("room",{room:loveRoom,reset:false,frames:[]});
+ }
+ await expect(scene.locator('[data-table-seat="0"] [aria-live="polite"]')).toContainText("Vamos trocar de cartas.");
+ await expect(scene).toHaveAttribute("data-table-animating", "");
+ await expect(scene.locator('[data-table-seat="1"] [aria-live="polite"]')).toContainText("Você é a Princesa!");
+ await expect(scene.locator('[data-table-seat="0"] [aria-live="polite"]')).toContainText("Acertou!");
+ await expect(scene.locator('[data-table-anchor="discard:0"] [data-table-card]').last()).toHaveAccessibleName("9 · Princesa");
+ await expect(scene.locator('[data-table-anchor="discard:0"] [data-table-card]')).toHaveCount(0);
+});
+
 test("Love Letter simula bots com descartes animados em sequência", async ({ page }) => {
  prepareLoveTable();
  const initial = loveRoom!.state as LoveView;

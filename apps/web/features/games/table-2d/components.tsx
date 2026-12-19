@@ -5,7 +5,7 @@ import { ProfileAvatar } from "@/features/profile/profile-link";
 import { cn } from "@/lib/utils";
 import { PlayerTargetButton } from "../player-target-picker";
 
-const faceClass = "absolute inset-0 overflow-hidden rounded-[inherit] [backface-visibility:hidden]";
+const faceClass = "absolute inset-0 overflow-hidden rounded-[inherit] [backface-visibility:hidden] inset-ring-1 inset-ring-contrast/12";
 
 export const handCardMotion = "transition-[translate] duration-150 ease-out motion-reduce:transition-none";
 export const raisedHandCard = "-translate-y-1/6";

@@ -47,7 +47,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     cueFrame(next.state);
     setRoom(next);
     const summary = next.status !== "lobby" && next.state.phase === "summary";
-    timer.current = setTimeout(nextFrame, next.game === "coup" ? coupFrameSpacing : summary ? 2400 : 1400);
+    timer.current = setTimeout(nextFrame, next.game === "coup" ? coupFrameSpacing : next.game === "love-letter" ? 2800 : summary ? 2400 : 1400);
   }, [stop, cueFrame]);
   useEffect(() => { resume.current = advance; }, [advance]);
   const setPresentationBusy = useCallback((busy: boolean) => {
@@ -141,6 +141,16 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     if (previous?.code === sync.room.code && previous.version === sync.room.version) {
       if (sync.reset && latest.game !== "love-letter") { stop(); setAnimating(false); logLength.current = standardLogLength(sync.room.state); }
       if (!timer.current) setRoom(sync.room);
+      return;
+    }
+    // Live single-revision snapshots also belong to the presentation queue.
+    // A command receipt or the next bot update must not cut a reveal or a swap.
+    if (latest.game === "love-letter" && previous?.code === latest.code &&
+        previous.status === "playing" && latest.status !== "lobby" &&
+        latest.version === previous.version + 1 && !sync.frames.length &&
+        !document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      queue.current.push(latest);
+      if (!timer.current) { setAnimating(true); advance(); }
       return;
     }
     if (sync.reset || !previous || previous.code !== sync.room.code || sync.room.status === "lobby" || !sync.frames.length) {
