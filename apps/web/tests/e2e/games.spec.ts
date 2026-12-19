@@ -1252,6 +1252,29 @@ test("revelação privada mostra somente versos e espera para os demais jogadore
  await expect(status.locator('[data-slot="avatar-fallback"]')).toBeVisible();
 });
 
+for(const mode of ["classic","modern"] as const)for(const other of ["king","prince"] as const)test(`Love Letter avisa Condessa obrigatória com ${other} em ${mode}`,async({page})=>{
+ prepareLoveTable();
+ const countess=mode==="classic"?7:8;
+ const card=other==="prince"?5:mode==="classic"?6:7;
+ const state=loveRoom!.state as LoveView;
+ loveRoom=gameRoomSchema.parse({...loveRoom!,options:{mode,brutal:false},capacity:4,bots:3,state:{...state,mode,players:state.players.slice(0,4).map((player,seat)=>seat===0?{...player,hand:[card,countess],handCount:2}:player),legalActions:[{type:"play",card:countess}]}});
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ const invalid=page.getByRole("button",{name:`Escolher ${card} · ${other==="prince"?"Príncipe":"Rei"}`,exact:true});
+ await expect(invalid).toBeEnabled();
+ await invalid.click();
+ const status=page.locator('[data-game-actions]').getByRole('status');
+ await expect(status).toHaveText("Você deve jogar a Condessa quando também tem o Rei ou o Príncipe na mão.");
+ expect(gameCommands).toEqual([]);
+ await page.reload();
+ await expect(invalid).toBeEnabled();
+ await page.keyboard.press(String(card));
+ await expect(status).toHaveText("Você deve jogar a Condessa quando também tem o Rei ou o Príncipe na mão.");
+ expect(gameCommands).toEqual([]);
+ await page.keyboard.press(String(countess));
+ await expect.poll(()=>gameCommands).toEqual([{type:"play",card:countess}]);
+ await expect(status).not.toContainText("Você deve jogar a Condessa");
+});
+
 test("Love Letter preserva escolha do Chanceler, Condessa obrigatória e próxima rodada",async({page})=>{
  prepareLoveTable();
  if(!loveRoom || loveRoom.status==="lobby" || !("privateInfo" in loveRoom.state))throw new Error("Fixture Love Letter ausente");

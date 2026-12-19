@@ -35,6 +35,7 @@ type Play = Extract<LoveAction, { type: "play" }>;
 export function LoveTable({ state, busy, play, viewerSeat, participants, onAnimating, header, notice,
   replayControls, resultControl, version, motion = {}, isReplay = false, tableOnly = false }: Props) {
   const [moving, setMoving] = useState(false);
+  const [actionNotice, setActionNotice] = useState("");
   const [cardIndex, setCardIndex] = useState<number | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
   const [target, setTarget] = useState<number | null>(null);
@@ -52,6 +53,8 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
   const keeps = legal.filter(action => action.type === "keep");
   const myTurn = state.phase === "playing" && viewerSeat === state.turn && legal.length > 0;
   const hand = me?.hand ?? [];
+  const countess = state.mode === "classic" ? 7 : 8;
+  const forcedCountess = !state.pending && hand.includes(countess) && plays.length > 0 && plays.every(action => action.card === countess);
   const card = cardIndex === null ? null : hand[cardIndex] ?? null;
   const selected = plays.filter(action => action.card === card);
   const targets = [...new Set(selected.flatMap(action => action.target === undefined ? [] : [action.target]))];
@@ -81,6 +84,7 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
     : card === null ? "" : target === null && targets.length ? "Toque no jogador que receberá a carta." : guesses.length ? "Qual carta você acha que ele tem?" : "";
 
   function cancelChoice() {
+    setActionNotice("");
     setCardIndex(null);
     setTarget(null);
     setPreview(null);
@@ -88,9 +92,14 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
   }
 
   function chooseCard(index: number) {
-    if (blocked) return;
-    setPreview(null);
+    if (blocked || !myTurn || inspection) return;
     const value = hand[index];
+    if (forcedCountess && value !== countess) {
+      setActionNotice("Você deve jogar a Condessa quando também tem o Rei ou o Príncipe na mão.");
+      return;
+    }
+    setActionNotice("");
+    setPreview(null);
     const actions = plays.filter(action => action.card === value);
     if (actions.length === 1 && actions[0].target === undefined) { void play(actions[0]); return; }
     const guardTargets = value === 1 ? [...new Set(actions.flatMap(action => action.target === undefined ? [] : [action.target]))] : [];
@@ -114,8 +123,8 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
   const labels: Record<number, string> = {};
   hand.forEach((value, index) => {
     const canKeep = keeps.some(action => [...chosen, index].every((handIndex, position) => action.cards[position] === hand[handIndex])) && !chosen.includes(index);
-    if (myTurn && (state.pending ? canKeep : plays.some(a => a.card === value))) {
-      labels[index] = state.pending ? `${chosen.length ? "Devolver" : "Manter"} carta ${index + 1}: ${value} · ${names[value]}` : `Descartar ${value} · ${names[value]}`;
+    if (myTurn && (state.pending ? canKeep : forcedCountess || plays.some(a => a.card === value))) {
+      labels[index] = state.pending ? `${chosen.length ? "Devolver" : "Manter"} carta ${index + 1}: ${value} · ${names[value]}` : `${forcedCountess && value !== countess ? "Escolher" : "Descartar"} ${value} · ${names[value]}`;
     }
   });
   const submitGuess = (guess: number) => {
@@ -142,7 +151,7 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
   const actionBar = isReplay ? replayControls ? { wide: true, children: replayControls } : undefined
     : resultControl ? { inlineStatus: true, status, children: resultControl }
     : {
-      settings, status: moving ? "Movendo cartas" : search || instruction || status,
+      settings, status: moving ? "Movendo cartas" : actionNotice || search || instruction || status,
       children: <>
         {canContinue && <GameShortcutButton label="Continuar" shortcut={continueShortcut} disabled={blocked} onClick={continueInspection} />}
         {next && <GameShortcutButton label="Próxima rodada" shortcut={nextShortcut} onClick={next} />}
