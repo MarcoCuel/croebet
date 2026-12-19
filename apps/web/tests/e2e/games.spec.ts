@@ -1054,7 +1054,7 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  });
  expect(row).toEqual({avatarWidth:28,cardWidth:36,cardHeight:56,ordered:true});
  await expect(history.getByText("Protegido",{exact:true})).toBeVisible();
- await expect(history.locator("summary")).toHaveText("Rodada 1");
+ await expect(history.getByText("Rodada 1",{exact:true})).toBeVisible();
  const navbar = page.getByRole("banner");
  await expect(navbar).toContainText("Love Letter");
  await expect(page.getByTestId("love-table-scene").getByLabel("Controles da partida", {exact:true})).toHaveCount(0);
@@ -5626,7 +5626,7 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
 });
 
 
-test("Love Letter organiza histórico por rodada com resultados públicos e resumo das fichas", async ({ page }, testInfo) => {
+test("Love Letter mantém histórico contínuo com marcadores de rodada e resultados públicos", async ({ page }, testInfo) => {
  prepareLoveTable();
  if (!loveRoom || loveRoom.status === "lobby" || !("privateInfo" in loveRoom.state)) throw new Error("Fixture Love Letter ausente");
  loveRoom.state.round=2;
@@ -5637,7 +5637,18 @@ test("Love Letter organiza histórico por rodada com resultados públicos e resu
   {type:"play",round:2,actor:2,card:2,target:3,result:"inspected"}];
  await page.goto("/jogos/love-letter?partida=ABCDEF654321&teste=1");
  const history=page.getByRole("complementary",{name:"Histórico da partida"});
- await expect(history.locator("summary")).toHaveText(["Rodada 2","Rodada 1"]);
+ await expect(history.locator("details, summary")).toHaveCount(0);
+ await expect(history.getByRole("listitem").filter({hasText:/^Rodada \d+$/})).toHaveText(["Rodada 2","Rodada 1"]);
+ const roundMarker=history.locator("[data-history-separator]").first();
+ const separator=await roundMarker.locator("p").evaluate(element=>{
+  const row=element.getBoundingClientRect();
+  const label=element.querySelector("span")!.getBoundingClientRect();
+  return {centered:Math.abs((row.left+row.right-label.left-label.right)/2)<1,
+   leftLine:parseFloat(getComputedStyle(element,"::before").width)>0,
+   rightLine:parseFloat(getComputedStyle(element,"::after").width)>0};
+ });
+ expect(separator).toEqual({centered:true,leftLine:true,rightLine:true});
+ await expect(roundMarker).toHaveCSS("border-bottom-width","0px");
  const discard=history.getByRole("listitem").filter({hasText:"Bot 4 descartou Padre"}).last();
  await expect(discard).toBeVisible();
  await expect(discard.locator('[data-slot="avatar"]')).toHaveText("B");
@@ -5660,8 +5671,7 @@ test("Love Letter organiza histórico por rodada com resultados públicos e resu
  await expect(history).not.toContainText("o alvo continua na rodada");
  await expect(history).not.toContainText("Consultou a carta do alvo");
  await expect(history.getByText("Bot 2 jogou Padre em Bot 3",{exact:true})).toBeVisible();
- await expect(history.getByText("Ana ganhou a rodada")).not.toBeVisible();
- await history.getByText("Rodada 1",{exact:true}).click();
+
  await expect(history.getByText("Ana ganhou a rodada")).toBeVisible();
  const winner=history.getByRole("listitem").filter({hasText:"Ana ganhou a rodada"}).last();
  await expect(winner.locator('[data-slot="avatar"]')).toHaveText("A");
@@ -5688,7 +5698,6 @@ test("Love Letter organiza histórico por rodada com resultados públicos e resu
  await expect(hit.locator("xpath=following-sibling::li[1]")).toContainText("Ana jogou Guarda em Bot 1");
  await expect(play).not.toContainText("Acertou");
  await expect(history).not.toContainText("Bot 2: 4 (ao jogar Padre).");
- await history.getByText("Rodada 2",{exact:true}).click();
- await expect(history.getByText("Bot 2 jogou Padre em Bot 3",{exact:true})).not.toBeVisible();
+ await expect(history.getByText("Bot 2 jogou Padre em Bot 3",{exact:true})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
 });

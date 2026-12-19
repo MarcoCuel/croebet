@@ -1,5 +1,5 @@
 import type { LoveHistoryEvent, LoveView, MatchParticipant } from "@croebet/shared";
-import { GameHistory, type GameHistoryEntry } from "../game-history";
+import type { GameHistoryEntry } from "../game-history";
 import { ProfileLink } from "@/features/profile/profile-link";
 import { playerProfile } from "../player-name";
 import { classic, modern, LoveCard } from "./love-card";
@@ -52,10 +52,7 @@ export function loveHistory(state: LoveView, participants: MatchParticipant[]): 
     // Latest first: the target's response follows the action in time, above it in the feed.
     return [{ player: profile(event.target), card: event.result === "eliminated" ? <LoveCard value={event.guess} mode={state.mode} small compact /> : undefined, message: <p><ProfileLink profile={profile(event.target)}>{name(event.target)}</ProfileLink> {answer}</p> }, action];
   };
-  const rounds = [...new Set(events.map(event => event.round))].reverse();
-  const grouped: GameHistoryEntry[] = rounds.map(round => ({ message: <details key={round} open={round === state.round} className="w-full">
-    <summary className="cursor-pointer py-1 font-medium">Rodada {round}</summary>
-    <div className="pt-3"><GameHistory entries={events.filter((event): event is Exclude<LoveHistoryEvent, { type: "round" }> => event.round === round && event.type !== "round").reverse().flatMap(entries)} /></div>
-  </details> }));
-  return grouped;
+  return [...events].reverse().flatMap((event): GameHistoryEntry[] => event.type === "round"
+    ? [{ separator: true, message: <p className="flex items-center gap-2 text-muted before:h-px before:flex-1 before:bg-contrast/6 after:h-px after:flex-1 after:bg-contrast/6"><span className="shrink-0">Rodada {event.round}</span></p> }]
+    : entries(event));
 }

@@ -23,11 +23,11 @@ export function LoveCardRules({ mode }: { mode: LoveView["mode"] }) {
   const cards = mode === "classic" ? rules.filter(card => card.name !== "Chanceler" && card.name !== "Espiã") : rules;
   return <>
     <Button variant="secondary" size="icon" popoverTarget={id} aria-label="Regras das cartas"
-      title="Regras das cartas" className="fixed bottom-4 left-4 z-40">
+      title="Regras das cartas" className="fixed bottom-2 left-6 z-40">
       <Info className="size-5" aria-hidden="true" />
     </Button>
     <section id={id} popover="auto" aria-label="Regras das cartas" data-lenis-prevent
-      className="fixed inset-auto bottom-24 left-4 m-0 max-h-[calc(100dvh-7rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-panel border border-contrast/10 bg-surface p-4 text-foreground shadow-xl">
+      className="fixed inset-auto bottom-20 left-4 m-0 max-h-[calc(100dvh-7rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-panel border border-contrast/10 bg-surface p-4 text-foreground shadow-xl">
       <h2 className="mb-3 text-sm font-semibold">Regras das cartas</h2>
       <ul className="space-y-2 text-xs leading-relaxed">
         {cards.map((card) => (
