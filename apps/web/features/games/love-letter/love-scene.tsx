@@ -36,12 +36,13 @@ type Props = Pick<ComponentProps<typeof CardTable>, "header" | "actionBar" | "is
 
 const shape = "aspect-[586/888] w-(--table-card-width)";
 const coinArtwork = "/games/love-letter/coin.png";
+const opponentCardWidth = "[--table-card-width:clamp(2rem,9cqi,2.75rem)] sm:[--table-card-width:clamp(2.5rem,5.6cqi,4.75rem)]";
 const reserveSize = "h-12 w-10 shrink-0 sm:h-16 sm:w-16";
 
 export function LoveTokenCount({ tokens, goal }: { tokens: number; goal: number }) {
-  return <span role="img" aria-label={`${tokens} de ${goal} fichas para vencer`} className="inline-flex shrink-0 items-center gap-1">
+  return <span role="img" aria-label={`${tokens} de ${goal} fichas para vencer`} className="isolate inline-flex shrink-0 items-center [&>*+*]:-ml-1.5">
     {Array.from({ length: goal }, (_, index) => <span key={index} aria-hidden="true" data-love-token={index < tokens ? "earned" : "missing"}
-      className={cn("block size-3.5 rounded-full outline outline-background/25 -outline-offset-3", index < tokens ? "bg-quaternary" : "bg-contrast/6")} />)}
+      className={cn("block size-3.5 rounded-full ring-1 ring-surface outline outline-background/25 -outline-offset-3", index < tokens ? "bg-quaternary" : "bg-contrast/6")} />)}
   </span>;
 }
 
@@ -96,7 +97,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
       style={{ minWidth: `min(100%, ${local ? 12 : 10}rem)`, width: `calc(var(--table-card-width) * ${cards.length + (model.exposed[seat].length ? (model.exposed[seat].length + 1) / 2 : 0)} + ${2 + Math.max(0, cards.length - 1) * 0.5 + (model.exposed[seat].length && cards.length ? 1.5 : 0) + (player.tokens ? 2.75 : 0)}rem)` }}
       className={cn("mx-auto w-full max-w-full [--table-card-height:calc(var(--table-card-width)*888/586)]", local
         ? "[--table-card-width:clamp(3.5rem,min(16vw,14dvh),8rem)] sm:[--table-card-width:clamp(5.5rem,min(13vw,14dvh),8rem)]"
-        : "[--table-card-width:clamp(2rem,9cqi,2.75rem)] sm:[--table-card-width:clamp(2.5rem,5.6cqi,4.75rem)]")}
+        : opponentCardWidth)}
       identityClassName="flex-wrap justify-center [&>div]:max-w-full [&>div]:shrink-0"
       identityBadge={(player.out || player.protected) && <Badge variant="secondary" size="sm" className={cn("shrink-0 whitespace-nowrap", !player.out && player.protected && "bg-secondary text-secondary-foreground")}>{player.out ? "Eliminado" : "Protegido"}</Badge>}
       >
@@ -135,6 +136,12 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
     data-choice={String(guesses.length > 0)} data-staging-count={model.staging.length}
     table={{
       count: view.players.length, localSeat: viewer, speechSpace: true,
+      left: view.removed.length > 0 && <CardDiscard anchor="removed" aria-label="Cartas fora da rodada"
+        className={cn("grid justify-items-center gap-2", opponentCardWidth)}>
+        <Badge variant="secondary" className="backdrop-blur-md">Fora da rodada</Badge>
+        <CardHand className="gap-1">{view.removed.map((value, index) =>
+          <GameCard key={index} label={`${value} · ${names[value]}`} className={shape}>{faces(value)}</GameCard>)}</CardHand>
+      </CardDiscard>,
       centerSpace: <><span className={shape} /><span className={reserveSize} /></>,
       seat: (seat, compact) => renderSeat(seat, false, compact),
       center: <div className={cn("pointer-events-auto relative grid max-w-full justify-items-center gap-2 @[47rem]/table-oval:-translate-y-12",
@@ -148,12 +155,6 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
               style={{ left: `${x}%`, top: `${y}%` }} />)}
           </TokenPile>
         </div>
-        {view.removed.length > 0 && <CardDiscard anchor="removed" aria-label="Cartas fora da rodada"
-          className="grid place-items-center gap-1 [--table-card-width:clamp(1.25rem,5cqi,2rem)]">
-          <span className="whitespace-nowrap text-[0.625rem] text-muted">Fora da rodada</span>
-          <CardHand className="gap-1">{view.removed.map((value, index) =>
-            <GameCard key={index} label={`${value} · ${names[value]}`} className={shape}>{faces(value)}</GameCard>)}</CardHand>
-        </CardDiscard>}
         {guesses.length > 0 && <div className="absolute inset-0 z-20 flex items-center justify-center">
           <CardHand role="group" aria-label="Palpites" className="w-max shrink-0 gap-0 [&>*+*]:-ml-[calc(var(--table-card-width)/2)] [--table-card-width:clamp(3rem,9cqi,6rem)]">
             {guesses.map((guess, index) => <GameCard key={guess.value} label={guess.label} disabled={disabled} onChoose={() => onGuess(guess.value)}

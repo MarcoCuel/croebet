@@ -5720,3 +5720,54 @@ test("Love Letter libera a decisão confirmada sem pausa extra de apresentação
  await card.click();
  await expect.poll(() => gameCommands).toEqual([{ type: "play", card: 4 }]);
 });
+
+
+for (const mode of ["classic", "modern"] as const) test(`Love Letter: cartas fora da rodada à esquerda no modo ${mode}`, async ({ page }, testInfo) => {
+ prepareLoveTable();
+ if (!loveRoom || loveRoom.status === "lobby") throw Error("Fixture Love Letter ausente");
+ const engine = createLove([{ name: "Ana", kind: "human" }, { name: "Bot 1", kind: "normal" }], mode);
+ loveRoom = gameRoomSchema.parse({ ...loveRoom, capacity: 2, bots: 1, options: { mode, brutal: false }, state: projectLove(engine, 0) });
+ await page.goto(`/jogos/love-letter?partida=${loveRoom.code}`);
+ const table = page.getByTestId("love-table-scene");
+
+   const removed = table.getByLabel("Cartas fora da rodada", { exact: true });
+   const cards = removed.locator("[data-table-card-face]");
+   await expect(cards).toHaveCount(3);
+   const opponent = table.locator('[data-table-anchor="hand:1"] [data-table-card-face]').first();
+   const deck = table.locator('[data-table-anchor="deck"]');
+   await expect.poll(async () => {
+    const a = (await cards.first().boundingBox())!;
+    const b = (await opponent.boundingBox())!;
+    return Math.abs(a.width - b.width) + Math.abs(a.height - b.height);
+   }).toBeLessThan(2);
+   const bounds = (await removed.boundingBox())!;
+   const deckBounds = (await deck.boundingBox())!;
+   expect(bounds.x).toBeGreaterThanOrEqual(0);
+   expect(bounds.x + bounds.width).toBeLessThan(deckBounds.x);
+
+ await page.screenshot({ path: testInfo.outputPath("removed-cards.png") });
+});
+
+
+test("Love Letter aguarda a animação final e mais 1,5 segundo antes do resultado", async ({ page }) => {
+ prepareLoveTable();
+ await page.emulateMedia({ reducedMotion: "no-preference" });
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ await expect.poll(() => roomWatches.some(watch => watch.code === loveRoom!.code)).toBe(true);
+ const table = page.getByTestId("love-table-scene");
+ const initial = loveRoom!.state as LoveView;
+ const coins = page.getByRole("img", { name: "1 de 3 fichas para vencer", exact: true });
+ await expect(coins).toBeVisible();
+ const offsets = await coins.locator("[data-love-token]").evaluateAll(elements => elements.map(element => element.getBoundingClientRect()));
+ expect(offsets[1].left).toBeLessThan(offsets[0].right);
+ loveRoom = gameRoomSchema.parse({ ...loveRoom!, status: "finished", version: loveRoom!.version + 1,
+  state: { ...initial, phase: "over", winners: [0], legalActions: [], players: initial.players.map((player, seat) => seat === 0 ? { ...player, tokens: 3 } : player) } });
+ sockets.emit("room", { room: loveRoom, reset: false, frames: [] });
+ const result = page.getByRole("dialog", { name: "Resultado da partida" });
+ await expect(table).toHaveAttribute("data-table-animating", "");
+ await expect(result).toHaveCount(0);
+ await expect(table).not.toHaveAttribute("data-table-animating", "");
+ await page.waitForTimeout(1000);
+ await expect(result).toHaveCount(0);
+ await expect(result).toBeVisible({ timeout: 2500 });
+});

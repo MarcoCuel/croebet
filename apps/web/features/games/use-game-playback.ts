@@ -59,7 +59,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
   useEffect(() => { resume.current = advance; }, [advance]);
   const setPresentationBusy = useCallback((busy: boolean) => {
     presentationBusy.current = busy;
-    if (confirmed.current?.game === "solo") setSoloPresenting(busy);
+    if (confirmed.current?.game === "solo" || confirmed.current?.game === "love-letter") setSoloPresenting(busy);
     if (!busy && waiting.current) {
       waiting.current = false;
       timer.current = setTimeout(() => resume.current(), 0);
@@ -201,6 +201,6 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     return () => { stop(); document.removeEventListener("visibilitychange", skip); };
   }, [stop]);
   const catchingUp = room?.game === "solo" && room.version !== soloConfirmedVersion;
-  return { room, receive, confirmed, animating: animating || (room?.game === "solo" && soloPresenting),
+  return { room, receive, confirmed, animating: animating || ((room?.game === "solo" || room?.game === "love-letter") && soloPresenting),
     catchingUp, clear, setPresentationBusy, motionEpoch };
 }

@@ -12,11 +12,12 @@ type Props = ComponentProps<"div"> & {
   center: ReactNode;
   centerSpace: ReactNode;
   speechSpace?: boolean;
+  left?: ReactNode;
   seat: (seat: number, compact: boolean) => ReactNode;
   surfaceData?: Record<`data-${string}`, boolean | string>;
 };
 
-export function OvalTable({ count, localSeat, live, center, centerSpace, speechSpace = false, seat, surfaceData, className, ...props }: Props) {
+export function OvalTable({ count, localSeat, live, center, centerSpace, speechSpace = false, left, seat, surfaceData, className, ...props }: Props) {
   const { seats, expanded, lastRow } = tableSeats(count, localSeat);
   const spectator = localSeat === undefined;
   return <div {...props} data-table-playfield className={cn(
@@ -44,6 +45,7 @@ export function OvalTable({ count, localSeat, live, center, centerSpace, speechS
         expanded ? "inset-x-[10%]" : "inset-x-[15%]",
         "max-sm:top-14 max-sm:my-0 max-sm:max-h-none max-sm:[--table-card-width:clamp(2rem,10cqi,2.75rem)]",
       )}>{center}</TableCenter>
+      {left && <div className="relative z-10 col-start-1 col-end-5 row-start-2 flex min-w-0 justify-center">{left}</div>}
       <TableSeats>
         {seats.map(({ seat: id, row, column, style }) => {
           const insetSeat = !expanded && (

@@ -14,12 +14,12 @@ export function MatchResult({ room, result, onReplay }: {
   result: GameResultSummary;
 }) {
   const router = useRouter();
-  const [dialog, setDialog] = useState<"waiting" | "open" | "closed">(room.game === "dixit" ? "waiting" : "open");
+  const [dialog, setDialog] = useState<"waiting" | "open" | "closed">(room.game === "dixit" || room.game === "love-letter" ? "waiting" : "open");
   useEffect(() => {
     if (dialog !== "waiting" || room.status !== "finished") return;
-    const timer = window.setTimeout(() => setDialog(current => current === "waiting" ? "open" : current), 10_000);
+    const timer = window.setTimeout(() => setDialog(current => current === "waiting" ? "open" : current), room.game === "love-letter" ? 1500 : 10_000);
     return () => window.clearTimeout(timer);
-  }, [dialog, room.status]);
+  }, [dialog, room.status, room.game]);
   if (room.status !== "finished") return null;
   return <Dialog open={dialog === "open"} onOpenChange={open => setDialog(open ? "open" : "closed")}>
       <DialogTrigger asChild><Button>Ver resultado</Button></DialogTrigger>
