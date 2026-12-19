@@ -1391,6 +1391,28 @@ test("Love Letter abre resultado após as jogadas, permite reabrir e voltar ao l
  await expect(result).toHaveCount(0);
 });
 
+test("Love Letter mantém a carta na mão e anima só a compra ao chegar a vez",async({page})=>{
+ prepareLoveTable();
+ const initial=loveRoom!.state as LoveView;
+ loveRoom=gameRoomSchema.parse({...loveRoom!,state:{...initial,turn:1,legalActions:[],players:initial.players.map((player,seat)=>seat===0?{...player,hand:[4],handCount:1}:player)}});
+ await page.emulateMedia({reducedMotion:"no-preference"});
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ await expect.poll(()=>roomWatches.some(watch=>watch.code===loveRoom!.code)).toBe(true);
+ const hand=page.locator('[data-table-anchor="hand:0"]');
+ const id=await hand.locator('[data-table-card]').getAttribute('data-table-card');
+ const state=loveRoom!.state as LoveView;
+ loveRoom=gameRoomSchema.parse({...loveRoom!,version:loveRoom!.version+1,state:{...state,turn:0,deckCount:state.deckCount-1,legalActions:[{type:"play",card:4}],players:state.players.map((player,seat)=>seat===0?{...player,hand:[4,2],handCount:2}:player)}});
+ sockets.emit("room",{room:loveRoom,reset:false,frames:[]});
+ const scene=page.getByTestId("love-table-scene");
+ await expect(scene).toHaveAttribute("data-table-animating","");
+ await expect(hand.locator('[data-table-card]').first()).toHaveAttribute('data-table-card',id!);
+ await expect(scene.locator('[data-table-motion-layer] > *')).toHaveCount(1);
+ await expect(scene.locator('[data-table-motion-layer] img[src="/games/love-letter/4.png"]')).toHaveCount(0);
+ await expect(hand.locator('[data-table-card]').first()).toHaveCSS('opacity','1');
+ await expect(scene).not.toHaveAttribute("data-table-animating","");
+ await expect(hand.locator('[data-table-card]')).toHaveCount(2);
+});
+
 test("Love Letter anima o descarte local e a compra seguinte", async ({ page }) => {
  prepareLoveTable();
  const engine = createLove(Array.from({ length: 4 }, (_, seat) => ({ name: seat === 0 ? "Ana" : `Bot ${seat}`, kind: seat === 0 ? "human" : "normal" })), "modern");

@@ -63,6 +63,12 @@ export function useCardMotion(board: RefObject<HTMLElement | null>, revision: nu
         }
       } else if (target) {
         const drawing = move.kind === "draw" || move.kind === "deal";
+        if (drawing && origin) {
+          // A held card can be reclassified during reconciliation; it never
+          // leaves the hand for a second deal or draw animation.
+          landCard(timeline, target.element, origin.rect, target.rect, offset, { rotation: 0, duration: tableTiming.reorder, reveal: origin.hidden && !target.hidden });
+          continue;
+        }
         const discardDelay = move.afterDiscard ? tableTiming.travel : drawing ? 0.16 : 0;
         const at = offset + (hasDiscard ? discardDelay : 0) + (drawing ? afterShuffle : 0);
         const reveal = !target.hidden && (origin?.hidden ?? true);

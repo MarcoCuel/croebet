@@ -13,6 +13,7 @@ test('compra automática acrescenta a carta confirmada sem clique e preserva a p
   v.players[0].hand = [1,4]; v.players[0].handCount = 2; v.deckCount = 12;
   const drawn = loveTableState(v, initial);
   assert.equal(drawn.hands[0][0].id, initial.hands[0][0].id);
+  assert.equal(drawn.motions[drawn.hands[0][0].id], undefined);
   assert.equal(drawn.hands[0][1].value, 4);
   assert.equal(drawn.motions[drawn.hands[0][1].id].kind, 'draw');
   assert.deepEqual(drawn.hands[1].map(c => c.value), [-1]);
@@ -138,4 +139,16 @@ test('cartas públicas usam a própria mão sem ocultar descartes ou alterar a p
   assert.equal(next.exposed[0][0].id, initial.hands[0][0].id);
   assert.deepEqual(next.hands[0].map(card => card.value), [4]);
   assert.equal(new Set(displayed.map(card => card.id)).size, displayed.length);
+});
+
+for(const hand of [[4,4],[4,2]])test(`compra de ${hand[1]} mantém a identidade da carta 4 e anima apenas a nova`,()=>{
+ const v=view();v.turn=1;v.players[0]={hand:[4],handCount:1,discard:[]};
+ const before=loveTableState(v);
+ v.turn=0;v.players[0]={hand,handCount:2,discard:[]};
+ const next=loveTableState(v,before);
+ assert.equal(next.hands[0][0].id,before.hands[0][0].id);
+ assert.equal(next.motions[next.hands[0][0].id],undefined);
+ assert.equal(next.motions[next.hands[0][1].id].kind,'draw');
+ assert.equal(Object.values(next.motions).filter(m=>m.kind==='draw').length,1);
+ assert.equal(Object.values(next.motions).some(m=>m.kind==='collect'),false);
 });

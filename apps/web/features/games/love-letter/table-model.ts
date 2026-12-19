@@ -47,7 +47,17 @@ export function loveTableState(view: LoveView, previous?: LoveTableState): LoveT
   }
   const hands = view.players.map((player, seat) => {
     const values = player.hand ?? Array.from({ length: player.handCount }, () => -1);
+    const oldHand = previous?.hands[seat] ?? [];
+    const appended = !swapped.has(seat) && !previous?.pending &&
+      player.discard.length === previous?.exposed[seat]?.length && values.length === oldHand.length + 1;
+    // Draws append to the hand. Reserve the held prefix before matching the new
+    // card, including identical values and a private face replacing a back.
+    const held = appended ? oldHand.map((card, index) => {
+      used.add(card.id);
+      return { ...card, value: values[index], hidden: values[index] < 0 };
+    }) : [];
     return values.map((value, index) => {
+      if (held[index]) return held[index];
       const source = swapped.get(seat) ?? seat;
       const card = { ...take(value, previous?.hands[source] ?? [], `hand:${view.round}:${seat}:${serial}:${index}`, "draw"), hidden: value < 0 };
       if (source !== seat) motions[card.id] = { kind: "swap", order: 0, from: `hand:${source}` };
