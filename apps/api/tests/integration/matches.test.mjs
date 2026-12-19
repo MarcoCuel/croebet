@@ -1442,3 +1442,47 @@ test("PostgreSQL: dois inícios pagos simultâneos respeitam o saldo compartilha
   const voting = await getMatch(pool,actors[winner.host],running.code);
   await collectiveCancellation(pool,actors[winner.host],sessions[winner.host],running.code,{commandId:randomUUID(),expectedVersion:voting.version,proposalId:voting.cancellation.id,accept:true});
 });
+
+for (const mode of ['classic','modern']) test(`PostgreSQL Love Letter ${mode}: entrada, aceite, cobrança e prêmio em Croins`,async t=>{
+ const {pool,actors,sessions,lobby}=await environment(t);
+ const {transferCroins}=await import('../../dist/modules/wallet/service.js');
+ const {botLove}=await import('../../dist/modules/games/love-letter/engine.js');
+ const {loveDriver}=await import('../../dist/modules/games/love-letter/driver.js');
+ for(const userId of actors.slice(0,2)){
+  const {rows:[{id}]}=await pool.query("insert into wallet_accounts(user_id,kind) values($1,'user') returning id",[userId]);
+  await transferCroins(pool,{scope:'love-test-grant',idempotencyKey:randomUUID(),from:'00000000-0000-4000-8000-000000000001',to:id,actorAccountId:id,amount:30,reason:'Test grant',reference:userId});
+ }
+ const input={requestId:randomUUID(),game:'love-letter',capacity:2,options:{mode,brutal:false},entryAmount:0};
+ await pool.query("update users set role='admin' where id=$1",[actors[0]]);
+ await assert.rejects(createMatch(pool,actors[0],sessions[0],{...input,development:true,entryAmount:5}),{code:'TEST_ECONOMY'});
+ await pool.query("update users set role='user' where id=$1",[actors[0]]);
+ const room=await createMatch(pool,actors[0],sessions[0],input);
+ await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')",[randomUUID(),room.id,actors[0]]);
+ let current=await lobby(room.code,1,'join');
+ current=await lobby(room.code,0,'update',{expectedVersion:current.version,capacity:2,options:input.options,entryAmount:5});
+ await assert.rejects(lobby(room.code,0,'start',{expectedVersion:current.version}),{code:'ENTRY_NOT_CONFIRMED'});
+ current=await lobby(room.code,1,'confirm-entry',{expectedVersion:current.version,entryAmount:5});
+ current=await lobby(room.code,0,'start',{expectedVersion:current.version});
+ assert.equal(current.potTotal,10);assert.equal(current.settlement,'pending');
+ const balances=async()=> (await pool.query("select user_id,balance from wallet_accounts where user_id=any($1::uuid[])",[actors.slice(0,2)])).rows;
+ assert.ok((await balances()).every(row=>Number(row.balance)===25));
+ let last;
+ for(let step=0;step<1500;step++){
+  const {rows:[row]}=await pool.query('select state,version,status from game_matches where id=$1',[room.id]);
+  if(row.status==='finished')break;
+  const seat=loveDriver.decision(row.state).seat;
+  const command={commandId:randomUUID(),expectedVersion:row.version,action:botLove(row.state)};
+  const reply=await commandMatch(pool,actors[seat],sessions[seat],room.code,command);
+  last={seat,command,reply};
+ }
+ const final=await getMatch(pool,actors[0],room.code);
+ assert.equal(final.status,'finished');assert.equal(final.settlement,'paid');
+ assert.equal(final.payouts.reduce((sum,payout)=>sum+payout.amount,0),10);
+ for(const row of await balances()){
+  const seat=actors.indexOf(row.user_id);
+  assert.equal(Number(row.balance),25+(final.payouts.find(payout=>payout.seat===seat)?.amount??0));
+ }
+ const before=await balances();
+ assert.deepEqual(await commandMatch(pool,actors[last.seat],sessions[last.seat],room.code,last.command),last.reply);
+ assert.deepEqual(await balances(),before);
+});

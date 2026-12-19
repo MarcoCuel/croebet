@@ -42,7 +42,7 @@ const reserveSize = "h-12 w-10 shrink-0 sm:h-16 sm:w-16";
 export function LoveTokenCount({ tokens, goal }: { tokens: number; goal: number }) {
   return <span role="img" aria-label={`${tokens} de ${goal} fichas para vencer`} className="isolate inline-flex shrink-0 items-center [&>*+*]:-ml-1.5">
     {Array.from({ length: goal }, (_, index) => <span key={index} aria-hidden="true" data-love-token={index < tokens ? "earned" : "missing"}
-      className={cn("block size-3.5 rounded-full ring-1 ring-surface outline outline-background/25 -outline-offset-3", index < tokens ? "bg-quaternary" : "bg-contrast/6")} />)}
+      className={cn("block size-3.5 rounded-full ring-1 ring-contrast/12 outline outline-contrast/12 -outline-offset-3", index < tokens ? "bg-quaternary" : "bg-contrast/6 backdrop-blur-md")} />)}
   </span>;
 }
 
@@ -139,7 +139,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
       left: view.removed.length > 0 && <CardDiscard anchor="removed" aria-label="Cartas fora da rodada"
         className={cn("grid justify-items-center gap-2", opponentCardWidth)}>
         <Badge variant="secondary" className="backdrop-blur-md">Fora da rodada</Badge>
-        <CardHand className="gap-1">{view.removed.map((value, index) =>
+        <CardHand className="gap-2 mb-20">{view.removed.map((value, index) =>
           <GameCard key={index} label={`${value} · ${names[value]}`} className={shape}>{faces(value)}</GameCard>)}</CardHand>
       </CardDiscard>,
       centerSpace: <><span className={shape} /><span className={reserveSize} /></>,

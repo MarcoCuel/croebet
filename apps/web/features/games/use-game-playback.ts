@@ -167,15 +167,16 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     const loveConfirmed = finalRoom.game === "love-letter" ? loveViewSchema.safeParse(finalRoom.state) : null;
     let lovePrevious = finalRoom.game === "love-letter" ? loveViewSchema.safeParse(previous.state) : null;
     const frames = sync.frames.filter(frame => frame.version > previous.version).map(frame => {
+      // The last frame must preserve the confirmed lifecycle as well as its
+      // authorized projection. A finished game cannot remain "playing" after
+      // the queue releases its final frame without another timer tick.
+      if (frame.version === finalRoom.version) return finalRoom;
       let state = frame.state;
       if (finalRoom.game === "love-letter") {
-        if (frame.version === finalRoom.version) state = finalRoom.state;
-        else {
-          let projected = loveViewSchema.parse(frame.state);
-          if (lovePrevious?.success) projected = retainLoveHand(lovePrevious.data, projected);
-          if (loveConfirmed?.success) projected = revealConfirmedLoveHand(projected, loveConfirmed.data);
-          state = projected;
-        }
+        let projected = loveViewSchema.parse(frame.state);
+        if (lovePrevious?.success) projected = retainLoveHand(lovePrevious.data, projected);
+        if (loveConfirmed?.success) projected = revealConfirmedLoveHand(projected, loveConfirmed.data);
+        state = projected;
         lovePrevious = loveViewSchema.safeParse(state);
       }
       return { ...finalRoom, version: frame.version, status: "playing" as const, state };

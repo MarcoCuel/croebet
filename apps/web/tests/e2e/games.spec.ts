@@ -703,11 +703,11 @@ test("Love Letter no modo dev reutiliza sidebar, configurações no modal e list
  await expect(page.getByLabel("Apresentação do jogo").getByRole("switch",{name:"Modo dev",exact:true})).toBeChecked();
  await expect(page.getByLabel("Apresentação do jogo").getByText("Desenvolvimento",{exact:true})).toBeVisible();
  await expect(page.getByText("Sem Croins, estatísticas ou conquistas.",{exact:true})).toHaveCount(0);
- await expect(page.getByLabel("Lobbies abertos")).toBeVisible();
+ await expect(page.getByRole("region", { name: "Salas e partidas" })).toBeVisible();
  await expect(page.getByLabel("Configuração e regras")).toHaveCount(0);
  await expect(page.getByLabel("Jogadores e vagas")).toHaveCount(0);
- await expect(page.getByLabel("Apresentação do jogo").getByRole("switch",{name:"Modo dev",exact:true})).toBeDisabled();
- await page.getByRole("button",{name:"Jogar",exact:true}).click();
+ await expect(page.getByLabel("Apresentação do jogo").getByRole("switch",{name:"Modo dev",exact:true})).toBeEnabled();
+ await page.getByRole("button",{name:/^(Criar sala|Jogar)$/}).click();
  const dialog=page.getByRole("dialog");
  await expect(dialog.getByLabel("Modo do Love Letter").locator("option")).toHaveText(["Clássico","Moderno"]);
  await expect(dialog.getByRole("switch",{name:"Somente bots",exact:true})).toBeVisible();
@@ -715,9 +715,9 @@ test("Love Letter no modo dev reutiliza sidebar, configurações no modal e list
  await expect(page.getByRole("button",{name:"Criar partida de teste",exact:true})).toHaveCount(0);
  await page.keyboard.press("Escape");
  await page.goto("/jogos/love-letter");
- await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).toBeChecked();
- await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).toBeDisabled();
- await expect(page.getByRole("button",{name:"Jogar",exact:true})).toBeVisible();
+ await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).not.toBeChecked();
+ await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).toBeEnabled();
+ await expect(page.getByRole("button",{name:/^(Criar sala|Jogar)$/})).toBeVisible();
 });
 
 test("lobby adapta modo e bots ao escolher a quantidade de jogadores",async({page})=>{
@@ -785,12 +785,30 @@ test("desenvolvedor pode criar outro teste no modo dev e recebe 404 no admin",as
  expect(creation).toMatchObject({development:true,game:"love-letter"});
 });
 
-test("Love Letter em desenvolvimento não permite criação por jogador comum",async({page})=>{
- upcoming={...game,id:"93089d02-0b34-4b78-9d3e-f2679c190b5e",slug:"love-letter",name:"Love Letter"};sessionRole="user";
+for (const entryAmount of [0, 5]) test(`Love Letter público permite sala ${entryAmount ? "com Croins" : "gratuita"}`, async ({ page }) => {
+ upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", moduleId: "love-letter", slug: "love-letter", name: "Love Letter" };
+ sessionRole = "user";
+ let creation: Record<string, unknown> | undefined;
+ createRequest = input => {
+  creation = input;
+  loveRoom = lobbySchema.parse({ game: "love-letter", id: matchId, code: "ABCDEF654321", rulesVersion: 1,
+   version: 1, status: "lobby", state: null, hostId: id,
+   participants: [{ userId: id, username: "Ana", displayName: "Ana", avatarUrl: null, seat: 0 }],
+   options: input.options, capacity: input.capacity, development: input.development, bots: input.bots, onlyBots: input.onlyBots, entryAmount: input.entryAmount });
+  return loveRoom;
+ };
  await page.goto("/jogos/love-letter");
- await expect(page.getByLabel("Informações do jogo").getByText("2 / 6", {exact:true})).toBeVisible();
- await expect(page.getByRole("button",{name:"Criar partida de teste",exact:true})).toHaveCount(0);
- await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).toHaveCount(0);
+ await expect(page.getByRole("switch", { name: "Modo dev", exact: true })).toHaveCount(0);
+ await expect(page.getByText("Em breve", { exact: true })).toHaveCount(0);
+ await page.getByRole("button", { name: /^(Criar sala|Jogar)$/ }).click();
+ const dialog = page.getByRole("dialog");
+ await expect(dialog.getByRole("switch", { name: "Somente bots", exact: true })).toHaveCount(0);
+ const betting = dialog.getByRole("switch", { name: "Jogar apostando" });
+ await expect(betting).not.toBeChecked();
+ if (entryAmount) await betting.check();
+ await dialog.getByRole("button", { name: "Criar sala", exact: true }).click();
+ await expect(page).toHaveURL("/jogos/love-letter?partida=ABCDEF654321");
+ expect(creation).toMatchObject({ game: "love-letter", development: false, entryAmount, bots: 0, onlyBots: false });
 });
 
 
@@ -5749,10 +5767,10 @@ for (const mode of ["classic", "modern"] as const) test(`Love Letter: cartas for
 });
 
 
-test("Love Letter aguarda a animação final e mais 1,5 segundo antes do resultado", async ({ page }) => {
+for (const withFrames of [false, true]) test(`Love Letter aguarda a animação final e mais 1,5 segundo antes do resultado ${withFrames ? "com frames públicos" : "com snapshot"}`, async ({ page }) => {
  prepareLoveTable();
  await page.emulateMedia({ reducedMotion: "no-preference" });
- await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321&teste=1");
  await expect.poll(() => roomWatches.some(watch => watch.code === loveRoom!.code)).toBe(true);
  const table = page.getByTestId("love-table-scene");
  const initial = loveRoom!.state as LoveView;
@@ -5762,7 +5780,9 @@ test("Love Letter aguarda a animação final e mais 1,5 segundo antes do resulta
  expect(offsets[1].left).toBeLessThan(offsets[0].right);
  loveRoom = gameRoomSchema.parse({ ...loveRoom!, status: "finished", version: loveRoom!.version + 1,
   state: { ...initial, phase: "over", winners: [0], legalActions: [], players: initial.players.map((player, seat) => seat === 0 ? { ...player, tokens: 3 } : player) } });
- sockets.emit("room", { room: loveRoom, reset: false, frames: [] });
+ sockets.emit("room", { room: loveRoom, reset: false, frames: withFrames ? [
+  { version: loveRoom.version, action: { type: "step" }, state: { ...loveRoom.state, legalActions: [], privateInfo: [], players: (loveRoom.state as LoveView).players.map(player => ({ ...player, hand: null })) } },
+ ] : [] });
  const result = page.getByRole("dialog", { name: "Resultado da partida" });
  await expect(table).toHaveAttribute("data-table-animating", "");
  await expect(result).toHaveCount(0);
@@ -5770,4 +5790,9 @@ test("Love Letter aguarda a animação final e mais 1,5 segundo antes do resulta
  await page.waitForTimeout(1000);
  await expect(result).toHaveCount(0);
  await expect(result).toBeVisible({ timeout: 2500 });
+ await result.getByRole("button", { name: "Fechar", exact: true }).filter({ hasText: /^Fechar$/ }).click();
+ const reopen = table.locator("[data-game-actions]").getByRole("button", { name: "Ver resultado", exact: true });
+ await expect(reopen).toBeVisible();
+ await reopen.click();
+ await expect(result).toBeVisible();
 });
