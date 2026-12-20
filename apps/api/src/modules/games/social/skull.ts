@@ -59,7 +59,7 @@ function winIfLast(s: SkullState) {
 function lose(s: SkullState, card: SkullCard) {
   const seat = s.turn;
   s.cards[seat].splice(s.cards[seat].indexOf(card), 1);
-  log(s, `${s.players[seat].name} perdeu uma carta secreta.`);
+  log(s, `${s.players[seat].name} perdeu um disco secreto.`);
   if (!s.cards[seat].length) {
     s.players[seat].active = false;
     log(s, `${s.players[seat].name} foi eliminado.`);
@@ -85,7 +85,7 @@ function newRound(s: SkullState) {
 function startReveal(s: SkullState) {
   s.phase = "revealing";
   s.turn = s.challenger!;
-  log(s, `${s.players[s.turn].name} vai revelar ${s.bid} cartas.`);
+  log(s, `${s.players[s.turn].name} vai revelar ${s.bid} ${s.bid === 1 ? "disco" : "discos"}.`);
 }
 function nextBidder(s: SkullState) {
   let target = next(s, s.turn);
@@ -108,12 +108,12 @@ export const skull: Rules<SkullState> = {
       const card = value as SkullCard;
       s.hands[seat].splice(s.hands[seat].indexOf(card), 1);
       s.stacks[seat].push(card);
-      log(s, `${s.players[seat].name} jogou uma carta virada para baixo.`);
+      log(s, `${s.players[seat].name} jogou um disco virado para baixo.`);
       s.turn = next(s, seat);
       if (s.phase === "opening" && s.turn === s.starter) s.phase = "placing";
     } else if (action === "bid") {
       s.bid = Number(value); s.bids[seat] = s.bid; s.challenger = seat; s.phase = "bidding";
-      log(s, `${s.players[seat].name} desafiou ${s.bid} cartas.`);
+      log(s, `${s.players[seat].name} desafiou ${s.bid} ${s.bid === 1 ? "disco" : "discos"}.`);
       if (s.bid === total(s)) startReveal(s); else nextBidder(s);
     } else if (action === "pass") {
       s.passed[seat] = true;
@@ -150,10 +150,10 @@ export const skull: Rules<SkullState> = {
     return options.find(o => o.key.startsWith(`bid:${Math.max(s.bid + 1, safe)}@`)) ?? options[0];
   },
   screen(s, viewer) {
-    const headings = { opening: "Todos jogam a primeira carta", placing: "Jogue uma carta ou inicie um desafio", bidding: "Aumente o lance ou passe", revealing: "Revele primeiro sua pilha, depois escolha os adversários", loss: "Escolha sua carta perdida em segredo", starter: "Escolha quem inicia a próxima rodada", resolved: "Desafio encerrado", over: "Partida encerrada" };
+    const headings = { opening: "Todos jogam o primeiro disco", placing: "Jogue um disco ou inicie um desafio", bidding: "Aumente o lance ou passe", revealing: "Revele primeiro sua pilha, depois escolha os adversários", loss: "Escolha seu disco perdido em segredo", starter: "Escolha quem inicia a próxima rodada", resolved: "Desafio encerrado", over: "Partida encerrada" };
     return { heading: headings[s.phase], deadline: null,
       skull: { starter: s.starter, bid: s.bid, challenger: s.challenger, progress: s.progress, total: total(s), ownHand: viewer === null ? [] : s.hands[viewer], ownStack: viewer === null ? [] : s.stacks[viewer], seats: s.players.map((_, i) => ({ count: s.stacks[i].length, remaining: s.cards[i].length, passed: s.passed[i], bid: s.bids[i] ?? 0, revealed: s.revealed[i] })) },
-      details: s.players.map((p, i) => `${p.score}/2 desafios · ${s.cards[i].length} cartas${s.passed[i] ? " · passou" : ""}`),
+      details: s.players.map((p, i) => `${p.score}/2 desafios · ${s.cards[i].length} ${s.cards[i].length === 1 ? "disco" : "discos"}${s.passed[i] ? " · passou" : ""}`),
     };
   },
 };

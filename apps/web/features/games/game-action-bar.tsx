@@ -23,7 +23,7 @@ export function GameActionPlayer({ profile }: { profile: ComponentProps<typeof P
   );
 }
 
-export function GameActionBar({ children, status, inlineStatus = false, wide = false, contained = false, above, aboveClassName, settings, anchor, reserveSpace = false }: {
+export function GameActionBar({ children, status, inlineStatus = false, wide = false, contained = false, above, aboveClassName, panelClassName, settings, anchor, reserveSpace = false }: {
   children?: ReactNode;
   status?: ReactNode;
   inlineStatus?: boolean;
@@ -31,6 +31,7 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
   contained?: boolean;
   above?: ReactNode;
   aboveClassName?: string;
+  panelClassName?: string;
   settings?: ActionBarPreferences;
   anchor?: RefObject<HTMLElement | null>;
   reserveSpace?: boolean;
@@ -79,7 +80,8 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
                 "flex flex-wrap items-center justify-center p-2 [&:not(:has(button,summary))_h2]:p-2",
                 inlineStatus ? "gap-2" : "gap-4",
                 wide && "min-w-[min(36rem,100%)]"
-              )
+              ),
+          panelClassName
         )}
       >
         {settings ? (

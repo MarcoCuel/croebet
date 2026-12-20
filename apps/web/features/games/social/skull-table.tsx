@@ -31,7 +31,7 @@ export function SkullCard({ card, seat, artwork }: { card: CardType | null; seat
       {src ? <Image src={src} alt="" fill sizes="104px" draggable={false} className="object-cover" /> : <Icon aria-hidden="true" className="size-3/5 text-white" />}
     </span>;
   };
-  return <span data-skull-disc role="img" aria-label={card === "flower" ? "Flor" : card === "skull" ? "Caveira" : "Carta fechada"}
+  return <span data-skull-disc role="img" aria-label={card === "flower" ? "Flor" : card === "skull" ? "Caveira" : "Disco fechado"}
     className="relative block size-(--skull-card-size) shrink-0 rounded-full shadow-md [perspective:700px]">
     <CardFaces front={card === null ? undefined : face(card)} back={face(null)}/>
   </span>;
@@ -49,9 +49,9 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
   const actionFor = (prefix: string) => available.find(c => c.key.split("@")[0] === prefix);
   const revealed = table.seats.flatMap((pile, seat) => pile.revealed.map((card, index) => ({card, seat, index}))).sort((a, b) => Number(a.card === "skull") - Number(b.card === "skull"));
   const center = <div className={cn("relative grid justify-items-center gap-2 text-center text-sm",revealed.length > 0 && "pb-6")}>
-    {table.bid === 0 && <strong className="max-w-36 text-xl leading-tight sm:text-3xl">{table.total} cartas na mesa</strong>}
+    {table.bid === 0 && <strong aria-label={`${table.total} ${table.total === 1 ? "disco na mesa" : "discos na mesa"}`} className="max-w-36 text-xl leading-tight sm:text-3xl">{table.total}</strong>}
     {revealed.length > 0 && <>
-      <ol aria-label="Cartas reveladas" className="flex flex-wrap justify-center gap-y-2 [--skull-card-size:clamp(3.5rem,min(12dvh,16cqi),6.5rem)]"
+      <ol aria-label="Discos revelados" className="flex flex-wrap justify-center gap-y-2 [--skull-card-size:clamp(3.5rem,min(12dvh,16cqi),6.5rem)]"
         style={{width:`min(56cqi, calc(var(--skull-card-size) * ${1 + (revealed.length - 1) * 0.8}))`, paddingRight:"calc(var(--skull-card-size) * 0.2)"}}>
         {revealed.map(({card,seat,index})=><li key={`${seat}:${index}`} data-skull-piece={`reveal:${seat}:${index}`} className="w-[calc(var(--skull-card-size)*0.8)] shrink-0" aria-label={`${card === "flower" ? "Flor" : "Caveira"} de ${state.players[seat].name}`} title={state.players[seat].name}>
           <SkullCard card={card} seat={seat}/>
@@ -77,8 +77,8 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
     </SeatSpeech>;
     const pileButton = <Button variant="flat" aria-label={`Revelar pilha de ${player.name}`} disabled={locked || !reveal}
         onClick={() => reveal && send(reveal.key)} className="relative grid h-auto min-h-0 min-w-0 rounded-full p-0 disabled:opacity-100 enabled:ring-2 enabled:ring-secondary">
-        {pile.count > 0 ? <span className="relative block" style={{paddingBottom:(pile.count-1)*stackStep}}>
-          {Array.from({length:pile.count},(_,i)=><span key={i} data-skull-piece={`stack:${id}:${i}`} className={i?"absolute left-0 top-0":"block"} style={{transform:`translateY(${(pile.count-1-i)*stackStep}px)`}}><SkullCard seat={id} card={null}/></span>)}
+        {pile.count > 0 ? <span className="relative block size-(--skull-card-size)">
+          {Array.from({length:pile.count},(_,i)=><span key={i} data-skull-piece={`stack:${id}:${i}`} className="absolute inset-0" style={{transform:`translateY(${-i*stackStep}px)`}}><SkullCard seat={id} card={null}/></span>)}
         </span> : <span data-skull-empty-pile aria-hidden="true" className="block size-(--skull-card-size) rounded-full border-2 border-dashed opacity-60" style={{borderColor:colors[id % colors.length]}} />}
       </Button>;
     const stack = <div role="group" aria-label={`Tabuleiro de ${player.name}: ${player.score} de 2 desafios`}
@@ -122,18 +122,21 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
         <div className="relative min-h-0 flex-1"><OvalTable count={state.players.length} localSeat={ownSeat} live={playing} fitHeight surfaceClassName="bg-transparent! [box-shadow:none]!" center={null} centerSpace={<span className="block size-16" />} seat={id => seat(id)} /></div>
       {ownSeat !== undefined && <div className="relative z-10 flex shrink-0 justify-center">{seat(ownSeat, true)}</div>}
       </div>
-      <GameActionBar contained inlineStatus status={state.heading}>
-        <div role="group" aria-label="Ações do Skull" className="flex max-w-full items-center gap-1 overflow-x-auto" data-lenis-prevent>
-          {available.filter(c => !c.key.startsWith("reveal:")).sort((a, b) => Number(b.key.split("@")[0] === "pass") - Number(a.key.split("@")[0] === "pass")).map(choice => {
-            const number = choice.key.startsWith("bid:") ? choice.key.split("@")[0].split(":")[1] : null;
-            return <Button key={choice.key} variant="secondary" aria-label={choice.label} disabled={locked}
-              className={number ? "min-w-11 tabular-nums" : "shrink-0"} onClick={() => send(choice.key)}>
-              {number ?? choice.label}
-            </Button>;
-          })}
-        </div>
-        {resultControl}
-      </GameActionBar>
+      <div data-skull-actions className="flex h-16 shrink-0 items-center justify-center">
+        <GameActionBar contained inlineStatus status={<span className="line-clamp-2">{state.heading}</span>}
+          panelClassName="h-16 w-full flex-nowrap [&>[role=status]]:max-w-[45%] [&>[role=status]]:shrink-0">
+          <div role="group" aria-label="Ações do Skull" className="flex min-w-0 max-w-full items-center gap-1 overflow-x-auto" data-lenis-prevent>
+            {available.filter(c => !c.key.startsWith("reveal:")).sort((a, b) => Number(b.key.split("@")[0] === "pass") - Number(a.key.split("@")[0] === "pass")).map(choice => {
+              const number = choice.key.startsWith("bid:") ? choice.key.split("@")[0].split(":")[1] : null;
+              return <Button key={choice.key} variant="secondary" aria-label={choice.label} disabled={locked}
+                className={number ? "min-w-11 tabular-nums" : "shrink-0"} onClick={() => send(choice.key)}>
+                {number ?? choice.label}
+              </Button>;
+            })}
+          </div>
+          {resultControl}
+        </GameActionBar>
+      </div>
       <TableMotionLayer />
     </GameTable>
   </GameTableLayout>;

@@ -68,9 +68,8 @@ export function useSkullMotion(boardRef: RefObject<HTMLElement | null>, state: S
           if (target && destination) {
             const played = seat === ownSeat ? previous.table.ownHand.find(card => previous.table.ownHand.filter(c => c === card).length > current.table.ownHand.filter(c => c === card).length) : undefined;
             const source = played ? previous.pieces.get(`hand:${seat}:${played}:0`) : undefined;
-            const identity = previous.anchors.get(`identity:${seat}`);
-            const size = identity ? Math.min(identity.height, target.rect.width) : 0;
-            const origin = source?.rect ?? (identity && {left:identity.left+(identity.width-size)/2,top:identity.top,width:size,height:size});
+            const entryOffset = Number.parseFloat(getComputedStyle(board.ownerDocument.documentElement).fontSize);
+            const origin = source?.rect ?? {...target.rect, top:target.rect.top-entryOffset};
             if (origin) fly({rect:origin, art:source?.art ?? target.art}, target.rect, 0, false, !!source, destination);
           }
         }

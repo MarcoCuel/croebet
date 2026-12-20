@@ -103,7 +103,8 @@ export function flyCardArt(board: HTMLElement, timeline: Timeline, art: HTMLElem
   if (!piece) return;
   timeline.set(piece, { visibility: "visible" }, at);
   travelCard(timeline, piece, { x: from.left, y: from.top, rotation },
-    { x: to.left, y: to.top, width: to.width, height: to.height, rotation: 0 }, at, duration);
+    { x: to.left, y: to.top, ...(from.width !== to.width ? {width: to.width} : {}),
+      ...(from.height !== to.height ? {height: to.height} : {}), rotation: 0 }, at, duration);
   const face = cardFace(piece);
   if (reveal && face) {
     timeline.set(face, { rotationY: 180 }, at);

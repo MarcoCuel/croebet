@@ -28,12 +28,12 @@ import { useDixitReveal } from "./dixit-reveal";
 
 const rules = {
   skull: [
-    "De 3 a 6 jogadores, com 3 flores e 1 caveira cada. Todos colocam uma carta fechada antes de começar os turnos.",
-    "Na sua vez, adicione uma carta ou inicie um desafio. Sem cartas na mão, desafiar é obrigatório. No leilão, aumente o lance ou passe sem poder voltar.",
+    "De 3 a 6 jogadores, com 3 flores e 1 caveira cada. Todos colocam um disco fechado antes de começar os turnos.",
+    "Na sua vez, adicione um disco ou inicie um desafio. Sem discos na mão, desafiar é obrigatório. No leilão, aumente o lance ou passe sem poder voltar.",
     "O maior lance revela primeiro toda a própria pilha, do topo para baixo. Depois escolhe livremente os topos das pilhas adversárias.",
-    "Complete o desafio sem caveiras para ganhar um ponto. Uma caveira faz você perder uma carta secreta: escolha se a caveira era sua; caso contrário a perda é aleatória.",
+    "Complete o desafio sem caveiras para ganhar um ponto. Uma caveira faz você perder um disco secreto: escolha se a caveira era sua; caso contrário a perda é aleatória.",
     "O desafiante inicia a próxima rodada se sobreviver. Se eliminado, começa o dono da caveira; numa autoeliminação, o desafiante escolhe quem começa.",
-    "Vence quem completar dois desafios ou for o último jogador com cartas.",
+    "Vence quem completar dois desafios ou for o último jogador com discos.",
   ],
   coup: [
     `Jogue com ${socialSettings.coup.min} a ${socialSettings.coup.max} pessoas. Cada pessoa recebe duas influências dos mesmos cinco personagens.`,
@@ -95,7 +95,7 @@ function Players({ state, participants, ownSeat, currentSeat, targeting }: {
         detail={<span className="inline-flex items-center gap-1"><LoveTokenCount tokens={player.score} goal={2}/>
           {!player.active ? <span>Eliminado</span> : state.phase === "bidding" && skullSeat.passed && <span>Passou</span>}
         </span>}
-        summary={<PlayerCounter icon={Disc} label="cartas" className="gap-1 text-xs font-normal text-muted">{skullSeat.remaining}</PlayerCounter>} />;
+        summary={<PlayerCounter icon={Disc} label="discos" className="gap-1 text-xs font-normal text-muted">{skullSeat.remaining}</PlayerCounter>} />;
       const coupSeat = state.coup?.seats[seat];
       return <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
         current={currentSeat === seat} inactive={!player.active}

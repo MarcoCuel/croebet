@@ -55,7 +55,7 @@ test('Skull: próprios discos primeiro, topo obrigatório, liberdade nas pilhas 
  s=act(s,'reveal:0');assert.equal(s.phase,'loss');assert.deepEqual(s.revealed[0],['flower','skull']);
  const publicBefore=d.project(s);s=act(s,'lose:flower');assert.equal(s.cards[0].length,3);assert.equal(s.cards[0].includes('skull'),true);
  assert.deepEqual(d.project(s).skull.seats[0].revealed,publicBefore.skull.seats[0].revealed);
- assert.equal(d.project(s).log.at(-1),'P0 perdeu uma carta secreta.');
+ assert.equal(d.project(s).log.at(-1),'P0 perdeu um disco secreto.');
  s=act(s,'next');assert.equal(s.turn,0);assert.equal(s.hands[0].length,3);
 });
 test('Skull: sucesso, recolhimento e vitória no segundo desafio',()=>{
@@ -99,12 +99,12 @@ for(const n of [3,4,5,6])test(`Skull: ${n} bots terminam sem expor mãos`,()=>{
  assert.equal(d.finished(s),true);assert.equal(s.winners.length,1);
 });
 
-test('Skull: snapshot inválido, cartas impossíveis e divergência de inventário são recusados',()=>{
+test('Skull: snapshot inválido, discos impossíveis e divergência de inventário são recusados',()=>{
  const s=create();assert.throws(()=>d.parse({...s,stacks:[]}));
  const bad=structuredClone(s);bad.cards[0]=['skull','skull'];assert.throws(()=>d.parse(bad));
  bad.cards[0]=['flower'];assert.throws(()=>d.parse(bad));
 });
-test('Skull: sem cartas na mão, só é possível desafiar; toda a pilha própria é obrigatória',()=>{
+test('Skull: sem discos na mão, só é possível desafiar; toda a pilha própria é obrigatória',()=>{
  let s=opening();
  for(let n=0;n<9;n++)s=act(s,n<6?'place:flower':'place:skull');
  assert.equal(s.hands[0].length,0);assert.ok(d.projectFor(s,0).choices.every(c=>c.key.startsWith('bid:')));

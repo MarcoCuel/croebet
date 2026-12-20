@@ -5809,6 +5809,7 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  loveRoom=room();
  await page.goto(`/jogos/skull?partida=${code}`);
  const table=page.getByTestId("skull-table");
+ await expect(table.getByLabel("0 discos na mesa", {exact:true})).toHaveText("0");
  await expect(table.getByRole("timer")).toHaveCount(0);
  await expect(page.getByText("30 s",{exact:true})).toHaveCount(0);
  await expect(table.getByRole("group",{name:/Jogador /})).toHaveCount(count);
@@ -5954,12 +5955,12 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  expect(gameCommands[0]).toMatchObject({key:expect.stringMatching(/^reveal:1@/)});
  move("reveal:1@");loveRoom=room();gameCommands=[];
  await page.reload();
- const revealed=table.getByRole("list",{name:"Cartas reveladas",exact:true});
+ const revealed=table.getByRole("list",{name:"Discos revelados",exact:true});
  await expect(revealed.getByRole("listitem")).toHaveCount(2);
  await expect(revealed.getByRole("listitem",{name:"Flor de Ana",exact:true})).toBeVisible();
  await expect(revealed.getByRole("listitem",{name:"Flor de Bot 1",exact:true})).toBeVisible();
  for(const player of await table.getByRole("group",{name:/Jogador /}).all()){
-  await expect(player.getByLabel(/Cartas reveladas/)).toHaveCount(0);
+  await expect(player.getByLabel(/Discos revelados/)).toHaveCount(0);
  }
  for(let target=2;target<count;target++)move(`reveal:${target}@`);
  loveRoom=room();await page.reload();
@@ -5983,12 +5984,32 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  await page.screenshot({path:testInfo.outputPath("skull-revealed.png")});
  move("next@");loveRoom=room();await page.reload();
  await expect(revealed).toHaveCount(0);
+ const emptyMats=await table.locator("[data-skull-motion-mat]").evaluateAll(elements=>elements.map(element=>{
+  const {x,y,width,height}=element.getBoundingClientRect();return {seat:element.getAttribute("data-skull-motion-mat"),x,y,width,height};
+ }));
  for(let i=0;i<count;i++)move("place:flower@");
- move("place:flower@");loveRoom=room();await page.reload();
- const stackCards=table.getByRole("button",{name:"Revelar pilha de Ana",exact:true}).getByRole("img",{name:"Carta fechada",exact:true});
- await expect(stackCards).toHaveCount(2);
- const first=(await stackCards.nth(0).boundingBox())!,second=(await stackCards.nth(1).boundingBox())!;
- expect(Math.abs(first.y-second.y)).toBeCloseTo(8,0);
+ move("place:flower@");
+ for(let depth=2;depth<=4;depth++){
+  loveRoom=room();await page.reload();
+  const stackButton=table.getByRole("button",{name:"Revelar pilha de Ana",exact:true});
+  const stackCards=stackButton.getByRole("img",{name:"Disco fechado",exact:true});
+  await expect(stackCards).toHaveCount(depth);
+  const base=(await stackCards.nth(0).boundingBox())!;
+  const border=await stackButton.evaluate(element=>{const style=getComputedStyle(element);return parseFloat(style.borderTopWidth)+parseFloat(style.borderBottomWidth);});
+  expect((await stackButton.boundingBox())!.height).toBeCloseTo(base.height+border,0);
+  for(let i=1;i<depth;i++){
+   const card=(await stackCards.nth(i).boundingBox())!;
+   expect(base.y-card.y).toBeCloseTo(i*8,0);
+  }
+  for(const initial of emptyMats){
+   const current=(await table.locator(`[data-skull-motion-mat="${initial.seat}"]`).boundingBox())!;
+   for(const key of ["x","y","width","height"] as const)expect(current[key]).toBeCloseTo(initial[key],0);
+  }
+  if(depth<4){
+   for(let i=1;i<count;i++)move("place:flower@");
+   move(depth===3?"place:skull@":"place:flower@");
+  }
+ }
 });
 
 test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada compartilhada", async ({page},testInfo)=>{
@@ -6003,6 +6024,19 @@ test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada c
  await page.goto("/jogos/skull?partida=ABCDEF654321");
  const table=page.getByTestId("skull-table"),layer=table.locator("[data-table-motion-layer]");
  await expect(table.getByRole("group",{name:"Ações do Skull",exact:true}).getByRole("button",{name:"Jogar flor",exact:true})).toBeEnabled();
+ const surface=table.locator("[data-skull-surface]"),actions=table.locator("[data-skull-actions]");
+ const initialSurface=(await surface.boundingBox())!;
+ const initialActions=(await actions.boundingBox())!;
+ expect(initialActions.height).toBe(64);
+ const stableLayout=async()=>{
+  const currentSurface=(await surface.boundingBox())!,currentActions=(await actions.boundingBox())!;
+  expect(currentActions.height).toBe(initialActions.height);
+  expect(Math.abs(currentSurface.y-initialSurface.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(currentSurface.height-initialSurface.height)).toBeLessThanOrEqual(1);
+  const panel=(await actions.locator("[data-game-action-panel]").boundingBox())!;
+  expect(panel.y).toBeGreaterThanOrEqual(currentActions.y);
+  expect(panel.y+panel.height).toBeLessThanOrEqual(currentActions.y+currentActions.height);
+ };
  const push=(prefix:string)=>{
   const turn=socialViewSchema.parse(driver.project(state)).turn;
   const choice=socialViewSchema.parse(driver.projectFor(state,turn)).choices.find(c=>c.key.startsWith(prefix))!;
@@ -6014,8 +6048,10 @@ test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada c
   await expect.poll(()=>layer.locator(":scope > *").count()).toBeGreaterThan(0);
   await expect(table).not.toHaveAttribute("data-table-animating","");
   await expect(layer.locator(":scope > *")).toHaveCount(0);
+  await stableLayout();
  };
  await expect(table).not.toHaveAttribute("data-table-animating","");
+ await stableLayout();
  push("place:flower@");
  await expect(table).toHaveAttribute("data-table-animating","");
  await expect(table.getByRole("group",{name:"Ações do Skull",exact:true}).getByRole("button")).toHaveCount(0);
@@ -6025,6 +6061,7 @@ test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada c
  push("place:flower@");await animated();
  push("bid:3@");
  await expect(table.locator('[data-skull-bid="leading"]')).toHaveText("3");
+ await stableLayout();
  push("reveal:0@");
  await expect(table).toHaveAttribute("data-table-animating","");
  await expect.poll(()=>layer.locator("[data-table-card-face]").count()).toBeGreaterThan(0);
@@ -6036,7 +6073,7 @@ test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada c
  await expect(table.locator('[data-skull-motion-mat="0"]')).toHaveCSS("transform","none");
  push("next@");await animated();
  await expect(table.getByLabel("Sua mão",{exact:true}).getByRole("img",{name:"Flor",exact:true})).toHaveCount(3);
- await expect(table.getByRole("list",{name:"Cartas reveladas",exact:true})).toHaveCount(0);
+ await expect(table.getByRole("list",{name:"Discos revelados",exact:true})).toHaveCount(0);
  await page.emulateMedia({reducedMotion:"reduce"});
  push("place:flower@");
  await expect(table.getByLabel("Sua mão",{exact:true}).getByRole("img",{name:"Flor",exact:true})).toHaveCount(2);
