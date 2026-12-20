@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
 import { Diamond, Flower, Skull } from "lucide-react";
 import type { SkullCard as CardType, SocialView } from "@croebet/shared";
@@ -12,29 +12,40 @@ import type { GameTableProps } from "../game-module";
 import { GameTableLayout } from "../game-table-layout";
 import type { GameHistoryEntry } from "../game-history";
 import { playerProfile } from "../player-name";
-import { PlayerSeat, SeatSpeech } from "../table-2d/components";
-import { GameTable, TableCenter } from "../table-2d/layout";
+import { CardFaces, PlayerSeat, SeatSpeech } from "../table-2d/components";
+import { GameTable, TableCenter, TableMotionLayer } from "../table-2d/layout";
 import { tableSeats } from "../table-2d/seat-layout";
 import { OvalTable } from "../table-2d/oval-table";
+
+import { useSkullMotion } from "./skull-motion";
+import type { TableMotionOptions } from "../table-2d/motion";
 
 const stackStep = 8;
 const colors = ["#c35e84", "#4987c7", "#a481d3", "#d59c41", "#4caa8a", "#d57450"];
 /** Artwork is presentation data; hidden faces always use only the common back. */
 export function SkullCard({ card, seat, artwork }: { card: CardType | null; seat: number; artwork?: Partial<Record<CardType | "back", string>> }) {
-  const Icon = card === "flower" ? Flower : card === "skull" ? Skull : Diamond;
-  const src = artwork?.[card ?? "back"];
-  return <span role="img" aria-label={card === "flower" ? "Flor" : card === "skull" ? "Caveira" : "Carta fechada"}
-    className="relative grid size-(--skull-card-size) shrink-0 place-items-center overflow-hidden rounded-full border-2 border-white/35 shadow-md"
-    style={{ backgroundColor: colors[seat % colors.length] }}>
-    {src ? <Image src={src} alt="" fill sizes="104px" draggable={false} className="object-cover" /> : <Icon aria-hidden="true" className="size-3/5 text-white" />}
+  const face = (kind: CardType | null) => {
+    const Icon = kind === "flower" ? Flower : kind === "skull" ? Skull : Diamond;
+    const src = artwork?.[kind ?? "back"];
+    return <span className="absolute inset-0 grid place-items-center overflow-hidden rounded-full border-2 border-white/35" style={{backgroundColor:colors[seat % colors.length]}}>
+      {src ? <Image src={src} alt="" fill sizes="104px" draggable={false} className="object-cover" /> : <Icon aria-hidden="true" className="size-3/5 text-white" />}
+    </span>;
+  };
+  return <span data-skull-disc role="img" aria-label={card === "flower" ? "Flor" : card === "skull" ? "Caveira" : "Carta fechada"}
+    className="relative block size-(--skull-card-size) shrink-0 rounded-full shadow-md [perspective:700px]">
+    <CardFaces front={card === null ? undefined : face(card)} back={face(null)}/>
   </span>;
 }
 
-type Props = { state: SocialView; participants: readonly {seat:number; username?:string; avatarUrl:string|null}[]; ownSeat?: number; playing: boolean; busy: boolean; play?: GameTableProps["play"]; header?: ReactNode; aside?: ReactNode; history: GameHistoryEntry[]; replayControls?: ReactNode; resultControl?: ReactNode };
-export function SkullTable({ state, participants, ownSeat, playing, busy, play, header, aside, history, replayControls, resultControl }: Props) {
+type Props = { state: SocialView; participants: readonly {seat:number; username?:string; avatarUrl:string|null}[]; ownSeat?: number; playing: boolean; busy: boolean; play?: GameTableProps["play"]; header?: ReactNode; aside?: ReactNode; history: GameHistoryEntry[]; replayControls?: ReactNode; resultControl?: ReactNode; motion?: TableMotionOptions; onAnimating?: (busy:boolean)=>void };
+export function SkullTable({ state, participants, ownSeat, playing, busy, play, header, aside, history, replayControls, resultControl, motion = {}, onAnimating }: Props) {
   const table = state.skull!;
+  const board = useRef<HTMLElement>(null);
+  const [animating,setAnimating] = useState(false);
+  useSkullMotion(board,state,ownSeat,motion,value=>{setAnimating(value);onAnimating?.(value);});
+  const locked = busy || animating;
   const available = playing && ownSeat !== undefined && play ? state.choices : [];
-  const send = (key: string) => { if (!busy && ownSeat !== undefined && available.some(c => c.key === key)) void play?.({type:"social-choice", game:"skull", seat:ownSeat, key}); };
+  const send = (key: string) => { if (!locked && ownSeat !== undefined && available.some(c => c.key === key)) void play?.({type:"social-choice", game:"skull", seat:ownSeat, key}); };
   const actionFor = (prefix: string) => available.find(c => c.key.split("@")[0] === prefix);
   const revealed = table.seats.flatMap((pile, seat) => pile.revealed.map((card, index) => ({card, seat, index}))).sort((a, b) => Number(a.card === "skull") - Number(b.card === "skull"));
   const center = <div className={cn("relative grid justify-items-center gap-2 text-center text-sm",revealed.length > 0 && "pb-6")}>
@@ -42,7 +53,7 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
     {revealed.length > 0 && <>
       <ol aria-label="Cartas reveladas" className="flex flex-wrap justify-center gap-y-2 [--skull-card-size:clamp(3.5rem,min(12dvh,16cqi),6.5rem)]"
         style={{width:`min(56cqi, calc(var(--skull-card-size) * ${1 + (revealed.length - 1) * 0.8}))`, paddingRight:"calc(var(--skull-card-size) * 0.2)"}}>
-        {revealed.map(({card,seat,index})=><li key={`${seat}:${index}`} className="w-[calc(var(--skull-card-size)*0.8)] shrink-0" aria-label={`${card === "flower" ? "Flor" : "Caveira"} de ${state.players[seat].name}`} title={state.players[seat].name}>
+        {revealed.map(({card,seat,index})=><li key={`${seat}:${index}`} data-skull-piece={`reveal:${seat}:${index}`} className="w-[calc(var(--skull-card-size)*0.8)] shrink-0" aria-label={`${card === "flower" ? "Flor" : "Caveira"} de ${state.players[seat].name}`} title={state.players[seat].name}>
           <SkullCard card={card} seat={seat}/>
         </li>)}
       </ol>
@@ -57,21 +68,21 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
     const position = positions.find(p => p.seat === id);
     const insetTop = state.players.length === 6 && position?.row === 1;
     const side = local || position?.row === 3 ? "top" : position?.row === 1 ? "bottom" : (position?.column ?? 5) < 5 ? "right" : "left";
-    const speech = (!player.active || pile.passed || pile.bid > 0) && <SeatSpeech side={side} contentClassName={leading ? "bg-brand text-brand-foreground" : undefined}>
+    const speech = (!player.active || pile.passed || pile.bid > 0) && <SeatSpeech side={side} contentClassName={leading ? "bg-brand text-white" : undefined}>
       <span data-skull-bid={leading ? "leading" : pile.passed ? "passed" : pile.bid ? "previous" : undefined}
         aria-label={!player.active ? "Eliminado" : pile.passed ? pile.bid ? `Passou após lance de ${pile.bid}` : "Passou" : `Lance ${pile.bid}`}
-        className={cn("min-w-5 text-center text-lg leading-6 tabular-nums",leading ? "font-bold text-brand-foreground" : "text-muted",pile.passed && pile.bid > 0 && "line-through")}>
+        className={cn("min-w-5 text-center text-lg leading-6 tabular-nums",leading ? "font-bold text-white" : "text-muted",pile.passed && pile.bid > 0 && "line-through")}>
         {!player.active || (pile.passed && !pile.bid) ? "X" : pile.bid}
       </span>
     </SeatSpeech>;
-    const pileButton = <Button variant="flat" aria-label={`Revelar pilha de ${player.name}`} disabled={busy || !reveal}
+    const pileButton = <Button variant="flat" aria-label={`Revelar pilha de ${player.name}`} disabled={locked || !reveal}
         onClick={() => reveal && send(reveal.key)} className="relative grid h-auto min-h-0 min-w-0 rounded-full p-0 disabled:opacity-100 enabled:ring-2 enabled:ring-secondary">
         {pile.count > 0 ? <span className="relative block" style={{paddingBottom:(pile.count-1)*stackStep}}>
-          {Array.from({length:pile.count},(_,i)=><span key={i} className={i?"absolute left-0 top-0":"block"} style={{transform:`translateY(${(pile.count-1-i)*stackStep}px)`}}><SkullCard seat={id} card={null}/></span>)}
+          {Array.from({length:pile.count},(_,i)=><span key={i} data-skull-piece={`stack:${id}:${i}`} className={i?"absolute left-0 top-0":"block"} style={{transform:`translateY(${(pile.count-1-i)*stackStep}px)`}}><SkullCard seat={id} card={null}/></span>)}
         </span> : <span data-skull-empty-pile aria-hidden="true" className="block size-(--skull-card-size) rounded-full border-2 border-dashed opacity-60" style={{borderColor:colors[id % colors.length]}} />}
       </Button>;
     const stack = <div role="group" aria-label={`Tabuleiro de ${player.name}: ${player.score} de 2 desafios`}
-      aria-current={current || undefined} data-skull-mat={player.score > 0 ? "dark" : "light"}
+      data-table-anchor={`stack:${id}`} data-skull-motion-mat={id} aria-current={current || undefined} data-skull-mat={player.score > 0 ? "dark" : "light"}
       className={cn("relative grid size-[calc(var(--skull-card-size)+2.25rem)] place-items-center rounded-lg border-2 p-4 transition-[background-color,box-shadow] motion-reduce:transition-none backdrop-blur-lg", current && "ring-2 ring-brand ring-offset-2 ring-offset-background")}
       style={{backgroundColor:player.score > 0 ? "#201a25" : `${colors[id % colors.length]}40`,borderColor:colors[id % colors.length]} as CSSProperties}>
       {side !== "top" && speech}
@@ -86,26 +97,26 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
         pileButton
       )}
     </div>;
-    const handGroup = (kind: CardType) => <div className="grid justify-items-center gap-2">
+    const handGroup = (kind: CardType) => <div data-table-anchor={`hand:${id}:${kind}`} className="pb-4">
       <div className="flex -space-x-[calc(var(--skull-card-size)*0.8)]">
         {table.ownHand.filter(card=>card===kind).map((card,i)=>{
           const choice=actionFor(`place:${card}`);
-          return <Button variant="flat" key={i} aria-label={`Jogar ${card==="flower"?"flor":"caveira"}`} disabled={busy||!choice}
+          return <Button data-skull-piece={`hand:${id}:${card}:${i}`} variant="flat" key={i} aria-label={`Jogar ${card==="flower"?"flor":"caveira"}`} disabled={locked||!choice}
             onClick={()=>choice&&send(choice.key)} className="relative h-auto rounded-full p-0 disabled:opacity-100 enabled:hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-brand transition-transform"><SkullCard card={card} seat={id}/></Button>;
         })}
       </div>
     </div>;
-    return <PlayerSeat seat={id} profile={playerProfile(participants,id,player.name)}
+    return <PlayerSeat seat={id} identityBadge={<span data-table-anchor={`identity:${id}`} className="absolute inset-x-0 top-0 h-6" aria-hidden="true" />} profile={playerProfile(participants,id,player.name)}
       identityClassName="justify-center" inactive={!player.active} className={cn("max-sm:gap-0.5",local?"w-fit max-w-full pt-0":"w-full max-w-52",insetTop && position?.column === 1 && "@[54rem]/table-oval:translate-x-[min(8cqi,6rem)]",insetTop && position?.column === 9 && "@[54rem]/table-oval:-translate-x-[min(8cqi,6rem)]")} avatarClassName="size-6!"
       speech={side === "top" ? speech : undefined}>
-      {local ? <div aria-label="Sua mão" className="grid grid-cols-[1fr_auto_1fr] items-end gap-4 sm:gap-8 [--skull-card-size:clamp(3.75rem,min(12dvh,18vw),7rem)]">
+      {local ? <div data-table-anchor={`hand:${id}`} aria-label="Sua mão" className="grid grid-cols-[1fr_auto_1fr] items-end gap-4 sm:gap-8 [--skull-card-size:clamp(3.75rem,min(12dvh,18vw),7rem)]">
         {handGroup("flower")}{stack}{handGroup("skull")}
       </div> : stack}
 
     </PlayerSeat>;
   };
   return <GameTableLayout history={history} aside={aside} fillViewport mobileAsideHeight="5rem" topContent={<>{header}{replayControls && <GameActionBar contained>{replayControls}</GameActionBar>}</>}>
-    <GameTable aria-label="Mesa de Skull" data-testid="skull-table" className="@container/table-oval flex min-h-0 flex-1 flex-col [--skull-card-size:clamp(3rem,min(11dvh,19vw),6.5rem)] max-sm:[--skull-card-size:clamp(3rem,min(10dvh,18vw),6.5rem)]">
+    <GameTable ref={board} aria-label="Mesa de Skull" data-testid="skull-table" className="@container/table-oval flex min-h-0 flex-1 flex-col [--skull-card-size:clamp(3rem,min(11dvh,19vw),6.5rem)] max-sm:[--skull-card-size:clamp(3rem,min(10dvh,18vw),6.5rem)]">
       <div className="relative flex min-h-0 flex-1 flex-col">
         <TableCenter data-skull-surface className="pointer-events-none inset-x-[15%] top-[8%] bottom-0">{center}</TableCenter>
         <div className="relative min-h-0 flex-1"><OvalTable count={state.players.length} localSeat={ownSeat} live={playing} fitHeight surfaceClassName="bg-transparent! [box-shadow:none]!" center={null} centerSpace={<span className="block size-16" />} seat={id => seat(id)} /></div>
@@ -115,7 +126,7 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
         <div role="group" aria-label="Ações do Skull" className="flex max-w-full items-center gap-1 overflow-x-auto" data-lenis-prevent>
           {available.filter(c => !c.key.startsWith("reveal:")).sort((a, b) => Number(b.key.split("@")[0] === "pass") - Number(a.key.split("@")[0] === "pass")).map(choice => {
             const number = choice.key.startsWith("bid:") ? choice.key.split("@")[0].split(":")[1] : null;
-            return <Button key={choice.key} variant="secondary" aria-label={choice.label} disabled={busy}
+            return <Button key={choice.key} variant="secondary" aria-label={choice.label} disabled={locked}
               className={number ? "min-w-11 tabular-nums" : "shrink-0"} onClick={() => send(choice.key)}>
               {number ?? choice.label}
             </Button>;
@@ -123,6 +134,7 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
         </div>
         {resultControl}
       </GameActionBar>
+      <TableMotionLayer />
     </GameTable>
   </GameTableLayout>;
 }

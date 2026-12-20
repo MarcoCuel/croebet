@@ -5927,7 +5927,14 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  for(const bubble of await table.locator('[aria-live="polite"]').all())await expect(bubble).toBeInViewport({ratio:1});
  await expect(sidebar.getByText("Passou",{exact:true})).toHaveCount(0);
  await expect(table.locator('[data-skull-bid="leading"]')).toHaveCount(1);
- await expect(table.locator('[data-skull-bid="leading"]')).toHaveClass(/text-brand-foreground/);
+ await expect(table.locator('[data-skull-bid="leading"]')).toHaveCSS("color", "rgb(255, 255, 255)");
+ const previousTheme = await page.locator("html").getAttribute("data-theme");
+ await page.evaluate(() => document.documentElement.dataset.theme = "light");
+ await expect(table.locator('[data-skull-bid="leading"]')).toHaveCSS("color", "rgb(255, 255, 255)");
+ await page.evaluate(theme => {
+   if (theme === null) delete document.documentElement.dataset.theme;
+   else document.documentElement.dataset.theme = theme;
+ }, previousTheme);
  await expect(table.locator('[data-skull-bid="leading"]').locator("..")).toHaveClass(/bg-brand/);
  await expect(table.locator('[data-skull-bid="previous"]').first()).not.toHaveClass(/text-brand/);
  await expect(table.locator('[data-skull-bid="passed"]').first()).not.toHaveClass(/text-brand/);
@@ -5982,4 +5989,63 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  await expect(stackCards).toHaveCount(2);
  const first=(await stackCards.nth(0).boundingBox())!,second=(await stackCards.nth(1).boundingBox())!;
  expect(Math.abs(first.y-second.y)).toBeCloseTo(8,0);
+});
+
+test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada compartilhada", async ({page},testInfo)=>{
+ const driver=gameDriver("skull"),options=gameDefinitions.skull.defaults;
+ let state=driver.parse({...driver.create({setup:["Ana","Bot 1","Bot 2"].map(name=>({name,kind:"human"})),options},"Ana") as object,starter:0,turn:0});
+ let version=2;
+ upcoming={...game,moduleId:"skull",slug:"skull",name:"Skull"};
+ const room=()=>gameRoomSchema.parse({id:matchId,code:"ABCDEF654321",game:"skull",rulesVersion:1,version,capacity:3,options,hostId:id,development:true,status:"playing",bots:0,
+  participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0}],state:driver.projectFor(state,0)});
+ loveRoom=room();
+ await page.emulateMedia({reducedMotion:"no-preference"});
+ await page.goto("/jogos/skull?partida=ABCDEF654321");
+ const table=page.getByTestId("skull-table"),layer=table.locator("[data-table-motion-layer]");
+ await expect(table.getByRole("group",{name:"Ações do Skull",exact:true}).getByRole("button",{name:"Jogar flor",exact:true})).toBeEnabled();
+ const push=(prefix:string)=>{
+  const turn=socialViewSchema.parse(driver.project(state)).turn;
+  const choice=socialViewSchema.parse(driver.projectFor(state,turn)).choices.find(c=>c.key.startsWith(prefix))!;
+  state=driver.apply(state,{type:"social-choice",game:"skull",seat:turn,key:choice.key});version++;
+  loveRoom=room();sockets.emit("room",{room:loveRoom,frames:[],reset:false});
+ };
+ const animated=async()=>{
+  await expect(table).toHaveAttribute("data-table-animating","");
+  await expect.poll(()=>layer.locator(":scope > *").count()).toBeGreaterThan(0);
+  await expect(table).not.toHaveAttribute("data-table-animating","");
+  await expect(layer.locator(":scope > *")).toHaveCount(0);
+ };
+ await expect(table).not.toHaveAttribute("data-table-animating","");
+ push("place:flower@");
+ await expect(table).toHaveAttribute("data-table-animating","");
+ await expect(table.getByRole("group",{name:"Ações do Skull",exact:true}).getByRole("button")).toHaveCount(0);
+ await page.screenshot({path:testInfo.outputPath("skull-disc-flight.png")});
+ await expect(table).not.toHaveAttribute("data-table-animating","");
+ push("place:flower@");await animated();
+ push("place:flower@");await animated();
+ push("bid:3@");
+ await expect(table.locator('[data-skull-bid="leading"]')).toHaveText("3");
+ push("reveal:0@");
+ await expect(table).toHaveAttribute("data-table-animating","");
+ await expect.poll(()=>layer.locator("[data-table-card-face]").count()).toBeGreaterThan(0);
+ await expect(table.getByRole("button",{name:"Revelar pilha de Bot 1",exact:true})).toBeDisabled();
+ await expect(table).not.toHaveAttribute("data-table-animating","");
+ push("reveal:1@");await animated();
+ push("reveal:2@");await animated();
+ await expect(table.locator('[data-skull-motion-mat="0"]')).toHaveAttribute("data-skull-mat","dark");
+ await expect(table.locator('[data-skull-motion-mat="0"]')).toHaveCSS("transform","none");
+ push("next@");await animated();
+ await expect(table.getByLabel("Sua mão",{exact:true}).getByRole("img",{name:"Flor",exact:true})).toHaveCount(3);
+ await expect(table.getByRole("list",{name:"Cartas reveladas",exact:true})).toHaveCount(0);
+ await page.emulateMedia({reducedMotion:"reduce"});
+ push("place:flower@");
+ await expect(table.getByLabel("Sua mão",{exact:true}).getByRole("img",{name:"Flor",exact:true})).toHaveCount(2);
+ await expect(table).not.toHaveAttribute("data-table-animating","");
+ await expect(layer.locator(":scope > *")).toHaveCount(0);
+ await page.emulateMedia({reducedMotion:"no-preference"});
+ push("place:flower@");
+ await expect(table).toHaveAttribute("data-table-animating","");
+ await page.emulateMedia({reducedMotion:"reduce"});
+ await expect(table).not.toHaveAttribute("data-table-animating","");
+ await expect(layer.locator(":scope > *")).toHaveCount(0);
 });

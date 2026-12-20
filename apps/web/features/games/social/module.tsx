@@ -187,7 +187,7 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
     <Players state={state} participants={participants} ownSeat={ownSeat} currentSeat={currentSeat} targeting={targeting} />
   );
   if (state.skull) return <SkullTable state={state} participants={participants} ownSeat={ownSeat}
-    playing={playing} busy={busy} play={play} header={header} history={history} aside={renderPlayers(playing ? state.turn : undefined)} replayControls={replayControls} resultControl={resultControl} />;
+    playing={playing} busy={busy} play={play} header={header} history={history} aside={renderPlayers(playing ? state.turn : undefined)} replayControls={replayControls} resultControl={resultControl} motion={{timeScale:replayDelay ? 1000 / replayDelay : undefined,...tableMotion}} onAnimating={onAnimating} />;
   if (court) {
     return <CoupTable state={state} court={court} name={name} participants={participants} ownSeat={ownSeat} playing={playing}
       replaying={replaying} busy={busy} play={play} replayControls={replayControls} resultControl={resultControl}
