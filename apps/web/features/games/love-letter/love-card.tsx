@@ -31,7 +31,7 @@ export function LoveCard({ value, mode, small = false, compact = false, fill = f
   const artwork = value === undefined ? loveArtwork[mode].back : loveArtwork[mode].faces[value];
   const size = fill ? "absolute inset-0 size-full" : compact ? "relative w-11" : small ? "relative w-16" : "relative w-32 sm:w-36";
   if (artwork) return <span aria-hidden={decorative || undefined} className={cn(
-    "@container block shrink-0 aspect-[586/888] overflow-hidden select-none", size, !fill && "rounded-xl",
+    "@container block shrink-0 aspect-[586/888] select-none", size, !fill && "rounded-xl",
   )}>
     <CardArtwork artwork={artwork} label={name ? `${value} · ${name}` : "Verso da carta"}
       valueClassName="top-[11.5%] left-[16%] h-[15%] w-[26%] rounded-none bg-[#470a15] font-serif text-[length:25cqw] leading-none font-normal text-[#ffd9cd]" />

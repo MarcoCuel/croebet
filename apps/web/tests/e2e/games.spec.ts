@@ -5745,8 +5745,13 @@ for (const mode of ["classic", "modern"] as const) test(`Love Letter: cartas for
  if (!loveRoom || loveRoom.status === "lobby") throw Error("Fixture Love Letter ausente");
  const engine = createLove([{ name: "Ana", kind: "human" }, { name: "Bot 1", kind: "normal" }], mode);
  loveRoom = gameRoomSchema.parse({ ...loveRoom, capacity: 2, bots: 1, options: { mode, brutal: false }, state: projectLove(engine, 0) });
- await page.goto(`/jogos/love-letter?partida=${loveRoom.code}`);
+ await page.goto(`/jogos/love-letter?partida=${loveRoom.code}&teste=1`);
  const table = page.getByTestId("love-table-scene");
+
+   const localCards = table.getByLabel("Cartas fora da rodada", { exact: true }).locator('[data-table-card-face]').locator("..");
+   await expect(localCards.first()).toHaveCSS("overflow", "visible");
+   await expect(localCards.first().locator("[data-table-card-face] > span").first()).toHaveCSS("overflow", "hidden");
+   await expect(localCards.first().locator("[data-table-card-face] > span > span").first()).toHaveCSS("overflow", "visible");
 
    const removed = table.getByLabel("Cartas fora da rodada", { exact: true });
    const cards = removed.locator("[data-table-card-face]");

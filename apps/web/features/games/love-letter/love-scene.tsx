@@ -34,7 +34,7 @@ type Props = Pick<ComponentProps<typeof CardTable>, "header" | "actionBar" | "is
   disabled: boolean;
 };
 
-const shape = "aspect-[586/888] w-(--table-card-width)";
+const shape = "aspect-[586/888] w-(--table-card-width) overflow-visible";
 const coinArtwork = "/games/love-letter/coin.png";
 const opponentCardWidth = "[--table-card-width:clamp(2rem,9cqi,2.75rem)] sm:[--table-card-width:clamp(2.5rem,5.6cqi,4.75rem)]";
 const reserveSize = "h-12 w-10 shrink-0 sm:h-16 sm:w-16";
@@ -104,14 +104,14 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
       <Row data-love-card-row data-lenis-prevent dir="rtl"
         role="group" aria-label={`Cartas na mesa de ${player.name}`} tabIndex={0}
         className={local ? undefined : "w-full max-w-full justify-center-safe overflow-x-auto overscroll-x-contain"}>
-        <div dir="ltr" className="flex shrink-0 items-end gap-2 sm:gap-3">
+        <div dir="ltr" className="flex shrink-0 items-end">
           <TokenPile anchor={`tokens:${seat}`} aria-hidden="true"
-            className={cn("block h-6 w-5 sm:w-8", !player.tokens && "w-0 -mr-2 sm:w-0 sm:-mr-3")}>
+            className={cn("block h-6 w-5 mr-2 sm:w-8 sm:mr-3", !player.tokens && "w-0 mr-0 sm:w-0 sm:mr-0")}>
             {Array.from({ length: player.tokens }, (_, index) => <TableCoin key={index} src={coinArtwork}
               data-table-token="" className="max-sm:w-5" style={{ bottom: 2 + index * 5 }} />)}
           </TokenPile>
           {model.exposed[seat].length > 0 && <CardDiscard aria-label={`Descartes de ${player.name}`} anchor={`discard:${seat}`}
-            className="flex shrink-0 [&>*+*]:-ml-[calc(var(--table-card-width)/2)]">
+            className={cn("flex shrink-0 [&>*+*]:-ml-[calc(var(--table-card-width)/2)]", cards.length > 0 && "mr-2 sm:mr-3")}>
             {model.exposed[seat].map(item => showCard(item))}
           </CardDiscard>}
           <CardHand data-table-anchor={`hand:${seat}`} aria-label={local ? "Sua mão" : `Cartas de ${player.name}`}
