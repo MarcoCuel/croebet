@@ -958,7 +958,7 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await expect(table.locator('[data-table-anchor="token-supply"] img[src="/games/love-letter/coin.png"]').first()).toBeVisible();
  await expect(localSeat.locator('[data-slot="avatar"]')).toBeVisible();
 
- await expect(table.getByRole("status")).toHaveText("Escolha uma carta para descartar");
+ await expect(table.getByRole("status")).toHaveText("Escolha uma carta para jogar");
  await expect(table.getByText("Toque na carta que deseja descartar.",{exact:true})).toHaveCount(0);
  await expect(table.getByLabel("Informações privadas")).toHaveCount(0);
  await expect(table.getByText("Bot 2: 4 (ao jogar Padre).",{exact:true})).toHaveCount(0);
@@ -1497,7 +1497,7 @@ test("Love Letter mantém a mão privada visível ao receber frames públicos do
  if(!loveRoom || loveRoom.status==="lobby" || !("privateInfo" in loveRoom.state))throw Error("Fixture ausente");
  await page.goto("/jogos/love-letter?partida=ABCDEF654321");
  const turnStatus=page.locator("[data-game-actions]").getByRole("status");
- await expect(turnStatus).toHaveText("Escolha uma carta para descartar");
+ await expect(turnStatus).toHaveText("Escolha uma carta para jogar");
  const initial=structuredClone(loveRoom);
  if(!("privateInfo" in initial.state))throw Error("Fixture Love Letter ausente");
  const publicState={...initial.state,turn:2,legalActions:[],privateInfo:[],players:initial.state.players.map((p,i)=>({...p,hand:null,discard:i===0?[...p.discard,1]:p.discard,handCount:i===0?1:p.handCount}))};
@@ -1510,7 +1510,7 @@ test("Love Letter mantém a mão privada visível ao receber frames públicos do
  await expect(table.getByRole("img",{name:"Baralho",exact:true})).toBeVisible();
  // Repeated snapshots preserve the authorized local hand.
  sockets.emit("room",{room:loveRoom,reset:false,frames:[]});
- await expect(turnStatus).toHaveText("Escolha uma carta para descartar");
+ await expect(turnStatus).toHaveText("Escolha uma carta para jogar");
  await expect(page.getByRole("button",{name:"Descartar 1 · Guarda",exact:true})).toBeEnabled({timeout:10000});
  await expect(page.getByRole("button",{name:"Descartar 1 · Guarda",exact:true})).toBeVisible();
 });

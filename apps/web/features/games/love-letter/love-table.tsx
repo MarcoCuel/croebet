@@ -76,7 +76,7 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
   const status = inspection ? inspection.kind === "priest" ? "Revelação do Padre" : "Comparação do Barão"
     : state.phase === "over" ? <>Vitória: {winners}</>
     : state.phase === "summary" ? <>Rodada encerrada · {winners}</>
-    : viewerSeat === state.turn ? "Escolha uma carta para descartar" : turnStatus;
+    : viewerSeat === state.turn ? "Escolha uma carta para jogar" : turnStatus;
   const instruction = inspection ? inspecting ? <>
       {inspection.kind === "priest" ? <>Carta de {playerLabel(inspection.target)}</> : comparison}
       {canContinue ? <> · <InspectionClock deadline={inspection.deadline} /></> : " · Aguarde a confirmação"}
