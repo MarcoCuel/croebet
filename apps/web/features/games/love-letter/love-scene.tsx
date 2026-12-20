@@ -40,9 +40,9 @@ const opponentCardWidth = "[--table-card-width:clamp(2rem,9cqi,2.75rem)] sm:[--t
 const reserveSize = "h-12 w-10 shrink-0 sm:h-16 sm:w-16";
 
 export function LoveTokenCount({ tokens, goal }: { tokens: number; goal: number }) {
-  return <span role="img" aria-label={`${tokens} de ${goal} fichas para vencer`} className="isolate inline-flex shrink-0 items-center [&>*+*]:-ml-1.5">
+  return <span role="img" aria-label={`${tokens} de ${goal} fichas para vencer`} className="isolate inline-flex shrink-0 items-center [&>*+*]:-ml-1">
     {Array.from({ length: goal }, (_, index) => <span key={index} aria-hidden="true" data-love-token={index < tokens ? "earned" : "missing"}
-      className={cn("block size-3.5 rounded-full ring-1 ring-contrast/12 outline outline-contrast/12 -outline-offset-3", index < tokens ? "bg-quaternary" : "bg-contrast/6 backdrop-blur-md")} />)}
+      className={cn("block size-4 rounded-full ring-1 ring-contrast/12", index < tokens ? "bg-quaternary" : "bg-contrast/6 backdrop-blur-md")} />)}
   </span>;
 }
 

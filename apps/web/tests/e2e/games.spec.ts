@@ -5812,7 +5812,25 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  await expect(table.getByRole("timer")).toHaveCount(0);
  await expect(page.getByText("30 s",{exact:true})).toHaveCount(0);
  await expect(table.getByRole("group",{name:/Jogador /})).toHaveCount(count);
+ await expect(table.locator('[data-skull-mat="light"]')).toHaveCount(count);
+ for(const mat of await table.locator("[data-skull-mat]").all()){
+  const shape=await mat.evaluate(element=>({width:element.getBoundingClientRect().width,height:element.getBoundingClientRect().height,radius:parseFloat(getComputedStyle(element).borderTopLeftRadius),padding:parseFloat(getComputedStyle(element).paddingLeft)}));
+  expect(shape.width).toBeCloseTo(shape.height,0);
+  expect(shape.padding).toBe(16);
+  expect(shape.radius).toBeLessThan(shape.width/4);
+ }
+
+ await expect(table.locator('[data-skull-mat][aria-current="true"]')).toHaveCount(1);
+ await expect(table.getByRole("group",{name:"Jogador Ana",exact:true})).not.toHaveClass(/shadow-/);
+ await expect(table.getByRole("group",{name:"Tabuleiro de Ana: 0 de 2 desafios",exact:true})).toHaveClass(/ring-brand/);
+ const sidebar=page.getByLabel("Jogadores da mesa",{exact:true});
+ await expect(sidebar.getByRole("listitem")).toHaveCount(count);
+ await expect(sidebar.getByText(/Você|desafios/)).toHaveCount(0);
+ await expect(sidebar.getByRole("img",{name:"0 de 2 fichas para vencer",exact:true})).toHaveCount(count);
+ await expect(sidebar.locator("svg.lucide-layers")).toHaveCount(count);
+ await expect(table.locator("[data-love-token]")).toHaveCount(0);
  const hand=table.getByLabel("Sua mão",{exact:true});
+ await expect(table.getByText(/^(Flores|Caveira|\d+ cartas)$/)).toHaveCount(0);
  await expect(hand).toBeInViewport({ratio:1});
  for(const card of await hand.getByRole("button").all())await expect(card).toBeInViewport({ratio:1});
  const size=await hand.getByRole("img",{name:"Caveira",exact:true}).boundingBox();
@@ -5852,10 +5870,13 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  await page.screenshot({path:testInfo.outputPath("skull-placing.png")});
  move("bid:1@");move("bid:2@");
  for(let i=2;i<count;i++)move("pass@");
+ loveRoom=room();await page.reload();
+ await expect(sidebar.getByText("Passou",{exact:true})).toHaveCount(count-2);
  move(`bid:${count}@`);
  loveRoom=room();gameCommands=[];
  await page.reload();
  await expect(table.getByRole("group",{name:"Jogador Ana",exact:true})).toContainText(`Lance ${count}`);
+ await expect(sidebar.getByText("Passou",{exact:true})).toHaveCount(0);
  await expect(table.locator('[data-skull-bid="leading"]')).toHaveCount(1);
  await expect(table.locator('[data-skull-bid="leading"]')).toHaveClass(/bg-brand/);
  await expect(table.locator('[data-skull-bid="previous"]').first()).not.toHaveClass(/bg-brand/);
@@ -5886,6 +5907,9 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  for(let target=2;target<count;target++)move(`reveal:${target}@`);
  loveRoom=room();await page.reload();
  await expect(revealed.getByRole("listitem")).toHaveCount(count);
+ await expect(table.getByRole("group",{name:"Tabuleiro de Ana: 1 de 2 desafios",exact:true})).toHaveAttribute("data-skull-mat","dark");
+ await expect(table.locator('[data-skull-mat="dark"]')).toHaveCount(1);
+ await expect(sidebar.getByRole("img",{name:"1 de 2 fichas para vencer",exact:true})).toHaveCount(1);
  await expect(revealed).toBeInViewport({ratio:1});
  const centerSurface=(await table.locator("[data-skull-surface]").boundingBox())!;
  const revealedBox=(await revealed.boundingBox())!;

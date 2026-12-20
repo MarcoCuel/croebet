@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { CircleHelp, CircleX, Trophy } from "lucide-react";
+import { CircleHelp, CircleX, Layers, Trophy } from "lucide-react";
 import { gameSettingLabels, getGameDefinition, socialSettings, socialViewSchema, type Choice, type SocialView } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { CroinIcon } from "@/components/shared/croin-icon";
@@ -19,6 +19,8 @@ import { playerProfile } from "../player-name";
 import type { PlayerTargetSelection } from "../player-target-picker";
 import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { CoupCoinCount, CoupTable, formatCoupHistory } from "./coup-table";
+import { LoveTokenCount } from "../love-letter/love-scene";
+import { PlayerCounter } from "../player-counter";
 import { SkullTable } from "./skull-table";
 import { DixitCard } from "./face";
 import { DixitScoreboard, DixitTable } from "./dixit-table";
@@ -87,6 +89,13 @@ function Players({ state, participants, ownSeat, currentSeat, targeting }: {
 }) {
   return <GamePlayersPanel>
     {state.players.map((player, seat) => {
+      const skullSeat = state.skull?.seats[seat];
+      if (skullSeat) return <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants,seat,player.name)}
+        current={currentSeat === seat} inactive={!player.active} compact targeting={targeting}
+        detail={<span className="inline-flex items-center gap-1"><LoveTokenCount tokens={player.score} goal={2}/>
+          {!player.active ? <span>Eliminado</span> : state.phase === "bidding" && skullSeat.passed && <span>Passou</span>}
+        </span>}
+        summary={<PlayerCounter icon={Layers} label="cartas" className="gap-1 text-xs font-normal text-muted">{skullSeat.remaining}</PlayerCounter>} />;
       const coupSeat = state.coup?.seats[seat];
       return <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
         current={currentSeat === seat} inactive={!player.active}
