@@ -5,6 +5,7 @@ import Image from "next/image";
 import { Diamond, Flower, Skull } from "lucide-react";
 import type { SkullCard as CardType, SocialView } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { GameActionBar } from "../game-action-bar";
 import type { GameTableProps } from "../game-module";
@@ -56,25 +57,34 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
     const position = positions.find(p => p.seat === id);
     const insetTop = state.players.length === 6 && position?.row === 1;
     const side = local || position?.row === 3 ? "top" : position?.row === 1 ? "bottom" : (position?.column ?? 5) < 5 ? "right" : "left";
-    const speech = (!player.active || pile.passed || pile.bid > 0) && <SeatSpeech side={side}>
+    const speech = (!player.active || pile.passed || pile.bid > 0) && <SeatSpeech side={side} contentClassName={leading ? "bg-brand text-brand-foreground" : undefined}>
       <span data-skull-bid={leading ? "leading" : pile.passed ? "passed" : pile.bid ? "previous" : undefined}
         aria-label={!player.active ? "Eliminado" : pile.passed ? pile.bid ? `Passou após lance de ${pile.bid}` : "Passou" : `Lance ${pile.bid}`}
-        className={cn("min-w-5 text-center text-lg leading-6 tabular-nums",leading ? "font-bold text-brand" : "text-muted",pile.passed && pile.bid > 0 && "line-through")}>
+        className={cn("min-w-5 text-center text-lg leading-6 tabular-nums",leading ? "font-bold text-brand-foreground" : "text-muted",pile.passed && pile.bid > 0 && "line-through")}>
         {!player.active || (pile.passed && !pile.bid) ? "X" : pile.bid}
       </span>
     </SeatSpeech>;
+    const pileButton = <Button variant="flat" aria-label={`Revelar pilha de ${player.name}`} disabled={busy || !reveal}
+        onClick={() => reveal && send(reveal.key)} className="relative grid h-auto min-h-0 min-w-0 rounded-full p-0 disabled:opacity-100 enabled:ring-2 enabled:ring-secondary">
+        {pile.count > 0 ? <span className="relative block" style={{paddingBottom:(pile.count-1)*stackStep}}>
+          {Array.from({length:pile.count},(_,i)=><span key={i} className={i?"absolute left-0 top-0":"block"} style={{transform:`translateY(${(pile.count-1-i)*stackStep}px)`}}><SkullCard seat={id} card={null}/></span>)}
+        </span> : <span data-skull-empty-pile aria-hidden="true" className="block size-(--skull-card-size) rounded-full border-2 border-dashed opacity-60" style={{borderColor:colors[id % colors.length]}} />}
+      </Button>;
     const stack = <div role="group" aria-label={`Tabuleiro de ${player.name}: ${player.score} de 2 desafios`}
       aria-current={current || undefined} data-skull-mat={player.score > 0 ? "dark" : "light"}
       className={cn("relative grid size-[calc(var(--skull-card-size)+2.25rem)] place-items-center rounded-lg border-2 p-4 transition-[background-color,box-shadow] motion-reduce:transition-none backdrop-blur-lg", current && "ring-2 ring-brand ring-offset-2 ring-offset-background")}
       style={{backgroundColor:player.score > 0 ? "#201a25" : `${colors[id % colors.length]}40`,borderColor:colors[id % colors.length]} as CSSProperties}>
       {side !== "top" && speech}
-      <Button variant="flat" aria-label={`Revelar pilha de ${player.name}`} disabled={busy || !reveal}
-        onClick={() => reveal && send(reveal.key)} className="relative grid h-auto min-h-0 min-w-0 rounded-full p-0 disabled:opacity-100 enabled:ring-2 enabled:ring-secondary">
-        {pile.count > 0 ? <span className="relative block" style={{paddingBottom:(pile.count-1)*stackStep}}>
-          {Array.from({length:pile.count},(_,i)=><span key={i} className={i?"absolute left-0 top-0":"block"} style={{transform:`translateY(${(pile.count-1-i)*stackStep}px)`}}><SkullCard seat={id} card={null}/></span>)}
-          {!local && <span data-skull-stack-count className="absolute -bottom-1 -right-1 z-10 rounded-full bg-background px-2 text-sm font-bold">{pile.count}</span>}
-        </span> : <span data-skull-empty-pile aria-hidden="true" className="block size-(--skull-card-size) rounded-full border-2 border-dashed opacity-60" style={{borderColor:colors[id % colors.length]}} />}
-      </Button>
+      {!local && pile.count > 0 ? <Tooltip>
+        <TooltipTrigger asChild>
+          <span tabIndex={busy || !reveal ? 0 : undefined} aria-label={`Pilha de ${player.name}`} className="block rounded-full focus-visible:outline-2 focus-visible:outline-brand">
+            {pileButton}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{pile.count} {pile.count === 1 ? "disco" : "discos"}</TooltipContent>
+      </Tooltip> : (
+        pileButton
+      )}
     </div>;
     const handGroup = (kind: CardType) => <div className="grid justify-items-center gap-2">
       <div className="flex -space-x-[calc(var(--skull-card-size)*0.8)]">
@@ -103,7 +113,7 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
       </div>
       <GameActionBar contained inlineStatus status={state.heading}>
         <div role="group" aria-label="Ações do Skull" className="flex max-w-full items-center gap-1 overflow-x-auto" data-lenis-prevent>
-          {available.filter(c => !c.key.startsWith("reveal:")).map(choice => {
+          {available.filter(c => !c.key.startsWith("reveal:")).sort((a, b) => Number(b.key.split("@")[0] === "pass") - Number(a.key.split("@")[0] === "pass")).map(choice => {
             const number = choice.key.startsWith("bid:") ? choice.key.split("@")[0].split(":")[1] : null;
             return <Button key={choice.key} variant="secondary" aria-label={choice.label} disabled={busy}
               className={number ? "min-w-11 tabular-nums" : "shrink-0"} onClick={() => send(choice.key)}>

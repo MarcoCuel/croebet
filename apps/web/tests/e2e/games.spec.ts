@@ -5896,7 +5896,17 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  await page.reload();
  await expect(table.getByRole("group",{name:"Jogador Ana",exact:true}).locator("[data-skull-bid]")).toHaveText(String(count));
  await expect(table.getByRole("button",{name:"Revelar pilha de Ana",exact:true}).locator("[data-skull-stack-count]")).toHaveCount(0);
- await expect(table.getByRole("button",{name:"Revelar pilha de Bot 1",exact:true}).locator("[data-skull-stack-count]")).toHaveText("1");
+ await expect(table.locator("[data-skull-stack-count]")).toHaveCount(0);
+ const pileTooltip = table.getByLabel("Pilha de Bot 1", {exact:true});
+ await pileTooltip.focus();
+ await expect(page.getByRole("tooltip")).toHaveText("1 disco");
+ await page.keyboard.press("Escape");
+ await expect(page.getByRole("tooltip")).toHaveCount(0);
+ if (!isMobile) {
+   await pileTooltip.hover();
+   await expect(page.getByRole("tooltip")).toHaveText("1 disco");
+   await page.mouse.move(0, 0);
+ }
  const leaderBubble=table.getByRole("group",{name:"Jogador Ana",exact:true}).locator('[aria-live="polite"]');
  await expect(leaderBubble).toHaveText(String(count));
  await expect(leaderBubble).toBeInViewport({ratio:1});
@@ -5917,7 +5927,8 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  for(const bubble of await table.locator('[aria-live="polite"]').all())await expect(bubble).toBeInViewport({ratio:1});
  await expect(sidebar.getByText("Passou",{exact:true})).toHaveCount(0);
  await expect(table.locator('[data-skull-bid="leading"]')).toHaveCount(1);
- await expect(table.locator('[data-skull-bid="leading"]')).toHaveClass(/text-brand/);
+ await expect(table.locator('[data-skull-bid="leading"]')).toHaveClass(/text-brand-foreground/);
+ await expect(table.locator('[data-skull-bid="leading"]').locator("..")).toHaveClass(/bg-brand/);
  await expect(table.locator('[data-skull-bid="previous"]').first()).not.toHaveClass(/text-brand/);
  await expect(table.locator('[data-skull-bid="passed"]').first()).not.toHaveClass(/text-brand/);
  await expect(table.getByText(/^Rodada /)).toHaveCount(0);
