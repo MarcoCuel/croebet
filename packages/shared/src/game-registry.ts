@@ -1,3 +1,4 @@
+import { skullOptionsSchema } from "./skull.js";
 import { z } from "zod";
 import { hexislandActionSchema, hexislandOptionsSchema, hexislandViewSchema } from "./hexisland/model.js";
 import type { Action } from "./hexisland/actions.js";
@@ -112,12 +113,16 @@ export const gameDefinitions = {
     replay: true, kickDuringPlay: false, media: { card: true, turn: true },
     minPlayers: 2, maxPlayers: () => 4, settings: [],
   },
+  skull: { ...socialDefinition("skull"), options: skullOptionsSchema, croins: true, ranked: true,
+    defaults: skullOptionsSchema.parse({mode:"skull"}),
+    settings: [],
+  },
   dixit: socialDefinition("dixit"),
   "secret-hitler": socialDefinition("secret-hitler"),
 } satisfies Record<string,GameDefinition>;
 export const gameIdSchema=z.enum(Object.keys(gameDefinitions) as [keyof typeof gameDefinitions,...(keyof typeof gameDefinitions)[]]);
 export type GameId=z.infer<typeof gameIdSchema>;
-export const gameOptionsSchema=z.union([flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,socialOptionsSchema,coupOptionsSchema,codenamesOptionsSchema,spyfallTableOptionsSchema,hexislandOptionsSchema]);
+export const gameOptionsSchema=z.union([skullOptionsSchema,flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,socialOptionsSchema,coupOptionsSchema,codenamesOptionsSchema,spyfallTableOptionsSchema,hexislandOptionsSchema]);
 export const gameActionSchema=z.union([flip7ActionSchema,loveActionSchema,soloActionSchema,socialActionSchema,codenamesActionSchema,spyfallTableActionSchema,hexislandActionSchema]);
 export type GameOptions=z.infer<typeof gameOptionsSchema>;
 export type GameAction=z.infer<typeof gameActionSchema>;

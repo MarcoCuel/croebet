@@ -11,5 +11,5 @@ import {presentation as hexisland} from "./hexisland/presentation";
 
 export const gamePresentations:Record<GameId,GamePresentation>={
   flip7, codenames, "love-letter":loveLetter, solo, spyfall, hexisland,
-  coup: social, dixit: social, "secret-hitler": social,
+  skull: social, coup: social, dixit: social, "secret-hitler": social,
 };

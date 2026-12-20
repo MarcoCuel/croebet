@@ -1,0 +1,105 @@
+"use client";
+
+import { type ReactNode } from "react";
+import Image from "next/image";
+import { Circle, Flower, Skull } from "lucide-react";
+import type { SkullCard as CardType, SocialView } from "@croebet/shared";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { GameActionBar } from "../game-action-bar";
+import type { GameTableProps } from "../game-module";
+import { GameTableLayout } from "../game-table-layout";
+import type { GameHistoryEntry } from "../game-history";
+import { playerProfile } from "../player-name";
+import { LoveTokenCount } from "../love-letter/love-scene";
+import { PlayerSeat } from "../table-2d/components";
+import { GameTable, TableCenter } from "../table-2d/layout";
+import { OvalTable } from "../table-2d/oval-table";
+
+const colors = ["#c35e84", "#4987c7", "#a481d3", "#d59c41", "#4caa8a", "#d57450"];
+/** Artwork is presentation data; hidden faces always use only the common back. */
+export function SkullCard({ card, seat, artwork }: { card: CardType | null; seat: number; artwork?: Partial<Record<CardType | "back", string>> }) {
+  const Icon = card === "flower" ? Flower : card === "skull" ? Skull : Circle;
+  const src = artwork?.[card ?? "back"];
+  return <span role="img" aria-label={card === "flower" ? "Flor" : card === "skull" ? "Caveira" : "Carta fechada"}
+    className="relative grid size-(--skull-card-size) shrink-0 place-items-center overflow-hidden rounded-full border-2 border-white/35 shadow-md"
+    style={{ backgroundColor: colors[seat % colors.length] }}>
+    {src ? <Image src={src} alt="" fill sizes="104px" draggable={false} className="object-cover" /> : <Icon aria-hidden="true" className="size-3/5 text-white" />}
+  </span>;
+}
+
+type Props = { state: SocialView; participants: readonly {seat:number; username?:string; avatarUrl:string|null}[]; ownSeat?: number; playing: boolean; busy: boolean; play?: GameTableProps["play"]; header?: ReactNode; aside?: ReactNode; history: GameHistoryEntry[]; replayControls?: ReactNode; resultControl?: ReactNode };
+export function SkullTable({ state, participants, ownSeat, playing, busy, play, header, aside, history, replayControls, resultControl }: Props) {
+  const table = state.skull!;
+  const available = playing && ownSeat !== undefined && play ? state.choices : [];
+  const send = (key: string) => { if (!busy && ownSeat !== undefined && available.some(c => c.key === key)) void play?.({type:"social-choice", game:"skull", seat:ownSeat, key}); };
+  const actionFor = (prefix: string) => available.find(c => c.key.split("@")[0] === prefix);
+  const revealed = table.seats.flatMap((pile, seat) => pile.revealed.map((card, index) => ({card, seat, index}))).sort((a, b) => Number(a.card === "skull") - Number(b.card === "skull"));
+  const center = <div className="relative grid justify-items-center gap-2 text-center text-sm">
+    {table.bid === 0 && <strong className="max-w-36 text-xl leading-tight sm:text-3xl">{table.total} cartas na mesa</strong>}
+    {revealed.length > 0 && <>
+      <ol aria-label="Cartas reveladas" className="flex flex-wrap justify-center gap-y-2 [--skull-card-size:clamp(3.5rem,min(12dvh,16cqi),6.5rem)]"
+        style={{width:`min(56cqi, calc(var(--skull-card-size) * ${1 + (revealed.length - 1) * 0.8}))`, paddingRight:"calc(var(--skull-card-size) * 0.2)"}}>
+        {revealed.map(({card,seat,index})=><li key={`${seat}:${index}`} className="w-[calc(var(--skull-card-size)*0.8)] shrink-0" aria-label={`${card === "flower" ? "Flor" : "Caveira"} de ${state.players[seat].name}`} title={state.players[seat].name}>
+          <SkullCard card={card} seat={seat}/>
+        </li>)}
+      </ol>
+      <span className="text-xs text-muted">{table.progress} flores reveladas</span>
+    </>}
+  </div>;
+  const seat = (id: number, local = false) => {
+    const player = state.players[id], pile = table.seats[id], reveal = actionFor(`reveal:${id}`);
+    const leading = table.challenger === id && table.bid > 0 && !pile.passed;
+    const stack = <div className="grid justify-items-center gap-2">
+      <Button variant="flat" aria-label={`Revelar pilha de ${player.name}`} disabled={busy || !reveal}
+        onClick={() => reveal && send(reveal.key)} className="relative grid h-auto min-h-0 min-w-0 rounded-full p-0 disabled:opacity-100 enabled:ring-2 enabled:ring-brand">
+        {pile.count > 0 ? <span className="relative block" style={{paddingBottom:(pile.count-1)*4}}>
+          {Array.from({length:pile.count},(_,i)=><span key={i} className={i?"absolute left-0 top-0":"block"} style={{transform:`translateY(${(pile.count-1-i)*4}px)`}}><SkullCard seat={id} card={null}/></span>)}
+          <span className="absolute -bottom-1 -right-1 z-10 rounded-full bg-background px-2 text-sm font-bold">{pile.count}</span>
+        </span> : <span className="grid size-(--skull-card-size) place-items-center rounded-full border-2 border-dashed border-contrast/30 text-xs text-muted">{local?"Sua pilha":"Sem cartas"}</span>}
+      </Button>
+
+    </div>;
+    const handGroup = (kind: CardType) => <div className="grid justify-items-center gap-2">
+      <span className="text-xs text-muted">{kind === "flower" ? "Flores" : "Caveira"}</span>
+      <div className="flex -space-x-[calc(var(--skull-card-size)*0.8)]">
+        {table.ownHand.filter(card=>card===kind).map((card,i)=>{
+          const choice=actionFor(`place:${card}`);
+          return <Button variant="flat" key={i} aria-label={`Jogar ${card==="flower"?"flor":"caveira"}`} disabled={busy||!choice}
+            onClick={()=>choice&&send(choice.key)} className="relative h-auto rounded-full p-0 disabled:opacity-100 enabled:hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-brand transition-transform"><SkullCard card={card} seat={id}/></Button>;
+        })}
+      </div>
+    </div>;
+    return <PlayerSeat seat={id} profile={playerProfile(participants,id,player.name)} current={playing&&state.turn===id}
+      turnHighlight="seat" inactive={!player.active} className={local?"w-fit max-w-full":"w-full max-w-52"} avatarClassName="size-6!" summary={<LoveTokenCount tokens={player.score} goal={2}/> }>
+      {local ? <div aria-label="Sua mão" className="grid grid-cols-[1fr_auto_1fr] items-end gap-4 sm:gap-8 [--skull-card-size:clamp(3.75rem,min(12dvh,18vw),7rem)]">
+        {handGroup("flower")}{stack}{handGroup("skull")}
+      </div> : stack}
+      <span data-skull-bid={leading ? "leading" : pile.passed ? "passed" : pile.bid ? "previous" : undefined}
+        className={cn("inline-flex items-baseline gap-1 rounded-full px-2 text-xs leading-4",leading ? "bg-brand font-bold text-white" : "text-muted")}>
+        {!player.active ? "Eliminado" : pile.passed ? <>Passou{pile.bid > 0 && <> · {pile.bid}</>}</> : pile.bid > 0 ? <>Lance <strong className="text-base leading-4">{pile.bid}</strong></> : `${pile.remaining} cartas`}
+      </span>
+    </PlayerSeat>;
+  };
+  return <GameTableLayout history={history} aside={aside} fillViewport mobileAsideHeight="5rem" topContent={<>{header}{replayControls && <GameActionBar contained>{replayControls}</GameActionBar>}</>}>
+    <GameTable aria-label="Mesa de Skull" data-testid="skull-table" className="@container/table-oval flex min-h-0 flex-1 flex-col [--skull-card-size:clamp(3rem,min(11dvh,19vw),6.5rem)] max-sm:[--skull-card-size:clamp(3rem,min(10dvh,18vw),6.5rem)]">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <TableCenter data-skull-surface className="pointer-events-none inset-x-[15%] top-[8%] bottom-3">{center}</TableCenter>
+        <div className="relative min-h-0 flex-1"><OvalTable count={state.players.length} localSeat={ownSeat} live={playing} fitHeight surfaceClassName="bg-transparent! [box-shadow:none]!" center={null} centerSpace={<span className="block size-16" />} seat={id => seat(id)} /></div>
+      {ownSeat !== undefined && <div className="relative z-10 flex shrink-0 justify-center">{seat(ownSeat, true)}</div>}
+      </div>
+      <GameActionBar contained inlineStatus status={state.heading}>
+        <div role="group" aria-label="Ações do Skull" className="flex max-w-full items-center gap-1 overflow-x-auto" data-lenis-prevent>
+          {available.filter(c => !c.key.startsWith("reveal:")).map(choice => {
+            const number = choice.key.startsWith("bid:") ? choice.key.split("@")[0].split(":")[1] : null;
+            return <Button key={choice.key} variant="secondary" aria-label={choice.label} disabled={busy}
+              className={number ? "min-w-11 tabular-nums" : "shrink-0"} onClick={() => send(choice.key)}>
+              {number ?? choice.label}
+            </Button>;
+          })}
+        </div>
+        {resultControl}
+      </GameActionBar>
+    </GameTable>
+  </GameTableLayout>;
+}

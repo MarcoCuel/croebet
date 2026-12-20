@@ -1,10 +1,11 @@
 # Jogos sociais
 
-Coup, Dixit, Secret Hitler e [Spyfall](spyfall.md) usam a [base compartilhada de partidas](backend-architecture.md#base-compartilhada-dos-jogos). O modo Desenvolvimento permite salas com convites ou bots, com histórico e replay administrativo. As mesas usam o layout do Flip 7, com jogadores acima do histórico na lateral em telas largas e abaixo do jogo em telas estreitas.
+Coup, Skull, Dixit, Secret Hitler e [Spyfall](spyfall.md) usam a [base compartilhada de partidas](backend-architecture.md#base-compartilhada-dos-jogos). O modo Desenvolvimento permite salas com convites ou bots, com histórico e replay administrativo. As mesas usam o layout do Flip 7, com jogadores acima do histórico na lateral em telas largas e abaixo do jogo em telas estreitas.
 
 | Jogo | Jogadores | Condição de vitória |
 | --- | --- | --- |
 | Coup | 2–10 | Conservar a última influência |
+| [Skull](#skull) | 3–6 | Completar dois desafios ou ser o último sobrevivente |
 | Dixit | 3–6 | Ter o maior placar ao atingir 30 pontos ou esgotar o monte |
 | Secret Hitler | 5–10 | Cumprir a condição da facção |
 | Spyfall | 3–8 ou 3–12 | Descobrir todos os espiões ou adivinhar o local como espião |
@@ -54,3 +55,23 @@ O presidente indica um chanceler elegível. Os vivos votam e a eleição exige m
 Liberais vencem com cinco políticas ou com a eliminação de Hitler. Fascistas vencem com seis políticas ou com a eleição de Hitler para chanceler a partir da terceira política fascista. A investigação e as políticas ainda nas mãos dos governantes são privadas. Os votos à eleição aparecem juntos depois do último voto.
 
 Jogo original de Goat, Wolf & Cabbage. A adaptação da Croebet segue a licença CC BY-NC-SA 4.0. [Créditos do original](https://www.secrethitler.com/) · [Licença](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+## Skull
+
+### Regras
+
+A adaptação segue as [regras originais de Skull & Roses](https://www.skull-and-roses.com/pdf/Skull_rules_Us.pdf), sem variantes. A primeira pessoa é sorteada pela API. De três a seis pessoas começam com três flores e uma caveira; a partida continua com duas pessoas após eliminações. Vence quem completar dois desafios ou conservar as últimas cartas da mesa.
+
+No início da rodada, cada pessoa ativa coloca uma carta fechada. A interface coleta essas escolhas em ordem circular, sem revelar faces aos adversários. Após todas as colocações, a pessoa inicial pode adicionar outra carta ou desafiar. A vez passa em ordem circular. Sem carta na mão, desafiar é obrigatório.
+
+O lance vai de uma carta ao total jogado. Durante o leilão, cada pessoa aumenta ou passa; passar impede voltar naquela rodada. Um lance no total encerra o leilão imediatamente. O maior lance torna seu autor o desafiante. Ele revela toda a própria pilha, sempre pelo topo, antes de escolher livremente os topos adversários. Uma caveira interrompe a revelação; flores suficientes completam o desafio e rendem um ponto.
+
+Na falha, o desafiante perde permanentemente uma carta de seu conjunto completo, incluindo as já jogadas. Se a caveira era sua, escolhe a perda; caso contrário, a API sorteia uniformemente a carta. Somente o dono conhece sua identidade. Sem cartas, é eliminado. O desafiante sobrevivente inicia a próxima rodada; quando eliminado por outro, começa o dono da caveira revelada. Na autoeliminação, o eliminado escolhe a próxima pessoa inicial, salvo quando já há um único sobrevivente. Ao continuar, as cartas restantes voltam às mãos e os passes são limpos.
+
+### Integração e apresentação
+
+O módulo fica inicialmente em Desenvolvimento. Lobby, bots, espectadores autenticados autorizados, cancelamento, resultado, jogar novamente, arquivos e replay usam a infraestrutura compartilhada. As decisões humanas são manuais e sem limite de tempo, inclusive continuar após um desafio. Não há configuração de duração ou ação por expiração. Os bots mantêm suas decisões automáticas.
+
+Cartas jogadas e perdas não aparecem em comandos arquivados; o histórico público registra apenas colocações sem face, lances, passes, revelações e perdas sem identidade. Replays preservam essa visão pública mesmo após o fim. As projeções privadas nunca incluem cartas adversárias fechadas. A mesa oval, os assentos, a barra de ações e as duas fichas roxas do placar reutilizam os componentes existentes. Não há tabuleiros quadrados. O componente circular aceita artes opcionais sem mudar os contratos ou o motor.
+
+A capacidade de apostas em Croins e ranking está registrada para a liberação futura. Enquanto Desenvolvimento estiver obrigatório, as proteções da plataforma recusam entradas pagas e excluem essas partidas das estatísticas oficiais. Implantação e recuperação estão em [Skull em desenvolvimento](backend-architecture.md#skull-em-desenvolvimento).

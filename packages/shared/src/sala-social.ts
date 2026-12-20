@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { skullTableSchema } from "./skull.js";
 import { dixitTableSchema } from "./dixit.js";
-export const socialIds = ["coup", "dixit", "secret-hitler"] as const;
+export const socialIds = ["coup", "dixit", "secret-hitler", "skull"] as const;
 export const socialIdSchema = z.enum(socialIds);
 export type SocialId = z.infer<typeof socialIdSchema>;
 export const coupActionLabels = {
@@ -14,6 +15,7 @@ export const coupActionLabels = {
 } as const;
 
 export const socialSettings = {
+  skull: { min: 3, max: 6, title: "Skull", purpose: "Blefe com flores e caveiras. Complete dois desafios ou seja o último sobrevivente." },
   coup: {
     min: 2,
     max: 10,
@@ -109,6 +111,7 @@ export const socialViewSchema = z
     locations: z.array(z.string()),
     notes: z.array(z.string()),
     hand: z.array(z.number().int()),
+    skull: skullTableSchema.optional(),
     dixit: dixitTableSchema.optional(),
     coup: z.object({
       deckCount: z.number().int().nonnegative(),

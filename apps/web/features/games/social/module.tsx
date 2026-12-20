@@ -19,11 +19,20 @@ import { playerProfile } from "../player-name";
 import type { PlayerTargetSelection } from "../player-target-picker";
 import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { CoupCoinCount, CoupTable, formatCoupHistory } from "./coup-table";
+import { SkullTable } from "./skull-table";
 import { DixitCard } from "./face";
 import { DixitScoreboard, DixitTable } from "./dixit-table";
 import { useDixitReveal } from "./dixit-reveal";
 
 const rules = {
+  skull: [
+    "De 3 a 6 jogadores, com 3 flores e 1 caveira cada. Todos colocam uma carta fechada antes de começar os turnos.",
+    "Na sua vez, adicione uma carta ou inicie um desafio. Sem cartas na mão, desafiar é obrigatório. No leilão, aumente o lance ou passe sem poder voltar.",
+    "O maior lance revela primeiro toda a própria pilha, do topo para baixo. Depois escolhe livremente os topos das pilhas adversárias.",
+    "Complete o desafio sem caveiras para ganhar um ponto. Uma caveira faz você perder uma carta secreta: escolha se a caveira era sua; caso contrário a perda é aleatória.",
+    "O desafiante inicia a próxima rodada se sobreviver. Se eliminado, começa o dono da caveira; numa autoeliminação, o desafiante escolhe quem começa.",
+    "Vence quem completar dois desafios ou for o último jogador com cartas.",
+  ],
   coup: [
     `Jogue com ${socialSettings.coup.min} a ${socialSettings.coup.max} pessoas. Cada pessoa recebe duas influências dos mesmos cinco personagens.`,
     "O baralho tem 15 cartas para 2 a 6 pessoas, 20 para 7 a 8 e 25 para 9 a 10.",
@@ -168,6 +177,8 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
   const renderPlayers = (currentSeat: number | undefined, targeting?: PlayerTargetSelection) => (
     <Players state={state} participants={participants} ownSeat={ownSeat} currentSeat={currentSeat} targeting={targeting} />
   );
+  if (state.skull) return <SkullTable state={state} participants={participants} ownSeat={ownSeat}
+    playing={playing} busy={busy} play={play} header={header} history={history} aside={renderPlayers(playing ? state.turn : undefined)} replayControls={replayControls} resultControl={resultControl} />;
   if (court) {
     return <CoupTable state={state} court={court} name={name} participants={participants} ownSeat={ownSeat} playing={playing}
       replaying={replaying} busy={busy} play={play} replayControls={replayControls} resultControl={resultControl}

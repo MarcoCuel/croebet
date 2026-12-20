@@ -2771,7 +2771,7 @@ for (const moduleId of ["dixit", "secret-hitler"] as const) {
   });
 }
 
-for (const moduleId of socialIds) {
+for (const moduleId of socialIds.filter(id => id !== "skull")) {
   test(`${socialSettings[moduleId].title}: mesa social usa a lateral do Flip 7 e confirma ações`, async ({ page, isMobile }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const name = socialSettings[moduleId].title;
@@ -5795,4 +5795,109 @@ for (const withFrames of [false, true]) test(`Love Letter aguarda a animação f
  await expect(reopen).toBeVisible();
  await reopen.click();
  await expect(result).toBeVisible();
+});
+
+for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa mão e pilhas e envia escolhas autorizadas`, async ({page,isMobile},testInfo) => {
+ if(!isMobile)await page.setViewportSize({width:1366,height:768});
+ const driver = gameDriver("skull"), options = gameDefinitions.skull.defaults;
+ const setup = Array.from({length:count},(_,i)=>({name:i ? `Bot ${i}` : "Ana",kind:"human" as const}));
+ let state = driver.parse({...driver.create({setup,options},"Ana") as object, starter:0,turn:0});
+ upcoming = {...game,moduleId:"skull",slug:"skull",name:"Skull"};
+ const code="ABCDEF654321";
+ const room = () => gameRoomSchema.parse({id:matchId,code,game:"skull",rulesVersion:1,version:2,capacity:count,options,hostId:id,development:true,status:"playing",bots:0,
+  participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0}],state:driver.projectFor(state,0)});
+ loveRoom=room();
+ await page.goto(`/jogos/skull?partida=${code}`);
+ const table=page.getByTestId("skull-table");
+ await expect(table.getByRole("timer")).toHaveCount(0);
+ await expect(page.getByText("30 s",{exact:true})).toHaveCount(0);
+ await expect(table.getByRole("group",{name:/Jogador /})).toHaveCount(count);
+ const hand=table.getByLabel("Sua mão",{exact:true});
+ await expect(hand).toBeInViewport({ratio:1});
+ for(const card of await hand.getByRole("button").all())await expect(card).toBeInViewport({ratio:1});
+ const size=await hand.getByRole("img",{name:"Caveira",exact:true}).boundingBox();
+ expect(size!.width).toBeGreaterThanOrEqual(isMobile?60:80);
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollHeight-window.innerHeight)).toBeLessThanOrEqual(2);
+ const flowerBox=(await hand.getByRole("img",{name:"Flor",exact:true}).first().boundingBox())!;
+ const skullBox=(await hand.getByRole("img",{name:"Caveira",exact:true}).boundingBox())!;
+ const pileBox=(await table.getByRole("button",{name:"Revelar pilha de Ana",exact:true}).boundingBox())!;
+ expect(flowerBox.x).toBeLessThan(pileBox.x);expect(skullBox.x).toBeGreaterThan(pileBox.x);
+ const surface=(await table.locator("[data-skull-surface]").boundingBox())!;
+ expect(surface.y+surface.height).toBeGreaterThan(skullBox.y+skullBox.height);
+ await page.screenshot({path:testInfo.outputPath("skull.png")});
+
+ await expect(table.getByLabel("Sua mão",{exact:true}).getByRole("img",{name:"Caveira",exact:true})).toHaveCount(1);
+ await expect(table.getByLabel("Sua mão",{exact:true}).getByRole("img",{name:"Flor",exact:true})).toHaveCount(3);
+ await table.getByRole("group",{name:"Ações do Skull",exact:true}).getByRole("button",{name:"Jogar caveira",exact:true}).click();
+ await expect.poll(()=>gameCommands.length).toBe(1);
+ expect(gameCommands[0]).toMatchObject({game:"skull",seat:0,key:expect.stringMatching(/^place:skull@/)});
+ const move=(prefix:string)=>{const view=socialViewSchema.parse(driver.projectFor(state,socialViewSchema.parse(driver.project(state)).turn));const choice=view.choices.find(c=>c.key.startsWith(prefix))!;state=driver.apply(state,{type:"social-choice",game:"skull",seat:view.turn,key:choice.key});};
+ for(let i=0;i<count;i++)move("place:flower@");
+ loveRoom=room();gameCommands=[];
+ await page.reload();
+ await expect(hand).toBeInViewport({ratio:1});
+ const actions=table.getByRole("group",{name:"Ações do Skull",exact:true});
+ for(const button of await actions.getByRole("button").all())expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+ await expect(table.getByRole("combobox")).toHaveCount(0);
+ await expect(actions.getByRole("button",{name:"Desafiar 1",exact:true})).toHaveText("1");
+ await expect(actions.getByRole("button",{name:`Desafiar ${count}`,exact:true})).toHaveText(String(count));
+ await actions.getByRole("button",{name:`Desafiar ${count}`,exact:true}).click();
+ await expect.poll(()=>gameCommands.length).toBe(1);
+ expect(gameCommands[0]).toMatchObject({game:"skull",seat:0,key:expect.stringMatching(new RegExp(`^bid:${count}@`))});
+ const localBox=(await table.getByRole("group",{name:"Jogador Ana",exact:true}).boundingBox())!;
+ for(const player of await table.getByRole("group",{name:/Jogador Bot/}).all()){
+  const box=(await player.boundingBox())!;
+  expect(box.y+box.height).toBeLessThanOrEqual(localBox.y+2);
+ }
+ await page.screenshot({path:testInfo.outputPath("skull-placing.png")});
+ move("bid:1@");move("bid:2@");
+ for(let i=2;i<count;i++)move("pass@");
+ move(`bid:${count}@`);
+ loveRoom=room();gameCommands=[];
+ await page.reload();
+ await expect(table.getByRole("group",{name:"Jogador Ana",exact:true})).toContainText(`Lance ${count}`);
+ await expect(table.locator('[data-skull-bid="leading"]')).toHaveCount(1);
+ await expect(table.locator('[data-skull-bid="leading"]')).toHaveClass(/bg-brand/);
+ await expect(table.locator('[data-skull-bid="previous"]').first()).not.toHaveClass(/bg-brand/);
+ await expect(table.locator('[data-skull-bid="passed"]').first()).not.toHaveClass(/bg-brand/);
+ await expect(table.getByText(/^Rodada /)).toHaveCount(0);
+ await expect(table.getByText(/^Lance:/)).toHaveCount(0);
+ await expect(table.getByRole("button",{name:"Revelar pilha de Bot 1",exact:true})).toHaveCSS("opacity","1");
+ await expect(table.getByRole("button",{name:"Revelar pilha de Ana",exact:true})).toBeEnabled();
+ await expect(table.getByRole("button",{name:"Revelar pilha de Bot 1",exact:true})).toBeDisabled();
+ await table.getByRole("button",{name:"Revelar pilha de Ana",exact:true}).click();
+ await expect.poll(()=>gameCommands.length).toBe(1);
+ expect(gameCommands[0]).toMatchObject({game:"skull",seat:0,key:expect.stringMatching(/^reveal:0@/)});
+ move("reveal:0@");loveRoom=room();gameCommands=[];
+ await page.reload();
+ await expect(table.getByRole("button",{name:"Revelar pilha de Bot 1",exact:true})).toBeEnabled();
+ await table.getByRole("button",{name:"Revelar pilha de Bot 1",exact:true}).click();
+ await expect.poll(()=>gameCommands.length).toBe(1);
+ expect(gameCommands[0]).toMatchObject({key:expect.stringMatching(/^reveal:1@/)});
+ move("reveal:1@");loveRoom=room();gameCommands=[];
+ await page.reload();
+ const revealed=table.getByRole("list",{name:"Cartas reveladas",exact:true});
+ await expect(revealed.getByRole("listitem")).toHaveCount(2);
+ await expect(revealed.getByRole("listitem",{name:"Flor de Ana",exact:true})).toBeVisible();
+ await expect(revealed.getByRole("listitem",{name:"Flor de Bot 1",exact:true})).toBeVisible();
+ for(const player of await table.getByRole("group",{name:/Jogador /}).all()){
+  await expect(player.getByLabel(/Cartas reveladas/)).toHaveCount(0);
+ }
+ for(let target=2;target<count;target++)move(`reveal:${target}@`);
+ loveRoom=room();await page.reload();
+ await expect(revealed.getByRole("listitem")).toHaveCount(count);
+ await expect(revealed).toBeInViewport({ratio:1});
+ const centerSurface=(await table.locator("[data-skull-surface]").boundingBox())!;
+ const revealedBox=(await revealed.boundingBox())!;
+ expect(Math.abs(revealedBox.x+revealedBox.width/2-centerSurface.x-centerSurface.width/2)).toBeLessThanOrEqual(2);
+ expect(Math.abs(revealedBox.y+revealedBox.height/2-centerSurface.y-centerSurface.height/2)).toBeLessThanOrEqual(20);
+ const cards=await revealed.getByRole("listitem").all();
+ const cardBox=(await cards[0].getByRole("img").boundingBox())!;
+ expect(cardBox.width).toBeGreaterThanOrEqual(isMobile?56:90);
+ const nextBox=(await cards[1].getByRole("img").boundingBox())!;
+ if(Math.abs(cardBox.y-nextBox.y)<2)expect(nextBox.x-cardBox.x).toBeGreaterThanOrEqual(cardBox.width*0.75);
+ await expect(table.getByRole("button",{name:"Próxima rodada",exact:true})).toBeInViewport({ratio:1});
+ await page.screenshot({path:testInfo.outputPath("skull-revealed.png")});
+ move("next@");loveRoom=room();await page.reload();
+ await expect(revealed).toHaveCount(0);
 });

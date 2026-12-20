@@ -74,6 +74,7 @@ export function GameTableLayout({
   topContent,
   centerWidth,
   fillViewport = false,
+  mobileAsideHeight = "clamp(5rem,25dvh,16rem)",
 }: {
   children: ReactNode;
   history?: GameHistoryEntry[];
@@ -84,6 +85,7 @@ export function GameTableLayout({
   topContent?: ReactNode;
   centerWidth?: string;
   fillViewport?: boolean;
+  mobileAsideHeight?: string;
 }) {
   const id = useId();
   // A visibilidade escolhida continua valendo entre partidas e recarregamentos.
@@ -102,7 +104,7 @@ export function GameTableLayout({
         toggle: () => setPinned(!pinned),
       }}
     >
-      <div className="@container min-w-0" style={{ "--game-table-center-width": centerWidth } as CSSProperties} data-game-table-layout>
+      <div className="@container min-w-0" style={{ "--game-table-center-width": centerWidth, "--game-mobile-aside-height": mobileAsideHeight } as CSSProperties} data-game-table-layout>
         <div
           className={cn(
             // Estende o recorte até a borda da tela, preservando a largura da mesa.
@@ -111,7 +113,7 @@ export function GameTableLayout({
             "@3xl:transition-[grid-template-columns,gap] duration-300 ease-in-out motion-reduce:transition-none",
             fillViewport && "h-[calc(100dvh-var(--header-height)-1rem)] grid-rows-[auto_minmax(0,1fr)] overflow-clip",
             pinned ? cn("gap-4", columns) : "gap-0 @3xl:grid-cols-[minmax(0,1fr)_0px]",
-            fillViewport && pinned && "@max-3xl:grid-cols-2 @max-3xl:grid-rows-[auto_minmax(0,1fr)_clamp(5rem,25dvh,16rem)] @max-3xl:gap-2",
+            fillViewport && pinned && "@max-3xl:grid-cols-2 @max-3xl:grid-rows-[auto_minmax(0,1fr)_var(--game-mobile-aside-height)] @max-3xl:gap-2",
           )}
         >
           {topContent && <div className={cn("min-w-0 px-0.5", pinned && (leftAside ? "@3xl:col-start-2" : "@3xl:col-start-1"),

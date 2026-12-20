@@ -7,6 +7,7 @@ import { hexislandDriver } from "./hexisland/driver.ts";
 import { spyfallTableDriver } from "./spyfall/table.ts";
 import { prepareSpyfallSetup } from "./spyfall/catalog.ts";
 import { socialDriver } from "./social/driver.ts";
+import { skull } from "./social/skull.ts";
 import { coup } from "./social/coup.ts";
 import { dixit } from "./social/dixit.ts";
 import { prepareDixitSetup } from "./dixit-deck.ts";
@@ -16,6 +17,7 @@ import { codenamesDriver } from "./codenames/driver.ts";
 
 const drivers: Record<GameId,MatchDriver<GameView,GameEngineAction>> = {
   flip7,
+  skull:socialDriver(skull),
   codenames: codenamesDriver,
   solo:soloDriver,
   "love-letter":loveDriver,

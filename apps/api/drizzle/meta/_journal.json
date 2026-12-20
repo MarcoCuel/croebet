@@ -512,6 +512,13 @@
       "when": 1797576862584,
       "tag": "0072_shop_item_archive",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1797700000000,
+      "tag": "0073_skull_catalog",
+      "breakpoints": true
     }
   ]
 }

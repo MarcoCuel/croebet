@@ -72,6 +72,7 @@ export type Screen = {
   locations?: string[];
   privateInfo?: string[];
   hand?: number[];
+  skull?: SocialView["skull"];
   coup?: SocialView["coup"];
   dixit?: SocialView["dixit"];
   deadline?: number | null;
@@ -89,6 +90,8 @@ export interface Rules<S extends Base> {
     s: S,
     seat: number,
   ) => { key: string; text?: string };
+  /** Skull lets an eliminated challenger choose the next starter. Choices still authorize each action. */
+  canActInactive?: boolean;
   botSeat?: (s: S) => number;
   systemAction?: (s: S) => string | undefined;
   concurrentAction?: (action: SocialAction) => boolean;

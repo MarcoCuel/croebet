@@ -9,6 +9,7 @@ export const gameServerLoaders:Record<GameId,(code:string|undefined)=>Promise<In
  flip7:code=>getInitialMatches(code,"flip7"),
  "love-letter":code=>getInitialMatches(code,"love-letter"),
  spyfall:code=>getInitialMatches(code,"spyfall"),
+ skull:code=>getInitialMatches(code,"skull"),
  coup:code=>getInitialMatches(code,"coup"),
  dixit:code=>getInitialMatches(code,"dixit"),
  "secret-hitler":code=>getInitialMatches(code,"secret-hitler"),

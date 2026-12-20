@@ -8,7 +8,7 @@ import type {useGameAudio} from "./use-game-audio";
 import type {TableMotionOptions} from "./table-2d/motion";
 
 export function usesTable2D(game: GameRoom["game"] | undefined) {
-  return game === "coup" || game === "solo" || game === "love-letter";
+  return game === "skull" || game === "coup" || game === "solo" || game === "love-letter";
 }
 
 export type GameTableProps = {

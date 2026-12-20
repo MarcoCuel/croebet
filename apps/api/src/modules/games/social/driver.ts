@@ -18,7 +18,7 @@ export function socialDriver<S extends Base>(
   const systemAction = (s: S) => rules.systemAction?.(s);
   const valid = (s: S, a: SocialAction) =>
     a.game === rules.id &&
-    !!s.players[a.seat]?.active &&
+    (!!s.players[a.seat]?.active || !!rules.canActInactive) &&
     rules
       .choices(s, a.seat)
       .some((o) => o.key === a.key && Boolean(o.input) === Boolean(a.text));
@@ -38,10 +38,11 @@ export function socialDriver<S extends Base>(
       locations: v.locations ?? [],
       notes: v.privateInfo ?? [],
       hand: v.hand ?? [],
+      ...(v.skull && { skull: v.skull }),
       ...(v.dixit && { dixit: v.dixit }),
       ...(v.coup && { coup: v.coup }),
       choices:
-        seat !== null && s.players[seat]?.active ? rules.choices(s, seat) : [],
+        seat !== null && (s.players[seat]?.active || rules.canActInactive) ? rules.choices(s, seat) : [],
       deadline: v.deadline ?? null,
       players: s.players.map((p, i) => ({
         ...p,
