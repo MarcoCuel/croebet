@@ -11,10 +11,12 @@ import type { GameTableProps } from "../game-module";
 import { GameTableLayout } from "../game-table-layout";
 import type { GameHistoryEntry } from "../game-history";
 import { playerProfile } from "../player-name";
-import { PlayerSeat } from "../table-2d/components";
+import { PlayerSeat, SeatSpeech } from "../table-2d/components";
 import { GameTable, TableCenter } from "../table-2d/layout";
+import { tableSeats } from "../table-2d/seat-layout";
 import { OvalTable } from "../table-2d/oval-table";
 
+const stackStep = 8;
 const colors = ["#c35e84", "#4987c7", "#a481d3", "#d59c41", "#4caa8a", "#d57450"];
 /** Artwork is presentation data; hidden faces always use only the common back. */
 export function SkullCard({ card, seat, artwork }: { card: CardType | null; seat: number; artwork?: Partial<Record<CardType | "back", string>> }) {
@@ -34,7 +36,7 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
   const send = (key: string) => { if (!busy && ownSeat !== undefined && available.some(c => c.key === key)) void play?.({type:"social-choice", game:"skull", seat:ownSeat, key}); };
   const actionFor = (prefix: string) => available.find(c => c.key.split("@")[0] === prefix);
   const revealed = table.seats.flatMap((pile, seat) => pile.revealed.map((card, index) => ({card, seat, index}))).sort((a, b) => Number(a.card === "skull") - Number(b.card === "skull"));
-  const center = <div className="relative grid justify-items-center gap-2 text-center text-sm">
+  const center = <div className={cn("relative grid justify-items-center gap-2 text-center text-sm",revealed.length > 0 && "pb-6")}>
     {table.bid === 0 && <strong className="max-w-36 text-xl leading-tight sm:text-3xl">{table.total} cartas na mesa</strong>}
     {revealed.length > 0 && <>
       <ol aria-label="Cartas reveladas" className="flex flex-wrap justify-center gap-y-2 [--skull-card-size:clamp(3.5rem,min(12dvh,16cqi),6.5rem)]"
@@ -43,24 +45,35 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
           <SkullCard card={card} seat={seat}/>
         </li>)}
       </ol>
-      <span className="text-xs text-muted">{table.progress} flores reveladas</span>
+      <span className="absolute bottom-full mb-2 whitespace-nowrap text-xs text-muted">{table.progress} flores reveladas</span>
     </>}
   </div>;
+  const positions = tableSeats(state.players.length, ownSeat).seats;
   const seat = (id: number, local = false) => {
     const player = state.players[id], pile = table.seats[id], reveal = actionFor(`reveal:${id}`);
     const leading = table.challenger === id && table.bid > 0 && !pile.passed;
     const current = playing && state.turn === id;
-    const MatIcon = player.score > 0 ? Flower : Diamond;
+    const position = positions.find(p => p.seat === id);
+    const insetTop = state.players.length === 6 && position?.row === 1;
+    const side = local || position?.row === 3 ? "top" : position?.row === 1 ? "bottom" : (position?.column ?? 5) < 5 ? "right" : "left";
+    const speech = (!player.active || pile.passed || pile.bid > 0) && <SeatSpeech side={side}>
+      <span data-skull-bid={leading ? "leading" : pile.passed ? "passed" : pile.bid ? "previous" : undefined}
+        aria-label={!player.active ? "Eliminado" : pile.passed ? pile.bid ? `Passou após lance de ${pile.bid}` : "Passou" : `Lance ${pile.bid}`}
+        className={cn("min-w-5 text-center text-lg leading-6 tabular-nums",leading ? "font-bold text-brand" : "text-muted",pile.passed && pile.bid > 0 && "line-through")}>
+        {!player.active || (pile.passed && !pile.bid) ? "X" : pile.bid}
+      </span>
+    </SeatSpeech>;
     const stack = <div role="group" aria-label={`Tabuleiro de ${player.name}: ${player.score} de 2 desafios`}
       aria-current={current || undefined} data-skull-mat={player.score > 0 ? "dark" : "light"}
       className={cn("relative grid size-[calc(var(--skull-card-size)+2.25rem)] place-items-center rounded-lg border-2 p-4 transition-[background-color,box-shadow] motion-reduce:transition-none backdrop-blur-lg", current && "ring-2 ring-brand ring-offset-2 ring-offset-background")}
       style={{backgroundColor:player.score > 0 ? "#201a25" : `${colors[id % colors.length]}40`,borderColor:colors[id % colors.length]} as CSSProperties}>
+      {side !== "top" && speech}
       <Button variant="flat" aria-label={`Revelar pilha de ${player.name}`} disabled={busy || !reveal}
         onClick={() => reveal && send(reveal.key)} className="relative grid h-auto min-h-0 min-w-0 rounded-full p-0 disabled:opacity-100 enabled:ring-2 enabled:ring-secondary">
-        {pile.count > 0 ? <span className="relative block" style={{paddingBottom:(pile.count-1)*4}}>
-          {Array.from({length:pile.count},(_,i)=><span key={i} className={i?"absolute left-0 top-0":"block"} style={{transform:`translateY(${(pile.count-1-i)*4}px)`}}><SkullCard seat={id} card={null}/></span>)}
-          <span className="absolute -bottom-1 -right-1 z-10 rounded-full bg-background px-2 text-sm font-bold">{pile.count}</span>
-        </span> : <span className="grid size-(--skull-card-size) place-items-center"><MatIcon aria-hidden="true" className="size-3/5" style={{color:colors[id % colors.length],opacity:0.5}} /></span>}
+        {pile.count > 0 ? <span className="relative block" style={{paddingBottom:(pile.count-1)*stackStep}}>
+          {Array.from({length:pile.count},(_,i)=><span key={i} className={i?"absolute left-0 top-0":"block"} style={{transform:`translateY(${(pile.count-1-i)*stackStep}px)`}}><SkullCard seat={id} card={null}/></span>)}
+          {!local && <span data-skull-stack-count className="absolute -bottom-1 -right-1 z-10 rounded-full bg-background px-2 text-sm font-bold">{pile.count}</span>}
+        </span> : <span data-skull-empty-pile aria-hidden="true" className="block size-(--skull-card-size) rounded-full border-2 border-dashed opacity-60" style={{borderColor:colors[id % colors.length]}} />}
       </Button>
     </div>;
     const handGroup = (kind: CardType) => <div className="grid justify-items-center gap-2">
@@ -73,14 +86,12 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
       </div>
     </div>;
     return <PlayerSeat seat={id} profile={playerProfile(participants,id,player.name)}
-      identityClassName="justify-center" inactive={!player.active} className={cn("max-sm:gap-0.5",local?"w-fit max-w-full":"w-full max-w-52")} avatarClassName="size-6!">
+      identityClassName="justify-center" inactive={!player.active} className={cn("max-sm:gap-0.5",local?"w-fit max-w-full pt-0":"w-full max-w-52",insetTop && position?.column === 1 && "@[54rem]/table-oval:translate-x-[min(8cqi,6rem)]",insetTop && position?.column === 9 && "@[54rem]/table-oval:-translate-x-[min(8cqi,6rem)]")} avatarClassName="size-6!"
+      speech={side === "top" ? speech : undefined}>
       {local ? <div aria-label="Sua mão" className="grid grid-cols-[1fr_auto_1fr] items-end gap-4 sm:gap-8 [--skull-card-size:clamp(3.75rem,min(12dvh,18vw),7rem)]">
         {handGroup("flower")}{stack}{handGroup("skull")}
       </div> : stack}
-      {(!player.active || pile.passed || pile.bid > 0) && <span data-skull-bid={leading ? "leading" : pile.passed ? "passed" : pile.bid ? "previous" : undefined}
-        className={cn("inline-flex items-baseline gap-1 rounded-full px-2 text-xs leading-4",leading ? "bg-brand font-bold text-white" : "text-muted")}>
-        {!player.active ? "Eliminado" : pile.passed ? <>Passou{pile.bid > 0 && <> · {pile.bid}</>}</> : pile.bid > 0 ? <>Lance <strong className="text-base leading-4">{pile.bid}</strong></> : null}
-      </span>}
+
     </PlayerSeat>;
   };
   return <GameTableLayout history={history} aside={aside} fillViewport mobileAsideHeight="5rem" topContent={<>{header}{replayControls && <GameActionBar contained>{replayControls}</GameActionBar>}</>}>

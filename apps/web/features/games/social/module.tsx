@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { CircleHelp, CircleX, Layers, Trophy } from "lucide-react";
+import { CircleHelp, CircleX, Disc, Trophy } from "lucide-react";
 import { gameSettingLabels, getGameDefinition, socialSettings, socialViewSchema, type Choice, type SocialView } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
 import { CroinIcon } from "@/components/shared/croin-icon";
@@ -95,7 +95,7 @@ function Players({ state, participants, ownSeat, currentSeat, targeting }: {
         detail={<span className="inline-flex items-center gap-1"><LoveTokenCount tokens={player.score} goal={2}/>
           {!player.active ? <span>Eliminado</span> : state.phase === "bidding" && skullSeat.passed && <span>Passou</span>}
         </span>}
-        summary={<PlayerCounter icon={Layers} label="cartas" className="gap-1 text-xs font-normal text-muted">{skullSeat.remaining}</PlayerCounter>} />;
+        summary={<PlayerCounter icon={Disc} label="cartas" className="gap-1 text-xs font-normal text-muted">{skullSeat.remaining}</PlayerCounter>} />;
       const coupSeat = state.coup?.seats[seat];
       return <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
         current={currentSeat === seat} inactive={!player.active}

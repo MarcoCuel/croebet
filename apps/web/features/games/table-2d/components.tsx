@@ -108,11 +108,20 @@ export function TokenPile({ anchor, label, className, ...props }: ComponentProps
   return <span {...props} data-table-anchor={anchor} role={label ? "img" : undefined} aria-label={label} className={cn("relative shrink-0", className)} />;
 }
 
-export function SeatSpeech({ compact, children }: { compact?: boolean; children: ReactNode }) {
-  return <div aria-live="polite" aria-atomic="true" className="pointer-events-none absolute inset-x-0 bottom-full z-10 flex justify-center">
+export function SeatSpeech({ compact, side = "top", children }: { compact?: boolean; side?: "top" | "bottom" | "left" | "right"; children: ReactNode }) {
+  return <div aria-live="polite" aria-atomic="true" data-speech-side={side} className={cn("pointer-events-none absolute z-10 flex",
+    side === "top" && "inset-x-0 bottom-full justify-center",
+    side === "bottom" && "inset-x-0 top-full justify-center",
+    side === "left" && "inset-y-0 right-full w-max max-w-32 items-center",
+    side === "right" && "inset-y-0 left-full w-max max-w-32 items-center",
+  )}>
     {children && <div className={cn(
       "relative grid min-w-0 w-max max-w-full rounded-xl bg-contrast/12 text-foreground backdrop-blur-xl motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:starting:translate-y-1 motion-safe:starting:opacity-0",
-      compact ? "mb-1 gap-0.5 px-2 py-1 text-[0.6875rem] leading-3.5" : "mb-2 gap-2 p-2 pr-3 text-sm",
+      compact ? "gap-0.5 px-2 py-1 text-[0.6875rem] leading-3.5" : "gap-2 p-2 pr-3 text-sm",
+      side === "top" && (compact ? "mb-1" : "mb-2"),
+      side === "bottom" && (compact ? "mt-1" : "mt-2"),
+      side === "left" && (compact ? "mr-1" : "mr-2"),
+      side === "right" && (compact ? "ml-1" : "ml-2"),
     )}>{children}</div>}
   </div>;
 }
