@@ -25,13 +25,20 @@ for(const mode of ['classic','modern'])test(`textos aprovados e ações silencio
  const old=view(mode),king=7,princess=9,countess=8;
  assert.equal(loveSpeech(old,played(old,2,1))[0].text,'Vou olhar sua carta.');
  assert.equal(loveSpeech(old,played(old,4))[0].text,'Estou protegido.');
- assert.equal(loveSpeech(old,played(old,5,1))[0].text,'Troque sua carta.');
+ assert.equal(loveSpeech(old,played(old,5,1))[0].text,'Descarte sua carta e compre outra.');
  assert.deepEqual(loveSpeech(old,played(old,king,1)),[{seat:0,text:'Vamos trocar de cartas.'}]);
  assert.equal(loveSpeech(old,played(old,princess))[0].text,'Estou fora!');
  assert.deepEqual(loveSpeech(old,played(old,countess)),[]);
  if(mode==='modern'){assert.deepEqual(loveSpeech(old,played(old,0)),[]);assert.deepEqual(loveSpeech(old,played(old,6)),[]);}
  const forced=played(old,5,1);forced.players[1].out=true;forced.players[1].discard=[princess];
  assert.deepEqual(loveSpeech(old,forced)[1],{seat:1,text:'Estou fora!'});
+});
+test('Príncipe distingue a própria carta da carta de outro jogador',()=>{
+ const old=view(),self=played(old,5,0);
+ self.log=['Ana jogou 5 em Ana.'];
+ assert.deepEqual(loveSpeech(old,self),[{seat:0,text:'Vou descartar minha carta e comprar outra.'}]);
+ self.players[0].out=true;self.players[0].discard=[5,9];
+ assert.deepEqual(loveSpeech(old,self),[{seat:0,text:'Vou descartar minha carta e comprar outra.'},{seat:0,text:'Estou fora!'}]);
 });
 test('entrada histórica, rodada diferente e palpites sem alvo válido não inventam resposta',()=>{
  const old=view(),next=played(old,1,1,9);

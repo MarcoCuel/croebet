@@ -14,7 +14,7 @@ export function loveHistory(state: LoveView, participants: MatchParticipant[]): 
     const results = {
       pending: "Resolvendo…", miss: "Errou", eliminated: event.card === 1 ? "Acertou" : "",
       protected: "Protegido", inspected: "", compared: "", tied: "Empate",
-      replaced: "", swapped: "Mãos trocadas", returned: "", discarded: "", "no-target": "Sem alvo",
+      replaced: "", swapped: "Mãos trocadas", returned: "", discarded: "", "no-target": "Sem alvo disponível",
     };
     const outcome = (event.card === 1 && event.target !== undefined && event.guess !== undefined && ["miss", "eliminated"].includes(event.result)) || event.discarded !== undefined ? "" : [results[event.result], event.eliminated === undefined ? "" : `${name(event.eliminated)} eliminado`].filter(Boolean).join(" · ");
     return { player: profile(event.actor), card: <LoveCard value={event.card} mode={state.mode} small compact />,

@@ -3,12 +3,11 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { TableHeader } from "../table-2d/components";
 import type { TableMotionOptions } from "../table-2d/motion";
-import { X } from "lucide-react";
 import { loveTokenGoal, type LoveAction, type LoveView, type MatchParticipant } from "@croebet/shared";
 import { GameActionPlayer, GameShortcutButton } from "../game-action-bar";
 import { playerProfile } from "../player-name";
 import { useGameActionBar } from "../use-game-action-bar";
-import { classic, modern, loveRoles } from "./love-card";
+import { classic, modern } from "./love-card";
 import { loveHistory } from "./history";
 import { LoveCardRules } from "./card-rules";
 import { LoveScene, LoveTokenCount } from "./love-scene";
@@ -33,6 +32,13 @@ type Props = {
   onAnimating?: (busy: boolean) => void;
 };
 type Play = Extract<LoveAction, { type: "play" }>;
+const targetPrompts: Record<number, string> = {
+  1: "Escolha um jogador para adivinhar a carta.",
+  2: "Escolha um jogador para ver a carta.",
+  3: "Escolha um jogador para comparar as cartas.",
+  5: "Escolha um jogador para descartar a carta.",
+  7: "Escolha um jogador para trocar de carta.",
+};
 
 export function LoveTable({ state, busy, play, viewerSeat, participants, onAnimating, header, notice,
   replayControls, resultControl, version, motion = {}, isReplay = false, tableOnly = false }: Props) {
@@ -81,8 +87,8 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
       {inspection.kind === "priest" ? <>Carta de {playerLabel(inspection.target)}</> : comparison}
       {canContinue ? <> · <InspectionClock deadline={inspection.deadline} /></> : " · Aguarde a confirmação"}
     </> : <>{playerLabel(inspection.controller)} está olhando as cartas</>
-    : state.pending && myTurn ? chosen.length ? "Toque nas cartas restantes na ordem de devolução ao fundo." : "Escolha a carta que deseja manter."
-    : card === null ? "" : target === null && targets.length ? "Toque no jogador que receberá a carta." : guesses.length ? "Qual carta você acha que ele tem?" : "";
+    : state.pending && myTurn ? chosen.length ? "Escolha as cartas restantes na ordem de devolução ao fundo do baralho." : "Escolha a carta que deseja manter."
+    : card === null ? "" : target === null && targets.length ? targetPrompts[card] : guesses.length ? "Qual carta você acha que ele tem?" : "";
 
   function cancelChoice() {
     setActionNotice("");
@@ -125,7 +131,7 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
   hand.forEach((value, index) => {
     const canKeep = keeps.some(action => [...chosen, index].every((handIndex, position) => action.cards[position] === hand[handIndex])) && !chosen.includes(index);
     if (myTurn && (state.pending ? canKeep : forcedCountess || plays.some(a => a.card === value))) {
-      labels[index] = state.pending ? `${chosen.length ? "Devolver" : "Manter"} carta ${index + 1}: ${value} · ${names[value]}` : `${forcedCountess && value !== countess ? "Escolher" : "Descartar"} ${value} · ${names[value]}`;
+      labels[index] = state.pending ? `${chosen.length ? "Devolver" : "Manter"} carta ${index + 1}: ${value} · ${names[value]}` : `${forcedCountess && value !== countess ? "Escolher" : "Jogar"} ${value} · ${names[value]}`;
     }
   });
   const submitGuess = (guess: number) => {
@@ -152,15 +158,15 @@ export function LoveTable({ state, busy, play, viewerSeat, participants, onAnima
   const actionBar = isReplay ? replayControls ? { wide: true, children: replayControls } : undefined
     : resultControl ? { inlineStatus: true, status, children: resultControl }
     : {
-      settings, status: blocked && state.phase === "playing" && !inspection ? turnStatus : actionNotice || search || instruction || status,
+      settings, inlineActions: choosing,
+      status: <div className="max-w-sm space-y-1">
+        <div>{blocked && state.phase === "playing" && !inspection ? turnStatus : actionNotice || search || instruction || status}</div>
+        {chosen.length > 0 && <p className="text-xs font-normal text-muted">Manter: {names[hand[chosen[0]]]}{chosen.length > 1 && ` · Devolver: ${chosen.slice(1).map(index => names[hand[index]]).join(", ")}`}</p>}
+      </div>,
       children: <>
         {canContinue && <GameShortcutButton label="Continuar" shortcut={continueShortcut} disabled={blocked} onClick={continueInspection} />}
         {next && <GameShortcutButton label="Próxima rodada" shortcut={nextShortcut} onClick={next} />}
-        {choosing && <GameShortcutButton label="Cancelar escolha" shortcut={cancelShortcut} variant="secondary" onClick={cancelChoice}>
-          <X className="size-4" aria-hidden="true" />
-        </GameShortcutButton>}
-        {chosen.length > 0 && <p className="text-xs text-muted">Manter: {names[hand[chosen[0]]]}{chosen.length > 1 && ` · Devolver: ${chosen.slice(1).map(index => names[hand[index]]).join(", ")}`}</p>}
-        {card !== null && <p className="max-w-sm text-xs text-muted">{loveRoles[names[card]].effect}</p>}
+        {choosing && <GameShortcutButton label="Cancelar" shortcut={cancelShortcut} size="default" variant="secondary" className="[&_kbd]:inline" title={undefined} onClick={cancelChoice} />}
       </>,
     };
 

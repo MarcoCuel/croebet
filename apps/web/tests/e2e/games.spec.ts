@@ -966,7 +966,7 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await expect(table.getByText("Protegido",{exact:false})).toBeVisible();
  await expect(table.getByText("Eliminado",{exact:false})).toBeVisible();
  await expect(table.getByRole("combobox")).toHaveCount(0);
- await expect(table.getByRole("button",{name:"Descartar 1 · Guarda",exact:true})).toBeVisible();
+ await expect(table.getByRole("button",{name:"Jogar 1 · Guarda",exact:true})).toBeVisible();
  const localCardRow = localSeat.locator("[data-love-card-row]");
  const hand = localSeat.getByLabel("Sua mão", { exact: true });
  const handFits = await hand.evaluate(element => {
@@ -1020,9 +1020,9 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  const settings = page.getByRole("dialog", { name: "Barra de ações" });
  await expect(settings.getByLabel("Continuar", { exact: true })).toHaveValue("");
  await settings.getByRole("button", { name: "Fechar", exact: true }).click();
- await selectLoveCard(page, "Descartar 1 · Guarda");
- await expect(actions.getByRole("status")).toContainText("Toque no jogador que receberá a carta.");
- await expect(actions.getByRole("button", { name: "Cancelar escolha" })).toBeVisible();
+ await selectLoveCard(page, "Jogar 1 · Guarda");
+ await expect(actions.getByRole("status")).toContainText("Escolha um jogador para adivinhar a carta.");
+ await expect(actions.getByRole("button", { name: "Cancelar" })).toBeVisible();
  const players = page.getByRole("region", { name: "Jogadores da mesa" });
  await expect(players.getByRole("listitem")).toHaveCount(6);
  await expect(players.locator('[data-player-seat="0"]')).toHaveAttribute("aria-current", "true");
@@ -1032,21 +1032,21 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
   await expect(scene).toHaveAttribute("data-choice", "true");
   await page.keyboard.press("Escape");
   await expect(scene).toHaveAttribute("data-choice", "false");
-  await selectLoveCard(page, "Descartar 1 · Guarda");
+  await selectLoveCard(page, "Jogar 1 · Guarda");
   await page.keyboard.press("3");
   await expect(players.locator('[data-player-seat="2"]')).toHaveAttribute("data-target-preview", "true");
   await expect(scene).toHaveAttribute("data-choice", "false");
   await page.keyboard.press("Enter");
   await expect(scene).toHaveAttribute("data-choice", "true");
-  await actions.getByRole("button", { name: "Cancelar escolha" }).click();
-  await selectLoveCard(page, "Descartar 1 · Guarda");
+  await actions.getByRole("button", { name: "Cancelar" }).click();
+  await selectLoveCard(page, "Jogar 1 · Guarda");
  }
  await assertActionsBelowHand();
  await expect(table.getByRole("button",{name:"Escolher jogador Bot 1",exact:true})).toHaveCount(0);
  await table.getByRole("button",{name:"Escolher jogador Bot 2",exact:true}).click();
  await expect(scene).toHaveAttribute("data-choice", "true");
- await actions.getByRole("button", { name: "Cancelar escolha", exact: true }).click();
- await selectLoveCard(page, "Descartar 1 · Guarda");
+ await actions.getByRole("button", { name: "Cancelar", exact: true }).click();
+ await selectLoveCard(page, "Jogar 1 · Guarda");
  await expect(scene.getByRole("button", { name: "Escolher jogador Bot 1", exact: true })).toHaveCount(0);
  const targetCard = scene.getByRole("button", { name: "Escolher jogador Bot 2", exact: true });
  await targetCard.focus(); await targetCard.press("Enter");
@@ -1058,7 +1058,7 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await expect(table.getByTestId("love-table-scene")).toHaveAttribute("data-choice", "false");
  await expect(table.getByLabel("Descartes de Bot 1", { exact: true }).getByRole("img", { name: "4 · Criado" })).toBeVisible();
  await expect.poll(()=>commands).toEqual([{type:"play",card:1,target:2,guess:9}]);
- await selectLoveCard(page, "Descartar 4 · Criado");
+ await selectLoveCard(page, "Jogar 4 · Criado");
  await expect.poll(()=>commands.length).toBe(2);
  expect(commands[1]).toEqual({type:"play",card:4});
  const history=page.getByRole("complementary",{name:"Histórico da partida"});
@@ -1156,8 +1156,8 @@ test("Guarda com um único alvo válido abre palpites sem confirmar jogador",asy
  await page.evaluate(() => document.addEventListener("transitionrun", event => {
    if (event.target instanceof Element && event.target.closest('[aria-label="Palpites"]')) document.documentElement.dataset.guardEntry = "animated";
  }));
- await expect(page.getByRole("button", { name: "Descartar 1 · Guarda", exact: true })).toBeEnabled();
- await selectLoveCard(page,"Descartar 1 · Guarda");
+ await expect(page.getByRole("button", { name: "Jogar 1 · Guarda", exact: true })).toBeEnabled();
+ await selectLoveCard(page,"Jogar 1 · Guarda");
  await expect(table).toHaveAttribute("data-choice","true");
  await expect(page.getByText("Qual carta você acha que ele tem?",{exact:true})).toBeVisible();
  const guesses = table.getByRole("group", { name: "Palpites", exact: true });
@@ -1183,12 +1183,36 @@ test("Guarda com um único alvo válido abre palpites sem confirmar jogador",asy
    await expect(page.locator('[data-table-seat="0"]').getByRole("group", { name: "Palpites", exact: true })).toHaveCount(0);
  }
  expect(commands).toEqual([]);
- await page.getByRole("button",{name:"Cancelar escolha",exact:true}).click();
+ await page.getByRole("button",{name:"Cancelar",exact:true}).click();
  await expect(table).toHaveAttribute("data-choice","false");
- await expect(page.getByRole("button", { name: "Descartar 1 · Guarda", exact: true })).toBeEnabled();
- await selectLoveCard(page,"Descartar 1 · Guarda");
+ await expect(page.getByRole("button", { name: "Jogar 1 · Guarda", exact: true })).toBeEnabled();
+ await selectLoveCard(page,"Jogar 1 · Guarda");
  await selectLoveCard(page,"Adivinhar 9 · Princesa");
  await expect.poll(()=>commands).toEqual([{type:"play",card:1,target:2,guess:9}]);
+});
+
+test("Love Letter mostra uma instrução curta com cancelar à direita sem tooltip", async ({page})=>{
+ prepareLoveTable();
+ const state=loveRoom!.state as LoveView;
+ state.players[0].hand=[3,4];
+ state.legalActions=[{type:"play",card:3,target:2},{type:"play",card:3,target:3},{type:"play",card:4}];
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ await selectLoveCard(page,"Jogar 3 · Barão");
+ const actions=page.locator("[data-game-actions]");
+ const heading=actions.getByRole("status").locator(":scope > div > div");
+ const cancel=actions.getByRole("button",{name:"Cancelar",exact:true});
+ await expect(heading).toBeVisible();
+ await expect(heading).toContainText("Escolha um jogador para comparar as cartas.");
+ await expect(actions.getByRole("status").locator("p")).toHaveCount(0);
+ await expect(cancel.locator("kbd")).toHaveText("Esc");
+ await expect(cancel.locator("kbd")).toBeVisible();
+ await expect(cancel).not.toHaveAttribute("title");
+ const headingBox=(await heading.boundingBox())!;
+ const cancelBox=(await cancel.boundingBox())!;
+ expect(cancelBox.x).toBeGreaterThanOrEqual(headingBox.x+headingBox.width);
+ await cancel.click();
+ await expect(heading).not.toContainText("Escolha um jogador para comparar as cartas.");
+ expect(gameCommands).toEqual([]);
 });
 
 for (const card of [2,3,5,7]) test(`Love Letter resolve carta ${card} com alvo único ao clicar`, async ({page})=>{
@@ -1198,7 +1222,7 @@ for (const card of [2,3,5,7]) test(`Love Letter resolve carta ${card} com alvo �
  state.legalActions=[{type:"play",card,target:2},{type:"play",card:4}];
  await page.goto("/jogos/love-letter?partida=ABCDEF654321");
  const names:Record<number,string>={2:"Padre",3:"Barão",5:"Príncipe",7:"Rei"};
- await page.getByRole("button",{name:`Descartar ${card} · ${names[card]}`,exact:true}).click();
+ await page.getByRole("button",{name:`Jogar ${card} · ${names[card]}`,exact:true}).click();
  await expect.poll(()=>gameCommands).toEqual([{type:"play",card,target:2}]);
  await expect(page.getByRole("button",{name:"Escolher jogador Bot 2",exact:true})).toHaveCount(0);
 });
@@ -1209,7 +1233,7 @@ test("Love Letter escolhe Padre pela tecla 2 e ignora digitação", async ({page
  state.players[0].hand=[2,4];state.players[0].handCount=2;
  state.legalActions=[{type:"play",card:2,target:2},{type:"play",card:4}];
  await page.goto("/jogos/love-letter?partida=ABCDEF654321");
- await expect(page.getByRole("button",{name:"Descartar 2 · Padre",exact:true})).toBeEnabled();
+ await expect(page.getByRole("button",{name:"Jogar 2 · Padre",exact:true})).toBeEnabled();
  await page.evaluate(()=>{const input=document.createElement('input');input.id='typing-fixture';document.body.append(input);input.focus();});
  await page.keyboard.press("2");expect(gameCommands).toEqual([]);
  await page.locator('#typing-fixture').evaluate(node=>node.remove());
@@ -1323,8 +1347,8 @@ test("Love Letter preserva escolha do Chanceler, Condessa obrigatória e próxim
  state.pending=false;state.players[0].hand=[7,8];state.players[0].handCount=2;
  state.legalActions=[{type:"play",card:8}];
  await page.reload();
- await expect(page.getByRole("button",{name:"Descartar 7 · Rei",exact:true})).toHaveCount(0);
- await selectLoveCard(page, "Descartar 8 · Condessa");
+ await expect(page.getByRole("button",{name:"Jogar 7 · Rei",exact:true})).toHaveCount(0);
+ await selectLoveCard(page, "Jogar 8 · Condessa");
  await expect.poll(()=>commands[1]).toEqual({type:"play",card:8});
  state.phase="summary";state.winners=[0];state.legalActions=[{type:"next"}];
  await page.reload();
@@ -1488,7 +1512,7 @@ test("Love Letter mostra a carta distribuída antes da primeira vez na nova roda
  await expect(hand.locator('[data-table-hidden]')).toHaveCount(0);
  await expect(page.locator('[data-table-seat="1"]')).toHaveAttribute("aria-current","true");
  await expect(hand.getByRole("img",{name:"2 · Padre",exact:true})).toHaveCount(0);
- await expect(page.getByRole("button",{name:"Descartar 4 · Criado",exact:true})).toBeEnabled({timeout:10000});
+ await expect(page.getByRole("button",{name:"Jogar 4 · Criado",exact:true})).toBeEnabled({timeout:10000});
  await expect(hand.locator('[data-table-card]')).toHaveCount(2);
 });
 
@@ -1511,8 +1535,8 @@ test("Love Letter mantém a mão privada visível ao receber frames públicos do
  // Repeated snapshots preserve the authorized local hand.
  sockets.emit("room",{room:loveRoom,reset:false,frames:[]});
  await expect(turnStatus).toHaveText("Escolha uma carta para jogar");
- await expect(page.getByRole("button",{name:"Descartar 1 · Guarda",exact:true})).toBeEnabled({timeout:10000});
- await expect(page.getByRole("button",{name:"Descartar 1 · Guarda",exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Jogar 1 · Guarda",exact:true})).toBeEnabled({timeout:10000});
+ await expect(page.getByRole("button",{name:"Jogar 1 · Guarda",exact:true})).toBeVisible();
 });
 
 test("Love Letter abre resultado após as jogadas, permite reabrir e voltar ao lobby dev",async({page})=>{
@@ -1522,7 +1546,7 @@ test("Love Letter abre resultado após as jogadas, permite reabrir e voltar ao l
  await page.goto("/jogos/love-letter?partida=ABCDEF654321&teste=1");
  await expect(page.getByLabel("Mesa do Love Letter")).toBeVisible();
  await expect.poll(()=>roomWatches.some(watch=>watch.code===loveRoom!.code)).toBe(true);
- await expect(page.getByRole("button",{name:"Descartar 1 · Guarda",exact:true})).toBeEnabled();
+ await expect(page.getByRole("button",{name:"Jogar 1 · Guarda",exact:true})).toBeEnabled();
  const result=page.getByRole("dialog",{name:"Resultado da partida"});
  await expect(result).toHaveCount(0);
  const initial=structuredClone(loveRoom);
@@ -1581,8 +1605,8 @@ test("Love Letter anima o descarte local e a compra seguinte", async ({ page }) 
  await page.goto(`/jogos/love-letter?partida=${loveRoom.code}`);
  const table = page.getByTestId("love-table-scene");
  await expect.poll(() => roomWatches.some(watch => watch.code === loveRoom!.code)).toBe(true);
- await expect(page.getByRole("button", { name: "Descartar 4 · Criado", exact: true })).toBeEnabled();
- await selectLoveCard(page, "Descartar 4 · Criado");
+ await expect(page.getByRole("button", { name: "Jogar 4 · Criado", exact: true })).toBeEnabled();
+ await selectLoveCard(page, "Jogar 4 · Criado");
  await expect.poll(() => gameCommands).toEqual([{ type: "play", card: 4 }]);
  const played = applyLove(engine, { type: "play", card: 4 });
  const version = loveRoom.version + 1;
@@ -1620,7 +1644,7 @@ for (const mode of ["classic", "modern"] as const) for (const count of (mode ===
   await expect(table.locator("[data-table-surface]")).toBeVisible();
   await expect(table.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem")).toHaveCount(count - 1);
   await expect(table.getByLabel("Cartas fora da rodada", { exact: true })).toHaveCount(count === 2 ? 1 : 0);
-  const card = table.getByRole("button", { name: "Descartar 4 · Criado" });
+  const card = table.getByRole("button", { name: "Jogar 4 · Criado" });
   await expect(card).toBeEnabled();
   const handFace = card.locator("[data-table-hand-face]");
   const restY = (await handFace.boundingBox())!.y;
@@ -1662,7 +1686,7 @@ for (const mode of ["classic", "modern"] as const) for (const count of (mode ===
    await expect(players.getByRole("listitem")).toHaveCount(count);
    await expect(table.getByRole("list", { name: "Assentos da mesa" }).getByRole("listitem")).toHaveCount(count);
    await expect(table.getByLabel("Carta oculta", { exact: true })).toHaveCount(count + 1);
-   await expect(table.getByRole("button", { name: /^Descartar/ })).toHaveCount(0);
+   await expect(table.getByRole("button", { name: /^Jogar/ })).toHaveCount(0);
    await controls.getByRole("button", { name: "Próxima jogada", exact: true }).click();
    await expect(table).toHaveAttribute("data-table-animating", "");
    await controls.getByRole("button", { name: "Final", exact: true }).click();
@@ -5733,7 +5757,7 @@ test("Love Letter libera a decisão confirmada sem pausa extra de apresentação
  loveRoom.state.turn = 0;
  loveRoom.state.legalActions = [{ type: "play", card: 4 }];
  sockets.emit("room", { room: loveRoom, frames: [], reset: false });
- const card = page.getByRole("button", { name: "Descartar 4 · Criado", exact: true });
+ const card = page.getByRole("button", { name: "Jogar 4 · Criado", exact: true });
  await expect(card).toBeEnabled({ timeout: 1800 });
  await card.click();
  await expect.poll(() => gameCommands).toEqual([{ type: "play", card: 4 }]);

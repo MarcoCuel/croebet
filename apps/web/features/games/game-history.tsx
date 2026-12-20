@@ -16,7 +16,7 @@ export function GameHistory({ entries }: { entries: GameHistoryEntry[] }) {
       <div className="min-w-0 flex-1 break-words">{entry.player && typeof entry.message === "string" && entry.message.startsWith(entry.player.name + " ") ? <>
         <ProfileLink profile={entry.player}>{entry.player.name}</ProfileLink>{entry.message.slice(entry.player.name.length)}
       </> : entry.message}</div>
-      {entry.card && <div className="h-14 w-9 shrink-0 [&>*]:h-full [&>*]:w-full [&>*]:rounded-md">{entry.card}</div>}
+      {entry.card && <div className="h-14 w-9 shrink-0 [&>*]:h-full [&>*]:w-full [&>*]:overflow-hidden [&>*]:rounded-md">{entry.card}</div>}
     </li>
   )) : <li>Aguardando a primeira jogada.</li>}</ol>;
 }

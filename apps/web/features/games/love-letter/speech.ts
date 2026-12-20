@@ -41,7 +41,7 @@ export function loveSpeech(previous: LoveView, view: LoveView): LoveSpeech[] {
   if (card === 3 && action[2]) return say("Vamos comparar.");
   if (card === 4) return say("Estou protegido.");
   if (card === 5 && action[2]) {
-    const lines = say("Troque sua carta.");
+    const lines = say(target === actor ? "Vou descartar minha carta e comprar outra." : "Descarte sua carta e compre outra.");
     if (target !== undefined && plays.length === 1 && !previous.players[target].out && view.players[target].out && view.players[target].discard.slice(previous.players[target].discard.length).includes(princess)) lines.push({ seat: target, text: "Estou fora!" });
     return lines;
   }

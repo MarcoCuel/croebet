@@ -23,10 +23,11 @@ export function GameActionPlayer({ profile }: { profile: ComponentProps<typeof P
   );
 }
 
-export function GameActionBar({ children, status, inlineStatus = false, wide = false, contained = false, above, aboveClassName, panelClassName, settings, anchor, reserveSpace = false }: {
+export function GameActionBar({ children, status, inlineStatus = false, inlineActions = false, wide = false, contained = false, above, aboveClassName, panelClassName, settings, anchor, reserveSpace = false }: {
   children?: ReactNode;
   status?: ReactNode;
   inlineStatus?: boolean;
+  inlineActions?: boolean;
   wide?: boolean;
   contained?: boolean;
   above?: ReactNode;
@@ -74,7 +75,8 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
                 "grid min-h-14 grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] items-center gap-x-2 gap-y-2",
                 "@[40rem]/game-actions:min-h-14",
                 "@[40rem]/game-actions:grid-cols-[minmax(0,max-content)_minmax(0,max-content)_auto]",
-                "@[40rem]/game-actions:grid-rows-1"
+                "@[40rem]/game-actions:grid-rows-1",
+                inlineActions && "grid-cols-[minmax(0,1fr)_auto_auto] grid-rows-1"
               )
             : cn(
                 "flex flex-wrap items-center justify-center p-2 [&:not(:has(button,summary))_h2]:p-2",
@@ -97,7 +99,8 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
                 "col-span-full col-start-1 row-start-2 min-w-0 empty:hidden",
                 "@[40rem]/game-actions:col-span-1",
                 "@[40rem]/game-actions:col-start-2",
-                "@[40rem]/game-actions:row-start-1"
+                "@[40rem]/game-actions:row-start-1",
+                inlineActions && "col-span-1 col-start-2 row-start-1"
               )}
             >
               {children && (
@@ -107,7 +110,7 @@ export function GameActionBar({ children, status, inlineStatus = false, wide = f
               )}
             </div>
 
-            <ActionBarSettings settings={settings} />
+            <ActionBarSettings settings={settings} inlineActions={inlineActions} />
           </>
         ) : (
           <>
@@ -197,14 +200,14 @@ function useAnchoredOffset(
   }, [anchor, host, panel, reserveSpace]);
 }
 
-function ActionBarSettings({ settings }: { settings: ActionBarPreferences }) {
+function ActionBarSettings({ settings, inlineActions }: { settings: ActionBarPreferences; inlineActions: boolean }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
         <Button
           variant="flat"
           size="icon-sm"
-          className="col-start-2 row-start-1 size-6 shrink-0 @[40rem]/game-actions:col-start-3 @[40rem]/game-actions:size-9"
+          className={cn("col-start-2 row-start-1 size-6 shrink-0 @[40rem]/game-actions:col-start-3 @[40rem]/game-actions:size-9", inlineActions && "col-start-3")}
           aria-label="Configurar barra de ações"
           title="Configurar barra de ações"
         >
