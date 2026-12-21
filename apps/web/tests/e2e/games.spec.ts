@@ -2274,6 +2274,50 @@ test("Solo mantém a mão disponível ao abrir a partida e enquanto outro jogado
  await expect.poll(() => gameCommands).toEqual([{ type: "solo-play", seat: 0, cardId: "red5", solo: false }]);
 });
 
+test("Solo alterna a arte de inversão pela direção resultante sem criar outro tipo de carta", async ({ page }) => {
+ prepareSolo();
+ if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw Error("Solo ausente");
+ const state = loveRoom.state;
+ const reverse = { id: "reverse-hand", kind: "reverse" as const, color: "red" as const, number: null };
+ state.players[0].hand = [reverse, state.players[0].hand![0]];
+ state.direction = 1;
+ await page.goto(`/jogos/solo?partida=${loveRoom.code}`);
+ const table = page.getByTestId("solo-table-scene");
+ const hand = table.getByLabel("Sua mão", { exact: true });
+ await expect(hand.locator('[data-solo-art="reverse-ccw.png"]')).toHaveCount(1);
+ const directionIndicator = table.locator("[data-solo-direction]");
+ const arrows = directionIndicator.locator("[data-solo-direction-arrow]");
+ await expect(arrows).toHaveCount(4);
+ await expect(directionIndicator).toHaveAttribute("data-solo-direction", "1");
+ await expect(directionIndicator).toHaveCSS("pointer-events", "none");
+ const surface = (await table.locator("[data-table-surface]").boundingBox())!;
+ for (const [index, arrow] of (await arrows.all()).entries()) {
+  await expect(arrow).toBeVisible();
+  await expect(arrow).toHaveAttribute("src", "/games/solo/arrow.svg");
+  const box = (await arrow.boundingBox())!;
+  expect(box.x + box.width / 2 > surface.x + surface.width / 2).toBe(index === 1 || index === 2);
+  expect(box.y + box.height / 2 > surface.y + surface.height / 2).toBe(index >= 2);
+ }
+ await expect.poll(() => roomWatches.length).toBeGreaterThan(0);
+ const history = page.getByRole("complementary", { name: "Histórico da partida" });
+ for (const direction of [-1, 1] as const) {
+  const played = { ...reverse, id: `played-${direction}` };
+  state.direction = direction;
+  state.discard.push(played);
+  state.log.push("Bot 1 jogou Inverter vermelho.");
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: loveRoom!.version + 1, state });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  await expect(hand.locator(`[data-solo-art="reverse-${direction === 1 ? "ccw" : "cw"}.png"]`)).toHaveCount(1);
+  await expect(directionIndicator).toHaveAttribute("data-solo-direction", String(direction));
+  expect(await arrows.evaluateAll(elements => elements.map(element => (element as HTMLElement).style.transform))).toEqual(
+   [0, 90, 180, 270].map(rotation => direction === 1 ? `rotate(${rotation}deg)` : `rotate(${rotation - 90}deg) scaleX(-1)`),
+  );
+  await expect(table.locator(`[data-table-anchor="discard"] [data-table-card="${played.id}"] [data-solo-art]`)).toHaveAttribute("data-solo-art", `reverse-${direction === 1 ? "cw" : "ccw"}.png`);
+ }
+ await expect(history.locator('[data-solo-art="reverse-ccw.png"]')).toHaveCount(1);
+ await expect(history.locator('[data-solo-art="reverse-cw.png"]')).toHaveCount(1);
+});
+
 test("Solo mostra os indicadores à esquerda do baralho", async ({ page }) => {
  prepareSolo();
  const room = loveRoom;

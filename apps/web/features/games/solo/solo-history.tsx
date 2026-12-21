@@ -20,7 +20,9 @@ export function soloHistory(
     .sort((a, b) => b.name.length - a.name.length);
 
   // Saved replays keep the public log even after the discard pile is recycled.
-  return [...log].reverse().map(message => {
+  let direction: SoloView["direction"] = 1;
+  return log.map((message, index) => {
+    if (/^Rodada \d+\.$/.test(message)) direction = 1;
     const actor = seats.find(({ name }) => message.startsWith(`${name} `));
     if (!actor) return { message };
 
@@ -30,10 +32,12 @@ export function soloHistory(
     const face = facesByLabel.get(play[1]);
     if (!face) return { message, player };
 
+    // A rodada termina antes do efeito quando a carta jogada esvazia a mão.
+    if (face.kind === "reverse" && !log[index + 1]?.startsWith("Rodada vencida por ")) direction = direction === 1 ? -1 : 1;
     return {
       message: `${actor.name} jogou`,
       player,
-      card: <SoloCardPreview card={face} />,
+      card: <SoloCardPreview card={face} reverseDirection={direction} />,
     };
-  });
+  }).reverse();
 }

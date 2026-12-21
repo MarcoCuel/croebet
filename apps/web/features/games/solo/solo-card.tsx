@@ -1,12 +1,14 @@
 import Image from "next/image";
 import { cn } from "@/lib/utils";
-import { soloCardLabel, soloNames, type SoloCardFace } from "@croebet/shared";
+import { soloCardLabel, soloNames, type SoloCardFace, type SoloView } from "@croebet/shared";
 import { CardFaces, GameCard } from "../table-2d/components";
 import { soloSymbols } from "./artwork";
 import { soloCardColors, soloCardFile } from "./solo-card-art";
 
-function SoloFront({ card }: { card: SoloCardFace }) {
-  const file = soloCardFile(card);
+type ReverseDirection = { reverseDirection?: SoloView["direction"] };
+
+function SoloFront({ card, reverseDirection }: { card: SoloCardFace } & ReverseDirection) {
+  const file = soloCardFile(card, reverseDirection);
   const colors = card.color ? soloCardColors[card.color] : "bg-neutral-800 text-white";
   return <span aria-hidden="true" className={cn("absolute inset-0 grid content-center justify-items-center gap-1 rounded-[inherit] text-center font-semibold", colors)}>
     {file ? <Image src={`/games/solo/${file}`} data-solo-art={file} alt="" draggable={false} fill unoptimized loading="eager" className="object-contain" /> : <>
@@ -17,15 +19,15 @@ function SoloFront({ card }: { card: SoloCardFace }) {
   </span>;
 }
 
-export function SoloCardPreview({ card }: { card: SoloCardFace }) {
+export function SoloCardPreview({ card, reverseDirection }: { card: SoloCardFace } & ReverseDirection) {
   const label = soloCardLabel(card);
   return <GameCard label={label} title={label} className="border border-contrast/6">
-    <SoloFront card={card} />
+    <SoloFront card={card} reverseDirection={reverseDirection} />
   </GameCard>;
 }
 
-export function SoloCardFaces({ card }: { card?: SoloCardFace }) {
-  return <CardFaces front={card && <SoloFront card={card} />}
+export function SoloCardFaces({ card, reverseDirection }: { card?: SoloCardFace } & ReverseDirection) {
+  return <CardFaces front={card && <SoloFront card={card} reverseDirection={reverseDirection} />}
     back={<Image src="/games/solo/card.png" alt="" draggable={false} fill unoptimized loading="eager" className="object-cover" />}
     className="border border-contrast/6" />;
 }

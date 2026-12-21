@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import { playerProfile } from "../player-name";
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import { soloCardLabel, soloColorNames, soloColors, type SoloAction, type SoloView, type MatchParticipant } from "@croebet/shared";
@@ -37,6 +38,21 @@ type Props = {
   isReplay?: boolean;
   tableOnly?: boolean;
 };
+
+function SoloDirectionArrows({ direction }: { direction: SoloView["direction"] }) {
+  const corners = [
+    { position: "top-[12%] left-[12%]", rotation: 0 },
+    { position: "top-[12%] right-[12%]", rotation: 90 },
+    { position: "bottom-[12%] right-[12%]", rotation: 180 },
+    { position: "bottom-[12%] left-[12%]", rotation: 270 },
+  ];
+  return <div role="img" aria-label={direction === 1 ? "Sentido horário das jogadas na mesa" : "Sentido anti-horário das jogadas na mesa"}
+    data-solo-direction={direction} className="pointer-events-none absolute inset-0">
+    {corners.map(({ position, rotation }) => <Image key={position} src="/games/solo/arrow.svg" alt="" width={56} height={56} unoptimized draggable={false}
+      data-solo-direction-arrow className={cn("absolute size-[clamp(1.5rem,5cqi,3.5rem)] object-contain opacity-6 [[data-theme=light]_&]:brightness-0", position)}
+      style={{ transform: direction === 1 ? `rotate(${rotation}deg)` : `rotate(${rotation - 90}deg) scaleX(-1)` }} />)}
+  </div>;
+}
 
 function SoloPlayerSummary({ mode, player, className }: {
   mode: SoloView["mode"];
@@ -147,6 +163,9 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   const [drawShortcut, passShortcut] = actionBarSettings.shortcuts.map(shortcut => shortcut.key);
   const top = state.discard.at(-1);
   const underneath = state.discard.at(-2);
+  const nextDirection = view.direction === 1 ? -1 : 1;
+  const underneathDirection = top?.card?.kind === "reverse" && !view.players.some(player => player.handCount === 0)
+    ? nextDirection : view.direction;
   const cardShape = "aspect-[586/888] w-(--table-card-width)";
   const deckLabel = draw ? view.penalty ? `Comprar ${view.penalty} cartas` : "Comprar carta" : "Baralho";
   const announcement = view.move?.kind === "call" ? view.move.seat
@@ -198,7 +217,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
             className={cn(cardShape, player.handCount === 1 && (local
               ? "[&>[data-table-hand-face]]:ring-2 [&>[data-table-hand-face]]:ring-secondary [&>[data-table-hand-face]]:shadow-[0_0_1rem] [&>[data-table-hand-face]]:shadow-secondary/50"
               : "ring-2 ring-secondary shadow-[0_0_1rem] shadow-secondary/50"))}>
-            <SoloCardFaces card={card} />
+            <SoloCardFaces card={card} reverseDirection={nextDirection} />
           </GameCard>;
         })}
       </Hand>
@@ -242,7 +261,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     table={{
       count: view.players.length, localSeat: viewerSeat,
       centerSpace: <><span className={cardShape} /><span className={cardShape} /></>,
-      center: <div className="pointer-events-auto relative flex items-end justify-center gap-4">
+      center: <><SoloDirectionArrows direction={view.direction} /><div className="pointer-events-auto relative flex items-end justify-center gap-4">
           <div role="group" aria-label="Indicadores do Solo"
             className="pointer-events-none absolute inset-y-0 right-full mr-4 flex flex-col items-center justify-center gap-4">
             {view.activeColor && <span role="img" aria-label={`Cor ativa: ${soloColorNames[view.activeColor]}`}
@@ -256,14 +275,14 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
           </CardDeck>
           <CardDiscard aria-label="Descarte" className={cn("rounded-lg bg-contrast/6", cardShape)}>
             {/* The last discard remains on the table while the new card is in flight. */}
-            {underneath && view.move?.kind !== "deal" && <GameCard key={underneath.id} aria-hidden="true" className="absolute inset-0"><SoloCardFaces card={underneath.card} /></GameCard>}
-            {top && <GameCard key={top.id} label={soloTableCardLabel(top.card)} data-table-card={top.id} className="absolute inset-0"><SoloCardFaces card={top.card} /></GameCard>}
+            {underneath && view.move?.kind !== "deal" && <GameCard key={underneath.id} aria-hidden="true" className="absolute inset-0"><SoloCardFaces card={underneath.card} reverseDirection={underneathDirection} /></GameCard>}
+            {top && <GameCard key={top.id} label={soloTableCardLabel(top.card)} data-table-card={top.id} className="absolute inset-0"><SoloCardFaces card={top.card} reverseDirection={view.direction} /></GameCard>}
           </CardDiscard>
           {progress && <span role="img" aria-label={progress.label} title={progress.label}
             className="absolute top-1/2 left-full ml-4 inline-flex -translate-y-1/2 items-center gap-1.5 whitespace-nowrap text-sm tabular-nums text-muted">
             <progress.icon className="size-4" aria-hidden="true" />{progress.value}
           </span>}
-        </div>,
+        </div></>,
       seat: seat => renderSeat(seat, false),
     }} />;
 
