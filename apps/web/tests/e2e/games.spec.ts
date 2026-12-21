@@ -2463,6 +2463,70 @@ test("Solo exibe miniaturas das cartas jogadas no histórico", async ({ page }) 
  }
 });
 
+test("Solo sinaliza uma carta com badge na mesa e na lista de jogadores", async ({ page }) => {
+ prepareSolo();
+ if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw Error("Solo ausente");
+ const state = loveRoom.state;
+ const room = loveRoom;
+ state.players[0].hand = state.players[0].hand!.slice(0, 1);
+ state.players[0].handCount = 1;
+ state.players[1].handCount = 1;
+ state.players[1].name = "Jogador com nome completo comprido";
+ state.players[2].handCount = 2;
+ await page.goto(`/jogos/solo?partida=${room.code}`);
+ const table = page.getByTestId("solo-table-scene");
+ const players = page.getByLabel("Jogadores da mesa", { exact: true });
+ for (const container of [table, players]) {
+  await expect(container.getByText("SOLO", { exact: true })).toHaveCount(2);
+  for (const badge of await container.getByText("SOLO", { exact: true }).all()) {
+   await expect(badge).toHaveClass(/bg-secondary/);
+   await expect(badge).toHaveAttribute("title", "1 carta");
+  }
+  const row = container.locator('[data-table-seat="1"], [data-player-seat="1"]');
+  const name = row.getByText(state.players[1].name, { exact: true });
+  await expect(name).toHaveCSS("white-space", "nowrap");
+  await expect(name).toHaveCSS("text-overflow", "clip");
+  expect(await name.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  const nameBox = (await name.boundingBox())!;
+  const badgeBox = (await row.getByText("SOLO", { exact: true }).boundingBox())!;
+  expect(badgeBox.x).toBeGreaterThanOrEqual(nameBox.x + nameBox.width);
+  expect(Math.abs(badgeBox.y + badgeBox.height / 2 - nameBox.y - nameBox.height / 2)).toBeLessThan(2);
+ }
+ for (const seat of [0, 1]) {
+  await expect(table.locator(`[data-table-seat="${seat}"] [data-table-card]`)).toHaveClass(/ring-secondary/);
+ }
+ const localCard = table.locator('[data-table-seat="0"] [data-table-card]');
+ const face = localCard.locator("[data-table-hand-face]");
+ await expect(localCard).toHaveCSS("box-shadow", "none");
+ await expect(face).toHaveCSS("box-shadow", /0px 0px 16px/);
+ if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
+  const rest = (await face.boundingBox())!;
+  const hitbox = (await localCard.boundingBox())!;
+  await localCard.hover({ position: { x: hitbox.width / 2, y: hitbox.height - 4 } });
+  await expect.poll(async () => rest.y - (await face.boundingBox())!.y).toBeGreaterThan(rest.height / 7);
+  await expect(localCard).toHaveCSS("box-shadow", "none");
+  await expect(face).toHaveCSS("box-shadow", /0px 0px 16px/);
+  expect((await localCard.boundingBox())!.y).toBeCloseTo(hitbox.y, 0);
+  await page.mouse.move(0, 0);
+ }
+ await expect(table.locator('[data-table-seat="2"]')).toContainText("2 cartas");
+ await expect.poll(() => roomWatches.some(watch => watch.code === room.code)).toBe(true);
+ loveRoom = gameRoomSchema.parse({ ...room, version: room.version + 1, state: { ...state, players: [
+  { ...state.players[0], hand: [], handCount: 0 },
+  { ...state.players[1], handCount: 2 },
+  { ...state.players[2], handCount: 1 },
+ ] } });
+ sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+ for (const container of [table, players]) {
+  await expect(container.getByText("SOLO", { exact: true })).toHaveCount(1);
+ }
+ await expect(table.locator('[data-table-seat="2"]').getByText("SOLO", { exact: true })).toBeVisible();
+ await expect(table.locator('[data-table-seat="0"]')).toContainText("0 cartas");
+ await expect(table.locator('[data-table-seat="1"]')).toContainText("2 cartas");
+ await expect(table.locator('[data-table-seat="1"] .ring-secondary')).toHaveCount(0);
+ await expect(table.locator('[data-table-seat="2"] [data-table-card]')).toHaveClass(/ring-secondary/);
+});
+
 test("Solo destaca o assento inteiro de quem está na vez", async ({ page }) => {
  prepareSolo();
  if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw new Error("Solo ausente");

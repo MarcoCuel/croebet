@@ -48,10 +48,10 @@ function SoloPlayerSummary({ mode, player, className }: {
     {mode !== "single" && <span className="font-medium text-tertiary" title={`${player.points} pontos de penalidade`}>
       {player.points}<span className="sr-only"> pontos de penalidade</span>
     </span>}
-    <span className="inline-flex items-center gap-1 text-muted" title={`${player.handCount} ${label}`}>
+    {player.handCount === 1 ? <Badge size="sm" className="bg-secondary text-secondary-foreground" title="1 carta">SOLO</Badge> : <span className="inline-flex items-center gap-1 text-muted" title={`${player.handCount} ${label}`}>
       <PlayingCardsFan className="size-4" aria-hidden="true" />
       <span>{player.handCount}<span className="sr-only"> {label}</span></span>
-    </span>
+    </span>}
   </span>;
 }
 
@@ -165,13 +165,13 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
         ? "[--solo-seat-step:0.44]"
         : "[--solo-seat-step:0.18] max-sm:[--solo-seat-step:0.12]"))}
       style={local ? {
-        minWidth: "min(100%, 10rem)",
-        width: `calc(var(--table-card-width) * ${visible.length} + ${2 + Math.max(0, visible.length - 1) * 0.4}rem)`,
+        minWidth: `min(100%, max(10rem, calc(var(--table-card-width) * ${visible.length} + ${2 + Math.max(0, visible.length - 1) * 0.4}rem)))`,
+        width: "max-content",
       } : {
-        minWidth: "min(100%, calc(var(--table-card-width) + 3rem))",
-        width: `calc(var(--table-card-width) * (1 + ${Math.max(0, visible.length - 1)} * var(--solo-seat-step)) + 1rem)`,
+        minWidth: `min(100%, calc(var(--table-card-width) * (1 + ${Math.max(0, visible.length - 1)} * var(--solo-seat-step)) + 1rem))`,
+        width: "max-content",
       }}
-      identityClassName="justify-center [contain:inline-size]"
+      fullName identityClassName="justify-center [&>div]:shrink-0"
       targetLabel={`Escolher jogador ${player.name}`} choose={!busy && targets.includes(seat) ? () => chooseSeat(seat) : undefined} number
       speech={announcement === seat && <SeatSpeech compact>Solo!</SeatSpeech>}
       summary={<SoloPlayerSummary mode={view.mode} player={player} className="ml-2 text-sm" />}>
@@ -194,7 +194,10 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
           const label = playable ? `${labelPrefix} ${soloCardLabel(card)}` : soloTableCardLabel(card);
           return <GameCard key={item.id} label={label}
             inHand={local} stableHitbox={local} onChoose={local && !isReplay && !tableOnly && card ? () => choose(card.id) : undefined} selected={local && card?.id === selected}
-            data-table-card={item.id} data-table-stacked={!local || undefined} data-table-hidden={item.hidden || undefined} className={cardShape}>
+            data-table-card={item.id} data-table-stacked={!local || undefined} data-table-hidden={item.hidden || undefined}
+            className={cn(cardShape, player.handCount === 1 && (local
+              ? "[&>[data-table-hand-face]]:ring-2 [&>[data-table-hand-face]]:ring-secondary [&>[data-table-hand-face]]:shadow-[0_0_1rem] [&>[data-table-hand-face]]:shadow-secondary/50"
+              : "ring-2 ring-secondary shadow-[0_0_1rem] shadow-secondary/50"))}>
             <SoloCardFaces card={card} />
           </GameCard>;
         })}
@@ -267,7 +270,7 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
   if (tableOnly || !history) return table;
   const targeting = !busy && targets.length ? { seats: targets, selected: null, choose: chooseSeat } : undefined;
   const players = <GamePlayersPanel>
-    {view.players.map((player, seat) => <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
+    {view.players.map((player, seat) => <GamePlayerRow fullName key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
       current={view.phase === "playing" && seat === view.turn} compact={view.players.length > 6} targeting={targeting}
       summary={<SoloPlayerSummary mode={view.mode} player={player} className="text-xs" />} />)}
   </GamePlayersPanel>;

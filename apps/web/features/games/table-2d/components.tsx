@@ -127,7 +127,7 @@ export function SeatSpeech({ compact, side = "top", children, contentClassName }
   </div>;
 }
 
-export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", inactive, chosen, choose, targetLabel, number, identityBadge, summary, speech, style, className, identityClassName, avatarClassName, children }: {
+export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", inactive, chosen, choose, targetLabel, number, identityBadge, summary, speech, style, className, identityClassName, avatarClassName, fullName, children }: {
   profile: ComponentProps<typeof ProfileAvatar>["profile"];
   seat: number;
   current?: boolean;
@@ -144,6 +144,7 @@ export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", i
   className?: string;
   identityClassName?: string;
   avatarClassName?: string;
+  fullName?: boolean;
   children: ReactNode;
 }) {
   return <div role="group" aria-label={`Jogador ${profile.name}`} aria-current={current || undefined} data-table-seat={seat} data-target-preview={chosen || undefined} style={style}
@@ -161,7 +162,7 @@ export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", i
           current && turnHighlight === "avatar" && "ring-2 ring-brand", inactive && "opacity-50", avatarClassName,
         )} />
         {number && choose && <span className="shrink-0 text-xs text-muted tabular-nums">#{seat + 1}</span>}
-        <p className="truncate text-xs font-semibold sm:text-sm" title={profile.name}>{profile.name}</p>
+        <p className={cn("text-xs font-semibold sm:text-sm", fullName ? "whitespace-nowrap" : "truncate")} title={profile.name}>{profile.name}</p>
         {identityBadge}
       </div>
       {summary}

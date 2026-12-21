@@ -32,12 +32,13 @@ export function GamePlayersPanel({ children, header, footer, className, label = 
   </Card>;
 }
 
-export function GamePlayerRow({ profile, seat, current, inactive, compact, bot, avatarBadge, detail, summary, footer, targeting }: {
+export function GamePlayerRow({ profile, seat, current, inactive, compact, bot, avatarBadge, detail, summary, footer, targeting, fullName }: {
   profile: ComponentProps<typeof ProfileAvatar>["profile"];
   seat: number;
   current?: boolean;
   inactive?: boolean;
   compact?: boolean;
+  fullName?: boolean;
   bot?: boolean;
   avatarBadge?: ReactNode;
   detail?: ReactNode;
@@ -60,12 +61,12 @@ export function GamePlayerRow({ profile, seat, current, inactive, compact, bot, 
       </span>}
       {avatarBadge && <div className="pointer-events-none absolute -bottom-0.5 -left-0.5">{avatarBadge}</div>}
     </div>
-    <div className="min-w-0 flex-1">
+    <div className={cn("flex-1", fullName ? "shrink-0" : "min-w-0")}>
       <div className="flex min-w-0 items-center gap-2">
         {target ? <>
           <span className="shrink-0 text-xs text-muted tabular-nums">#{seat + 1}</span>
-          <span className="truncate text-sm font-medium">{profile.name}</span>
-        </> : <ProfileLink profile={profile} className={cn("truncate text-sm font-medium", current && "text-brand")}>{profile.name}</ProfileLink>}
+          <span className={cn("text-sm font-medium", fullName ? "whitespace-nowrap" : "truncate")}>{profile.name}</span>
+        </> : <ProfileLink profile={profile} className={cn("text-sm font-medium", fullName ? "whitespace-nowrap" : "truncate", current && "text-brand")}>{profile.name}</ProfileLink>}
       </div>
       {detail && <div className="wrap-anywhere text-xs text-muted">{detail}</div>}
     </div>
