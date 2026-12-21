@@ -401,7 +401,7 @@ test("cartas da própria mão permanecem no lugar ao passar o cursor após estou
   await expect.poll(() => card.boundingBox()).toEqual(before);
 });
 
-test("barra de ações mantém o tamanho, fica centralizada e aplica atalhos personalizados", async ({ page }) => {
+test("barra de ações mantém o tamanho, fica centralizada e aplica atalhos personalizados", async ({ page, browser }) => {
   const code = "ABCDEF123456";
   const participants = matchUsers.map((user, seat) => ({ userId: user.id, username: user.username, displayName: user.displayName, avatarUrl: null, seat }));
   const game = createGame(participants.map(user => ({ name: user.username, kind: "human" })), 42);
@@ -411,7 +411,8 @@ test("barra de ações mantém o tamanho, fica centralizada e aplica atalhos per
   game.players[1].cards = [take(3)];
   game.players.forEach(player => { player.hasDrawn = true; });
   const nextCard = take(4);
-  game.deck = [...deck, nextCard];
+  const betoCard = take(6);
+  game.deck = [...deck, betoCard, nextCard];
   const room = matchSchema.parse({
     id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", code, game: "flip7", rulesVersion: 1, version: 1,
     status: "playing", state: flip7Driver.project(game), hostId: participants[0].userId, capacity: 2,
@@ -469,15 +470,29 @@ test("barra de ações mantém o tamanho, fica centralizada e aplica atalhos per
   await page.keyboard.press("a");
   await page.keyboard.press("Shift+KeyA");
   await expect.poll(() => fixture.commands).toEqual([expect.objectContaining({ action: { type: "draw" } })]);
+  await expect(panel.getByRole("status")).toHaveText(/^Vez de.*Beto$/);
+  await expect(stop).toHaveCount(0);
+
+  const peer = await second(browser);
+  try {
+    await peer.page.goto(page.url());
+    await peer.page.getByRole("button", { name: "Comprar", exact: true }).click();
+    await expect(peer.page.locator("[data-game-action-panel]").getByRole("status")).toHaveText(/^Vez de.*Marco$/);
+  } finally {
+    await peer.context.close();
+  }
+  await page.bringToFront();
   await expect(stop).toBeEnabled();
+  expect(await panel.boundingBox()).toEqual(initial);
   await page.keyboard.press("F8");
   await expect.poll(() => fixture.commands).toEqual([
+    expect.objectContaining({ action: { type: "draw" } }),
     expect.objectContaining({ action: { type: "draw" } }),
     expect.objectContaining({ action: { type: "stay" } }),
   ]);
   await expect(draw).toHaveCount(0);
-  await expect(panel.getByRole("status")).toContainText("Vez de");
-  expect(await panel.boundingBox()).toEqual(initial);
+  await expect(panel.getByRole("status")).toHaveText(/^Vez de.*Beto$/);
+  expect(await center(panel)).toBeCloseTo(centered, 0);
 
   await settings.click();
   await stopShortcut.click();

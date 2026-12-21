@@ -3350,8 +3350,8 @@ test("Coup: histórico preserva variantes reveladas e usa arte neutra nas declar
   }
 });
 
-test("Coup: reduz o painel e expande apenas o card sobre a mesa", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+test("Coup: exibe descrições completas e preserva o painel reduzido", async ({ page, isMobile }) => {
+  if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const gameId = "coup";
   const driver = gameDriver(gameId);
@@ -3377,6 +3377,15 @@ test("Coup: reduz o painel e expande apenas o card sobre a mesa", async ({ page 
   const description = steal.getByText(/Roube até 2 moedas/);
   const coup = guide.getByRole("button", { name: "Golpe", exact: true });
   const coupDescription = coup.getByText(/Pague 7 moedas/);
+  if (isMobile) {
+    await expect(guide.getByRole("button", { name: "Reduzir ações do turno" })).toBeHidden();
+    for (const actionDescription of [description, coupDescription]) {
+      await actionDescription.scrollIntoViewIfNeeded();
+      await expect(actionDescription).toBeInViewport({ ratio: 1 });
+    }
+    return;
+  }
+
   const bar = table.locator("[data-game-actions]");
   const felt = table.locator("[data-coup-play-area]");
   // A barra fixa acompanha o meio da mesa, não o meio da tela.
@@ -3385,7 +3394,7 @@ test("Coup: reduz o painel e expande apenas o card sobre a mesa", async ({ page 
     return Math.abs(barBox!.x + barBox!.width / 2 - feltBox!.x - feltBox!.width / 2);
   };
   await expect.poll(barGapToFelt).toBeLessThan(2);
-  await expect(description).toBeInViewport();
+  await expect(description).toBeInViewport({ ratio: 1 });
   await expect(hotkey).toHaveText("R");
   await expect(hotkey).toBeInViewport();
   const fullCard = (await steal.boundingBox())!;
@@ -3415,7 +3424,7 @@ test("Coup: reduz o painel e expande apenas o card sobre a mesa", async ({ page 
   await expect.poll(barGapToFelt).toBeLessThan(2);
 
   await steal.hover();
-  await expect(description).toBeInViewport();
+  await expect(description).toBeInViewport({ ratio: 1 });
   await expect(steal.getByText("Embaixador", { exact: true })).toBeInViewport();
   await expect(hotkey).toBeInViewport();
   await expect(coupDescription).not.toBeInViewport();
@@ -3424,12 +3433,12 @@ test("Coup: reduz o painel e expande apenas o card sobre a mesa", async ({ page 
   expect(await icon.boundingBox()).toEqual(iconPosition);
   expect(await rowPositions()).toEqual(fullRows);
   await page.mouse.move(revealed.x + revealed.width - 8, revealed.y + revealed.height / 2);
-  await expect(description).toBeInViewport();
+  await expect(description).toBeInViewport({ ratio: 1 });
   expect(await seats.getByRole("listitem").first().boundingBox()).toEqual(widerTable);
 
   await expect(coup).toBeDisabled();
   await coup.hover();
-  await expect(coupDescription).toBeInViewport();
+  await expect(coupDescription).toBeInViewport({ ratio: 1 });
   await expect(description).not.toBeInViewport();
   await toggle.hover();
   await expect(coupDescription).not.toBeInViewport();
@@ -3439,8 +3448,8 @@ test("Coup: reduz o painel e expande apenas o card sobre a mesa", async ({ page 
   await expect(income).toBeFocused();
   await expect(income.getByText(/Pegue 1 moeda/)).toBeInViewport();
   await toggle.click();
-  await expect(description).toBeInViewport();
-  await expect(coupDescription).toBeInViewport();
+  await expect(description).toBeInViewport({ ratio: 1 });
+  await expect(coupDescription).toBeInViewport({ ratio: 1 });
 });
 
 test("Coup: mantém barra lateral e ações do turno ocultas ao recarregar", async ({ page }) => {
