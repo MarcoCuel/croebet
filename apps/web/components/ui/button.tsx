@@ -21,9 +21,8 @@ export const buttonVariants = cva(
         link: "h-auto rounded-sm bg-transparent p-0 text-brand",
       },
       size: {
-        default: "min-h-11 rounded-panel px-4 py-2 text-sm",
-        sm: "min-h-8 rounded-xl px-4 py-1 text-xs",
-        lg: "rounded-2xl px-8 py-4 text-sm",
+        default: "h-11 rounded-panel px-4 py-2 text-sm",
+        sm: "h-8 rounded-xl px-4 py-1 text-xs",
         icon: "size-11 rounded-panel p-0",
         "icon-sm": "size-6 rounded-lg p-0",
       },

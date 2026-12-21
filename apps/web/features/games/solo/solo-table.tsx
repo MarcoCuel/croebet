@@ -176,6 +176,12 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
       speech={announcement === seat && <SeatSpeech compact>Solo!</SeatSpeech>}
       summary={<SoloPlayerSummary mode={view.mode} player={player} className="ml-2 text-sm" />}>
       <Hand data-table-anchor={`hand:${seat}`} data-table-live-hand={local && !isReplay ? "" : undefined}
+        onKeyDownCapture={event => {
+          if (!local || replayControls || !draw || drawShortcut !== "Enter" || event.key !== "Enter"
+            || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          if (!event.repeat) submit(draw);
+        }}
         data-lenis-prevent={local || revealedOpponent || undefined} tabIndex={revealedOpponent ? 0 : undefined}
         aria-label={local ? "Sua mão" : `Cartas de ${player.name}`} crowded={local} stacked={!local} count={visible.length}
         className={local ? undefined : cn("min-h-9 max-w-full gap-0",
@@ -214,8 +220,8 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
       {canPlayDrawnCard && <GameShortcutButton label="Jogar carta" onClick={() => choose(drawnCardId)} />}
       {draw && <GameShortcutButton className={view.penalty ? undefined : "min-w-24"} label={view.penalty ? `Comprar ${view.penalty}` : "Comprar"} shortcut={drawShortcut} onClick={() => submit(draw)} />}
       {next && <Button size="sm" onClick={() => submit(next)}>Próxima rodada</Button>}
-      {call ? <Button size="sm" onClick={() => submit(call)}>Solo!</Button> : hand.length === 2 && plays.length > 0 &&
-        <Button size="sm" disabled={busy} variant={announce ? "default" : "secondary"} aria-pressed={announce} onClick={() => setAnnounce(!announce)}>Anunciar Solo!</Button>}
+      {call ? <Button size="sm" onClick={() => submit(call)}>Solo</Button> : hand.length === 2 && plays.length > 0 &&
+        <Button disabled={busy} className={announce ? "bg-secondary" : "bg-contrast/12"} aria-pressed={announce} onClick={() => setAnnounce(!announce)}>Solo</Button>}
     </>,
   };
 

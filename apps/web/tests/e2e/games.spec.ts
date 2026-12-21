@@ -2348,18 +2348,36 @@ test("Solo usa números nas cores e permite comprar com Enter durante a escolha"
  for (const [index, color] of colors.entries()) {
   await page.goto("/jogos/solo?partida=ABCDEF654321");
   const table = page.getByTestId("solo-table-scene");
-  await table.getByRole("button", { name: "Jogar Escolher cor", exact: true }).click();
+  const wild = table.getByRole("button", { name: "Jogar Escolher cor", exact: true });
   const choices = table.getByRole("button", { name: /^Escolher (vermelho|roxo|verde|azul)$/ });
-  await expect(choices).toHaveText(["1", "2", "3", "4"]);
+  // A primeira projeção do socket pode limpar a seleção feita durante a conexão.
+  await expect(async () => {
+   if (await wild.getAttribute("aria-pressed") !== "true") await wild.click();
+   await expect(choices).toHaveText(["1", "2", "3", "4"]);
+  }).toPass();
+  if (index === 0) {
+   await wild.focus();
+   await wild.press("Space");
+   await expect(choices).toHaveCount(0);
+   await wild.press("Space");
+   await expect(choices).toHaveText(["1", "2", "3", "4"]);
+  }
   await expect(table.getByRole("button", { name: "Comprar", exact: true })).toHaveAttribute("aria-keyshortcuts", "Enter");
   await page.keyboard.press(String(index + 1));
   await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "solo-play", seat: 0, cardId: "wild", color, solo: false });
  }
  await page.goto("/jogos/solo?partida=ABCDEF654321");
- await page.getByRole("button", { name: "Jogar Escolher cor", exact: true }).click();
- await page.locator("body").click({ position: { x: 1, y: 1 } });
+ const focusedCard = page.getByRole("button", { name: "Jogar Escolher cor", exact: true });
+ await expect(async () => {
+  if (await focusedCard.getAttribute("aria-pressed") !== "true") await focusedCard.click();
+  await expect(page.getByRole("button", { name: "Escolher azul", exact: true })).toBeVisible();
+ }).toPass();
+ await focusedCard.focus();
+ await expect(focusedCard).toHaveAttribute("aria-pressed", "true");
+ const commandCount = gameCommands.length;
  await page.keyboard.press("Enter");
- await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "solo-draw", seat: 0 });
+ await expect.poll(() => gameCommands.slice(commandCount)).toEqual([{ type: "solo-draw", seat: 0 }]);
+ await expect(focusedCard).toHaveAttribute("aria-pressed", "false");
 });
 
 test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=>{
@@ -2398,7 +2416,7 @@ test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=
   await page.mouse.move(0, 0);
   await expect.poll(async () => Math.abs((await face.boundingBox())!.y - rest.y)).toBeLessThan(1);
  }
- await wild.focus();await wild.press("Enter");
+ await wild.focus();await wild.press("Space");
  await expect(wild).toHaveAttribute("aria-pressed", "true");
  await expect(wild).toHaveCSS("border-top-width", "0px");
  await expect(wild).toHaveCSS("z-index", "auto");
@@ -2408,7 +2426,7 @@ test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=
  await table.getByRole("button",{name:"Cancelar escolha",exact:true}).click();
  await expect(wild).toHaveAttribute("aria-pressed", "false");
  await expect.poll(async () => Math.abs((await face.boundingBox())!.y - rest.y)).toBeLessThan(1);
- await wild.focus();await wild.press("Enter");
+ await wild.focus();await wild.press("Space");
  await table.getByRole("button",{name:"Escolher azul",exact:true}).click();
  await expect.poll(()=>gameCommands[0]).toEqual({type:"solo-play",seat:0,cardId:"wild",color:"blue",solo:false});
 });

@@ -353,7 +353,6 @@ export function GameShortcutButton({ shortcut, label, children, ...props }: Omit
   return (
     <div className="relative">
       <Button
-        size="lg"
         aria-keyshortcuts={shortcut}
         title={shortcut ? `${label} (${shortcutLabel(shortcut)})` : label}
         {...props}
