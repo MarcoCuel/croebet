@@ -881,15 +881,15 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
                 visibleGame.phase === "playing" && activeSeat === i && "shadow-[0_0_0_2px_var(--color-brand)]",
                 visiblePlayer.status !== "playing" && "opacity-50",
               )}>
-                <div className={cn("flex items-center justify-between text-sm", compactTable ? "mb-2 flex-wrap gap-x-1 gap-y-0.5" : "mb-3 gap-2")}>
-                  <h3 className={cn("relative z-10 min-w-0 font-medium", compactTable && "flex-1")}>
-                    <ProfileLink profile={profile} className="flex min-w-0 items-center gap-2">
-                      <ProfileAvatar profile={profile} className="size-6" />
+                <div className={cn("flex items-center justify-between text-sm", compactTable ? "mb-2 gap-1" : "mb-3 gap-2")}>
+                  <h3 className="relative z-10 min-w-0 font-medium">
+                    <ProfileLink profile={profile} className={cn("flex min-w-0 items-center gap-2")}>
+                      <ProfileAvatar profile={profile} className="size-8" />
                       {canChooseSeat(i) && <span className="shrink-0 text-xs text-muted tabular-nums">#{i + 1}</span>}
                       <span data-profile-name className="truncate" title={compactTable ? player.name : undefined}>{player.name}</span>
                     </ProfileLink>
                   </h3>
-                  {visiblePlayer.status !== "playing" && <span className={cn("text-xs text-muted", compactTable && "order-last basis-full")}>{playerStatus[visiblePlayer.status].label}</span>}
+                  {visiblePlayer.status !== "playing" && <span className={cn("text-xs text-muted", compactTable && "shrink-0")}>{playerStatus[visiblePlayer.status].label}</span>}
                   <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums" title="Pontos nesta rodada">{score(visiblePlayer, visibleGame)} pts</span>
                 </div>
                 <div data-player-hand={i} style={{ "--hand-columns": columns, "--hand-remaining": columns - 1 } as CSSProperties} className={cn("space-y-2 [--hand-max:5rem] sm:[--hand-max:6rem]", sideways ? "[--hand-extra:0.6] [--hand-first:1.6fr] sm:[--hand-extra:0.5] sm:[--hand-first:1.5fr]" : "[--hand-extra:0]")}>

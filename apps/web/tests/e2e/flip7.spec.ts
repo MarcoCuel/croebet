@@ -328,7 +328,7 @@ for (const playerCount of [8, 12]) {
       player.cards = seat === 0 ? [...fullHand, bonus] : [numbers[seat - 1]];
       player.hasDrawn = true;
       if (seat === 1) player.status = "frozen";
-      if (seat === playerCount - 1) player.status = "stayed";
+      if (seat === playerCount - 1) player.status = "busted";
     });
     game.deck = game.deck.filter(card => !game.players.some(player => player.cards.some(held => held.id === card.id)));
     const room = matchSchema.parse({
@@ -340,6 +340,12 @@ for (const playerCount of [8, 12]) {
 
     const seats = page.getByRole("region", { name: /^Mesa de (?!Flip7$)/ });
     await expect(seats).toHaveCount(playerCount);
+    const lastSeat = seats.last();
+    const header = await lastSeat.getByRole("heading").boundingBox();
+    const status = await lastSeat.getByText("Estourou", { exact: true }).boundingBox();
+    expect(status!.x).toBeGreaterThanOrEqual(header!.x + header!.width);
+    expect(status!.y).toBeGreaterThanOrEqual(header!.y);
+    expect(status!.y + status!.height).toBeLessThanOrEqual(header!.y + header!.height);
     await expect(page.locator('[data-player-hand="0"] [data-hand-card]')).toHaveCount(7);
     const columnsInFirstRow = () => seats.evaluateAll(elements => {
       const firstTop = elements[0].getBoundingClientRect().top;
