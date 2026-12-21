@@ -130,6 +130,8 @@ O baralho compartilhado exibe a quantidade de cartas em um número grande na bas
 
 No Coup, o modo de cartas variantes usa até quatro artes por personagem, repetindo a primeira quando há cinco cópias. No histórico desse modo, declarações de personagem usam a arte `none`; perdas de influência e provas registram a variante publicamente revelada. Registros antigos sem variante usam `none`. Sem variantes, as declarações usam a arte padrão.
 
+As frentes das cartas do Solo mantêm as artes em `object-contain`, com borda branca interna de 3px sobreposta à imagem para cobrir pequenas diferenças entre a arte e o formato da carta. A borda acompanha a arte no hover e não intercepta cliques.
+
 Na mesa e na lista lateral do Solo, o contador de cartas é substituído pelo badge “SOLO” com `bg-secondary` quando a mão tem exatamente uma carta. A carta única recebe um contorno e um brilho `secondary`, inclusive nas mãos ocultas. Na mão local, ambos acompanham a arte elevada no hover e na seleção, preservando a área clicável fixa. Ao comprar ou ficar sem cartas, volta o contador numérico e sai o contorno. Os nomes na mesa e na lateral aparecem completos, sem quebra de linha ou reticências. O badge fica ao lado da identificação, e o assento acomoda a largura do conjunto.
 
 No histórico do Solo, as jogadas exibem o nome do jogador seguido de “jogou” e da miniatura da frente da carta, com a cor original e o nome acessível. As miniaturas são recuperadas do registro público da jogada, inclusive em replays de rodadas anteriores.

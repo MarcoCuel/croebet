@@ -35,8 +35,6 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
-    ".next-validation-skull-size/types/**/*.ts",
-    ".next-validation-skull-size/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
