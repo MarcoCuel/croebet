@@ -112,7 +112,7 @@ export function OpenMatches({ initialDirectory, games }: { initialDirectory: Lob
               </ul>
               <div className="flex shrink-0 items-center gap-3">
                 <span className="text-sm text-muted tabular-nums" aria-label={`${room.participants.length} de ${room.capacity} lugares ocupados`}>{room.participants.length} / {room.capacity}</span>
-                <Button disabled={!!busy || !sessionReady || !connected} onClick={() => void enter(room)}>
+                <Button variant={joined ? "secondary" : "default"} className={joined ? undefined : "bg-tertiary text-white"} disabled={!!busy || !sessionReady || !connected} onClick={() => void enter(room)}>
                   {busy === room.code ? "Entrando…" : joined ? "Voltar à sala" : room.entryAmount ? `Entrar · ${room.entryAmount.toLocaleString("pt-BR")} Croins` : "Entrar"}
                 </Button>
               </div>
