@@ -73,3 +73,17 @@ export async function getInitialTestRoom(code: string, gamePath: string): Promis
   const parsed = gameRoomSchema.safeParse(await response.json().catch(() => null));
   return parsed.success ? parsed.data : null;
 }
+
+/** Lightweight directory for the home; never loads a game state. */
+export async function getInitialLobbyDirectory(): Promise<LobbyList | null> {
+  const jar = await cookies();
+  const cookie = jar.get("__Host-croebet-session") ?? jar.get("croebet-session");
+  try {
+    const response = await fetch(`${process.env.API_INTERNAL_URL ?? "http://127.0.0.1:3001"}/api/v1/matches/lobbies`, {
+      headers: cookie ? { cookie: `${cookie.name}=${encodeURIComponent(cookie.value)}` } : {},
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return null;
+    return lobbyListSchema.parse(await response.json());
+  } catch { return null; }
+}
