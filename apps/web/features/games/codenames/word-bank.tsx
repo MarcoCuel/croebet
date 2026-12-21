@@ -16,7 +16,6 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { managementRequest } from "@/features/admin/management-api";
 
-const pageSize = 30;
 const date = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "America/Sao_Paulo" });
 const statuses = { pending: "Em votação", approved: "Aprovada", rejected: "Rejeitada", moderated: "Moderada" };
 type Bank = ReturnType<typeof wordBankPageSchema.parse>;
@@ -25,9 +24,11 @@ type AdminInput = ReturnType<typeof wordAdminInputSchema.parse>;
 type Confirm = { title: string; description: string; action: () => Promise<void> };
 
 export function WordBank({ admin = false }: { admin?: boolean }) {
+  const pageSize = admin ? 30 : 60;
   const path = admin ? "/admin/codenames/words" : "/games/codenames/words";
   const suggestionsPath = admin ? "/admin/codenames/suggestions" : "/games/codenames/suggestions";
   const [data, setData] = useState<Bank | null>(null);
+  const [totals, setTotals] = useState<Bank["totals"]>();
   const [tab, setTab] = useState<"words" | "suggestions" | "mine">("words");
   const [status, setStatus] = useState("all");
   const [adminDialog, setAdminDialog] = useState<"import" | "settings" | null>(null);
@@ -52,11 +53,15 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
       setError("");
       const params = new URLSearchParams({ q: query, status, offset: String(offset), mine: tab === "mine" ? "1" : "0" });
       void managementRequest(`${path}?${params}`, wordBankPageSchema)
-        .then(value => { if (current) setData(previous => offset && previous ? {
-          ...value,
-          words: [...previous.words, ...value.words.filter(item => !previous.words.some(old => old.id === item.id))],
-          suggestions: [...previous.suggestions, ...value.suggestions.filter(item => !previous.suggestions.some(old => old.id === item.id))],
-        } : value); })
+        .then(value => {
+          if (!current) return;
+          if (value.totals) setTotals(value.totals);
+          setData(previous => offset && previous ? {
+            ...value,
+            words: [...previous.words, ...value.words.filter(item => !previous.words.some(old => old.id === item.id))],
+            suggestions: [...previous.suggestions, ...value.suggestions.filter(item => !previous.suggestions.some(old => old.id === item.id))],
+          } : value);
+        })
         .catch(reason => { if (current) setError(reason.message); })
         .finally(() => { if (current) setLoading(false); });
     }, 150);
@@ -101,7 +106,7 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
     }, { rootMargin: "200px" });
     observer.observe(target);
     return () => observer.disconnect();
-  }, [more, loading, error, data]);
+  }, [more, loading, error, data, pageSize]);
 
   return <section className="grid min-w-0 gap-4" aria-label={admin ? "Gerenciar palavras do Codenames" : "Banco de palavras"}>
     {admin && <div className="flex flex-wrap items-center justify-between gap-3">
@@ -113,9 +118,9 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
       </div>
     </div>}
     <ListFilterBar filterLabel="Listagem de palavras" filters={<>
-      <Button size="sm" variant={tab === "words" ? "secondary" : "ghost"} aria-pressed={tab === "words"} onClick={() => changeTab("words")}>{admin ? "Todas as palavras" : "Aprovadas"}</Button>
-      <Button size="sm" variant={tab === "suggestions" ? "secondary" : "ghost"} aria-pressed={tab === "suggestions"} onClick={() => changeTab("suggestions")}>Sugestões</Button>
-      {!admin && <Button size="sm" variant={tab === "mine" ? "secondary" : "ghost"} aria-pressed={tab === "mine"} onClick={() => changeTab("mine")}>Minhas sugestões</Button>}
+      <Button size="sm" variant={tab === "words" ? "secondary" : "ghost"} aria-pressed={tab === "words"} aria-label={admin ? "Todas as palavras" : "Aprovadas"} onClick={() => changeTab("words")}>{admin ? "Todas as palavras" : "Aprovadas"}{totals && <Badge size="sm" variant="secondary">{totals.words}</Badge>}</Button>
+      <Button size="sm" variant={tab === "suggestions" ? "secondary" : "ghost"} aria-pressed={tab === "suggestions"} aria-label="Sugestões" onClick={() => changeTab("suggestions")}>Sugestões{totals && <Badge size="sm" variant="secondary">{totals.suggestions}</Badge>}</Button>
+      {!admin && <Button size="sm" variant={tab === "mine" ? "secondary" : "ghost"} aria-pressed={tab === "mine"} aria-label="Minhas sugestões" onClick={() => changeTab("mine")}>Minhas sugestões{totals && <Badge size="sm" variant="secondary">{totals.mine}</Badge>}</Button>}
     </>} search={<SearchInput aria-label="Buscar palavras" placeholder="Buscar palavra…" value={query} onChange={event => search(event.target.value)} />}
       action={admin ? <Select aria-label="Filtrar por status" value={status} onChange={event => { setStatus(event.target.value); setOffset(0); setData(null); }}>
         <option value="all">Todos os status</option>
@@ -159,10 +164,12 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
       {data.suggestions.map(item => <li key={item.id} className="flex min-w-0 flex-col justify-between gap-2 rounded-panel border border-contrast/8 bg-surface p-3">
         <div className="grid gap-1">
           <div className="flex flex-wrap items-center gap-2">
-            <strong>{item.word}</strong><Badge variant="secondary">{item.kind === "add" ? "Adição" : "Remoção"}</Badge><Badge variant="secondary">{statuses[item.status]}</Badge>
+            <span className="flex-1 text-sm text-muted">{item.kind === "add" ? "Adição" : "Remoção"}</span><Badge variant="secondary" size="sm">{statuses[item.status]}</Badge>
           </div>
+          <strong className="mt-2 text-lg wrap-anywhere">{item.word}</strong>
           <p className="text-xs text-muted">{item.author ?? "Conta excluída"} · {date.format(new Date(item.createdAt))}{item.mine ? " · Sua sugestão" : ""}</p>
         </div>
+        <VoteRatio positive={item.positive} negative={item.negative} word={item.word} />
         <div className="flex flex-wrap items-center gap-1.5 [&>button]:flex-1">
           {admin ? <>
             <Button size="sm" variant="secondary" aria-label={`Consultar votos de ${item.word}`} onClick={() => void mutate(async () => {
@@ -257,4 +264,17 @@ function Votes({ item, busy, onVote }: { item: Suggestion; busy: boolean; onVote
       <ThumbsDown className="size-3.5" />{item.negative}
     </Button>
   </>;
+}
+
+function VoteRatio({ positive, negative, word }: { positive: number; negative: number; word: string }) {
+  const total = positive + negative;
+  const percent = total ? positive / total * 100 : 0;
+  return <div role="meter" aria-label={`Proporção dos votos de ${word}`} aria-valuemin={0} aria-valuemax={100}
+    aria-valuenow={percent} aria-valuetext={total ? `${positive} a favor e ${negative} contra` : "Nenhum voto"}
+    className="my-1 flex h-1 overflow-hidden rounded-full bg-contrast/8">
+    {total > 0 && <>
+      <span className="bg-tertiary" style={{ width: `${percent}%` }} />
+      <span className="flex-1 bg-destructive" />
+    </>}
+  </div>;
 }

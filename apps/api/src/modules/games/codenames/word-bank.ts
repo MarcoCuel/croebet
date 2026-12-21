@@ -7,7 +7,6 @@ import {
 import { ManagementError, adminTransaction, audit } from "../../admin/service.ts";
 import { MatchError, matchTransaction } from "../../matches/service.ts";
 
-const pageSize = 30;
 const settingsFields = 'minimum_votes as "minimumVotes", approval_percent as "approvalPercent"';
 type Settings = z.infer<typeof wordBankSettingsSchema>;
 type Suggestion = { id: string; word: string; normalized: string; kind: "add" | "remove"; word_id: string | null; status: string };
@@ -18,9 +17,10 @@ async function settings(client: Pool | PoolClient, lock = false) {
 }
 
 export async function readWordBank(pool: Pool, actor: string, query: z.infer<typeof wordBankQuerySchema>, admin = false) {
+  const pageSize = admin ? 30 : 60;
   const key = normalizeWord(query.q);
   const args = [key, admin, pageSize + 1, query.offset];
-  const [words, suggestions, config] = await Promise.all([
+  const [words, suggestions, config, totals] = await Promise.all([
     pool.query(`select id,word,active from codenames_words where (active or $2::boolean) and strpos(normalized,$1)>0 and ($5='all' or ($5='active' and active) or ($5='inactive' and not active))
       order by normalized,id limit $3 offset $4`, [...args, query.status ?? "all"]),
     pool.query(`select s.id,s.word,s.kind,s.status,u.username as author,to_char(s.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
@@ -31,10 +31,17 @@ export async function readWordBank(pool: Pool, actor: string, query: z.infer<typ
       where (s.status<>'moderated' or $2::boolean or s.author_id=$5) and ($6='0' or s.author_id=$5) and strpos(s.normalized,$1)>0 and ($7='all' or s.status=$7)
       order by s.created_at desc,s.id desc limit $3 offset $4`, [...args, actor, query.mine, query.status ?? "all"]),
     settings(pool),
+    pool.query(`select
+      (select count(*)::int from codenames_words where (active or $2::boolean) and strpos(normalized,$1)>0
+        and ($4='all' or ($4='active' and active) or ($4='inactive' and not active))) as words,
+      count(*)::int as suggestions,
+      count(*) filter (where author_id=$3)::int as mine
+      from codenames_suggestions where (status<>'moderated' or $2::boolean or author_id=$3)
+        and strpos(normalized,$1)>0 and ($4='all' or status=$4)`, [key, admin, actor, query.status ?? "all"]),
   ]);
   return wordBankPageSchema.parse({
     words: words.rows.slice(0, pageSize), suggestions: suggestions.rows.slice(0, pageSize),
-    more: words.rows.length > pageSize, moreSuggestions: suggestions.rows.length > pageSize, settings: config,
+    totals: totals.rows[0], more: words.rows.length > pageSize, moreSuggestions: suggestions.rows.length > pageSize, settings: config,
   });
 }
 

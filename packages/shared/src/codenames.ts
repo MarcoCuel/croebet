@@ -77,6 +77,7 @@ export const wordSuggestionSchema = z.object({
   author: z.string().nullable(), createdAt: z.iso.datetime(), positive: seat, negative: seat, vote: wordVoteSchema, mine: z.boolean(),
 }).strict();
 export const wordBankPageSchema = z.object({
+  totals: z.object({ words: z.number().int().nonnegative(), suggestions: z.number().int().nonnegative(), mine: z.number().int().nonnegative() }).optional(),
   words: z.array(bankWordSchema), suggestions: z.array(wordSuggestionSchema), more: z.boolean(), moreSuggestions: z.boolean(), settings: wordBankSettingsSchema,
 }).strict();
 export const wordSuggestionInputSchema = z.discriminatedUnion("kind", [

@@ -6299,22 +6299,26 @@ test("Banco de palavras usa modal, busca e scroll incremental", async ({ page, i
     const params = new URL(route.request().url()).searchParams;
     const offset = Number(params.get("offset"));
     offsets.push(offset);
+    if (params.get("mine") === "1") await new Promise(resolve => setTimeout(resolve, 500));
     const searching = !!params.get("q");
     const words = searching ? [{ id: matchId, word: "Girassol", active: true }] :
-      Array.from({ length: offset ? 1 : 30 }, (_, index) => ({
+      Array.from({ length: offset ? 1 : 60 }, (_, index) => ({
         id: `00000000-0000-4000-8000-${String(offset + index).padStart(12, "0")}`,
         word: `Palavra ${String.fromCharCode(65 + Math.floor((offset + index) / 26), 65 + (offset + index) % 26)}`, active: true,
       }));
-    await route.fulfill({ json: { words, suggestions: [], more: !searching && offset === 0,
+    await route.fulfill({ json: { words, totals: { words: searching ? 1 : 61, suggestions: 7, mine: 2 }, suggestions: [], more: !searching && offset === 0,
       moreSuggestions: false, settings: { minimumVotes: 5, approvalPercent: 70 } } });
   });
   await page.goto("/jogos/codenames?aba=palavras");
   const bank = page.getByRole("list", { name: "Palavras do banco" });
   await expect(bank.getByText("Palavra AA", { exact: true })).toBeVisible();
-  await bank.getByText("Palavra BD", { exact: true }).scrollIntoViewIfNeeded();
-  await expect(bank.getByText("Palavra BE", { exact: true })).toBeVisible();
-  await expect(bank.getByRole("listitem")).toHaveCount(31);
-  expect(offsets).toContain(30);
+  await expect(page.getByRole("button", { name: "Aprovadas", exact: true })).toContainText("61");
+  await expect(page.getByRole("button", { name: "Sugestões", exact: true })).toContainText("7");
+  await expect(page.getByRole("button", { name: "Minhas sugestões", exact: true })).toContainText("2");
+  await bank.getByText("Palavra CH", { exact: true }).scrollIntoViewIfNeeded();
+  await expect(bank.getByText("Palavra CI", { exact: true })).toBeVisible();
+  await expect(bank.getByRole("listitem")).toHaveCount(61);
+  expect(offsets).toContain(60);
   await page.getByRole("button", { name: "Sugerir palavra", exact: true }).click();
   const modal = page.getByRole("dialog", { name: "Sugerir palavra" });
   await expect(modal.getByLabel("Nova palavra")).toBeVisible();
@@ -6332,10 +6336,41 @@ test("Banco de palavras usa modal, busca e scroll incremental", async ({ page, i
   await page.keyboard.press("Escape");
   await expect(removal).toHaveCount(0);
   await page.getByRole("button", { name: "Minhas sugestões", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Aprovadas", exact: true })).toContainText("1");
+  await expect(page.getByRole("button", { name: "Sugestões", exact: true })).toContainText("7");
+  await expect(page.getByRole("button", { name: "Minhas sugestões", exact: true })).toContainText("2");
   await expect(page.locator('[data-slot="empty-state"]').filter({ hasText: "Nenhuma sugestão encontrada." })).toBeVisible();
   if (isMobile) expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
 });
 
+
+test("Sugestões de palavras mostram proporção dos votos nas duas abas", async ({ page }) => {
+  upcoming = { ...game, moduleId: "codenames", slug: "codenames", name: "Solo" };
+  await page.route("**/api/v1/games/codenames/words?*", route => route.fulfill({ json: {
+    words: [], more: false, moreSuggestions: false, settings: { minimumVotes: 5, approvalPercent: 70 },
+    suggestions: [
+      { id, word: "Abacate", kind: "add", status: "pending", author: "Teste", createdAt: "2026-01-01T00:00:00.000Z", positive: 8, negative: 2, vote: 0, mine: true },
+      { id: matchId, word: "Apanhar", kind: "remove", status: "pending", author: "Teste", createdAt: "2026-01-01T00:00:00.000Z", positive: 0, negative: 0, vote: 0, mine: true },
+    ],
+  } }));
+  await page.goto("/jogos/codenames?aba=palavras");
+  for (const tab of ["Sugestões", "Minhas sugestões"]) {
+    await page.getByRole("button", { name: tab, exact: true }).click();
+    const list = page.getByRole("list", { name: "Sugestões da comunidade" });
+    const card = list.getByRole("listitem").filter({ hasText: "Abacate" });
+    await expect(card.getByText("Adição", { exact: true })).toBeVisible();
+    const meter = card.getByRole("meter");
+    await expect(meter).toHaveAttribute("aria-valuenow", "80");
+    await expect(meter).toHaveAttribute("aria-valuetext", "8 a favor e 2 contra");
+    await expect(meter.locator("span").first()).toHaveAttribute("style", "width: 80%;");
+    await expect(card.getByRole("button", { name: "A favor de Abacate · 8 votos" })).toBeEnabled();
+    await expect(card.getByRole("button", { name: "Contra Abacate · 2 votos" })).toBeEnabled();
+    const empty = list.getByRole("listitem").filter({ hasText: "Apanhar" });
+    await expect(empty.getByText("Remoção", { exact: true })).toBeVisible();
+    await expect(empty.getByRole("meter")).toHaveAttribute("aria-valuetext", "Nenhum voto");
+    await expect(empty.getByRole("meter").locator("span")).toHaveCount(0);
+  }
+});
 
 test("Admin de palavras edita inline e usa dialogs e filtro de status", async ({ page, isMobile }) => {
   upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Solo" };
