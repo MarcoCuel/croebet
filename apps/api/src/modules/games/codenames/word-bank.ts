@@ -21,15 +21,15 @@ export async function readWordBank(pool: Pool, actor: string, query: z.infer<typ
   const key = normalizeWord(query.q);
   const args = [key, admin, pageSize + 1, query.offset];
   const [words, suggestions, config] = await Promise.all([
-    pool.query(`select id,word,active from codenames_words where (active or $2::boolean) and strpos(normalized,$1)>0
-      order by normalized,id limit $3 offset $4`, args),
+    pool.query(`select id,word,active from codenames_words where (active or $2::boolean) and strpos(normalized,$1)>0 and ($5='all' or ($5='active' and active) or ($5='inactive' and not active))
+      order by normalized,id limit $3 offset $4`, [...args, query.status ?? "all"]),
     pool.query(`select s.id,s.word,s.kind,s.status,u.username as author,to_char(s.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
       votes.positive,votes.negative,votes.vote,coalesce(s.author_id=$5,false) as mine
       from codenames_suggestions s left join users u on u.id=s.author_id
       cross join lateral (select count(*) filter (where vote=1)::int as positive,count(*) filter (where vote=-1)::int as negative,
         coalesce(max(vote) filter (where user_id=$5),0) as vote from codenames_votes where suggestion_id=s.id) votes
-      where (s.status<>'moderated' or $2::boolean or s.author_id=$5) and ($6='0' or s.author_id=$5) and strpos(s.normalized,$1)>0
-      order by s.created_at desc,s.id desc limit $3 offset $4`, [...args, actor, query.mine]),
+      where (s.status<>'moderated' or $2::boolean or s.author_id=$5) and ($6='0' or s.author_id=$5) and strpos(s.normalized,$1)>0 and ($7='all' or s.status=$7)
+      order by s.created_at desc,s.id desc limit $3 offset $4`, [...args, actor, query.mine, query.status ?? "all"]),
     settings(pool),
   ]);
   return wordBankPageSchema.parse({

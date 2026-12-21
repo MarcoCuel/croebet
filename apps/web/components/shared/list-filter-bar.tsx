@@ -4,7 +4,8 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
-export function ListFilterBar({ filters, filterLabel, search, create, slot = "list-filter-bar" }: {
+export function ListFilterBar({ filters, filterLabel, search, create, action, slot = "list-filter-bar" }: {
+  action?: ReactNode;
   filters?: ReactNode;
   filterLabel: string;
   search: ReactNode;
@@ -15,6 +16,7 @@ export function ListFilterBar({ filters, filterLabel, search, create, slot = "li
     {filters && <nav aria-label={filterLabel} className="flex flex-wrap gap-1">{filters}</nav>}
     <div className="ml-auto flex w-full max-w-full min-w-0 items-center gap-4 sm:w-auto">
       <div className="min-w-0 flex-1 sm:w-72">{search}</div>
+      {action}
       {create && <Button asChild className="bg-none px-3 inset-shadow-none sm:px-4">
         <Link href={create.href} aria-label={create.label}>
           <Plus className="size-4" aria-hidden="true" />

@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import { ThumbsDown, ThumbsUp } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { MoreHorizontal, Plus, SlidersHorizontal, Upload, ThumbsDown, ThumbsUp } from "lucide-react";
 import { commandResultSchema, wordBankPageSchema, wordVoteListSchema, type wordAdminInputSchema, type wordSuggestionSchema } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ListFilterBar } from "@/components/shared/list-filter-bar";
+import { SearchInput } from "@/components/ui/search-input";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -25,8 +29,16 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
   const suggestionsPath = admin ? "/admin/codenames/suggestions" : "/games/codenames/suggestions";
   const [data, setData] = useState<Bank | null>(null);
   const [tab, setTab] = useState<"words" | "suggestions" | "mine">("words");
+  const [status, setStatus] = useState("all");
+  const [adminDialog, setAdminDialog] = useState<"import" | "settings" | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
+  const inlineInput = useRef<HTMLInputElement>(null);
+  const focusEditor = useRef(false);
+  const sentinel = useRef<HTMLDivElement>(null);
+  const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -36,19 +48,26 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
   useEffect(() => {
     let current = true;
     const timer = window.setTimeout(() => {
-      const params = new URLSearchParams({ q: query, offset: String(offset), mine: tab === "mine" ? "1" : "0" });
+      setLoading(true);
+      setError("");
+      const params = new URLSearchParams({ q: query, status, offset: String(offset), mine: tab === "mine" ? "1" : "0" });
       void managementRequest(`${path}?${params}`, wordBankPageSchema)
-        .then(value => { if (current) setData(value); })
-        .catch(reason => { if (current) setError(reason.message); });
+        .then(value => { if (current) setData(previous => offset && previous ? {
+          ...value,
+          words: [...previous.words, ...value.words.filter(item => !previous.words.some(old => old.id === item.id))],
+          suggestions: [...previous.suggestions, ...value.suggestions.filter(item => !previous.suggestions.some(old => old.id === item.id))],
+        } : value); })
+        .catch(reason => { if (current) setError(reason.message); })
+        .finally(() => { if (current) setLoading(false); });
     }, 150);
     return () => { current = false; window.clearTimeout(timer); };
-  }, [offset, path, query, revision, tab]);
+  }, [offset, path, query, revision, tab, status]);
 
   async function mutate(action: () => Promise<unknown>, after?: () => void) {
     if (busy) return;
     setBusy(true);
     setError("");
-    try { await action(); after?.(); setRevision(value => value + 1); }
+    try { await action(); setOffset(0); after?.(); setRevision(value => value + 1); }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Não foi possível salvar."); }
     finally { setBusy(false); }
   }
@@ -56,9 +75,9 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
   const update = (input: AdminInput) => managementRequest(path, commandResultSchema, "PUT", input);
   const changeTab = (next: typeof tab) => {
     if (next === tab && offset === 0) return;
-    setTab(next); setOffset(0); setData(null);
+    setTab(next); setStatus("all"); setEditing(null); setOffset(0); setData(null);
   };
-  const search = (value: string) => { setQuery(value); setOffset(0); };
+  const search = (value: string) => { setQuery(value); setOffset(0); setData(null); };
   const addWord = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -66,85 +85,85 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
     void mutate(() => admin ? update({ type: "import", words: [value] })
       : managementRequest(suggestionsPath, commandResultSchema, "POST", { kind: "add", word: value }), () => {
       form.reset();
+      setAdding(false);
       if (!admin) { setQuery(""); changeTab("mine"); }
     });
   };
   const more = tab === "words" ? data?.more : data?.moreSuggestions;
+  useEffect(() => {
+    const target = sentinel.current;
+    if (!target || !more || loading || error || !data) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        setOffset(value => value + pageSize);
+      }
+    }, { rootMargin: "200px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [more, loading, error, data]);
+
   return <section className="grid min-w-0 gap-4" aria-label={admin ? "Gerenciar palavras do Codenames" : "Banco de palavras"}>
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      {admin && <h2 className="font-semibold">Palavras do Codenames</h2>}
-      <form onSubmit={addWord} className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-md" aria-label={admin ? "Adicionar palavra" : "Sugerir palavra"}>
-        <Input aria-label="Nova palavra" name="word" placeholder="Nova palavra" maxLength={28} required />
-        <Button disabled={busy} type="submit">{admin ? "Adicionar" : "Sugerir"}</Button>
-      </form>
-    </div>
-    {admin && data && <div className="grid gap-3 lg:grid-cols-2">
-      <Card>
-        <form className="grid gap-3" onSubmit={event => {
-          event.preventDefault();
-          const form = event.currentTarget;
-          const words = String(new FormData(form).get("bulk")).split(/[\n,;]+/).map(word => word.trim()).filter(Boolean);
-          void mutate(() => update({ type: "import", words }), () => form.reset());
-        }}>
-          <Field>Importar palavras<Textarea name="bulk" placeholder="Uma palavra por linha" rows={3} maxLength={33000} required /></Field>
-          <Button type="submit" size="sm" variant="secondary" className="justify-self-start" disabled={busy}>Importar</Button>
-        </form>
-      </Card>
-      <Card>
-        <form key={`${data.settings.minimumVotes}:${data.settings.approvalPercent}`} className="grid gap-3" onSubmit={event => {
-          event.preventDefault();
-          const values = new FormData(event.currentTarget);
-          void mutate(() => update({ type: "settings", settings: { minimumVotes: Number(values.get("votes")), approvalPercent: Number(values.get("percent")) } }));
-        }}>
-          <div className="grid grid-cols-2 gap-3">
-            <Field>Votos mínimos<Input type="number" name="votes" min={1} max={10000} defaultValue={data.settings.minimumVotes} required /></Field>
-            <Field>Aprovação (%)<Input type="number" name="percent" min={50} max={100} defaultValue={data.settings.approvalPercent} required /></Field>
-          </div>
-          <Button type="submit" size="sm" variant="secondary" className="justify-self-start" disabled={busy}>Salvar critérios</Button>
-        </form>
-      </Card>
-    </div>}
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap gap-1" aria-label="Listagem de palavras">
-        <Button size="sm" variant={tab === "words" ? "default" : "secondary"} aria-pressed={tab === "words"} onClick={() => changeTab("words")}>{admin ? "Todas as palavras" : "Aprovadas"}</Button>
-        <Button size="sm" variant={tab === "suggestions" ? "default" : "secondary"} aria-pressed={tab === "suggestions"} onClick={() => changeTab("suggestions")}>Sugestões</Button>
-        {!admin && <Button size="sm" variant={tab === "mine" ? "default" : "secondary"} aria-pressed={tab === "mine"} onClick={() => changeTab("mine")}>Minhas sugestões</Button>}
+    {admin && <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="font-semibold">Palavras</h2>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" disabled={!data} onClick={() => setAdminDialog("settings")}><SlidersHorizontal className="size-4" aria-hidden="true" />Critérios</Button>
+        <Button variant="secondary" onClick={() => setAdminDialog("import")}><Upload className="size-4" aria-hidden="true" />Importar</Button>
+        <Button onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden="true" />Adicionar palavra</Button>
       </div>
-      <Input type="search" aria-label="Buscar palavras" placeholder="Buscar palavra" className="w-full sm:w-48" value={query} onChange={event => search(event.target.value)} />
-    </div>
+    </div>}
+    <ListFilterBar filterLabel="Listagem de palavras" filters={<>
+      <Button size="sm" variant={tab === "words" ? "secondary" : "ghost"} aria-pressed={tab === "words"} onClick={() => changeTab("words")}>{admin ? "Todas as palavras" : "Aprovadas"}</Button>
+      <Button size="sm" variant={tab === "suggestions" ? "secondary" : "ghost"} aria-pressed={tab === "suggestions"} onClick={() => changeTab("suggestions")}>Sugestões</Button>
+      {!admin && <Button size="sm" variant={tab === "mine" ? "secondary" : "ghost"} aria-pressed={tab === "mine"} onClick={() => changeTab("mine")}>Minhas sugestões</Button>}
+    </>} search={<SearchInput aria-label="Buscar palavras" placeholder="Buscar palavra…" value={query} onChange={event => search(event.target.value)} />}
+      action={admin ? <Select aria-label="Filtrar por status" value={status} onChange={event => { setStatus(event.target.value); setOffset(0); setData(null); }}>
+        <option value="all">Todos os status</option>
+        {tab === "words" ? <><option value="active">Ativas</option><option value="inactive">Desativadas</option></> :
+          Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </Select> : <Button onClick={() => setAdding(true)} className="bg-none px-3 inset-shadow-none sm:px-4">
+        <Plus className="size-4" aria-hidden="true" />{admin ? "Adicionar palavra" : "Sugerir palavra"}
+      </Button>} />
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {!data && !error && <p role="status" className="text-sm text-muted">Carregando palavras…</p>}
-    {data && tab === "words" && <ul aria-label="Palavras do banco" className="grid gap-x-6 sm:grid-cols-2 xl:grid-cols-3">
-      {data.words.map(item => <li key={item.id} className="flex min-w-0 items-center justify-between gap-2 border-b border-contrast/8 py-2.5">
-        {admin ? <form className="flex min-w-0 flex-1 gap-1" key={item.word} onSubmit={event => {
-          event.preventDefault();
-          const word = String(new FormData(event.currentTarget).get("word"));
-          void mutate(() => update({ type: "edit", id: item.id, word, active: item.active }));
-        }}>
-          <Input aria-label={`Editar ${item.word}`} name="word" defaultValue={item.word} className="min-w-0" maxLength={28} required />
-          <Button type="submit" size="sm" variant="ghost" disabled={busy}>Salvar</Button>
-        </form> : <span className="min-w-0 wrap-anywhere">{item.word}</span>}
-        {admin ? <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
-          if (!item.active) { void mutate(() => update({ type: "edit", id: item.id, word: item.word, active: true })); return; }
-          setConfirm({ title: `Desativar “${item.word}”?`, description: "A palavra sai do sorteio dos próximos tabuleiros.", action: () => mutate(() => update({ type: "edit", id: item.id, word: item.word, active: false }), () => setConfirm(null)) });
-        }}>{item.active ? "Desativar" : "Reativar"}</Button>
-          : <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm({
-            title: `Sugerir a remoção de “${item.word}”?`, description: "A comunidade poderá votar na sua sugestão.",
-            action: () => mutate(() => managementRequest(suggestionsPath, commandResultSchema, "POST", { kind: "remove", wordId: item.id }),
-              () => { setConfirm(null); setQuery(""); changeTab("mine"); }),
-          })}>Sugerir remoção</Button>}
+    {data && tab === "words" && <ul aria-label="Palavras do banco" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {data.words.map(item => <li key={item.id} className="flex min-w-0 items-center gap-2 rounded-lg border border-contrast/8 bg-surface px-3 py-1">
+        {admin && editing === item.id ? <form className="min-w-0 flex-1" onSubmit={event => {
+            event.preventDefault();
+            const word = String(new FormData(event.currentTarget).get("word"));
+            void mutate(() => update({ type: "edit", id: item.id, word, active: item.active }), () => setEditing(null));
+          }}>
+            <Input ref={inlineInput} autoFocus aria-label={`Editar ${item.word}`} name="word" defaultValue={item.word} maxLength={28} required disabled={busy}
+              onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setEditing(null); } }} />
+          </form> : <span className={`min-w-0 flex-1 wrap-anywhere text-sm ${item.active ? "" : "line-through opacity-50"}`}>{item.word}</span>}
+          <DropdownMenu><DropdownMenuTrigger asChild>
+            <Button size="icon" variant="ghost" aria-label={`Ações de ${item.word}`} disabled={busy}><MoreHorizontal className="size-4" aria-hidden="true" /></Button>
+          </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" onCloseAutoFocus={event => { if (focusEditor.current) { event.preventDefault(); inlineInput.current?.focus(); focusEditor.current = false; } }}>
+              {admin ? <><DropdownMenuItem onSelect={() => { focusEditor.current = true; setEditing(item.id); }}>Editar</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => {
+                if (!item.active) { void mutate(() => update({ type: "edit", id: item.id, word: item.word, active: true })); return; }
+                setConfirm({ title: `Desativar “${item.word}”?`, description: "A palavra sai do sorteio dos próximos tabuleiros.", action: () => mutate(() => update({ type: "edit", id: item.id, word: item.word, active: false }), () => setConfirm(null)) });
+              }}>{item.active ? "Desativar" : "Ativar"}</DropdownMenuItem></> : <DropdownMenuItem onSelect={() => setConfirm({
+                title: `Sugerir a remoção de “${item.word}”?`, description: "A comunidade poderá votar na sua sugestão.",
+                action: () => mutate(() => managementRequest(suggestionsPath, commandResultSchema, "POST", { kind: "remove", wordId: item.id }),
+                  () => { setConfirm(null); setQuery(""); changeTab("mine"); }),
+              })}>Sugerir remoção</DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+
       </li>)}
-      {!data.words.length && <li className="text-sm text-muted">Nenhuma palavra encontrada.</li>}
+      {!data.words.length && <li className="col-span-full"><EmptyState title="Nenhuma palavra encontrada." /></li>}
     </ul>}
-    {data && tab !== "words" && <ul aria-label="Sugestões da comunidade" className="divide-y divide-contrast/8">
-      {data.suggestions.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+    {data && tab !== "words" && <ul aria-label="Sugestões da comunidade" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {data.suggestions.map(item => <li key={item.id} className="flex min-w-0 flex-col justify-between gap-2 rounded-panel border border-contrast/8 bg-surface p-3">
         <div className="grid gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <strong>{item.word}</strong><Badge variant="secondary">{item.kind === "add" ? "Adição" : "Remoção"}</Badge><Badge variant="secondary">{statuses[item.status]}</Badge>
           </div>
           <p className="text-xs text-muted">{item.author ?? "Conta excluída"} · {date.format(new Date(item.createdAt))}{item.mine ? " · Sua sugestão" : ""}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 [&>button]:flex-1">
           {admin ? <>
             <Button size="sm" variant="secondary" aria-label={`Consultar votos de ${item.word}`} onClick={() => void mutate(async () => {
               const items = await managementRequest(`${suggestionsPath}/${item.id}/votes`, wordVoteListSchema);
@@ -162,12 +181,55 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
             managementRequest(`${suggestionsPath}/${item.id}/vote`, commandResultSchema, "PUT", { vote: item.vote === vote ? 0 : vote }))} />}
         </div>
       </li>)}
-      {!data.suggestions.length && <li className="text-sm text-muted">Nenhuma sugestão encontrada.</li>}
+      {!data.suggestions.length && <li className="col-span-full"><EmptyState title="Nenhuma sugestão encontrada." /></li>}
     </ul>}
-    {(offset > 0 || more) && <div className="flex justify-end gap-2">
-      <Button size="sm" variant="secondary" disabled={!offset} onClick={() => setOffset(value => value - pageSize)}>Anterior</Button>
-      <Button size="sm" variant="secondary" disabled={!more} onClick={() => setOffset(value => value + pageSize)}>Próxima</Button>
-    </div>}
+    <div ref={sentinel} className="flex min-h-12 justify-center">
+      {loading && data && <p role="status" className="text-sm text-muted">Carregando mais palavras…</p>}
+      {error && <Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Tentar novamente</Button>}
+      {more && !loading && !error && <Button variant="ghost" onClick={() => setOffset(value => value + pageSize)}>Carregar mais</Button>}
+    </div>
+    {admin && <><Dialog open={adminDialog === "import"} onOpenChange={open => { if (!open && !busy) setAdminDialog(null); }}>
+      <DialogContent><DialogTitle>Importar palavras</DialogTitle><DialogDescription>Insira uma palavra por linha.</DialogDescription>
+
+        <form className="grid gap-3" onSubmit={event => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const words = String(new FormData(form).get("bulk")).split(/[\n,;]+/).map(word => word.trim()).filter(Boolean);
+          void mutate(() => update({ type: "import", words }), () => { form.reset(); setAdminDialog(null); });
+        }}>
+          <Field>Importar palavras<Textarea name="bulk" placeholder="Uma palavra por linha" rows={3} maxLength={33000} required /></Field>
+          <Button type="submit" size="sm" variant="secondary" className="justify-self-start" disabled={busy}>Importar palavras</Button>
+        </form>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      </DialogContent></Dialog>
+      <Dialog open={adminDialog === "settings"} onOpenChange={open => { if (!open && !busy) setAdminDialog(null); }}>
+      <DialogContent><DialogTitle>Critérios de aprovação</DialogTitle><DialogDescription>Defina os critérios de aprovação das sugestões.</DialogDescription>
+      {data && <>
+        <form key={`${data.settings.minimumVotes}:${data.settings.approvalPercent}`} className="grid gap-3" onSubmit={event => {
+          event.preventDefault();
+          const values = new FormData(event.currentTarget);
+          void mutate(() => update({ type: "settings", settings: { minimumVotes: Number(values.get("votes")), approvalPercent: Number(values.get("percent")) } }), () => setAdminDialog(null));
+        }}>
+          <div className="grid grid-cols-2 gap-3">
+            <Field>Votos mínimos<Input type="number" name="votes" min={1} max={10000} defaultValue={data.settings.minimumVotes} required /></Field>
+            <Field>Aprovação (%)<Input type="number" name="percent" min={50} max={100} defaultValue={data.settings.approvalPercent} required /></Field>
+          </div>
+          <Button type="submit" size="sm" variant="secondary" className="justify-self-start" disabled={busy}>Salvar critérios</Button>
+        </form>
+      </>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      </DialogContent></Dialog></>}
+
+    <Dialog open={adding} onOpenChange={open => { if (!busy) setAdding(open); }}>
+      <DialogContent aria-describedby={undefined}>
+        <DialogTitle>{admin ? "Adicionar palavra" : "Sugerir palavra"}</DialogTitle>
+        <form onSubmit={addWord} className="grid gap-4" aria-label={admin ? "Adicionar palavra" : "Sugerir palavra"}>
+          <Field>Nova palavra<Input name="word" placeholder="Nova palavra" maxLength={28} required /></Field>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <Button disabled={busy} type="submit">{admin ? "Adicionar" : "Sugerir"}</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
     <Dialog open={!!confirm} onOpenChange={open => { if (!open && !busy) setConfirm(null); }}>
       {confirm && <DialogContent footer={<Button disabled={busy} onClick={() => void confirm.action()}>Confirmar</Button>}>
         <DialogTitle>{confirm.title}</DialogTitle><DialogDescription>{confirm.description}</DialogDescription>
@@ -178,7 +240,7 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
       {voteList && <DialogContent aria-describedby={undefined}><DialogTitle>Votos de {voteList.word}</DialogTitle>
         <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">
           {voteList.items.map(item => <li key={item.username}>{item.username} · {item.vote === 1 ? "A favor" : "Contra"}</li>)}
-          {!voteList.items.length && <li>Nenhum voto registrado.</li>}
+          {!voteList.items.length && <li><EmptyState title="Nenhum voto registrado." /></li>}
         </ul></DialogContent>}
     </Dialog>
   </section>;

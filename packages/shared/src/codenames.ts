@@ -67,7 +67,7 @@ export const codenamesViewSchema = z.object({
 }).strict();
 
 export const wordBankSettingsSchema = z.object({ minimumVotes: z.number().int().min(1).max(10000), approvalPercent: z.number().int().min(50).max(100) }).strict();
-export const wordBankQuerySchema = z.object({ q: z.string().trim().max(80).default(""), mine: z.enum(["0", "1"]).default("0"), offset: z.coerce.number().int().min(0).max(1000000).default(0) }).strict();
+export const wordBankQuerySchema = z.object({ status: z.enum(["all", "active", "inactive", "pending", "approved", "rejected", "moderated"]).default("all"), q: z.string().trim().max(80).default(""), mine: z.enum(["0", "1"]).default("0"), offset: z.coerce.number().int().min(0).max(1000000).default(0) }).strict();
 export const bankWordSchema = z.object({ id: z.uuid(), word: communityWordSchema, active: z.boolean() }).strict();
 export const wordSuggestionKindSchema = z.enum(["add", "remove"]);
 export const wordSuggestionStatusSchema = z.enum(["pending", "approved", "rejected", "moderated"]);

@@ -6290,3 +6290,114 @@ test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada c
  await expect(table).not.toHaveAttribute("data-table-animating","");
  await expect(layer.locator(":scope > *")).toHaveCount(0);
 });
+
+
+test("Banco de palavras usa modal, busca e scroll incremental", async ({ page, isMobile }) => {
+  upcoming = { ...game, moduleId: "codenames", slug: "codenames", name: "Solo" };
+  const offsets: number[] = [];
+  await page.route("**/api/v1/games/codenames/words?*", async route => {
+    const params = new URL(route.request().url()).searchParams;
+    const offset = Number(params.get("offset"));
+    offsets.push(offset);
+    const searching = !!params.get("q");
+    const words = searching ? [{ id: matchId, word: "Girassol", active: true }] :
+      Array.from({ length: offset ? 1 : 30 }, (_, index) => ({
+        id: `00000000-0000-4000-8000-${String(offset + index).padStart(12, "0")}`,
+        word: `Palavra ${String.fromCharCode(65 + Math.floor((offset + index) / 26), 65 + (offset + index) % 26)}`, active: true,
+      }));
+    await route.fulfill({ json: { words, suggestions: [], more: !searching && offset === 0,
+      moreSuggestions: false, settings: { minimumVotes: 5, approvalPercent: 70 } } });
+  });
+  await page.goto("/jogos/codenames?aba=palavras");
+  const bank = page.getByRole("list", { name: "Palavras do banco" });
+  await expect(bank.getByText("Palavra AA", { exact: true })).toBeVisible();
+  await bank.getByText("Palavra BD", { exact: true }).scrollIntoViewIfNeeded();
+  await expect(bank.getByText("Palavra BE", { exact: true })).toBeVisible();
+  await expect(bank.getByRole("listitem")).toHaveCount(31);
+  expect(offsets).toContain(30);
+  await page.getByRole("button", { name: "Sugerir palavra", exact: true }).click();
+  const modal = page.getByRole("dialog", { name: "Sugerir palavra" });
+  await expect(modal.getByLabel("Nova palavra")).toBeVisible();
+  await modal.getByLabel("Nova palavra").fill("Teste");
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+  await page.getByRole("searchbox", { name: "Buscar palavras" }).fill("Girassol");
+  await expect(bank.getByRole("listitem")).toHaveCount(1);
+  await expect(bank.getByText("Girassol", { exact: true })).toBeVisible();
+  await bank.getByRole("button", { name: "Ações de Girassol", exact: true }).click();
+  await expect(page.getByRole("menuitem")).toHaveCount(1);
+  await page.getByRole("menuitem", { name: "Sugerir remoção", exact: true }).click();
+  const removal = page.getByRole("dialog", { name: "Sugerir a remoção de “Girassol”?" });
+  await expect(removal.getByRole("button", { name: "Confirmar", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(removal).toHaveCount(0);
+  await page.getByRole("button", { name: "Minhas sugestões", exact: true }).click();
+  await expect(page.locator('[data-slot="empty-state"]').filter({ hasText: "Nenhuma sugestão encontrada." })).toBeVisible();
+  if (isMobile) expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
+});
+
+
+test("Admin de palavras edita inline e usa dialogs e filtro de status", async ({ page, isMobile }) => {
+  upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Solo" };
+  let word = "Girassol";
+  let active = true;
+  let imported = false;
+  let minimumVotes = 5;
+  await page.route("**/api/v1/admin/codenames/words**", async route => {
+    if (route.request().method() === "PUT") {
+      const input = route.request().postDataJSON();
+      if (input.type === "edit") { word = input.word; active = input.active; }
+      if (input.type === "import") imported = true;
+      if (input.type === "settings") minimumVotes = input.settings.minimumVotes;
+      await route.fulfill({ json: { ok: true } });
+      return;
+    }
+    const status = new URL(route.request().url()).searchParams.get("status");
+    await route.fulfill({ json: {
+      words: (status === "inactive" && active) || (status === "active" && !active) ? [] : [{ id, word, active }],
+      suggestions: [], more: false, moreSuggestions: false, settings: { minimumVotes, approvalPercent: 70 },
+    } });
+  });
+  await page.goto(`/admin/jogos/${matchId}`);
+  const region = page.getByRole("region", { name: "Gerenciar palavras do Codenames" });
+  await region.getByRole("button", { name: "Ações de Girassol" }).click();
+  await page.getByRole("menuitem", { name: "Editar", exact: true }).click();
+  const editor = region.getByRole("textbox", { name: "Editar Girassol" });
+  await expect(editor).toBeFocused();
+  await editor.fill("Cancelada");
+  await editor.press("Escape");
+  await expect(editor).toHaveCount(0);
+  expect(word).toBe("Girassol");
+  await region.getByRole("button", { name: "Ações de Girassol" }).click();
+  await page.getByRole("menuitem", { name: "Editar", exact: true }).click();
+  await editor.fill("Abacate");
+  await editor.press("Enter");
+  await expect(region.getByRole("button", { name: "Ações de Abacate" })).toBeVisible();
+  await region.getByRole("button", { name: "Ações de Abacate" }).click();
+  await page.getByRole("menuitem", { name: "Desativar", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirmar", exact: true }).click();
+  await expect(region.getByText("Abacate", { exact: true })).toHaveClass(/line-through/);
+  await region.getByLabel("Filtrar por status").selectOption("active");
+  await expect(region.locator('[data-slot="empty-state"]')).toBeVisible();
+  await region.getByLabel("Filtrar por status").selectOption("inactive");
+  await region.getByRole("button", { name: "Ações de Abacate" }).click();
+  await page.getByRole("menuitem", { name: "Ativar", exact: true }).click();
+  await expect(region.locator('[data-slot="empty-state"]')).toBeVisible();
+  await region.getByRole("button", { name: "Importar", exact: true }).click();
+  const importer = page.getByRole("dialog", { name: "Importar palavras" });
+  await importer.getByLabel("Importar palavras").fill("Abacaxi\nMorango");
+  await importer.getByRole("button", { name: "Importar palavras", exact: true }).click();
+  await expect(importer).toHaveCount(0);
+  expect(imported).toBe(true);
+  await region.getByRole("button", { name: "Critérios", exact: true }).click();
+  const criteria = page.getByRole("dialog", { name: "Critérios de aprovação" });
+  await criteria.getByLabel("Votos mínimos").fill("3");
+  await criteria.getByRole("button", { name: "Salvar critérios" }).click();
+  await expect(criteria).toHaveCount(0);
+  expect(minimumVotes).toBe(3);
+  await region.getByRole("button", { name: "Sugestões", exact: true }).click();
+  await expect(region.getByLabel("Filtrar por status")).toHaveValue("all");
+  await region.getByLabel("Filtrar por status").selectOption("pending");
+  await expect(region.locator('[data-slot="empty-state"]')).toBeVisible();
+  if (isMobile) expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
+});
