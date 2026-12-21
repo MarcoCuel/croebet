@@ -615,6 +615,8 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
   const turnLabel = playerLabel(game.turn);
   const spectator = !replay && (ownSeat == null || displayGame.players[ownSeat]?.kind !== "human");
   const playerSeats = displayGame.players.map((_, index) => (index + (spectator ? 0 : ownSeat ?? 0)) % displayGame.players.length);
+  const compactTable = playerSeats.length >= 5;
+  const preferredColumns = Math.ceil(playerSeats.length / 2);
   const canTarget = human && !exitOpen && !leaving && !resolvingCardFinished && !flight && !movingCards && game.phase === "playing";
   const targetSeats = !canTarget ? [] : game.bonusChoice != null ? game.players.map((_, seat) => seat)
     : game.pending && !game.pending.resolving ? targets(game) : [];
@@ -820,7 +822,12 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
         <div className="min-w-0 pb-60 sm:pb-64">
           <MatchHeader {...tableHeader}><div className="mb-4 flex flex-wrap items-center gap-3">{tableHeader.identity}{tableHeader.controls}</div></MatchHeader>
           {!replay && matchInfo && <CancellationNotice match={matchInfo}/>}
-          <div className={cn("grid auto-rows-fr items-stretch gap-4", displayGame.players.length === 2 ? "@[40rem]:grid-cols-2" : "@[44rem]:grid-cols-[repeat(auto-fit,minmax(400px,1fr))]")}>
+          <div
+            style={compactTable ? { "--seat-columns": preferredColumns } as CSSProperties : undefined}
+            className={cn("grid items-stretch", compactTable
+              ? "gap-2 grid-cols-[repeat(auto-fit,minmax(min(100%,max(9rem,calc((100%_+_0.5rem)/var(--seat-columns)_-_0.5rem))),1fr))]"
+              : cn("auto-rows-fr gap-4", playerSeats.length === 2 ? "@[40rem]:grid-cols-2" : "@[44rem]:grid-cols-[repeat(auto-fit,minmax(400px,1fr))]"))}
+          >
             {playerSeats.map(i => {
               const player = previewPlayers[i];
               const visiblePlayer = visibleGame.players[i];
@@ -869,19 +876,20 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
                 </div>;
               };
               return <section key={i} aria-label={`Mesa de ${player.name}`} className={cn(
-                "relative min-h-48 min-w-0 rounded-panel bg-surface p-4 transition-shadow duration-300 ease-in-out motion-reduce:transition-none",
+                "relative min-w-0 rounded-panel bg-surface transition-shadow duration-300 ease-in-out motion-reduce:transition-none",
+                compactTable ? "min-h-24 p-2" : "min-h-48 p-4",
                 visibleGame.phase === "playing" && activeSeat === i && "shadow-[0_0_0_2px_var(--color-brand)]",
                 visiblePlayer.status !== "playing" && "opacity-50",
               )}>
-                <div className="mb-3 flex items-center justify-between gap-2 text-sm">
-                  <h3 className="relative z-10 min-w-0 font-medium">
+                <div className={cn("flex items-center justify-between text-sm", compactTable ? "mb-2 flex-wrap gap-x-1 gap-y-0.5" : "mb-3 gap-2")}>
+                  <h3 className={cn("relative z-10 min-w-0 font-medium", compactTable && "flex-1")}>
                     <ProfileLink profile={profile} className="flex min-w-0 items-center gap-2">
                       <ProfileAvatar profile={profile} className="size-6" />
                       {canChooseSeat(i) && <span className="shrink-0 text-xs text-muted tabular-nums">#{i + 1}</span>}
-                      <span data-profile-name className="truncate">{player.name}</span>
+                      <span data-profile-name className="truncate" title={compactTable ? player.name : undefined}>{player.name}</span>
                     </ProfileLink>
                   </h3>
-                  {visiblePlayer.status !== "playing" && <span className="text-xs text-muted">{playerStatus[visiblePlayer.status].label}</span>}
+                  {visiblePlayer.status !== "playing" && <span className={cn("text-xs text-muted", compactTable && "order-last basis-full")}>{playerStatus[visiblePlayer.status].label}</span>}
                   <span className="shrink-0 text-sm font-semibold text-foreground tabular-nums" title="Pontos nesta rodada">{score(visiblePlayer, visibleGame)} pts</span>
                 </div>
                 <div data-player-hand={i} style={{ "--hand-columns": columns, "--hand-remaining": columns - 1 } as CSSProperties} className={cn("space-y-2 [--hand-max:5rem] sm:[--hand-max:6rem]", sideways ? "[--hand-extra:0.6] [--hand-first:1.6fr] sm:[--hand-extra:0.5] sm:[--hand-first:1.5fr]" : "[--hand-extra:0]")}>

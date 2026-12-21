@@ -307,6 +307,65 @@ test("cartas e camadas de animação permanecem abaixo do navbar", async ({ page
     }
   } finally { await peer.context.close(); }
 });
+for (const playerCount of [8, 12]) {
+  test(`mesa cheia de Flip7 com ${playerCount} jogadores se adapta à largura disponível`, async ({ page }, testInfo) => {
+    const desktop = testInfo.project.name === "desktop";
+    if (desktop) await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+
+    const code = "ABCDEF123456";
+    const options = { mode: "classic", brutal: false } as const;
+    const names = [matchUsers[0].username, ...Array.from({ length: playerCount - 1 }, (_, index) => `Jogador ${index + 2}`)];
+    const participants = names.map((name, seat) => ({
+      userId: seat === 0 ? matchUsers[0].id : `93089d02-0b34-4b78-9d3e-${String(seat).padStart(12, "0")}`,
+      username: name, displayName: name, avatarUrl: null, seat,
+    }));
+    const game = createGame(names.map(name => ({ name, kind: "human" })), 42, options);
+    const fullHand = [1, 2, 3, 4, 5, 6].map(value => game.deck.find(card => card.type === "number" && card.value === value)!);
+    const bonus = game.deck.find(card => card.type === "bonus")!;
+    const numbers = game.deck.filter(card => card.type === "number" && !fullHand.includes(card));
+    game.players.forEach((player, seat) => {
+      player.cards = seat === 0 ? [...fullHand, bonus] : [numbers[seat - 1]];
+      player.hasDrawn = true;
+      if (seat === 1) player.status = "frozen";
+      if (seat === playerCount - 1) player.status = "stayed";
+    });
+    game.deck = game.deck.filter(card => !game.players.some(player => player.cards.some(held => held.id === card.id)));
+    const room = matchSchema.parse({
+      id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", code, game: "flip7", rulesVersion: 1, version: 1,
+      status: "playing", state: flip7Driver.project(game), hostId: participants[0].userId, capacity: playerCount, options, participants,
+    });
+    fixture.states.set(code, { room, privateState: game, frames: [] });
+    await page.goto(`/jogos/flip7?partida=${code}`);
+
+    const seats = page.getByRole("region", { name: /^Mesa de (?!Flip7$)/ });
+    await expect(seats).toHaveCount(playerCount);
+    await expect(page.locator('[data-player-hand="0"] [data-hand-card]')).toHaveCount(7);
+    const columnsInFirstRow = () => seats.evaluateAll(elements => {
+      const firstTop = elements[0].getBoundingClientRect().top;
+      return elements.filter(element => element.getBoundingClientRect().top === firstTop).length;
+    });
+    await expect.poll(columnsInFirstRow).toBe(desktop ? playerCount / 2 : 2);
+
+    const [crowded, sparse] = await Promise.all([0, 1].map(seat =>
+      page.locator(`[data-player-hand="${seat}"] [data-hand-card]`).last().boundingBox()));
+    expect(crowded!.width).toBeLessThan(sparse!.width);
+    if (desktop) {
+      for (const seat of await seats.all()) await expect(seat).toBeInViewport({ ratio: 1 });
+      const deck = await page.getByLabel("Baralho e ações pendentes").boundingBox();
+      const lastRow = await seats.last().boundingBox();
+      expect(lastRow!.y + lastRow!.height).toBeLessThanOrEqual(deck!.y);
+      await page.screenshot({ path: testInfo.outputPath("mesa-cheia.png") });
+      await page.setViewportSize({ width: 600, height: 800 });
+      await expect.poll(columnsInFirstRow).toBeLessThan(playerCount / 2);
+    } else {
+      await seats.last().scrollIntoViewIfNeeded();
+      await expect(seats.last()).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+    }
+  });
+}
+
 test("cartas da própria mão permanecem no lugar ao passar o cursor após estourar", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "O teste exige um ponteiro com hover.");
   await page.emulateMedia({ reducedMotion: "reduce" });
