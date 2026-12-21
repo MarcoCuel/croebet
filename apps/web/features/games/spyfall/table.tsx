@@ -293,7 +293,7 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
 
   const transferOptions = participants.filter(person => !person.localControllerId && person.userId !== viewerId)
     .map(person => ({ label: state.players[person.seat].name, value: person.seat }));
-  const header = <><span data-game-title className="text-sm font-medium">{game.name}</span>{room.development && <Badge>Desenvolvimento</Badge>}</>;
+  const header = <><span data-game-title className="text-sm font-medium">{game.name}</span>{room.development && <Badge>Dev</Badge>}</>;
   const headerControls = <GameControls exit={exit} developmentControls={controls}>
     {host && live && !isGuessing && transferOptions.length > 0 && <ChooseAction key="transfer" title="Transferir host" label="Novo host"
       options={transferOptions} busy={busy} inMenu confirm={target => void play({ type: "spyfall-transfer", target })} />}

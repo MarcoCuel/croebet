@@ -426,7 +426,7 @@ export function LobbyScreen({
   );
 
   const lobbiesByCode = new Map<string, Lobby>();
-  const continuousRooms = new Map(directory.continuousRooms?.map(item => [item.room.code, item]));
+  const continuousRooms = new Map(directory.continuousRooms?.filter(item => item.room.development === development).map(item => [item.room.code, item]));
   const lobbyCandidates = continuous
     ? [...continuousRooms.values()].map(item => item.room)
     : development
@@ -457,7 +457,9 @@ export function LobbyScreen({
     : null;
 
   const hasLobby = !!editableRoom;
-  const ownsLobbyInOtherMode = development ? !!directory.owned
+  const ownsLobbyInOtherMode = continuous
+    ? !!directory.continuousRooms?.some(({ room }) => room.game === gameId && room.development !== development && room.hostId === userId)
+    : development ? !!directory.owned
     : !!directory.testLobbies?.some((lobby) => lobby.game === gameId && lobby.hostId === userId);
   const creationBlocked = hasLobby || ownsLobbyInOtherMode;
   const closingRoom = closeCode ? lobbiesByCode.get(closeCode) : undefined;

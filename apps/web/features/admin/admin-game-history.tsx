@@ -15,9 +15,9 @@ import { adminDate } from "./management-shared";
 import { managementRequest } from "./management-api";
 import { AdminMatchCancelButton } from "./admin-match-cancel-button";
 
-export function AdminGameHistory({ gameId, development = false }: { gameId: string; development?: boolean }) {
+export function AdminGameHistory({ gameId, beta = false }: { gameId: string; beta?: boolean }) {
   const [query, setQuery] = useState("");
-  const [source,setSource]=useState(development ? "development" : "official");
+  const [source,setSource]=useState(beta ? "beta" : "official");
   const [status, setStatus] = useState("all");
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState<ReturnType<typeof matchHistoryListSchema.parse> | null>(null);
@@ -38,7 +38,7 @@ export function AdminGameHistory({ gameId, development = false }: { gameId: stri
       <h2 className="font-semibold">Partidas</h2>
       <div className="ml-auto flex w-full flex-wrap items-center justify-end gap-2 lg:w-auto">
         <div className="min-w-0 flex-1 sm:w-64"><SearchInput aria-label="Buscar partidas por código ou participante" placeholder="Buscar partida ou participante" maxLength={80} value={query} onChange={event => { reset(); setQuery(event.target.value); }} /></div>
-        <Select aria-label="Origem das partidas" value={source} onChange={event=>{reset();setSource(event.target.value);}}><option value="official">Oficiais</option><option value="development">Desenvolvimento</option></Select>
+        <Select aria-label="Origem das partidas" value={source} onChange={event=>{reset();setSource(event.target.value);}}><option value="official">Oficiais</option><option value="beta">Beta</option><option value="development">Desenvolvimento</option></Select>
         <Select aria-label="Status das partidas" value={status} onChange={event => { reset(); setStatus(event.target.value); }}>
           <option value="all">Todas</option><option value="playing">Em andamento</option><option value="finished">Concluídas</option><option value="abandoned">Encerradas</option>
         </Select>

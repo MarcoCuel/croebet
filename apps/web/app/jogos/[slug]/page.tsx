@@ -66,11 +66,23 @@ export default async function Game({ params, searchParams }: Props) {
   if (moduleId === "codenames" && data?.items[0]) {
     const game = data.items[0];
     const words = query.aba === "palavras";
-    if (query.partida && !words) return <PageShell><CodenamesRoom key={query.partida} game={game} code={query.partida} /></PageShell>;
+    const development = query.teste === "1" && !words;
+    if (development && !query.partida) {
+      const session = await getInitialSession();
+      if (!session.ready) return <PageShell><ManagementUnavailable /></PageShell>;
+      if (!canTestGames(session.user?.role)) redirect(gameUrl(game.slug));
+    }
+    if (query.partida && !words) {
+      const initial = await getInitialMatches(query.partida, "codenames");
+      if (initial.replay?.match.game === "codenames") {
+        return <PageShell><GameScreen slug={slug} game={game} initial={initial} /></PageShell>;
+      }
+      return <PageShell><CodenamesRoom key={query.partida} game={game} code={query.partida} /></PageShell>;
+    }
     const base = gameUrl(game.slug);
     const initial = await getInitialMatches(undefined, "codenames");
     return <PageShell>
-      <LobbyScreen key={words ? "words" : "rooms"} game={game} initial={initial} development
+      <LobbyScreen key={words ? "words" : "rooms"} game={game} initial={initial} development={development}
         navigation={<nav className="flex gap-1" aria-label="Codenames">
           <Button size="sm" variant={words ? "ghost" : "secondary"} asChild><Link href={base} aria-current={words ? undefined : "page"}>Salas</Link></Button>
           <Button size="sm" variant={words ? "secondary" : "ghost"} asChild><Link href={`${base}?aba=palavras`} aria-current={words ? "page" : undefined}>Palavras</Link></Button>
@@ -108,7 +120,7 @@ export default async function Game({ params, searchParams }: Props) {
     );
   }
   const initial = data ? archivedInitial ?? (loadInitial?await loadInitial(query.partida):null) : null;
-  const rankings = data && definition?.ranked !== false && initial && !initial.match && !initial.replay && !initial.unavailable
+  const rankings = data && !definition?.beta && definition?.ranked !== false && initial && !initial.match && !initial.replay && !initial.unavailable
     ? await getGameRankings(data.items[0])
     : undefined;
   return <PageShell>{data ? <><h1 className="sr-only">{data.items[0].name}</h1><GameScreen slug={slug} game={data.items[0]} initial={initial!} rankings={rankings} /></> : <ManagementUnavailable />}</PageShell>;

@@ -58,6 +58,9 @@ for (const game of socialIds) test(`PostgreSQL ${game}: convites, decisões priv
     dixitVersion = published.publishedVersion;
     assert.equal(dixitVersion, editor.publishedVersion + 1);
     assert.equal((await listLobbies(pool, host[0])).dixitPlayerLimit, 3);
+    const beta = await createMatch(pool, ...invited[0], { ...input, development: false });
+    assert.equal(beta.beta, true);
+    await lobbyAction(pool, ...invited[0], beta.code, "close", { commandId: randomUUID(), expectedVersion: beta.version });
     await assert.rejects(createMatch(pool, ...host, { ...input, capacity: 4 }), { code: "DIXIT_DECK_TOO_SMALL" });
     const replacement = [{ mediaId: randomUUID(), alt: "Imagem não enviada" }, ...dixitCards.slice(1)];
     await assert.rejects(saveDixitDeck(pool, ...host, gameId, { revision: published.revision, cards: replacement, publish: true }), { code: "MEDIA_UNAVAILABLE" });

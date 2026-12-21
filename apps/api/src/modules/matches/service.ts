@@ -31,7 +31,7 @@ async function checkLobbyCapacity(client: PoolClient, game: GameId, capacity: nu
     : `O Dixit precisa de um baralho publicado com pelo menos ${dixitMinimumCards(3)} cartas para abrir uma sala.`);
 }
 
-type Row = { continuous_room_id?: string | null; lobby_expires_at: Date; development:boolean; bots:number; only_bots:boolean; entry_amount: string; created_by: string; id: string; code: string; game_id: string; game_slug: GameId; owner_id: string; capacity: number; options: unknown; rules_version: number; version: number; status: Room["status"]; state: unknown };
+type Row = { continuous_room_id?: string | null; lobby_expires_at: Date; development:boolean; beta:boolean; bots:number; only_bots:boolean; entry_amount: string; created_by: string; id: string; code: string; game_id: string; game_slug: GameId; owner_id: string; capacity: number; options: unknown; rules_version: number; version: number; status: Room["status"]; state: unknown };
 type ParticipantRow = { local_controller_id?: string; match_id: string; user_id: string; username: string; display_name: string; avatar_key: string | null; seat: number };
 type Client = Pool | PoolClient;
 type Frame = {version:number;state:GameView;action:GameEngineAction|{type:"start"}|{type:"replace";seat:number}};
@@ -67,8 +67,8 @@ async function participants(client: Client, ids: string[]) {
 }
 function view(row: Row, members: MatchParticipant[], seat:number|null=null): GameRoom {
   const driver=resolveDriver(row);
-  const common={ development:row.development,bots:row.bots,onlyBots:row.only_bots, entryAmount:Number(row.entry_amount ?? 0), id:row.id,code:row.code,game:row.game_slug,rulesVersion:row.rules_version,version:row.version,hostId:row.owner_id,capacity:row.capacity,options:gameDefinitions[row.game_slug].options.parse(row.options),participants:members };
-  return row.status==="lobby" ? lobbySchema.parse({ ...common,status:"lobby",state:null,lobbyExpiresAt:row.development?null:row.lobby_expires_at?.toISOString() }) : gameRoomSchema.parse({ ...common,status:row.status,state:driver.projectFor(driver.parse(row.state),seat) });
+  const common={ development:row.development,...(row.beta ? { beta: true } : {}),bots:row.bots,onlyBots:row.only_bots, entryAmount:Number(row.entry_amount ?? 0), id:row.id,code:row.code,game:row.game_slug,rulesVersion:row.rules_version,version:row.version,hostId:row.owner_id,capacity:row.capacity,options:gameDefinitions[row.game_slug].options.parse(row.options),participants:members };
+  return row.status==="lobby" ? lobbySchema.parse({ ...common,status:"lobby",state:null,lobbyExpiresAt:row.development || getGameDefinition(row.game_slug)?.continuous ? null :row.lobby_expires_at?.toISOString() }) : gameRoomSchema.parse({ ...common,status:row.status,state:driver.projectFor(driver.parse(row.state),seat) });
 }
 async function reservations(client: Client, id: string) {
   return (await client.query<{userId:string;username:string;displayName:string;avatarUrl:string|null}>(`select u.id as "userId",u.username,u.display_name as "displayName",u.avatar_key as "avatarUrl" from game_match_invitations i join users u on u.id=i.recipient_id where i.match_id=$1 and i.expires_at>clock_timestamp() and not exists(select 1 from game_match_players p where p.match_id=i.match_id and p.user_id=i.recipient_id) order by i.expires_at,i.id`,[id])).rows.map(p=>({...p,avatarUrl:avatarUrl(p.avatarUrl)}));
@@ -213,18 +213,18 @@ async function read<T>(pool: Pool, action: (client: PoolClient) => Promise<T>) {
 }
 export async function listLobbies(pool: Pool, actor: string | null) {
   return read(pool,async client => {
-    const result=await client.query<Row>(`select m.* from game_matches m join games g on g.id=m.game_id where m.status='lobby' and not m.development and g.enabled=true order by m.created_at desc,m.id limit 100`);
-    const joined=await client.query<Row>(`select m.* from game_matches m where m.status='lobby' and not m.development and (m.owner_id=$1 or exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)) order by m.created_at desc,m.id`,[actor]);
-    const active=await client.query<Row>(`select m.* from game_matches m where m.status='playing' and not m.development and exists(select 1 from game_match_players p where p.match_id=m.id and p.controller_id=$1) order by m.created_at,m.id limit 1`,[actor]);
+    const result=await client.query<Row>(`select m.* from game_matches m join games g on g.id=m.game_id where m.status='lobby' and not m.development and not (m.game_slug=any($1::text[])) and g.enabled=true order by m.created_at desc,m.id limit 100`,[continuousMatchGames]);
+    const joined=await client.query<Row>(`select m.* from game_matches m where m.status='lobby' and not m.development and not (m.game_slug=any($2::text[])) and (m.owner_id=$1 or exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)) order by m.created_at desc,m.id`,[actor,continuousMatchGames]);
+    const active=await client.query<Row>(`select m.* from game_matches m where m.status='playing' and not m.development and not (m.game_slug=any($2::text[])) and exists(select 1 from game_match_players p where p.match_id=m.id and p.controller_id=$1) order by m.created_at,m.id limit 1`,[actor,continuousMatchGames]);
     const all=[...result.rows,...joined.rows,...active.rows];
     const people=await participants(client,all.map(row=>row.id));
     const rooms=await listRoomViews(client,all,people);
     const ownedLobbies=joined.rows.filter(row=>row.owner_id===actor);
-    const continuousRows = actor ? (await client.query<Row & { board_status: "playing" | "finished" | "abandoned" | null }>(`
+    const continuousRows = (await client.query<Row & { board_status: "playing" | "finished" | "abandoned" | null }>(`
       select m.*, board.status as board_status from game_matches m join games g on g.id=m.game_id
       left join lateral (select status from game_matches where continuous_room_id=m.id order by created_at desc,id desc limit 1) board on true
-      where m.development and m.status='lobby' and g.enabled and g.deleted_at is null and m.game_slug=any($1::text[])
-      order by (m.owner_id=$2) desc,m.created_at desc,m.id limit 100`, [continuousMatchGames,actor])).rows : [];
+      where (not m.development or $2::uuid is not null) and m.status='lobby' and g.enabled and g.deleted_at is null and m.game_slug=any($1::text[])
+      order by (m.owner_id=$2) desc,m.created_at desc,m.id limit 100`, [continuousMatchGames,actor])).rows;
     const continuousPeople = await participants(client, continuousRows.map(row => row.id));
     const continuousViews = await listRoomViews(client, continuousRows, continuousPeople);
     const continuousRooms = continuousRows.map(row => ({ room: continuousViews.get(row.id), boardStatus: row.board_status }));
@@ -256,7 +256,7 @@ export async function listMatches(pool: Pool, _actor: string | null) {
     const rows=await client.query<Omit<Row, "state"> & { round: number; controller_ids: string[] }>(`select m.id,m.code,m.game_slug,m.owner_id,m.rules_version,m.version,m.capacity,m.options,m.entry_amount,
       (m.state->>'round')::int as round,
       array(select p.controller_id from game_match_players p where p.match_id=m.id and p.controller_id is not null order by p.seat) as controller_ids
-      from game_matches m where m.status='playing' and not m.development order by m.updated_at desc,m.id limit 100`);
+      from game_matches m where m.status='playing' and not m.development and not (m.game_slug=any($1::text[])) order by m.updated_at desc,m.id limit 100`,[continuousMatchGames]);
     const people=await participants(client,rows.rows.map(row=>row.id));
     return matchListSchema.parse({ items:rows.rows.map(row=>({
       id:row.id,code:row.code,game:row.game_slug,hostId:row.owner_id,rulesVersion:row.rules_version,
@@ -301,7 +301,7 @@ export async function listPersonalMatches(pool: Pool, actor: string) {
         if(yourTurn)turnKey=decision!.key;
       }
       return { code: row.code, game: row.game_slug, gameName: row.game_name, status: row.status,
-        development: row.development, lobbyExpiresAt:row.status==="lobby" && !row.development && row.owner_id===actor?row.lobby_expires_at.toISOString():null, yourTurn, turnKey, participants: roster };
+        development: row.development, lobbyExpiresAt:row.status==="lobby" && !row.development && !getGameDefinition(row.game_slug)?.continuous && row.owner_id===actor?row.lobby_expires_at.toISOString():null, yourTurn, turnKey, participants: roster };
     }) });
   });
 }
@@ -309,7 +309,7 @@ export async function getRoomSync(pool: Pool, actor: string | null, code: string
   return read(pool,async client=>{
     const found=await client.query<Row>("select * from game_matches where code=$1",[code]); let row=found.rows[0];
     if(!row || (row.game_slug === "spyfall" && !isSpyfallTable(row)) || (row.status==="abandoned" && row.state===null)) throw new MatchError("NOT_FOUND",404,"Sala encerrada ou não encontrada.");
-    await authorizeTest(client,row,actor);
+    await authorizeRoomAccess(client,row,actor);
     row = { ...await currentSpyfallMatch(client, row), code };
     const people=(await participants(client,[row.id])).get(row.id) ?? [];
     const driver=resolveDriver(row);
@@ -353,7 +353,8 @@ export async function createMatch(pool: Pool, actor: string, sessionHash: string
   input=createMatchSchema.parse(input);
   return matchTransaction(pool,actor,sessionHash,async(client,username)=>{
     if(input.development)await requireGameTester(client,actor);
-    const definition=gameDefinitions[input.game],driver=gameDriver(input.game);
+    const definition=getGameDefinition(input.game)!,driver=gameDriver(input.game);
+    const beta=!input.development && definition.beta === true;
     if(definition.developmentOnly && !input.development)throw new MatchError("DEVELOPMENT_ONLY",403,"Este jogo está disponível apenas para testes.");
     if("bots" in definition && definition.bots === false && (input.bots || input.onlyBots))throw new MatchError("INVALID_INPUT",400,"Este jogo exige pessoas reais.");
     if(!input.development && (input.bots || input.onlyBots))throw new MatchError("INVALID_INPUT",400,"Bots de teste exigem uma partida de teste.");
@@ -361,7 +362,7 @@ export async function createMatch(pool: Pool, actor: string, sessionHash: string
     const max=definition.maxPlayers(input.options);
     if(input.capacity>max || input.bots+(input.onlyBots?0:1)>input.capacity)throw new MatchError("INVALID_INPUT",400,"Confira a quantidade de jogadores e bots.");
     definition.options.parse(input.options);
-    if(input.entryAmount && !definition.croins)throw new MatchError("ECONOMY_UNAVAILABLE",400,"Este jogo não aceita Croins.");
+    if(input.entryAmount && (beta || !definition.croins))throw new MatchError("ECONOMY_UNAVAILABLE",400,"Este jogo não aceita Croins.");
     const payloadHash=hash(input);
     const previous=await client.query("select creation_hash,creation_response from game_matches where created_by=$1 and creation_request_id=$2",[actor,input.requestId]);
     if(previous.rows[0]) {
@@ -376,8 +377,8 @@ export async function createMatch(pool: Pool, actor: string, sessionHash: string
     const id=randomUUID(),code=randomBytes(6).toString("hex").toUpperCase();
     const account=await client.query("select display_name,avatar_key from users where id=$1",[actor]);
     const host={ userId:actor,username,displayName:account.rows[0].display_name,avatarUrl:avatarUrl(account.rows[0].avatar_key),seat:0 };
-    const response=lobbySchema.parse({ development:input.development,bots:input.bots,onlyBots:input.onlyBots, confirmedUserIds:input.entryAmount>0?[actor]:[],entryAmount:input.entryAmount ?? 0,id,code,game:input.game,rulesVersion:driver.rulesVersion,version:1,status:"lobby",state:null,hostId:actor,capacity:input.capacity,options:input.options,participants:input.onlyBots?[]:[host] });
-    await client.query(`insert into game_matches(id,code,game_id,game_slug,owner_id,created_by,rules_version,version,status,state,capacity,options,creation_request_id,creation_hash,creation_response,entry_amount,development,bots,only_bots) values($1,$2,$3,$4,$5,$5,$6,1,'lobby',null,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,[id,code,catalog.rows[0].id,input.game,actor,driver.rulesVersion,input.capacity,JSON.stringify(input.options),input.requestId,payloadHash,JSON.stringify(response),input.entryAmount ?? 0,input.development,input.bots,input.onlyBots]);
+    const response=lobbySchema.parse({ development:input.development,...(beta ? { beta: true } : {}),bots:input.bots,onlyBots:input.onlyBots, confirmedUserIds:input.entryAmount>0?[actor]:[],entryAmount:input.entryAmount ?? 0,id,code,game:input.game,rulesVersion:driver.rulesVersion,version:1,status:"lobby",state:null,hostId:actor,capacity:input.capacity,options:input.options,participants:input.onlyBots?[]:[host] });
+    await client.query(`insert into game_matches(id,code,game_id,game_slug,owner_id,created_by,rules_version,version,status,state,capacity,options,creation_request_id,creation_hash,creation_response,entry_amount,development,bots,only_bots,beta) values($1,$2,$3,$4,$5,$5,$6,1,'lobby',null,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,[id,code,catalog.rows[0].id,input.game,actor,driver.rulesVersion,input.capacity,JSON.stringify(input.options),input.requestId,payloadHash,JSON.stringify(response),input.entryAmount ?? 0,input.development,input.bots,input.onlyBots,beta]);
     if(input.onlyBots)await client.query("select pg_notify('croebet_matches',$1)",[JSON.stringify({kind:"account",userId:actor})]);
     if(!input.onlyBots)await client.query("insert into game_match_players(match_id,seat,user_id,controller_id,name,kind) values($1,0,$2,$2,$3,'user')",[id,actor,username]);
     return { ...response, hostHatUrl: (await readHostHats(client,[actor])).get(actor) };
@@ -471,7 +472,7 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
       const renewed=await client.query<{lobby_expires_at:Date}>("update game_matches set lobby_expires_at=clock_timestamp()+interval '32 minutes' where id=$1 returning lobby_expires_at",[row.id]);
       row.lobby_expires_at=renewed.rows[0].lobby_expires_at; row.version++;
     } else if(kind==="join") {
-      await authorizeTest(client,row,actor);
+      await authorizeRoomAccess(client,row,actor);
       if(row.development && row.only_bots)throw new MatchError("TEST_BOTS_ONLY",403,"Esta partida é apenas de bots.");
       const enabled=await client.query("select 1 from games where id=$1 and enabled=true for share",[row.game_id]);
       if(!enabled.rows[0]) throw new MatchError("NOT_FOUND",404,"Jogo indisponível.");
@@ -514,6 +515,7 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
       const settings=updateLobbySchema.parse(input);
       if(row.version!==settings.expectedVersion) throw new MatchError("VERSION_CONFLICT",409,"A sala mudou. Confira os participantes e tente novamente.");
       if(Number(row.entry_amount)!==settings.entryAmount)await client.query("update game_match_players set confirmed_entry_amount=$2 where match_id=$1",[row.id,settings.entryAmount>0 && settings.entryAmount<Number(row.entry_amount)?settings.entryAmount:null]);
+      if(row.beta && settings.entryAmount)throw new MatchError("ECONOMY_UNAVAILABLE",400,"Salas Beta são gratuitas.");
       if(row.development && settings.entryAmount)throw new MatchError("TEST_ECONOMY",400,"Partidas de teste não movimentam Croins.");
       definition.options.parse(settings.options);
       if(settings.capacity<definition.minPlayers || settings.capacity>definition.maxPlayers(settings.options))throw new MatchError("INVALID_INPUT",400,"Quantidade inválida para este modo.");
@@ -573,7 +575,7 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
       }
       await client.query("update game_match_players set seat=seat+100 where match_id=$1",[row.id]);
       for(const [index,person] of people.entries()) { await client.query("update game_match_players set seat=$3 where match_id=$1 and coalesce(user_id,id)=$2",[row.id,person.userId,index]); person.seat=index; }
-      if(!row.development)await fundMatch(client,row.id,row.code,Number(row.entry_amount),people);
+      if(!row.development && !row.beta)await fundMatch(client,row.id,row.code,Number(row.entry_amount),people);
       const initial = driver.create(setup, people[0]?.displayName || people[0]?.username || "Observador");
       const result=row.only_bots?{state:initial,before:driver.project(initial),version:row.version+1,status:"playing" as const,frames:[]}:execute(driver,initial,row.version+1);
       row.state=result.state; row.version=result.version; row.status=result.status;
@@ -648,7 +650,7 @@ async function restartSpyfall(client: PoolClient, room: Row, actor: string, expe
 
 async function continuousLobbyAction(client: PoolClient, row: Row, driver: MatchDriver<GameView, GameEngineAction>,
   actor: string, kind: LobbyAction, input: LobbyInput) {
-  await authorizeTest(client, row, actor);
+  await authorizeRoomAccess(client, row, actor);
   const people = (await participants(client, [row.id])).get(row.id) ?? [];
   const member = people.find(person => person.userId === actor);
   const board = await latestBoard(client, row.id, true);
@@ -673,7 +675,7 @@ async function continuousLobbyAction(client: PoolClient, row: Row, driver: Match
       await clearClosedLobby(client, row.id);
       return { code: row.code, status: "closed" as const };
     }
-    await requireGameTester(client, actor);
+    if (row.development) await requireGameTester(client, actor);
     if (!member) throw new MatchError("NOT_A_PARTICIPANT", 403, "Entre na sala para abrir um tabuleiro.");
     if (board?.status === "playing") throw new MatchError("BOARD_PLAYING", 409, "O tabuleiro atual ainda está em andamento.");
     const previousPeople = board ? (await participants(client, [board.id])).get(board.id) ?? [] : [];
@@ -699,9 +701,9 @@ async function continuousLobbyAction(client: PoolClient, row: Row, driver: Match
     const state = driver.create(setup, "");
     const boardCode = randomBytes(6).toString("hex").toUpperCase();
     await client.query(`insert into game_matches(id,code,game_id,game_slug,owner_id,created_by,rules_version,version,status,state,capacity,options,
-      creation_request_id,creation_hash,creation_response,development,continuous_room_id)
-      values($1,$2,$3,$4,$5,$5,$6,1,'playing',$7,$8,$9,$1,'continuous-board','{}',true,$10)`,
-    [boardId,boardCode,row.game_id,row.game_slug,actor,row.rules_version,JSON.stringify(state),row.capacity,JSON.stringify(boardOptions),row.id]);
+      creation_request_id,creation_hash,creation_response,development,continuous_room_id,beta)
+      values($1,$2,$3,$4,$5,$5,$6,1,'playing',$7,$8,$9,$1,'continuous-board','{}',$10,$11,$12)`,
+    [boardId,boardCode,row.game_id,row.game_slug,actor,row.rules_version,JSON.stringify(state),row.capacity,JSON.stringify(boardOptions),row.development,row.id,row.beta]);
     for (const [seat, person] of people.entries()) {
       await client.query("insert into game_match_players(match_id,seat,user_id,controller_id,name,kind) values($1,$2,$3,$3,$4,'user')",
         [boardId,seat,person.userId,person.displayName || person.username]);
@@ -844,7 +846,7 @@ export async function commandMatch(pool: Pool, actor: string, sessionHash: strin
       driver.authorize && "action" in input && !abandon &&
       (driver.concurrentActions === true || driver.concurrentActions?.(input.action))
     )) throw versionConflict();
-    await authorizeTest(client,row,actor);
+    await authorizeRoomAccess(client,row,actor);
     if (abandon && driver.membership) throw new MatchError("ACTION_UNAVAILABLE",409,"Saia pela sala para liberar seu papel.");
     const state=driver.parse(row.state);
     if(!driver.human(state,member.seat))throw new MatchError("PARTICIPATION_ENDED",403,"Um bot já controla sua vaga.");
@@ -984,10 +986,11 @@ async function requireGameTester(client:Client,actor:string){
  const user=await client.query("select 1 from users where id=$1 and role=any($2::text[]) and status='active'",[actor,gameTestRoles]);
  if(!user.rows.length)throw new MatchError("GAME_TEST_FORBIDDEN",403,"Esta ação exige permissão para testar jogos.");
 }
-async function authorizeTest(client:Client,row:Row,actor:string|null){
- if(!row.development)return;
- if(!actor)throw new MatchError("NOT_FOUND",404,"Sala não encontrada.");
- if (getGameDefinition(row.game_slug)?.continuous) {
+async function authorizeRoomAccess(client:Client,row:Row,actor:string|null){
+ const continuous = getGameDefinition(row.game_slug)?.continuous;
+ if(!row.development && !(row.beta && continuous))return;
+ if(!actor && (row.development || row.continuous_room_id))throw new MatchError("NOT_FOUND",404,"Sala não encontrada.");
+ if (continuous) {
    const open = await client.query(`select 1 from game_matches room join games g on g.id=room.game_id
      where room.id=$1 and room.status='lobby' and g.enabled and g.deleted_at is null`, [row.continuous_room_id ?? row.id]);
    // A direct board URL follows the same membership and closed-room checks as the room sync.
@@ -1148,7 +1151,7 @@ export async function addLocalSpyfallPlayer(pool: Pool, actor: string, sessionHa
   return matchTransaction(pool, actor, sessionHash, async client => {
     const { rows: [row] } = await client.query<Row>("select * from game_matches where code=$1 for update", [code]);
     if (!row || !isSpyfallTable(row)) throw new MatchError("NOT_FOUND", 404, "Sala indisponível.");
-    await authorizeTest(client, row, actor);
+    await authorizeRoomAccess(client, row, actor);
     const people = (await participants(client, [row.id])).get(row.id) ?? [];
     if (!people.some(person => person.userId === actor)) throw new MatchError("NOT_FOUND", 404, "Entre na sala para adicionar jogadores.");
     const digest = hash(input);
@@ -1174,7 +1177,7 @@ export async function readSpyfallCard(pool: Pool, actor: string, sessionHash: st
   return matchTransaction(pool, actor, sessionHash, async client => {
     const { rows: [root] } = await client.query<Row>("select * from game_matches where code=$1 for share", [code]);
     if (!root || !isSpyfallTable(root)) throw new MatchError("NOT_FOUND", 404, "Partida indisponível.");
-    await authorizeTest(client, root, actor);
+    await authorizeRoomAccess(client, root, actor);
     const row = await currentSpyfallMatch(client, root);
     if (row.id !== input.matchId || row.status !== "playing") throw new MatchError("VERSION_CONFLICT", 409, "A partida mudou.");
     const controlled = await client.query("select 1 from game_match_players where match_id=$1 and controller_id=$2 and seat=$3 and (user_id=$2 or local_session_hash=$4)", [row.id, actor, input.seat, sessionHash]);

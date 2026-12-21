@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { createDatabase } from "../../dist/db/client.js";
-import { readMatchReplay, readOwnMatchReplay } from "../../dist/modules/admin/match-history.js";
+import { readGameHistory, readMatchReplay, readOwnMatchReplay } from "../../dist/modules/admin/match-history.js";
 import { tokenHash } from "../../dist/modules/auth/security.js";
 import { manageWordBank, readWordBank, readWordVotes, submitWordSuggestion, voteOnWord } from "../../dist/modules/games/codenames/word-bank.js";
 import { advanceDeferredMatches, commandMatch, createMatch, getRoomSync, listLobbies, lobbyAction } from "../../dist/modules/matches/service.js";
@@ -26,7 +26,6 @@ export async function checkContinuousRoom(pool) {
   const host = await account(pool, "developer");
   const [a, b, c, d, preselected] = await Promise.all(Array.from({ length: 5 }, () => account(pool)));
   const input = { requestId: randomUUID(), development: true, game: "codenames", capacity: 12, options: { mode: "codenames", name: "Mesa contínua" } };
-  await assert.rejects(createMatch(pool, ...host, { ...input, development: false }), { code: "DEVELOPMENT_ONLY" });
   await assert.rejects(createMatch(pool, ...a, input), { code: "GAME_TEST_FORBIDDEN" });
   const root = await createMatch(pool, ...host, input);
   const sync = actor => getRoomSync(pool, actor[0], root.code);
@@ -234,3 +233,51 @@ export async function checkWordBank(pool) {
   } finally { await config(original); }
 }
 test("comunidade, um voto por conta, aprovação automática e moderação", async t => checkWordBank(await connection(t)));
+
+test("Beta grátis abre rodadas com conta comum e preserva o replay separado", async t => {
+  const pool = await connection(t);
+  const host = await account(pool);
+  const guest = await account(pool);
+  const lateGuest = await account(pool);
+  for (const [game, options] of [
+    ["dixit", { mode: "social" }],
+    ["solo", { mode: "single" }],
+    ["skull", { mode: "skull" }],
+    ["codenames", { mode: "codenames", name: "Sala Beta" }],
+  ]) {
+    await assert.rejects(createMatch(pool, ...host, {
+      requestId: randomUUID(), game, options, capacity: 3, entryAmount: 5,
+    }), { code: "ECONOMY_UNAVAILABLE" });
+  }
+
+  const input = { requestId: randomUUID(), game: "codenames", capacity: 12, options: { mode: "codenames", name: "Sala Beta" } };
+  const room = await createMatch(pool, ...host, input);
+  assert.equal(room.beta, true);
+  assert.equal(room.development, false);
+  assert.deepEqual(await createMatch(pool, ...host, input), room);
+  assert.ok((await listLobbies(pool, null)).continuousRooms.some(item => item.room.id === room.id));
+
+  const operate = (actor, kind, values = {}) => lobbyAction(pool, ...actor, room.code, kind, { commandId: randomUUID(), ...values });
+  const current = () => getRoomSync(pool, host[0], room.code);
+  await operate(host, "choose-team", { team: "brand" });
+  await operate(guest, "choose-team", { team: "secondary" });
+  await operate(host, "start", { expectedVersion: (await current()).room.version, masterSlots: 1 });
+  const board = (await current()).board;
+  assert.equal(board.beta, true);
+  await assert.rejects(getRoomSync(pool, lateGuest[0], board.code), { code: "NOT_FOUND" });
+  await operate(lateGuest, "choose-team", { team: "brand" });
+  await operate(host, "reset-board", { expectedVersion: (await current()).room.version });
+
+  const replay = await readOwnMatchReplay(pool, lateGuest[0], board.code, 0, 100);
+  assert.equal(replay.match.beta, true);
+  assert.equal(replay.match.development, false);
+  assert.equal(replay.match.validForStats, null);
+  assert.ok(replay.frames.every(frame => frame.state.viewer === null && frame.state.cards.every(card => card.identity === null)));
+  const filters = { status: "all", q: board.code, offset: 0, limit: 20 };
+  assert.equal((await readGameHistory(pool, replay.match.gameId, { ...filters, source: "official" })).items.length, 0);
+  assert.equal((await readGameHistory(pool, replay.match.gameId, { ...filters, source: "development" })).items.length, 0);
+  assert.equal((await readGameHistory(pool, replay.match.gameId, { ...filters, source: "beta" })).items[0]?.id, board.id);
+  assert.equal((await pool.query("select valid_for_stats from game_match_archives where id=$1", [board.id])).rows[0].valid_for_stats, false);
+  await assert.rejects(pool.query("update game_matches set entry_amount=5 where id=$1", [room.id]), { constraint: "beta_economy" });
+  await operate(host, "close", { expectedVersion: (await current()).room.version });
+});

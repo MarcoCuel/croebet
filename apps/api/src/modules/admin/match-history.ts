@@ -6,7 +6,7 @@ import { avatarUrl } from "../avatars/storage.ts";
 import { MatchEconomyError, refundCancelledMatch } from "../matches/economy.ts";
 import { adminTransaction, audit, ManagementError } from "./service.ts";
 const identities = z.array(z.object({ seat: z.number().int(), userId: z.uuid().nullable(), name: z.string() }));
-type ArchiveRow = { development?:boolean; valid_for_stats?:boolean; duration_seconds?:number|null; active_seconds?:number|null; entry_amount?:string; pot_total?:string; payouts?:unknown; settlement?:string; id: string; game_id: string; code: string; rules_version: number; status: string; options: unknown; participants: unknown; state: unknown; started_at: Date; ended_at: Date | null; frame_count: number };
+type ArchiveRow = { beta?:boolean; development?:boolean; valid_for_stats?:boolean; duration_seconds?:number|null; active_seconds?:number|null; entry_amount?:string; pot_total?:string; payouts?:unknown; settlement?:string; id: string; game_id: string; code: string; rules_version: number; status: string; options: unknown; participants: unknown; state: unknown; started_at: Date; ended_at: Date | null; frame_count: number };
 type Profiles = ReadonlyMap<string, { avatarUrl: string | null; name: string; username?: string }>;
 export function historyItem(row: ArchiveRow, profiles?: Profiles) {
   const game=archivedGame(row.state);
@@ -15,8 +15,8 @@ export function historyItem(row: ArchiveRow, profiles?: Profiles) {
   const people = identities.parse(row.participants);
   return matchHistoryItemSchema.parse({
     entryAmount:Number(row.entry_amount ?? 0),potTotal:Number(row.pot_total ?? 0),payouts:row.payouts ?? [],settlement:row.settlement ?? null,
-    development:row.development ?? false, durationSeconds:row.development ? row.duration_seconds ?? null : (row.ended_at ? Math.max(0,Math.floor((row.ended_at.getTime()-row.started_at.getTime())/1000)) : null), activeDurationSeconds:row.active_seconds ?? null,
-    validForStats: !row.development && row.status === "finished" && row.ended_at && (row.state as { phase: string }).phase === "over" ? row.valid_for_stats ?? true : null,
+    development:row.development ?? false, beta:row.beta ?? false, durationSeconds:row.development ? row.duration_seconds ?? null : (row.ended_at ? Math.max(0,Math.floor((row.ended_at.getTime()-row.started_at.getTime())/1000)) : null), activeDurationSeconds:row.active_seconds ?? null,
+    validForStats: !row.development && !row.beta && row.status === "finished" && row.ended_at && (row.state as { phase: string }).phase === "over" ? row.valid_for_stats ?? true : null,
     game,id: row.id, gameId: row.game_id, code: row.code, rulesVersion: row.rules_version, status: row.status, options: row.options,
     startedAt: row.started_at.toISOString(), endedAt: row.ended_at?.toISOString() ?? null, frameCount: row.frame_count,
     players: players.map((player, seat) => {
@@ -50,7 +50,7 @@ const testSelection = `select m.id,m.game_id,m.code,m.owner_id,m.rules_version,m
 export async function readGameHistory(pool: Pool, gameId: string, query: z.infer<typeof matchHistoryQuerySchema>) {
   const development=query.source==="development";
   const source=development?`select * from (${testSelection}) a`:selection;
-  const rows = await pool.query<ArchiveRow>(`${source} where a.game_id=$1
+  const rows = await pool.query<ArchiveRow>(`${source} where a.game_id=$1 ${development ? "" : query.source === "beta" ? "and a.beta" : "and not a.beta"}
     and ($2='all' or a.status=$2) and ($3='' or strpos(lower(a.code),lower($3))>0
       or exists(select 1 from jsonb_array_elements(a.participants) p where strpos(lower(p->>'name'),lower($3))>0))
     order by a.started_at desc,a.id desc limit $4 offset $5`, [gameId, query.status, query.q, query.limit + 1, query.offset]);
@@ -71,7 +71,7 @@ export function readMatchReplay(pool: Pool, gameId: string, matchId: string, off
 export function setMatchValidity(pool: Pool, actorId: string, hash: string, gameId: string, matchId: string, validForStats: boolean) {
   return adminTransaction(pool, actorId, hash, null, async client => {
     const result = await client.query<{ valid_for_stats: boolean }>(`select valid_for_stats from game_match_archives
-      where id=$1 and game_id=$2 and status='finished' and ended_at is not null and state->>'phase'='over' for update`, [matchId, gameId]);
+      where id=$1 and game_id=$2 and not beta and status='finished' and ended_at is not null and state->>'phase'='over' for update`, [matchId, gameId]);
     const match = result.rows[0];
     if (!match) throw new ManagementError(404, "NOT_FOUND", "Partida oficial finalizada não encontrada.");
     if (match.valid_for_stats !== validForStats) {

@@ -5,7 +5,7 @@ import { AdminSpyfallLocations } from "./admin-spyfall-locations";
 import { ImagePicker } from "@/features/media/image-picker";
 import { AdminGameHistory } from "./admin-game-history";
 import { SeoEditor } from "./seo-fields";
-import { normalizeSlug, seoFieldsSchema, type SpyfallLocationEditor } from "@croebet/shared";
+import { getGameDefinition, normalizeSlug, seoFieldsSchema, type SpyfallLocationEditor } from "@croebet/shared";
 
 import Link from "next/link";
 import { useState } from "react";
@@ -119,7 +119,7 @@ export function AdminGameEditor({ game: initialGame, dixitDeck, spyfallLocations
       {game && spyfallLocations && <AdminSpyfallLocations gameId={game.id} initial={spyfallLocations} />}
       {spyfallLocations === null && <Card role="alert">Não foi possível carregar os locais do Spyfall. Atualize a página para tentar novamente.</Card>}
       {game?.moduleId === "codenames" && <Card><WordBank admin /></Card>}
-      {game && <AdminGameHistory gameId={game.id} development={game.moduleId === "codenames"} />}
+      {game && <AdminGameHistory gameId={game.id} beta={getGameDefinition(game.moduleId ?? game.slug)?.beta} />}
     </div>
     <aside className="grid min-w-0 gap-4 xl:sticky xl:top-[var(--header-height)]" aria-label="Configurações do jogo">
       <Button type="submit" form="game-editor" loading={pending} disabled={pending}>{game ? "Salvar jogo" : "Criar jogo"}</Button>

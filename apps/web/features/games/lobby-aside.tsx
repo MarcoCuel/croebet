@@ -104,9 +104,10 @@ export function GameOverview({
         >
           <div className="flex min-h-6 items-start justify-between gap-3">
             <div>
-              {development && <Badge>Desenvolvimento</Badge>}
+              {development && <Badge>Dev</Badge>}
+              {!development && definition?.beta && <Badge>Beta</Badge>}
               {comingSoon && (
-                <Badge variant="secondary">Em breve</Badge>
+                <Badge variant="secondary">{definition ? "Dev" : "Em breve"}</Badge>
               )}
             </div>
 
@@ -129,6 +130,7 @@ export function GameOverview({
         </div>
       </Card>
 
+      {!development && definition?.beta && <p className="text-sm text-muted">Partidas gratuitas, com histórico Beta separado dos rankings oficiais.</p>}
       {hasGameInfo && (
         <Card
           className="flex flex-1 flex-col gap-4"

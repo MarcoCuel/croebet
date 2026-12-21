@@ -115,7 +115,7 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
       summary={<span className="inline-flex items-center gap-1 text-sm tabular-nums" title="Pontos de vitória"><Crown className="size-3.5" />{player.publicPoints}</span>} />;
   })}</GamePlayersPanel>;
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>
-    {room.development && <Badge>Desenvolvimento</Badge>}</>;
+    {room.development && <Badge>Dev</Badge>}</>;
   const headerControls = <GameControls audio={audio} developmentControls={controls} exit={exit}>
     <GameOptionButton aria-pressed={show3D} onClick={toggleBoardRenderer}>
       <Box aria-hidden="true" />

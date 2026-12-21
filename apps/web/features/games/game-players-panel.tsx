@@ -15,7 +15,7 @@ export function GamePlayersPanel({ children, header, footer, className, label = 
   footer?: ReactNode;
   className?: string;
   label?: string;
-  role?: "group";
+  role?: "group" | "region";
   spectators?: string[];
   showSpectators?: boolean;
 }) {

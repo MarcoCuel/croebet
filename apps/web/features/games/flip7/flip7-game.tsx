@@ -723,7 +723,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
   const tableHeader = { identity: <>
             <Badge variant="secondary">{modeLabel(game)}</Badge>
             {!!matchInfo?.entryAmount && <Badge className="gap-2 tabular-nums"><CroinIcon />Pote: {matchInfo.potTotal.toLocaleString("pt-BR")} Croins</Badge>}
-            {initial.match?.development && <Badge>Desenvolvimento</Badge>}
+            {initial.match?.development && <Badge>Dev</Badge>}
             {replay?.active && <><Badge variant="outline">Replay</Badge><Button size="sm" variant="ghost" className="ml-auto" onClick={() => router.push(gameUrl(gameSlug))}>Sair da reprodução</Button></>}
             {spectator && <Badge variant="outline">Espectador</Badge>}
             </>, controls: <GameControls sidebarDisabled={!!flight || !!movingCards} audio={audio} developmentControls={testControls} exit={<>

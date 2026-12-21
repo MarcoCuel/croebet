@@ -21,7 +21,7 @@ test('PostgreSQL: rankings agregam empates, bots, saldo e derrotas sem depender 
       create temporary table daily_claims (account_id uuid,claimed_at timestamptz) on commit drop;
       create temporary table coupon_redemptions (account_id uuid,created_at timestamptz) on commit drop;
       create temporary table games (id uuid,slug text,module_id text) on commit drop;
-      create temporary table game_match_archives (id uuid default gen_random_uuid(),game_id uuid,status text,ended_at timestamptz,participants jsonb,state jsonb,valid_for_stats boolean not null default true) on commit drop;
+      create temporary table game_match_archives (id uuid default gen_random_uuid(),game_id uuid,status text,ended_at timestamptz,participants jsonb,state jsonb,beta boolean not null default false,valid_for_stats boolean not null default true) on commit drop;
       create temporary table game_test_archives (like game_match_archives including defaults) on commit drop;
       create temporary table game_match_archive_frames (match_id uuid,version int,event jsonb) on commit drop;
       create temporary table game_match_stakes (entry_amount bigint,payouts jsonb,contributions jsonb,status text,settled_at timestamptz) on commit drop;`);

@@ -28,7 +28,7 @@ export type GameMedia = {
 export type GameDefinition = {
   options: z.ZodType; action: z.ZodType; view: z.ZodType;
   defaults: Record<string,string|boolean>;
-  developmentOnly: boolean; croins: boolean; replay: boolean; kickDuringPlay:boolean; media:GameMedia;
+  developmentOnly: boolean; beta?: boolean; croins: boolean; replay: boolean; kickDuringPlay:boolean; media:GameMedia;
   ranked?: boolean;
   bots?: boolean;
   continuous?: boolean;
@@ -68,7 +68,7 @@ export const gameDefinitions = {
   },
   solo: {
     options:soloOptionsSchema,action:soloActionSchema,view:soloViewSchema,
-    defaults:{mode:"single",brutal:false},developmentOnly:true,croins:false,replay:true,kickDuringPlay:false,media:{card:true,turn:true},
+    defaults:{mode:"single",brutal:false},developmentOnly:false,beta:true,croins:false,replay:true,kickDuringPlay:false,media:{card:true,turn:true},
     minPlayers:2,maxPlayers:()=>10,
     settings:[{key:"mode",label:"Duração",type:"select",choices:[{value:"single",label:"Uma rodada"},{value:"rounds3",label:"3 rodadas"},{value:"rounds4",label:"4 rodadas"},{value:"points100",label:"100 pontos"},{value:"points250",label:"250 pontos"},{value:"points500",label:"500 pontos"}]}],
   },
@@ -104,7 +104,7 @@ export const gameDefinitions = {
   codenames: {
     options: codenamesOptionsSchema, action: codenamesActionSchema, view: codenamesViewSchema,
     defaults: { mode: "codenames", name: "Codenames" },
-    developmentOnly: true, continuous: true, croins: false, ranked: false, replay: true, kickDuringPlay: false, bots: false,
+    developmentOnly: false, beta: true, continuous: true, croins: false, ranked: false, replay: true, kickDuringPlay: false, bots: false,
     media: { card: true, turn: true }, minPlayers: 2, maxPlayers: () => 12, settings: [],
   },
   hexisland: {
@@ -113,11 +113,11 @@ export const gameDefinitions = {
     replay: true, kickDuringPlay: false, media: { card: true, turn: true },
     minPlayers: 2, maxPlayers: () => 4, settings: [],
   },
-  skull: { ...socialDefinition("skull"), options: skullOptionsSchema, croins: true, ranked: true,
+  skull: { ...socialDefinition("skull"), options: skullOptionsSchema, developmentOnly: false, beta: true, croins: false, ranked: true,
     defaults: skullOptionsSchema.parse({mode:"skull"}),
     settings: [],
   },
-  dixit: socialDefinition("dixit"),
+  dixit: { ...socialDefinition("dixit"), developmentOnly: false, beta: true },
   "secret-hitler": socialDefinition("secret-hitler"),
 } satisfies Record<string,GameDefinition>;
 export const gameIdSchema=z.enum(Object.keys(gameDefinitions) as [keyof typeof gameDefinitions,...(keyof typeof gameDefinitions)[]]);

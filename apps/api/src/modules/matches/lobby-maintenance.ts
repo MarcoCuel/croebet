@@ -1,8 +1,10 @@
+import { gameDefinitions } from "@croebet/shared";
 import type { Pool } from "pg";
 import { clearClosedLobby, matchLifecycleLock } from "./service.ts";
 
 /** Persist deadlines so restarts and multiple API instances share the same policy. */
 export async function maintainLobbies(pool: Pool) {
+  const continuousGames = Object.entries(gameDefinitions).filter(([, game]) => "continuous" in game && game.continuous).map(([id]) => id);
   const client = await pool.connect();
   try {
     await client.query("begin");
@@ -11,7 +13,7 @@ export async function maintainLobbies(pool: Pool) {
       select id,owner_id,development,
         lobby_expires_at<=clock_timestamp() as expired,
         lobby_offline_since<=clock_timestamp()-case when development then interval '30 minutes' else interval '5 minutes' end as offline_expired
-      from game_matches where status='lobby' order by id for update`);
+      from game_matches where status='lobby' and not (beta and game_slug=any($1::text[])) order by id for update`, [continuousGames]);
     for (const room of rooms.rows) {
       const people = await client.query<{ user_id: string; online: boolean; expired: boolean }>(`
         select p.user_id,

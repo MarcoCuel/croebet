@@ -70,8 +70,8 @@ Na falha, o desafiante perde permanentemente um disco de seu conjunto completo, 
 
 ### Integração e apresentação
 
-O módulo fica inicialmente em Desenvolvimento. Lobby, bots, espectadores autenticados autorizados, cancelamento, resultado, jogar novamente, arquivos e replay usam a infraestrutura compartilhada. As decisões humanas são manuais e sem limite de tempo, inclusive continuar após um desafio. Não há configuração de duração ou ação por expiração. Os bots mantêm suas decisões automáticas.
+O módulo oferece Beta gratuito e testes privados em Desenvolvimento. Lobby, bots, espectadores, cancelamento, resultado, jogar novamente, arquivos e replay usam a infraestrutura compartilhada. As decisões humanas são manuais e sem limite de tempo, inclusive continuar após um desafio. Não há configuração de duração ou ação por expiração. Os bots mantêm suas decisões automáticas.
 
 Discos jogados e perdas não aparecem em comandos arquivados; o histórico público registra apenas colocações sem face, lances, passes, revelações e perdas sem identidade. Replays preservam essa visão pública mesmo após o fim. As projeções privadas nunca incluem discos adversários fechados. A mesa oval, os assentos, a barra de ações e as duas fichas roxas do placar reutilizam os componentes existentes. Os tabuleiros pessoais são quadrados para distingui-los dos discos circulares. O componente circular aceita artes opcionais sem mudar os contratos ou o motor.
 
-A capacidade de apostas em Croins e ranking está registrada para a liberação futura. Enquanto Desenvolvimento estiver obrigatório, as proteções da plataforma recusam entradas pagas e excluem essas partidas das estatísticas oficiais. Implantação e recuperação estão em [Skull em desenvolvimento](backend-architecture.md#skull-em-desenvolvimento).
+O histórico Beta fica separado dos resultados oficiais. Implantação e recuperação estão em [Skull](backend-architecture.md#skull).

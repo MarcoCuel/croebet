@@ -1,5 +1,7 @@
 "use client";
 
+import { GameStatusBadge } from "@/features/games/game-status-badge";
+
 import Link from "next/link";
 import { useState } from "react";
 import { getGameDefinition, type GameRecord } from "@croebet/shared";
@@ -32,7 +34,7 @@ export function AdminGames({ games }: { games: GameRecord[] }) {
             </div>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               <span className="break-words font-semibold">{game.name}</span>
-              {getGameDefinition(game.moduleId ?? game.slug)?.developmentOnly !== false && <Badge variant="secondary">Em breve</Badge>}
+              <GameStatusBadge moduleId={game.moduleId ?? game.slug} />
               <Badge variant={game.enabled ? "default" : "secondary"}>{game.enabled ? "Ativo" : "Inativo"}</Badge>
               {game.playtestInterestCount !== undefined && (game.playtestInterestCount > 0 || getGameDefinition(game.moduleId ?? game.slug)?.developmentOnly !== false) &&
                 <Badge variant="secondary">{game.playtestInterestCount} {game.playtestInterestCount === 1 ? "interessado" : "interessados"} em playtest</Badge>}

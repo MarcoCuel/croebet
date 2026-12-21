@@ -40,7 +40,7 @@ export function GameReplay({ game, code, room, initialReplay, onClose, endpoint 
   id:history.id, code, game:gameId, rulesVersion:history.rulesVersion, options:history.options, status:"finished" as const,
   state:frame.state, version:frame.version, capacity:history.players.length, hostId:history.id,
   participants:history.players.flatMap(person=>person.userId ? [{seat:person.seat,userId:person.userId,username:person.username ?? person.name,displayName:person.name,avatarUrl:person.avatarUrl}] : []),
-  development:history.development, bots:history.players.filter(person=>person.bot).length, onlyBots:false,
+  development:history.development, beta:history.beta, bots:history.players.filter(person=>person.bot).length, onlyBots:false,
   entryAmount:history.entryAmount, potTotal:history.potTotal, payouts:history.payouts, settlement:history.settlement,
   durationSeconds:history.durationSeconds, activeDurationSeconds:history.activeDurationSeconds,
  } : null);

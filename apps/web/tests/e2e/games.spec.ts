@@ -150,7 +150,7 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
     wordBoard = gameMatchSchema.parse({
       id: crypto.randomUUID(), code: wordRoom.version.toString(16).padStart(12, "0").toUpperCase(), game: "codenames", rulesVersion: 1, version: 1, status: "playing",
       hostId: wordRoom.hostId, capacity: wordRoom.capacity, participants: wordRoom.participants, options: wordRoom.options,
-      development: true, state: projectBoard(wordState, 0),
+      development: wordRoom.development, beta: wordRoom.beta, state: projectBoard(wordState, 0),
     });
     sockets.emit("room", { room: wordRoom, board: wordBoard, frames: [], reset: true });
     return { status: 200, data: wordRoom };
@@ -701,7 +701,7 @@ test("Love Letter no modo dev reutiliza sidebar, configurações no modal e list
  upcoming={...game,id:"93089d02-0b34-4b78-9d3e-f2679c190b5e",slug:"love-letter",name:"Love Letter"};
  await page.goto("/jogos/love-letter?teste=1");
  await expect(page.getByLabel("Apresentação do jogo").getByRole("switch",{name:"Modo dev",exact:true})).toBeChecked();
- await expect(page.getByLabel("Apresentação do jogo").getByText("Desenvolvimento",{exact:true})).toBeVisible();
+ await expect(page.getByLabel("Apresentação do jogo").getByText("Dev",{exact:true})).toBeVisible();
  await expect(page.getByText("Sem Croins, estatísticas ou conquistas.",{exact:true})).toHaveCount(0);
  await expect(page.getByRole("region", { name: "Salas e partidas" })).toBeVisible();
  await expect(page.getByLabel("Configuração e regras")).toHaveCount(0);
@@ -4983,11 +4983,24 @@ test("Dixit: admin corrige imagens excluídas, adiciona mídia em lote e salva o
 });
 
 
+test("Catálogo e painel distinguem Beta, Dev e Em breve", async ({ page }) => {
+  for (const [moduleId, label] of [["dixit", "Beta"], ["spyfall", "Dev"], ["novo-jogo", "Em breve"]]) {
+    upcoming = { ...game, id: matchId, moduleId, slug: moduleId, name: "Jogo do catálogo" };
+    await page.goto("/jogos");
+    await expect(page.locator(`a[href="/jogos/${moduleId}"]`).getByText(label, { exact: true })).toBeVisible();
+    await page.goto("/admin/jogos");
+    await expect(page.getByRole("link", { name: "Jogo do catálogo", exact: true }).getByText(label, { exact: true })).toBeVisible();
+  }
+});
+
 test("Codenames abre uma sala vazia, inicia e reinicia o tabuleiro no mesmo endereço", async ({ page, isMobile }) => {
+  sessionRole = "user";
   upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Codenames" };
+  let creation: Record<string, unknown> | undefined;
   createRequest = input => {
+    creation = input;
     wordRoom = lobbySchema.parse({ id: matchId, code: "123456789ABC", game: "codenames", rulesVersion: 1,
-      status: "lobby", state: null, version: 1, hostId: id, capacity: 12, options: input.options, development: true,
+      status: "lobby", state: null, version: 1, hostId: id, capacity: 12, options: input.options, beta: true,
       participants: [{ userId: id, username: "Admin", displayName: "Admin", avatarUrl: null, seat: 0 }],
     });
     return wordRoom;
@@ -4999,6 +5012,7 @@ test("Codenames abre uma sala vazia, inicia e reinicia o tabuleiro no mesmo ende
   await createDialog.getByLabel("Nome da sala").fill("Sala do Marco");
   await createDialog.getByRole("button", { name: "Criar sala", exact: true }).click();
   await expect(page).toHaveURL(/partida=123456789ABC$/);
+  expect(creation).toMatchObject({ game: "codenames", development: false, entryAmount: 0 });
   await expect(page.getByRole("heading", { name: "Sala do Marco" })).toBeVisible();
   await expect(page.locator("[data-word-card]")).toHaveCount(0);
   const red = page.locator("[data-game-table-left-aside]").getByRole("region", { name: "Equipe Vermelha" });
@@ -5041,13 +5055,16 @@ test("Codenames abre uma sala vazia, inicia e reinicia o tabuleiro no mesmo ende
 });
 
 test("Codenames deixa entrar em uma sala antes de o host iniciar", async ({ page }) => {
+  sessionRole = "user";
   upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Codenames" };
   wordRoom = lobbySchema.parse({
     id: matchId, code: "123456789ABC", game: "codenames", rulesVersion: 1, status: "lobby", state: null,
-    version: 1, hostId: matchId, capacity: 12, options: { mode: "codenames", name: "Sala aberta" }, development: true,
+    version: 1, hostId: matchId, capacity: 12, options: { mode: "codenames", name: "Sala aberta" }, beta: true,
     participants: [{ userId: matchId, username: "Beto", displayName: "Beto", avatarUrl: null, seat: 0 }],
   });
   await page.goto("/jogos/codenames");
+  await expect(page.getByText("Beta", { exact: true })).toBeVisible();
+  await expect(page.getByText("Partidas gratuitas", { exact: false })).toBeVisible();
   await page.getByRole("region", { name: "Salas e partidas" }).getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page).toHaveURL(/partida=123456789ABC$/);
   await expect(page.getByText("Host deve iniciar a partida", { exact: true })).toBeVisible();
@@ -5247,7 +5264,7 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   wordState = playBoard(wordState, 1, { game: "codenames", type: "word-master", claim: true }, 1);
   wordState = playBoard(wordState, 1, { game: "codenames", type: "word-clue", turn: 1, clue: { word: "Cozinha", quantity: 2 } }, 1);
   const ownWord = wordState.cards.find(card => card.identity === "secondary")!.word;
-  const common = { game: "codenames", rulesVersion: 1, capacity: 12, options, hostId: id, participants: people, development: true };
+  const common = { game: "codenames", rulesVersion: 1, capacity: 12, options, hostId: id, participants: people, beta: true };
   wordRoom = lobbySchema.parse({ ...common, id: matchId, code: "123456789ABC", status: "lobby", state: null, version: 2 });
   wordBoard = gameMatchSchema.parse({ ...common, id: crypto.randomUUID(), code: "ABCDEF123456", status: "playing", state: projectBoard(wordState, 0), version: 3 });
   await page.goto("/jogos/codenames");
@@ -5586,7 +5603,7 @@ test("Spyfall em sala mista protege cartas, restaura descartes privados e redist
   const board = page.getByTestId("spyfall-table");
   const actor = board.getByRole("combobox", { name: "Jogador neste aparelho" });
   await expect(board.getByRole("timer", { name: "Tempo restante" })).toHaveText("08:00");
-  await expect(page.getByRole("banner")).toContainText("Desenvolvimento");
+  await expect(page.getByRole("banner")).toContainText("Dev");
   await expect(page.getByRole("banner")).not.toContainText("8 min");
   await actor.selectOption("1");
   await expect(page.getByRole("button", { name: "Adivinhar local" })).toHaveCount(0);

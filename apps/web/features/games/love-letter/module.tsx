@@ -13,7 +13,7 @@ function Table({ game, room, controls, exit, viewerId, busy, play, onAnimating, 
   const labels = gameSettingLabels(getGameDefinition(room.game)!, room.options);
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>
     {labels.map(label => <Badge key={label} variant="secondary">{label}</Badge>)}
-    {room.development && <Badge>Desenvolvimento</Badge>}
+    {room.development && <Badge>Dev</Badge>}
   </>;
   return <LoveTable key={room.code} version={room.version} isReplay={!!replayControls}
     motion={{ timeScale: replayDelay ? 1000 / replayDelay : undefined, ...tableMotion }}

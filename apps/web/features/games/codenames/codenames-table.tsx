@@ -83,7 +83,7 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
   const actionClass = "w-full bg-white text-black";
   const rolePanelClass = cn("grid h-41 grid-rows-[auto_minmax(0,1fr)] gap-2 rounded-panel px-2 py-2.5 text-center", identityBackgrounds[team]);
   const rosterClass = "grid content-center-safe overflow-y-auto overscroll-contain";
-  return <GamePlayersPanel label={teamLabels[team]} showSpectators={team === "secondary"} className="overflow-visible [&>ul]:grid [&>ul]:gap-3 [&>ul]:space-y-0">
+  return <GamePlayersPanel role="region" label={teamLabels[team]} showSpectators={team === "secondary"} className="overflow-visible [&>ul]:grid [&>ul]:gap-3 [&>ul]:space-y-0">
     <li>
       <section aria-label="Agentes" className={rolePanelClass}>
         <div className="relative grid min-h-8 place-items-center px-8">
@@ -210,7 +210,7 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
 
   const history = codenamesHistory(view, room.participants);
   const roster = nextRound?.roster ?? ((team: CodenamesTeam) => <CodenamesTeamPanel team={team} view={view} members={room.participants} chooseTeam={chooseTeam} play={live ? act : undefined} busy={busy} />);
-  const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>{room.development && <Badge>Desenvolvimento</Badge>}</>;
+  const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>{room.development ? <Badge>Dev</Badge> : room.beta ? <Badge>Beta</Badge> : null}</>;
   const headerControls = <GameControls audio={audio} exit={exit}>{controls}</GameControls>;
   const displayTeam = view.winner ?? view.team;
   const showPass = guessing && !replayControls;

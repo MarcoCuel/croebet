@@ -8,6 +8,7 @@ import { continuousStartSchema, continuousTeamSchema, continuousMasterSchema, co
 import { useSession } from "@/features/auth/session-context";
 import { managementRequest } from "@/features/admin/management-api";
 import { AdminMatchCancelButton } from "@/features/admin/admin-match-cancel-button";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ContinuousBoardStart } from "./continuous-board-start";
@@ -57,7 +58,7 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
   const options = room ? codenamesOptionsSchema.parse(room.options) : null;
   const ownsRoom = room?.hostId === userId;
   const inRoom = room?.participants.some(person => person.userId === userId) ?? false;
-  const canStart = inRoom && ownsRoom && permissions.canTestGames;
+  const canStart = inRoom && ownsRoom && (!room?.development || permissions.canTestGames);
   const board = sync?.board;
   const settings = board && "masterSlots" in board.state ? board.state : null;
   const activeBoard = board && "masterSlots" in board.state && board.status !== "abandoned" ? board : null;
@@ -175,7 +176,7 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
     {!view && notice}
     {!sessionReady && <p role="status" className="text-sm text-muted">Carregando sessão…</p>}
     {sessionReady && !userId && <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)]">
-      <GameOverview game={game} definition={definition} development />
+      <GameOverview game={game} definition={definition} development={room?.development ?? false} />
       <Button className="justify-self-start" onClick={openLogin}>Entrar na Croebet</Button>
     </div>}
     {userId && !room && <p role="status" className="text-sm text-muted">Conectando à sala…</p>}
@@ -190,6 +191,7 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
         : <GameTableLayout alwaysShowSidebars centerWidth="66rem" leftAside={waitingTeam("brand")} aside={waitingTeam("secondary")}>
           <div className="grid min-h-[40dvh] content-center justify-items-center gap-4">
             <h1 className="text-3xl font-semibold">{options?.name}</h1>
+            {room.development ? <Badge>Dev</Badge> : room.beta ? <Badge>Beta</Badge> : null}
             <p role="status" className="text-center text-sm text-muted">Host deve iniciar a partida</p>
             {canStart && setup("Iniciar partida")}
             <div className="flex flex-wrap items-center justify-center gap-2">

@@ -92,6 +92,7 @@ export function OpenMatches({ initialDirectory, games }: { initialDirectory: Lob
                 <GameCover imageUrl={game.imageUrl} name={game.name} className="size-14 shrink-0 rounded-xl" />
                 <div className="flex shrink-0 items-center gap-2">
                   <p className="max-w-24 truncate text-base font-semibold" title={game.name}>{game.name}</p>
+                  {room.beta && <Badge>Beta</Badge>}
                   {badges.map(badge => <Badge key={badge.label} variant={badge.variant}>{badge.label}</Badge>)}
                   {room.entryAmount > 0 && <span className="flex items-center gap-2 text-sm font-medium text-muted tabular-nums" title={`Entrada: ${room.entryAmount.toLocaleString("pt-BR")} Croins`}>
                     <span aria-hidden="true"><CroinIcon /></span>

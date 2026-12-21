@@ -1,4 +1,4 @@
-// Official results are archived separately from development matches.
+// The archive constraint permanently marks Beta results invalid for statistics.
 export const finishedMatchForStats = `a.status='finished' and a.valid_for_stats
   and a.state->>'phase'='over' and a.ended_at<=now()`;
 

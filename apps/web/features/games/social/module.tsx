@@ -253,7 +253,7 @@ function Table({ game, room, viewerId, busy, controls, exit, play, replayControl
   const labels = gameSettingLabels(getGameDefinition(room.game)!, room.options);
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>
     {labels.map(label => <Badge key={label} variant="secondary">{label}</Badge>)}
-    {room.development && <Badge>Desenvolvimento</Badge>}
+    {room.development ? <Badge>Dev</Badge> : room.beta ? <Badge>Beta</Badge> : null}
     {room.entryAmount > 0 && <Badge className="gap-2 tabular-nums"><CroinIcon />Pote: {room.potTotal.toLocaleString("pt-BR")} Croins</Badge>}
   </>;
   const controlsInHeader = <GameControls audio={audio} exit={exit} developmentControls={controls}><TableRules game={state.game} name={game.name} /></GameControls>;
