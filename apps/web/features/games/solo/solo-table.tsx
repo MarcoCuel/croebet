@@ -16,7 +16,7 @@ import type { TableMotionOptions } from "../table-2d/motion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GameActionPlayer, GameShortcutButton } from "../game-action-bar";
-import { useGameActionBar } from "../use-game-action-bar";
+import { shortcutLabel, useGameActionBar } from "../use-game-action-bar";
 import { SoloCardFaces, soloTableCardLabel } from "./solo-card";
 import { soloCardColors } from "./solo-card-art";
 import { compareSoloHandCards, soloTableState } from "./table-model";
@@ -136,8 +136,13 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     : <>Vez de {playerLabel(view.turn)}</>;
 
   const actionBarSettings = useGameActionBar("solo", [
-    { id: "draw", label: "Comprar", defaultKey: "Enter", run: !replayControls && draw && !selected ? () => submit(draw) : undefined },
+    { id: "draw", label: "Comprar", defaultKey: "Enter", run: !replayControls && draw ? () => submit(draw) : undefined },
     { id: "pass", label: "Passar", run: !replayControls && pass ? () => submit(pass) : undefined },
+    ...soloColors.map((color, index) => {
+      const action = colorActions.find(option => option.color === color);
+      return { id: `color-${color}`, label: `Escolher ${soloColorNames[color].toLowerCase()}`, defaultKey: String(index + 1),
+        run: !replayControls && !busy && action ? () => submit(action) : undefined };
+    }),
   ]);
   const [drawShortcut, passShortcut] = actionBarSettings.shortcuts.map(shortcut => shortcut.key);
   const top = state.discard.at(-1);
@@ -156,7 +161,16 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     const Hand = local ? LocalCardHand : CardHand;
     return <Seat label="Cartas da sua vaga" regionClassName={cn(localCardSeatWidth, "w-full min-w-0 [--table-card-height:calc(var(--table-card-width)*888/586)]")}
       profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
-      className="w-full"
+      turnHighlight="seat" className={cn("mx-auto w-full max-w-full", !local && (revealedOpponent
+        ? "[--solo-seat-step:0.44]"
+        : "[--solo-seat-step:0.18] max-sm:[--solo-seat-step:0.12]"))}
+      style={local ? {
+        minWidth: "min(100%, 10rem)",
+        width: `calc(var(--table-card-width) * ${visible.length} + ${2 + Math.max(0, visible.length - 1) * 0.4}rem)`,
+      } : {
+        minWidth: "min(100%, calc(var(--table-card-width) + 3rem))",
+        width: `calc(var(--table-card-width) * (1 + ${Math.max(0, visible.length - 1)} * var(--solo-seat-step)) + 1rem)`,
+      }}
       identityClassName="justify-center [contain:inline-size]"
       targetLabel={`Escolher jogador ${player.name}`} choose={!busy && targets.includes(seat) ? () => chooseSeat(seat) : undefined} number
       speech={announcement === seat && <SeatSpeech compact>Solo!</SeatSpeech>}
@@ -188,16 +202,17 @@ export function SoloTable({ state: view, busy, play, viewerSeat, participants, h
     settings: replayControls || resultControl ? undefined : actionBarSettings,
     children: replayControls ?? resultControl ?? <>
       {colorActions.length > 0 && <div className="flex gap-2">
-        {soloColors.map(color => {
+        {soloColors.map((color, index) => {
           const action = colorActions.find(option => option.color === color);
-          return action && <Button key={color} size="icon-sm" variant="flat" disabled={busy} aria-label={`Escolher ${soloColorNames[color].toLowerCase()}`}
-            className={soloCardColors[color]} onClick={() => submit(action)}>{soloColorNames[color][0]}</Button>;
+          const shortcut = actionBarSettings.shortcuts[index + 2].key;
+          return action && <Button key={color} size="icon" variant="flat" disabled={busy} aria-label={`Escolher ${soloColorNames[color].toLowerCase()}`}
+            aria-keyshortcuts={shortcut} className={soloCardColors[color]} onClick={() => submit(action)}>{shortcut ? shortcutLabel(shortcut) : index + 1}</Button>;
         })}
       </div>}
-      {selected && <Button size="icon-sm" variant="secondary" aria-label="Cancelar escolha" onClick={() => setSelected(null)}><X className="size-4" /></Button>}
+      {selected && <Button size="icon" variant="secondary" aria-label="Cancelar escolha" onClick={() => setSelected(null)}><X className="size-4" /></Button>}
       {pass && <GameShortcutButton label="Passar" shortcut={passShortcut} variant="secondary" onClick={() => submit(pass)} />}
       {canPlayDrawnCard && <GameShortcutButton label="Jogar carta" onClick={() => choose(drawnCardId)} />}
-      {draw && <GameShortcutButton className={view.penalty ? undefined : "min-w-24"} label={view.penalty ? `Comprar ${view.penalty}` : "Comprar"} shortcut={selected ? undefined : drawShortcut} onClick={() => submit(draw)} />}
+      {draw && <GameShortcutButton className={view.penalty ? undefined : "min-w-24"} label={view.penalty ? `Comprar ${view.penalty}` : "Comprar"} shortcut={drawShortcut} onClick={() => submit(draw)} />}
       {next && <Button size="sm" onClick={() => submit(next)}>Próxima rodada</Button>}
       {call ? <Button size="sm" onClick={() => submit(call)}>Solo!</Button> : hand.length === 2 && plays.length > 0 &&
         <Button size="sm" disabled={busy} variant={announce ? "default" : "secondary"} aria-pressed={announce} onClick={() => setAnnounce(!announce)}>Anunciar Solo!</Button>}

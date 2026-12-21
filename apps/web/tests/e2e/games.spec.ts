@@ -2338,6 +2338,30 @@ for (const purchase of ["number", "wild", "invalid"] as const) {
  });
 }
 
+test("Solo usa números nas cores e permite comprar com Enter durante a escolha", async ({ page }) => {
+ prepareSolo();
+ if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw Error("Solo ausente");
+ const state = loveRoom.state;
+ state.turn = 0;
+ const colors = ["red", "yellow", "green", "blue"] as const;
+ state.legalActions = [{ type: "solo-draw", seat: 0 }, ...colors.map(color => ({ type: "solo-play" as const, seat: 0, cardId: "wild", color, solo: false }))];
+ for (const [index, color] of colors.entries()) {
+  await page.goto("/jogos/solo?partida=ABCDEF654321");
+  const table = page.getByTestId("solo-table-scene");
+  await table.getByRole("button", { name: "Jogar Escolher cor", exact: true }).click();
+  const choices = table.getByRole("button", { name: /^Escolher (vermelho|roxo|verde|azul)$/ });
+  await expect(choices).toHaveText(["1", "2", "3", "4"]);
+  await expect(table.getByRole("button", { name: "Comprar", exact: true })).toHaveAttribute("aria-keyshortcuts", "Enter");
+  await page.keyboard.press(String(index + 1));
+  await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "solo-play", seat: 0, cardId: "wild", color, solo: false });
+ }
+ await page.goto("/jogos/solo?partida=ABCDEF654321");
+ await page.getByRole("button", { name: "Jogar Escolher cor", exact: true }).click();
+ await page.locator("body").click({ position: { x: 1, y: 1 } });
+ await page.keyboard.press("Enter");
+ await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "solo-draw", seat: 0 });
+});
+
 test("Solo escolhe cor, mostra penalidade e usa descarte central",async({page})=>{
  prepareSolo();if(!loveRoom || loveRoom.status==="lobby" || !("game" in loveRoom.state) || loveRoom.state.game!=="solo")throw Error("Solo ausente");
  const state=loveRoom.state;state.turn=0;state.penalty=4;state.penaltyKind="draw4";
@@ -2418,6 +2442,31 @@ test("Solo exibe miniaturas das cartas jogadas no histórico", async ({ page }) 
   await expect(thumbnail.locator(`[data-solo-art="${art}"]`)).toBeAttached();
   await expect(thumbnail).toHaveCSS("width", "36px");
   await expect(thumbnail).toHaveCSS("height", "56px");
+ }
+});
+
+test("Solo destaca o assento inteiro de quem está na vez", async ({ page }) => {
+ prepareSolo();
+ if (!loveRoom || loveRoom.status === "lobby" || !("game" in loveRoom.state) || loveRoom.state.game !== "solo") throw new Error("Solo ausente");
+ for (const turn of [0, 1]) {
+  loveRoom.state.turn = turn;
+  await page.goto("/jogos/solo?partida=ABCDEF654321");
+  const table = page.getByTestId("solo-table-scene");
+  const active = table.locator(`[data-table-seat="${turn}"]`);
+  await expect(active).toHaveAttribute("aria-current", "true");
+  await expect(active).toHaveClass(/shadow-\[0_0_0_2px_var\(--color-brand\)\]/);
+  await expect(table.locator(".ring-brand")).toHaveCount(0);
+  {
+   const seatBox = (await active.boundingBox())!;
+   const cards = active.locator("[data-table-card]");
+   const first = (await cards.first().boundingBox())!;
+   const last = (await cards.last().boundingBox())!;
+   expect(first.x - seatBox.x).toBeLessThanOrEqual(24);
+   expect(seatBox.x + seatBox.width - last.x - last.width).toBeLessThanOrEqual(24);
+  }
+  for (const seat of await table.locator('[data-table-seat]:not([aria-current="true"])').all()) {
+   await expect(seat).not.toHaveClass(/shadow-\[/);
+  }
  }
 });
 
