@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { MoreHorizontal, Plus, SlidersHorizontal, Upload, ThumbsDown, ThumbsUp } from "lucide-react";
 import { commandResultSchema, wordBankPageSchema, wordVoteListSchema, type wordAdminInputSchema, type wordSuggestionSchema } from "@croebet/shared";
+import { ProfileAvatar } from "@/features/profile/profile-link";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -16,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { managementRequest } from "@/features/admin/management-api";
 
-const date = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "America/Sao_Paulo" });
+
 const statuses = { pending: "Em votação", approved: "Aprovada", rejected: "Rejeitada", moderated: "Moderada" };
 type Bank = ReturnType<typeof wordBankPageSchema.parse>;
 type Suggestion = ReturnType<typeof wordSuggestionSchema.parse>;
@@ -97,7 +98,7 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
   const more = tab === "words" ? data?.more : data?.moreSuggestions;
   useEffect(() => {
     const target = sentinel.current;
-    if (!target || !more || loading || error || !data) return;
+    if (admin || !target || !more || loading || error || !data) return;
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {
         observer.disconnect();
@@ -106,7 +107,7 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
     }, { rootMargin: "200px" });
     observer.observe(target);
     return () => observer.disconnect();
-  }, [more, loading, error, data, pageSize]);
+  }, [admin, more, loading, error, data, pageSize]);
 
   return <section className="grid min-w-0 gap-4" aria-label={admin ? "Gerenciar palavras do Codenames" : "Banco de palavras"}>
     {admin && <div className="flex flex-wrap items-center justify-between gap-3">
@@ -118,9 +119,9 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
       </div>
     </div>}
     <ListFilterBar filterLabel="Listagem de palavras" filters={<>
-      <Button size="sm" variant={tab === "words" ? "secondary" : "ghost"} aria-pressed={tab === "words"} aria-label={admin ? "Todas as palavras" : "Aprovadas"} onClick={() => changeTab("words")}>{admin ? "Todas as palavras" : "Aprovadas"}{totals && <Badge size="sm" variant="secondary">{totals.words}</Badge>}</Button>
-      <Button size="sm" variant={tab === "suggestions" ? "secondary" : "ghost"} aria-pressed={tab === "suggestions"} aria-label="Sugestões" onClick={() => changeTab("suggestions")}>Sugestões{totals && <Badge size="sm" variant="secondary">{totals.suggestions}</Badge>}</Button>
-      {!admin && <Button size="sm" variant={tab === "mine" ? "secondary" : "ghost"} aria-pressed={tab === "mine"} aria-label="Minhas sugestões" onClick={() => changeTab("mine")}>Minhas sugestões{totals && <Badge size="sm" variant="secondary">{totals.mine}</Badge>}</Button>}
+      <Button variant={tab === "words" ? "secondary" : "ghost"} aria-pressed={tab === "words"} aria-label={admin ? "Todas" : "Aprovadas"} onClick={() => changeTab("words")}>{admin ? "Todas" : "Aprovadas"}{totals && <Badge variant="secondary">{totals.words}</Badge>}</Button>
+      <Button variant={tab === "suggestions" ? "secondary" : "ghost"} aria-pressed={tab === "suggestions"} aria-label="Sugestões" onClick={() => changeTab("suggestions")}>Sugestões{totals && <Badge variant="secondary">{totals.suggestions}</Badge>}</Button>
+      {!admin && <Button variant={tab === "mine" ? "secondary" : "ghost"} aria-pressed={tab === "mine"} aria-label="Minhas sugestões" onClick={() => changeTab("mine")}>Minhas sugestões{totals && <Badge variant="secondary">{totals.mine}</Badge>}</Button>}
     </>} search={<SearchInput aria-label="Buscar palavras" placeholder="Buscar palavra…" value={query} onChange={event => search(event.target.value)} />}
       action={admin ? <Select aria-label="Filtrar por status" value={status} onChange={event => { setStatus(event.target.value); setOffset(0); setData(null); }}>
         <option value="all">Todos os status</option>
@@ -162,25 +163,25 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
     </ul>}
     {data && tab !== "words" && <ul aria-label="Sugestões da comunidade" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {data.suggestions.map(item => <li key={item.id} className="flex min-w-0 flex-col justify-between gap-2 rounded-panel border border-contrast/8 bg-surface p-3">
-        <div className="grid gap-1">
+        <div className="grid gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="flex-1 text-sm text-muted">{item.kind === "add" ? "Adição" : "Remoção"}</span><Badge variant="secondary" size="sm">{statuses[item.status]}</Badge>
+            <span className="flex-1 text-sm text-muted">{item.kind === "add" ? "Adição" : "Remoção"}</span><Badge variant="secondary">{statuses[item.status]}</Badge>
           </div>
-          <strong className="mt-2 text-lg wrap-anywhere">{item.word}</strong>
-          <p className="text-xs text-muted">{item.author ?? "Conta excluída"} · {date.format(new Date(item.createdAt))}{item.mine ? " · Sua sugestão" : ""}</p>
+          <strong className="text-center text-lg wrap-anywhere bg-contrast/6 p-2 rounded-xl">{item.word}</strong>
+          <div className="flex items-center gap-2 text-xs text-muted"><span>Sugerido por</span><ProfileAvatar profile={{ username: item.author, name: item.authorName ?? item.author ?? "Conta excluída", avatarUrl: item.authorAvatarUrl }} className="size-6 shrink-0" /><span>{item.authorName ?? item.author ?? "Conta excluída"}</span></div>
         </div>
         <VoteRatio positive={item.positive} negative={item.negative} word={item.word} />
         <div className="flex flex-wrap items-center gap-1.5 [&>button]:flex-1">
           {admin ? <>
-            <Button size="sm" variant="secondary" aria-label={`Consultar votos de ${item.word}`} onClick={() => void mutate(async () => {
+            <Button variant="secondary" aria-label={`Consultar votos de ${item.word}`} onClick={() => void mutate(async () => {
               const items = await managementRequest(`${suggestionsPath}/${item.id}/votes`, wordVoteListSchema);
               setVoteList({ word: item.word, items });
             })}><ThumbsUp className="size-3.5" />{item.positive}<ThumbsDown className="size-3.5" />{item.negative}</Button>
             {item.status === "pending" && <>
-              <Button size="sm" disabled={busy} onClick={() => void mutate(() => update({ type: "moderate", id: item.id, status: "approved" }))}>Aprovar</Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => void mutate(() => update({ type: "moderate", id: item.id, status: "rejected" }))}>Rejeitar</Button>
+              <Button disabled={busy} onClick={() => void mutate(() => update({ type: "moderate", id: item.id, status: "approved" }))}>Aprovar</Button>
+              <Button variant="outline" disabled={busy} onClick={() => void mutate(() => update({ type: "moderate", id: item.id, status: "rejected" }))}>Rejeitar</Button>
             </>}
-            {item.status !== "moderated" && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm({
+            {item.status !== "moderated" && <Button variant="ghost" disabled={busy} onClick={() => setConfirm({
               title: `Moderar “${item.word}”?`, description: "A sugestão ficará visível apenas para seu autor e para a administração.",
               action: () => mutate(() => update({ type: "moderate", id: item.id, status: "moderated" }), () => setConfirm(null)),
             })}>Moderar</Button>}
@@ -190,7 +191,7 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
       </li>)}
       {!data.suggestions.length && <li className="col-span-full"><EmptyState title="Nenhuma sugestão encontrada." /></li>}
     </ul>}
-    <div ref={sentinel} className="flex min-h-12 justify-center">
+    <div ref={sentinel} className="flex justify-center">
       {loading && data && <p role="status" className="text-sm text-muted">Carregando mais palavras…</p>}
       {error && <Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Tentar novamente</Button>}
       {more && !loading && !error && <Button variant="ghost" onClick={() => setOffset(value => value + pageSize)}>Carregar mais</Button>}
@@ -205,7 +206,7 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
           void mutate(() => update({ type: "import", words }), () => { form.reset(); setAdminDialog(null); });
         }}>
           <Field>Importar palavras<Textarea name="bulk" placeholder="Uma palavra por linha" rows={3} maxLength={33000} required /></Field>
-          <Button type="submit" size="sm" variant="secondary" className="justify-self-start" disabled={busy}>Importar palavras</Button>
+          <Button type="submit" variant="secondary" className="justify-self-start" disabled={busy}>Importar palavras</Button>
         </form>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </DialogContent></Dialog>
@@ -221,7 +222,7 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
             <Field>Votos mínimos<Input type="number" name="votes" min={1} max={10000} defaultValue={data.settings.minimumVotes} required /></Field>
             <Field>Aprovação (%)<Input type="number" name="percent" min={50} max={100} defaultValue={data.settings.approvalPercent} required /></Field>
           </div>
-          <Button type="submit" size="sm" variant="secondary" className="justify-self-start" disabled={busy}>Salvar critérios</Button>
+          <Button type="submit" variant="secondary" className="justify-self-start" disabled={busy}>Salvar critérios</Button>
         </form>
       </>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -255,11 +256,11 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
 
 function Votes({ item, busy, onVote }: { item: Suggestion; busy: boolean; onVote: (vote: -1 | 1) => void }) {
   return <>
-    <Button size="sm" variant={item.vote === 1 ? "default" : "secondary"} aria-pressed={item.vote === 1}
+    <Button variant="secondary" className={item.vote === -1 ? "bg-contrast/12 hover:bg-contrast/12" : "bg-tertiary text-tertiary-foreground hover:bg-tertiary/90"} aria-pressed={item.vote === 1}
       aria-label={`A favor de ${item.word} · ${item.positive} votos`} disabled={busy || item.status !== "pending"} onClick={() => onVote(1)}>
       <ThumbsUp className="size-3.5" />{item.positive}
     </Button>
-    <Button size="sm" variant={item.vote === -1 ? "default" : "secondary"} aria-pressed={item.vote === -1}
+    <Button variant="secondary" className={item.vote === 1 ? "bg-contrast/12 hover:bg-contrast/12" : "bg-brand text-white hover:bg-brand/90"} aria-pressed={item.vote === -1}
       aria-label={`Contra ${item.word} · ${item.negative} votos`} disabled={busy || item.status !== "pending"} onClick={() => onVote(-1)}>
       <ThumbsDown className="size-3.5" />{item.negative}
     </Button>
@@ -274,7 +275,7 @@ function VoteRatio({ positive, negative, word }: { positive: number; negative: n
     className="my-1 flex h-1 overflow-hidden rounded-full bg-contrast/8">
     {total > 0 && <>
       <span className="bg-tertiary" style={{ width: `${percent}%` }} />
-      <span className="flex-1 bg-destructive" />
+      <span className="flex-1 bg-brand" />
     </>}
   </div>;
 }

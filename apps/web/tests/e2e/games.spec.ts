@@ -6346,10 +6346,15 @@ test("Banco de palavras usa modal, busca e scroll incremental", async ({ page, i
 
 test("Sugestões de palavras mostram proporção dos votos nas duas abas", async ({ page }) => {
   upcoming = { ...game, moduleId: "codenames", slug: "codenames", name: "Solo" };
+  let vote = 0;
+  await page.route("**/api/v1/games/codenames/suggestions/*/vote", async route => {
+    vote = route.request().postDataJSON().vote;
+    await route.fulfill({ json: { ok: true } });
+  });
   await page.route("**/api/v1/games/codenames/words?*", route => route.fulfill({ json: {
     words: [], more: false, moreSuggestions: false, settings: { minimumVotes: 5, approvalPercent: 70 },
     suggestions: [
-      { id, word: "Abacate", kind: "add", status: "pending", author: "Teste", createdAt: "2026-01-01T00:00:00.000Z", positive: 8, negative: 2, vote: 0, mine: true },
+      { id, word: "Abacate", kind: "add", status: "pending", author: "Teste", authorName: "Tonho", authorAvatarUrl: null, createdAt: "2026-01-01T00:00:00.000Z", positive: 8, negative: 2, vote, mine: true },
       { id: matchId, word: "Apanhar", kind: "remove", status: "pending", author: "Teste", createdAt: "2026-01-01T00:00:00.000Z", positive: 0, negative: 0, vote: 0, mine: true },
     ],
   } }));
@@ -6365,6 +6370,23 @@ test("Sugestões de palavras mostram proporção dos votos nas duas abas", async
     await expect(meter.locator("span").first()).toHaveAttribute("style", "width: 80%;");
     await expect(card.getByRole("button", { name: "A favor de Abacate · 8 votos" })).toBeEnabled();
     await expect(card.getByRole("button", { name: "Contra Abacate · 2 votos" })).toBeEnabled();
+    await expect(card.getByText("Tonho", { exact: true })).toBeVisible();
+    await expect(card.locator('[data-slot="avatar"]')).toHaveCount(1);
+    await expect(card).not.toContainText("Sua sugestão");
+    await expect(card).not.toContainText("2026");
+    const yes = card.getByRole("button", { name: "A favor de Abacate · 8 votos" });
+    const no = card.getByRole("button", { name: "Contra Abacate · 2 votos" });
+    // Clear any vote retained from the previous tab before checking the neutral state.
+    if (vote === -1) await no.click();
+    await expect(yes).toHaveClass(/bg-tertiary/);
+    await expect(no).toHaveClass(/bg-brand/);
+    await yes.click();
+    await expect(yes).toHaveAttribute("aria-pressed", "true");
+    await expect(no).toHaveClass(/bg-contrast\/12/);
+    await no.click();
+    await expect(no).toHaveAttribute("aria-pressed", "true");
+    await expect(yes).toHaveClass(/bg-contrast\/12/);
+    await expect(no).toHaveClass(/bg-brand/);
     const empty = list.getByRole("listitem").filter({ hasText: "Apanhar" });
     await expect(empty.getByText("Remoção", { exact: true })).toBeVisible();
     await expect(empty.getByRole("meter")).toHaveAttribute("aria-valuetext", "Nenhum voto");
@@ -6435,4 +6457,49 @@ test("Admin de palavras edita inline e usa dialogs e filtro de status", async ({
   await region.getByLabel("Filtrar por status").selectOption("pending");
   await expect(region.locator('[data-slot="empty-state"]')).toBeVisible();
   if (isMobile) expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
+});
+
+
+test("Admin de palavras carrega mais somente pelo botão", async ({ page }) => {
+  upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Solo" };
+  const offsets: number[] = [];
+  await page.addInitScript(() => {
+    const NativeObserver = window.IntersectionObserver;
+    (window as Window & { wordBankObservations?: number }).wordBankObservations = 0;
+    window.IntersectionObserver = class extends NativeObserver {
+      observe(target: Element) {
+        if (target.closest('[aria-label="Gerenciar palavras do Codenames"]')) {
+          const state = window as Window & { wordBankObservations?: number };
+          state.wordBankObservations = (state.wordBankObservations ?? 0) + 1;
+        }
+        super.observe(target);
+      }
+    };
+  });
+  await page.route("**/api/v1/admin/codenames/words?*", async route => {
+    const offset = Number(new URL(route.request().url()).searchParams.get("offset"));
+    offsets.push(offset);
+    await route.fulfill({ json: {
+      words: Array.from({ length: offset ? 1 : 30 }, (_, index) => ({
+        id: `00000000-0000-4000-8000-${String(offset + index).padStart(12, "0")}`,
+        word: `Palavra ${String.fromCharCode(65 + Math.floor((offset + index) / 26), 65 + (offset + index) % 26)}`,
+        active: true,
+      })),
+      suggestions: [], more: offset === 0, moreSuggestions: false,
+      settings: { minimumVotes: 5, approvalPercent: 70 },
+    } });
+  });
+  await page.goto(`/admin/jogos/${matchId}`);
+  const region = page.getByRole("region", { name: "Gerenciar palavras do Codenames" });
+  const words = region.getByRole("list", { name: "Palavras do banco" });
+  await expect(words.getByRole("listitem")).toHaveCount(30);
+  const more = region.getByRole("button", { name: "Carregar mais", exact: true });
+  await more.scrollIntoViewIfNeeded();
+  await expect(more).toBeVisible();
+  expect(await page.evaluate(() => (window as Window & { wordBankObservations?: number }).wordBankObservations)).toBe(0);
+  expect(offsets).toEqual([0]);
+  await more.click();
+  await expect(words.getByRole("listitem")).toHaveCount(31);
+  expect(offsets).toEqual([0, 30]);
+  await expect(more).toHaveCount(0);
 });

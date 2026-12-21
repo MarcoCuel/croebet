@@ -7,6 +7,8 @@ import {
 import { ManagementError, adminTransaction, audit } from "../../admin/service.ts";
 import { MatchError, matchTransaction } from "../../matches/service.ts";
 
+import { avatarUrl } from "../../avatars/storage.ts";
+
 const settingsFields = 'minimum_votes as "minimumVotes", approval_percent as "approvalPercent"';
 type Settings = z.infer<typeof wordBankSettingsSchema>;
 type Suggestion = { id: string; word: string; normalized: string; kind: "add" | "remove"; word_id: string | null; status: string };
@@ -23,7 +25,7 @@ export async function readWordBank(pool: Pool, actor: string, query: z.infer<typ
   const [words, suggestions, config, totals] = await Promise.all([
     pool.query(`select id,word,active from codenames_words where (active or $2::boolean) and strpos(normalized,$1)>0 and ($5='all' or ($5='active' and active) or ($5='inactive' and not active))
       order by normalized,id limit $3 offset $4`, [...args, query.status ?? "all"]),
-    pool.query(`select s.id,s.word,s.kind,s.status,u.username as author,to_char(s.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
+    pool.query(`select s.id,s.word,s.kind,s.status,u.username as author,u.display_name as "authorName",u.avatar_key as "authorAvatarUrl",to_char(s.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
       votes.positive,votes.negative,votes.vote,coalesce(s.author_id=$5,false) as mine
       from codenames_suggestions s left join users u on u.id=s.author_id
       cross join lateral (select count(*) filter (where vote=1)::int as positive,count(*) filter (where vote=-1)::int as negative,
@@ -40,7 +42,7 @@ export async function readWordBank(pool: Pool, actor: string, query: z.infer<typ
         and strpos(normalized,$1)>0 and ($4='all' or status=$4)`, [key, admin, actor, query.status ?? "all"]),
   ]);
   return wordBankPageSchema.parse({
-    words: words.rows.slice(0, pageSize), suggestions: suggestions.rows.slice(0, pageSize),
+    words: words.rows.slice(0, pageSize), suggestions: suggestions.rows.slice(0, pageSize).map(row => ({ ...row, authorAvatarUrl: avatarUrl(row.authorAvatarUrl) })),
     totals: totals.rows[0], more: words.rows.length > pageSize, moreSuggestions: suggestions.rows.length > pageSize, settings: config,
   });
 }
@@ -88,9 +90,12 @@ export function submitWordSuggestion(pool: Pool, actor: string, session: string,
       word = current.word;
       wordId = current.id;
     }
+    // The settings lock also serializes this history check with submissions and moderation.
+    const previous = await client.query("select 1 from codenames_suggestions where normalized=$1 and kind=$2 limit 1", [normalizeWord(word), input.kind]);
+    if (previous.rows.length) throw new MatchError("SUGGESTION_EXISTS", 409, "Já existe uma sugestão para essa palavra, inclusive no histórico.");
     const result = await client.query(`insert into codenames_suggestions(author_id,word_id,word,normalized,kind) values($1,$2,$3,$4,$5)
       on conflict (normalized) where status='pending' do nothing returning id`, [actor, wordId, word, normalizeWord(word), input.kind]);
-    if (!result.rows.length) throw new MatchError("SUGGESTION_EXISTS", 409, "Já existe uma sugestão pendente para essa palavra.");
+    if (!result.rows.length) throw new MatchError("SUGGESTION_EXISTS", 409, "Já existe uma sugestão para essa palavra, inclusive no histórico.");
     return { ok: true as const };
   });
 }

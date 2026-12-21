@@ -220,11 +220,17 @@ export async function checkWordBank(pool) {
     const removal = (await read("ritmo cosmico")).suggestions[0];
     await manageWordBank(pool, ...admin, { type: "moderate", status: "approved", id: removal.id });
     assert.equal((await read("ritmo cosmico")).words.length, 0);
-    await submitWordSuggestion(pool, ...author, { kind: "add", word: "Ritmo Cósmico" });
-    const flagged = (await read("ritmo cosmico", "1")).suggestions[0];
+    await assert.rejects(submitWordSuggestion(pool, ...author, { kind: "add", word: "Ritmo Cósmico" }), { code: "SUGGESTION_EXISTS" });
+    await submitWordSuggestion(pool, ...author, { kind: "add", word: "Teste Cósmico" });
+    const flagged = (await read("teste cosmico", "1")).suggestions[0];
     await manageWordBank(pool, ...admin, { type: "moderate", status: "moderated", id: flagged.id });
-    assert.equal((await read("ritmo cosmico", "1")).suggestions[0].status, "moderated");
-    assert.equal((await readWordBank(pool, voter[0], { q: "ritmo cosmico", offset: 0, mine: "0" })).suggestions.some(row => row.id === flagged.id), false);
+    assert.equal((await read("teste cosmico", "1")).suggestions[0].status, "moderated");
+    await assert.rejects(submitWordSuggestion(pool, ...voter, { kind: "add", word: "TESTE COSMICO" }), { code: "SUGGESTION_EXISTS" });
+    await submitWordSuggestion(pool, ...author, { kind: "add", word: "Teste Rejeitado" });
+    const rejected = (await read("teste rejeitado", "1")).suggestions[0];
+    await manageWordBank(pool, ...admin, { type: "moderate", status: "rejected", id: rejected.id });
+    await assert.rejects(submitWordSuggestion(pool, ...voter, { kind: "add", word: "teste rejeitado" }), { code: "SUGGESTION_EXISTS" });
+    assert.equal((await readWordBank(pool, voter[0], { q: "teste cosmico", offset: 0, mine: "0" })).suggestions.some(row => row.id === flagged.id), false);
   } finally { await config(original); }
 }
 test("comunidade, um voto por conta, aprovação automática e moderação", async t => checkWordBank(await connection(t)));

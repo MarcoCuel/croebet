@@ -74,7 +74,7 @@ export const wordSuggestionStatusSchema = z.enum(["pending", "approved", "reject
 export const wordVoteSchema = z.union([z.literal(1), z.literal(-1), z.literal(0)]);
 export const wordSuggestionSchema = z.object({
   id: z.uuid(), word: z.string(), kind: wordSuggestionKindSchema, status: wordSuggestionStatusSchema,
-  author: z.string().nullable(), createdAt: z.iso.datetime(), positive: seat, negative: seat, vote: wordVoteSchema, mine: z.boolean(),
+  author: z.string().nullable(), authorName: z.string().nullable().optional(), authorAvatarUrl: z.string().nullable().optional(), createdAt: z.iso.datetime(), positive: seat, negative: seat, vote: wordVoteSchema, mine: z.boolean(),
 }).strict();
 export const wordBankPageSchema = z.object({
   totals: z.object({ words: z.number().int().nonnegative(), suggestions: z.number().int().nonnegative(), mine: z.number().int().nonnegative() }).optional(),
