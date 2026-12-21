@@ -397,3 +397,22 @@ test("configurações alternam seções, aplicam tema e devolvem foco ao fechar"
     .click();
   await expect(account).toBeFocused();
 });
+
+
+test("diretório soma visitantes sem criar perfis e atualiza sua saída", async ({ page }, testInfo) => {
+  onlineCount = 3;
+  await page.goto("/");
+  if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "Abrir menu", exact: true }).tap();
+  await page.getByRole("button", { name: /^Usuários online/ }).click();
+  const dialog = page.getByRole("dialog", { name: /^Usuários online/ });
+  sockets.emit("online-visitors", 2);
+  await expect(dialog.getByRole("heading")).toHaveText(/^Usuários online\s*3$/);
+  await expect(dialog.getByText("2 visitantes", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("listitem")).toHaveCount(1);
+  await dialog.getByRole("searchbox").fill("visitante");
+  await expect(dialog.getByText("2 visitantes", { exact: true })).toBeVisible();
+  sockets.emit("online-visitors", 0);
+  sockets.emit("online-count", 1);
+  await expect(dialog.getByText("2 visitantes", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("heading")).toHaveText(/^Usuários online\s*1$/);
+});

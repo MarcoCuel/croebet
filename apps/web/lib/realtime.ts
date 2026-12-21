@@ -1,6 +1,7 @@
 "use client";
 import { personalMatchesSchema, type PersonalMatches } from "@croebet/shared";
 import { io, type Socket } from "socket.io-client";
+import { randomUUID } from "./uuid.ts";
 import { permanentRealtimeFailure, type RealtimeFailure } from "./realtime-errors.ts";
 
 let socket: Socket | undefined;
@@ -57,7 +58,12 @@ async function connect(connection: Socket) {
     const data = await response.json();
     if (typeof data.token !== "string") throw new Error("CSRF unavailable");
     if (!retained(connection)) return;
-    connection.auth = { csrf: data.token };
+    let visitorId: string;
+    try {
+      visitorId = localStorage.getItem("croebet:visitor") || randomUUID();
+      localStorage.setItem("croebet:visitor", visitorId);
+    } catch { visitorId = randomUUID(); }
+    connection.auth = { csrf: data.token, visitorId };
     connection.connect();
   } catch {
     if (!controller.signal.aborted) retry(connection);

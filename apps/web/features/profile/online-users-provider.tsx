@@ -1,12 +1,12 @@
 "use client";
 
-import { onlineUsersSchema, type OnlineUsers } from "@croebet/shared";
+import { onlineCountSchema, onlineUsersSchema, type OnlineUsers } from "@croebet/shared";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useSession } from "@/features/auth/session-context";
 import { realtimeSocket, retainRealtimeSocket, subscribeRealtimeFailure } from "@/lib/realtime";
 
-type Directory = { items: OnlineUsers | null; usernames: ReadonlySet<string>; unavailable: boolean };
-const pending: Directory = { items: null, usernames: new Set(), unavailable: false };
+type Directory = { visitors: number; items: OnlineUsers | null; usernames: ReadonlySet<string>; unavailable: boolean };
+const pending: Directory = { visitors: 0, items: null, usernames: new Set(), unavailable: false };
 let directory = pending;
 let watching = false;
 const directoryListeners = new Set<() => void>();
@@ -43,16 +43,23 @@ export function OnlineUsersProvider({ children }: { children: ReactNode }) {
     const receive = (value: unknown) => {
       const result = onlineUsersSchema.safeParse(value);
       if (result.success) publish({
+        visitors: directory.visitors,
         items: result.data,
         usernames: new Set(result.data.map(user => user.username.toLowerCase())),
         unavailable: false,
       });
     };
+    const receiveVisitors = (value: unknown) => {
+      const result = onlineCountSchema.safeParse(value);
+      if (result.success) publish({ ...directory, visitors: result.data });
+    };
+    socket.on("online-visitors", receiveVisitors);
     socket.on("online-users", receive).on("connect", watch).on("disconnect", disconnect);
     const stop = subscribeRealtimeFailure(disconnect);
     const release = retainRealtimeSocket(userId);
     if (socket.connected) watch();
     return () => {
+      socket.off("online-visitors", receiveVisitors);
       socket.off("online-users", receive).off("connect", watch).off("disconnect", disconnect);
       stop();
       release();

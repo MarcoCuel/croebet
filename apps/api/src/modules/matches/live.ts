@@ -14,7 +14,7 @@ import { clientAddress } from "../../client-address.ts";
 import type { PushService } from "../push/service.ts";
 
 type Options = { sessionName: string; maxConnections?: number; trustCloudflareProxy?: boolean; csrfName: string; csrfSecret: string; environment: string; origins?: readonly string[]; limit: (key: string, maximum: number) => Promise<boolean>; push?: PushService };
-type Connection = { actor: string | null; displayName?: string; spectating?: boolean; spectatorSignature?: string; address: string; session: string; code?: string; version: number; signature: string; directory: string; invitations: string; matches: string; personal: string; personalCodes: Set<string>; watching: boolean; directoryWatching: boolean; pending: Refresh; refreshQueued: boolean; tail: Promise<void>; presence: Map<string,string> };
+type Connection = { actor: string | null; visitorId: string; displayName?: string; spectating?: boolean; spectatorSignature?: string; address: string; session: string; code?: string; version: number; signature: string; directory: string; invitations: string; matches: string; personal: string; personalCodes: Set<string>; watching: boolean; directoryWatching: boolean; pending: Refresh; refreshQueued: boolean; tail: Promise<void>; presence: Map<string,string> };
 type LiveSocket = Omit<Socket, "data"> & { data: Connection };
 const errorReply = (error: unknown): RealtimeReply => ({ ok: false, error: error instanceof MatchError ? { code: error.code, message: error.message } : error instanceof z.ZodError ? { code: "INVALID_INPUT", message: "Dados inválidos." } : { code: "UNAVAILABLE", message: "Não foi possível conectar. Tente novamente." } });
 
@@ -34,14 +34,24 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
   let onlineSignature = "";
   const onlineRoom = "online-users";
 
+  function visitorCount() {
+    return new Set([...io.sockets.sockets.values()].filter(socket => !socket.data.actor).map(socket => socket.data.visitorId)).size;
+  }
+
   function publishOnlineCount(count: number) {
+    const visitors = visitorCount();
+    io.emit("online-visitors", visitors);
+    count += visitors;
     if (onlineCount === count) return;
     onlineCount = count;
     io.emit("online-count", count);
   }
   async function sendOnlineCount(socket: LiveSocket) {
     const count = await readOnlineCount(pool);
-    if (onlineCount === count) socket.emit("online-count", count);
+    if (onlineCount === count + visitorCount()) {
+      socket.emit("online-count", count + visitorCount());
+      socket.emit("online-visitors", visitorCount());
+    }
     else publishOnlineCount(count);
   }
 
@@ -224,7 +234,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
         "select s.user_id, u.display_name from sessions s join users u on u.id=s.user_id where s.token_hash=$1", [tokenHash(token)]) : {rows: []};
       if (token && !result.rows[0]) throw new MatchError("UNAUTHENTICATED", 401, "Entre novamente.");
       const address = clientAddress(socket.handshake.address, socket.request.headers["cf-connecting-ip"], options.environment === "production" && options.trustCloudflareProxy === true);
-      const data: Connection = { address, actor: result.rows[0]?.user_id ?? null, displayName: result.rows[0]?.display_name, session: token ? tokenHash(token) : "", version: 0, signature: "", directory: "", invitations: "", matches: "", personal: "", personalCodes: new Set(), watching: false, directoryWatching: false, pending: {}, refreshQueued: false, tail: Promise.resolve(), presence: new Map() };
+      const data: Connection = { address, visitorId: z.uuid().safeParse(socket.handshake.auth.visitorId).success ? socket.handshake.auth.visitorId : socket.id, actor: result.rows[0]?.user_id ?? null, displayName: result.rows[0]?.display_name, session: token ? tokenHash(token) : "", version: 0, signature: "", directory: "", invitations: "", matches: "", personal: "", personalCodes: new Set(), watching: false, directoryWatching: false, pending: {}, refreshQueued: false, tail: Promise.resolve(), presence: new Map() };
       await authorize(data);
       if (io.sockets.sockets.size >= (options.maxConnections ?? 200) || [...io.sockets.sockets.values()].filter(s => (data.actor ? s.data.actor === data.actor : !s.data.actor && s.data.address === data.address)).length >= 6)
         throw new MatchError("CONNECTION_LIMIT", 429, "Muitas conexões abertas.");
@@ -244,6 +254,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
         if (socket.rooms.has(onlineRoom)) return;
         await authorize(socket.data);
         await socket.join(onlineRoom);
+        socket.emit("online-visitors", visitorCount());
         const previous = onlineSignature;
         const items = await syncOnlineUsers();
         if (previous === onlineSignature) socket.emit("online-users", items);
@@ -287,7 +298,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
           if (request.type === "invite" && !await options.limit(`invitations:${socket.data.actor}`, 30)) throw new MatchError("RATE_LIMIT", 429, "Muitos convites. Aguarde antes de enviar outros.");
           const data = await applyRealtimeRequest(pool, socket.data.actor, socket.data.session, request);
           if (request.type === "presence" && "onlineCount" in data) {
-            const changed = onlineCount !== data.onlineCount;
+            const changed = onlineCount !== data.onlineCount + visitorCount();
             publishOnlineCount(data.onlineCount);
             if (changed && io.sockets.adapter.rooms.has(onlineRoom)) {
               await syncOnlineUsers().catch(error => app.log.error(error));
@@ -305,6 +316,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
       });
     });
     socket.on("disconnect", () => {
+      void sendOnlineCount(socket).catch(error => app.log.error(error));
       if (socket.data.code) publishSpectators(socket.data.code);
       void socket.data.tail.finally(() => pool.query("delete from match_presence where id=any($1::uuid[])", [[...socket.data.presence.values()]])).catch(error => app.log.error(error));
     });

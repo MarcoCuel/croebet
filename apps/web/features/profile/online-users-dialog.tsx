@@ -34,8 +34,8 @@ export function OnlineUsersDialog({ count, loading = false, onNavigate, trigger 
 const visibleAvatarCount = 6;
 
 export function OnlineUsersAvatars({ onNavigate }: { onNavigate?: () => void }) {
-  const { items, unavailable } = useOnlineUsers();
-  const count = items?.length ?? null;
+  const { items, visitors, unavailable } = useOnlineUsers();
+  const count = items ? items.length + visitors : null;
   const remaining = (count ?? 0) - visibleAvatarCount;
 
   return <OnlineUsersDialog count={count} onNavigate={onNavigate} trigger={
@@ -58,16 +58,17 @@ export function OnlineUsersAvatars({ onNavigate }: { onNavigate?: () => void }) 
 }
 
 function OnlineUsersList({ count, close }: { count: number | null; close: () => void }) {
-  const { items, unavailable } = useOnlineUsers();
+  const { items, visitors, unavailable } = useOnlineUsers();
   const [query, setQuery] = useState("");
   const search = query.trim().toLowerCase().replace(/^@/, "");
   const results = items?.filter(user => user.username.toLowerCase().includes(search) || user.displayName.toLocaleLowerCase("pt-BR").includes(search));
-  const onlineCount = items?.length ?? count;
+  const onlineCount = items ? items.length + visitors : count;
   return <>
     <DialogTitle className="mb-4 flex items-center gap-2">
       Usuários online
       {onlineCount !== null && <Badge variant="secondary" size="sm">{onlineCount}</Badge>}
     </DialogTitle>
+    {visitors > 0 && (!search || "visitantes".includes(search)) && <p className="mb-3 flex items-center gap-3 rounded-lg px-2 py-2.5 text-sm text-muted"><UsersRound className="size-9 p-2" />{visitors} {visitors === 1 ? "visitante" : "visitantes"}</p>}
     <SearchInput aria-label="Buscar usuários online" placeholder="Buscar por nome de usuário" value={query} onChange={event => setQuery(event.target.value)} />
     {results?.length ? <ul className="mt-3 min-h-0 divide-y divide-contrast/6 overflow-y-auto overscroll-contain" data-lenis-prevent>
       {results.map(user => {
@@ -79,6 +80,6 @@ function OnlineUsersList({ count, close }: { count: number | null; close: () => 
           </ProfileLink>
         </li>;
       })}
-    </ul> : <p className="mt-4 py-4 text-center text-sm text-muted" role="status">{unavailable ? "Presença indisponível. Aguardando conexão…" : !results ? "Carregando usuários…" : search ? "Nenhum usuário encontrado." : "Nenhum usuário online."}</p>}
+    </ul> : <p className="mt-4 py-4 text-center text-sm text-muted" role="status">{unavailable ? "Presença indisponível. Aguardando conexão…" : !results ? "Carregando usuários…" : search ? "Nenhum usuário encontrado." : visitors ? "Nenhuma conta online." : "Nenhum usuário online."}</p>}
   </>;
 }
