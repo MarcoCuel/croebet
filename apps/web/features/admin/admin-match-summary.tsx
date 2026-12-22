@@ -2,13 +2,13 @@ import {getGameDefinition,gameSettingBadges,legacyGameIdentity, type MatchHistor
 import { Trophy } from "lucide-react";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
+import type { ComponentProps } from "react";
 
 export const matchStatusLabels = { playing: "Em andamento", finished: "Concluída", abandoned: "Encerrada sem vencedor" };
 export type HistoryPlayer = MatchHistoryItem["players"][number];
 
-export function MatchPlayerAvatar({ player, className }: { player: Pick<HistoryPlayer, "name" | "username" | "avatarUrl">; className?: string }) {
-  return <ProfileAvatar profile={player} className={cn("size-8", className)} />;
+export function MatchPlayerAvatar({ player, size = "sm" }: { player: Pick<HistoryPlayer, "name" | "username" | "avatarUrl" | "equippedHatUrl">; size?: ComponentProps<typeof ProfileAvatar>["size"] }) {
+  return <ProfileAvatar profile={player} size={size} />;
 }
 
 export function MatchBadges({ match }: { match: Pick<MatchHistoryItem, "status" | "options" | "game" | "validForStats"> }) {

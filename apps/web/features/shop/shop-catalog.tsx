@@ -15,7 +15,6 @@ import { useSession } from "@/features/auth/session-context";
 import { ProfileAvatar } from "@/features/profile/profile-link";
 import { Balance } from "@/features/wallet/balance";
 import { formatBalance } from "@/features/wallet/wallet";
-import { HostHat } from "./host-hat";
 
 type Item = Shop["items"][number];
 const purchaseButtonClass = "bg-tertiary";
@@ -45,7 +44,7 @@ export function ShopCatalog() {
 }
 
 function Catalog({ signedIn }: { signedIn: boolean }) {
-  const { avatar, displayName, username, openLogin, refreshWallet } = useSession();
+  const { avatar, displayName, username, openLogin, refreshWallet, refreshAccount } = useSession();
   const profile = { name: displayName ?? username ?? "Visitante", avatarUrl: avatar };
   const [data, setData] = useState<Shop>();
   const [loadError, setLoadError] = useState(false);
@@ -92,6 +91,7 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
     setPending(item.id);
     try {
       setData(await managementRequest("/shop/equipped-hat", shopSchema, "PUT", { itemId }));
+      void refreshAccount().catch(() => {});
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível alterar o chapéu.");
     } finally {
@@ -126,15 +126,12 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
           return <Card asChild key={item.id} className="grid grid-rows-[auto_1fr_auto]">
             <li>
               <div role="img" aria-label={`Prévia de ${item.name} no avatar`} className="grid h-48 place-items-center">
-                <div className="relative size-14">
-                  <ProfileAvatar profile={profile} className="size-14" />
-                  <HostHat imageUrl={item.imageUrl} decorative />
-                </div>
+                <ProfileAvatar profile={{ ...profile, equippedHatUrl: item.imageUrl }} size="lg" />
               </div>
               <div className="flex justify-between items-end">
                 <div className="grid gap-2">
                   <h2 className="text-lg font-medium">{item.name}</h2>
-                  {item.owned ? <Badge variant="secondary">{equipped ? "Equipado" : "Adquirido"}</Badge>
+                  {item.owned ? <Badge variant="secondary" size="sm">{equipped ? "Equipado" : "Adquirido"}</Badge>
                     : <Balance value={item.price} showCurrency />}
                 </div>
                 <Button

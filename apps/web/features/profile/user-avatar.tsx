@@ -1,13 +1,23 @@
 "use client";
 
+import Image from "next/image";
 import type { ComponentProps } from "react";
 import { Avatar } from "@/components/ui/avatar";
-import { cn } from "@/lib/utils";
 import { useUserOnline } from "./online-users-provider";
 
-export function UserAvatar({ username, children, className, ...props }: ComponentProps<typeof Avatar> & { username?: string | null }) {
-  return <Avatar className={cn("overflow-visible", className)} {...props}>
+export function UserAvatar({ username, equippedHatUrl, children, ...props }: ComponentProps<typeof Avatar> & { username?: string | null; equippedHatUrl?: string | null }) {
+  return <Avatar {...props}>
     {children}
+    {equippedHatUrl && <Image
+      data-slot="avatar-hat"
+      src={equippedHatUrl}
+      alt=""
+      aria-hidden="true"
+      width={64}
+      height={64}
+      unoptimized
+      className="pointer-events-none absolute -top-[29%] -left-[29%] z-10 size-[72%] object-contain"
+    />}
     {username && <PresenceDot username={username} />}
   </Avatar>;
 }

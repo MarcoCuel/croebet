@@ -31,7 +31,7 @@ test.beforeAll(async () => {
     const name = decodeURIComponent(request.url?.split("/").at(-1) ?? "");
     response.statusCode = profileStatus;
     response.end(JSON.stringify(profileStatus === 200
-      ? { username: name.toLowerCase() === "tonho" ? "Tonho" : "Outro", displayName: name.toLowerCase() === "tonho" ? user.displayName : "Outra pessoa", avatarUrl: storedAvatar, activity: hasActivity ? activity : { ...activity, days: activity.days.map(day => ({ ...day, games: 0, wins: 0, dailyBonuses: 0, coupons: 0 })) } }
+      ? { username: name.toLowerCase() === "tonho" ? "Tonho" : "Outro", displayName: name.toLowerCase() === "tonho" ? user.displayName : "Outra pessoa", avatarUrl: storedAvatar, equippedHatUrl: "/croin.png", activity: hasActivity ? activity : { ...activity, days: activity.days.map(day => ({ ...day, games: 0, wins: 0, dailyBonuses: 0, coupons: 0 })) } }
       : {}));
   });
   await new Promise<void>((resolve, reject) => { api.once("error", reject); api.listen(3201, "127.0.0.1", resolve); });
@@ -77,7 +77,8 @@ test("perfil é público e distingue conta inexistente de serviço indisponível
 test("avatar principal não é um link e a edição da foto abre diretamente no próprio perfil", async ({ page }, testInfo) => {
   await page.route("**/api/v1/me", route => route.fulfill({ json: { user } }));
   await page.goto("/perfil/tonho");
-  await expect(page.locator("main [data-slot=avatar]")).toBeVisible();
+  await expect(page.locator("main [data-slot=avatar]")).toHaveCSS("width", "96px");
+  await expect(page.locator("main [data-slot=avatar-hat]")).toBeVisible();
   await expect(page.locator("main a [data-slot=avatar]")).toHaveCount(0);
   const edit = page.getByRole("button", { name: "Alterar foto de perfil", exact: true });
   if (testInfo.project.name === "desktop") {
@@ -131,13 +132,13 @@ test("upload direto atualiza a foto e ela continua no perfil após recarregar", 
   await page.getByRole("button", { name: "Alterar foto de perfil", exact: true }).press("Enter");
   await (await chooserPromise).setFiles({ name: "avatar.png", mimeType: "image/png", buffer: png });
   await expect(page.getByText("Foto atualizada.", { exact: true })).toBeVisible();
-  await expect(page.locator("main img")).toHaveJSProperty("src", new URL(avatarUrl, page.url()).href);
+  await expect(page.locator("main [data-slot=avatar-image]")).toHaveJSProperty("src", new URL(avatarUrl, page.url()).href);
   await page.reload();
-  await expect(page.locator("main img")).toHaveJSProperty("src", new URL(avatarUrl, page.url()).href);
+  await expect(page.locator("main [data-slot=avatar-image]")).toHaveJSProperty("src", new URL(avatarUrl, page.url()).href);
   signedIn = false;
   sessionActive = false;
   await page.reload();
-  await expect(page.locator("main img")).toHaveJSProperty("src", new URL(avatarUrl, page.url()).href);
+  await expect(page.locator("main [data-slot=avatar-image]")).toHaveJSProperty("src", new URL(avatarUrl, page.url()).href);
   await expect(page.getByRole("button", { name: "Alterar foto de perfil", exact: true })).toHaveCount(0);
 });
 
@@ -177,11 +178,12 @@ test("avatar com erro mostra fallback e uma nova foto volta a aparecer", async (
   await page.route("**/api/v1/avatars/*", route => route.fulfill({ status: 404 }));
   await page.goto("/perfil/Tonho");
   await expect(page.locator("main [data-slot=avatar-fallback]")).toBeVisible();
-  await expect(page.locator("main img")).toBeHidden();
+  await expect(page.locator("main [data-slot=avatar-image]")).toBeHidden();
+  await expect(page.locator("main [data-slot=avatar-hat]")).toBeVisible();
   await page.unroute("**/api/v1/avatars/*");
   storedAvatar = "/api/v1/avatars/93089d02-0b34-4b78-9d3e-f2679c190b5c.webp";
   await page.reload();
-  await expect(page.locator("main img")).toBeVisible();
+  await expect(page.locator("main [data-slot=avatar-image]")).toBeVisible();
   await expect(page.locator("main [data-slot=avatar-fallback]")).toBeHidden();
 });
 

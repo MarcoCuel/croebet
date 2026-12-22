@@ -9,7 +9,7 @@ export const rankingQuerySchema = z.object({
   game: gameSlugSchema.optional(),
 });
 export const rankingEntrySchema = z.object({
-  userId: z.uuid(), username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(),
+  userId: z.uuid(), username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(), equippedHatUrl: z.string().optional(),
   position: z.number().int().positive(), value: z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER),
   games: z.number().int().nonnegative(),
 });

@@ -32,12 +32,12 @@ export function ShopPurchaseHistory({ itemId, purchases, query }: {
           <th scope="col" className="py-3 text-right font-medium">Croins pagos</th>
         </tr></thead>
         <tbody>{purchases.items.map(purchase => {
-          const { userId, username, displayName, avatarUrl } = purchase;
-          const profile = { username, name: displayName ?? username ?? "Conta removida", avatarUrl };
+          const { userId, username, displayName, avatarUrl, equippedHatUrl } = purchase;
+          const profile = { username, name: displayName ?? username ?? "Conta removida", avatarUrl, equippedHatUrl };
           return <tr key={purchase.operationId} className="border-t border-contrast/6">
             <td className="py-3">
               {userId && username ? <ProfileLink href={`/admin/usuarios/${userId}`} profile={profile} className="flex w-fit items-center gap-3">
-                <ProfileAvatar profile={profile} className="size-9 shrink-0" />
+                <ProfileAvatar profile={profile} size="md" className="shrink-0" />
                 <span>
                   <span data-profile-name className="block font-medium">{profile.name}</span>
                   <span className="block text-xs text-muted">@{username}</span>

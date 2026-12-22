@@ -1,3 +1,4 @@
+import { equippedHat, equippedHatImage } from "../../shop/equipped-hat.ts";
 import type { Pool, PoolClient } from "pg";
 import type { z } from "zod";
 import {
@@ -25,7 +26,7 @@ export async function readWordBank(pool: Pool, actor: string, query: z.infer<typ
   const [words, suggestions, config, totals] = await Promise.all([
     pool.query(`select id,word,active from codenames_words where (active or $2::boolean) and strpos(normalized,$1)>0 and ($5='all' or ($5='active' and active) or ($5='inactive' and not active))
       order by normalized,id limit $3 offset $4`, [...args, query.status ?? "all"]),
-    pool.query(`select s.id,s.word,s.kind,s.status,u.username as author,u.display_name as "authorName",u.avatar_key as "authorAvatarUrl",to_char(s.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
+    pool.query(`select s.id,s.word,s.kind,s.status,u.username as author,u.display_name as "authorName",u.avatar_key as "authorAvatarUrl",${equippedHatImage} as hat_image_id,to_char(s.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
       votes.positive,votes.negative,votes.vote,coalesce(s.author_id=$5,false) as mine
       from codenames_suggestions s left join users u on u.id=s.author_id
       cross join lateral (select count(*) filter (where vote=1)::int as positive,count(*) filter (where vote=-1)::int as negative,
@@ -42,7 +43,7 @@ export async function readWordBank(pool: Pool, actor: string, query: z.infer<typ
         and strpos(normalized,$1)>0 and ($4='all' or status=$4)`, [key, admin, actor, query.status ?? "all"]),
   ]);
   return wordBankPageSchema.parse({
-    words: words.rows.slice(0, pageSize), suggestions: suggestions.rows.slice(0, pageSize).map(row => ({ ...row, authorAvatarUrl: avatarUrl(row.authorAvatarUrl) })),
+    words: words.rows.slice(0, pageSize), suggestions: suggestions.rows.slice(0, pageSize).map(({ hat_image_id, ...row }) => ({ ...row, authorAvatarUrl: avatarUrl(row.authorAvatarUrl), ...equippedHat(hat_image_id) })),
     totals: totals.rows[0], more: words.rows.length > pageSize, moreSuggestions: suggestions.rows.length > pageSize, settings: config,
   });
 }

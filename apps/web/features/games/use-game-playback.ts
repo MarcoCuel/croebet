@@ -82,6 +82,16 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     if (previous?.code === sync.room.code && previous.version > sync.room.version) return;
     confirmed.current = sync.room;
     const { room: latest } = sync;
+    if (previous?.code === latest.code && previous.version === latest.version &&
+        previous.participants.some((person, index) => person.equippedHatUrl !== latest.participants[index]?.equippedHatUrl)) {
+      // Refresh the identity on queued frames without replaying their actions.
+      queue.current = queue.current.map(frame => frame.version === latest.version ? latest : { ...frame, participants: latest.participants });
+      setRoom(current => {
+        if (current?.code !== latest.code) return current;
+        return current.version === latest.version ? latest : { ...current, participants: latest.participants };
+      });
+      return;
+    }
     if (latest.game === "solo") {
       setSoloConfirmedVersion(latest.version);
       const sameMatch = previous?.code === latest.code;

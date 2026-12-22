@@ -43,7 +43,7 @@ export function OnlineUsersAvatars({ onNavigate }: { onNavigate?: () => void }) 
       aria-label={count === null ? "Usuários online" : `Usuários online (${count})`}>
       {items?.length ? <span className="isolate flex items-center -space-x-3" aria-hidden="true">
         {items.slice(0, visibleAvatarCount).map(user =>
-          <ProfileAvatar key={user.username} profile={{ ...user, name: user.displayName }} className="size-6 bg-surface ring-2 ring-surface" />
+          <ProfileAvatar key={user.username} profile={{ ...user, name: user.displayName }} size="xs" className="bg-surface ring-2 ring-surface" />
         )}
         {remaining > 0 && <span className="relative grid h-6 min-w-6 place-items-center rounded-full bg-surface ring-2 ring-surface">
           <span className="grid size-full place-items-center rounded-full bg-contrast/10 px-1 text-[0.625rem] tabular-nums">+{remaining}</span>
@@ -75,7 +75,7 @@ function OnlineUsersList({ count, close }: { count: number | null; close: () => 
         const profile = { ...user, name: user.displayName };
         return <li key={user.username}>
           <ProfileLink profile={profile} onNavigate={close} className="flex min-w-0 items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-contrast/6">
-            <ProfileAvatar profile={profile} className="size-9" />
+            <ProfileAvatar profile={profile} size="md" />
             <span className="grid min-w-0 flex-1 gap-0.5"><span data-profile-name className="w-fit max-w-full truncate text-sm font-medium">{user.displayName}</span><span data-profile-name className="w-fit max-w-full truncate text-xs text-muted">@{user.username}</span></span>
           </ProfileLink>
         </li>;

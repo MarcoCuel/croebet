@@ -110,7 +110,7 @@ test("histórico resolve avatares em lote e preserva identidade sem conta ou ima
  const avatarKey=`${first.participants[0].userId}.webp`;
  const pool={query:async(sql,params)=>{
    calls.push([sql,params]);
-   return {rows:sql.startsWith("select id,avatar_key")?[{id:first.participants[0].userId,avatar_key:avatarKey}]:[first,extra]};
+   return {rows:sql.includes("as hat_image_id from users u")?[{id:first.participants[0].userId,avatar_key:avatarKey}]:[first,extra]};
  }};
  const result=await readGameHistory(pool,gameId,{offset:0,limit:1,q:"",status:"all"});
  assert.equal(result.hasMore,true);assert.equal(result.items.length,1);
@@ -201,7 +201,7 @@ test("interna prioriza nome de exibição, depois username, sem alterar arquivo 
  let displayName="Nome da pessoa";
  const pool={connect:async()=>({query:async sql=>{
    if(sql.startsWith("select a.*"))return {rows:[saved]};
-   if(sql.startsWith("select id,avatar_key"))return {rows:[{id:userId,display_name:displayName,username:"login",avatar_key:null}]};
+   if(sql.includes("as hat_image_id from users u"))return {rows:[{id:userId,display_name:displayName,username:"login",avatar_key:null}]};
    return {rows:[]};
  },release(){}})};
  assert.equal((await readMatchReplay(pool,gameId,id,0,100)).match.players[0].name,"Nome da pessoa");

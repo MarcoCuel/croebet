@@ -1,3 +1,4 @@
+import { equippedHat, equippedHatImage, readEquippedHat } from "../shop/equipped-hat.ts";
 import { readEmblemShowcase, readPublicEmblemGallery } from "../achievements/emblems.ts";
 import { chatRoutes } from "../chat/routes.ts";
 import { readRanking } from "../rankings/service.ts";
@@ -33,7 +34,7 @@ import { clientAddress } from "../../client-address.ts";
 import { createPushService } from "../push/service.ts";
 
 type UserRow = { id: string; username: string; display_name: string; role: PublicUser["role"]; status: string; password_hash: string; username_changed_at: Date | null; avatar_key: string | null; profile_name_provided: boolean; onboarding_remind_at: Date | null };
-const publicUser = (row: UserRow) => publicUserSchema.parse({ id: row.id, username: row.username, displayName: row.display_name, avatarUrl: avatarUrl(row.avatar_key), usernameChangeAvailableAt: row.username_changed_at ? new Date(row.username_changed_at.getTime() + 30 * 86400000).toISOString() : null, role: row.role, onboarding: { nameProvided: row.profile_name_provided ?? row.display_name !== row.username, remindAt: row.onboarding_remind_at?.toISOString() ?? null } });
+const publicUser = (row: UserRow, hat?: { equippedHatUrl?: string }) => publicUserSchema.parse({ ...hat, id: row.id, username: row.username, displayName: row.display_name, avatarUrl: avatarUrl(row.avatar_key), usernameChangeAvailableAt: row.username_changed_at ? new Date(row.username_changed_at.getTime() + 30 * 86400000).toISOString() : null, role: row.role, onboarding: { nameProvided: row.profile_name_provided ?? row.display_name !== row.username, remindAt: row.onboarding_remind_at?.toISOString() ?? null } });
 const passwordHash = (password: string) => hash(password, { type: argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 });
 let dummyHash: Promise<string> | undefined;
 export const authRoutes: FastifyPluginAsync<{ pool: Pool; config: ReturnType<typeof readConfig>; avatarStorage?: AvatarStorage; mediaStorage?: AvatarStorage }> = async (app, { pool, config, avatarStorage, mediaStorage }) => {
@@ -129,8 +130,9 @@ export const authRoutes: FastifyPluginAsync<{ pool: Pool; config: ReturnType<typ
         const updated = await client.query("update users set avatar_key = $1 where id = $2 returning *", [key, user.id]);
         if (key) await client.query("delete from avatar_cleanup where key = $1", [key]);
         if (user.avatar_key) await client.query("insert into avatar_cleanup (key) values ($1) on conflict do nothing", [user.avatar_key]);
+        const projected = publicUser(updated.rows[0], await readEquippedHat(client, user.id));
         await client.query("commit");
-        return publicUser(updated.rows[0]);
+        return projected;
       } catch (error) { await client.query("rollback"); throw error; } finally { client.release(); }
     }
     app.put("/api/v1/me/avatar", {
@@ -179,7 +181,7 @@ export const authRoutes: FastifyPluginAsync<{ pool: Pool; config: ReturnType<typ
   app.get("/api/v1/me", async (request, reply) => {
     const user = await current(request.cookies[sessionName]);
     if (!user && request.cookies[sessionName]) reply.clearCookie(sessionName, cookieOptions);
-    return sessionSchema.parse({ user: user ? publicUser(user) : null });
+    return sessionSchema.parse({ user: user ? publicUser(user, await readEquippedHat(pool, user.id)) : null });
   });
   app.get("/api/v1/economy", async () => economy);
   app.get("/api/v1/rewards/daily", async (request, reply) => {
@@ -259,11 +261,11 @@ export const authRoutes: FastifyPluginAsync<{ pool: Pool; config: ReturnType<typ
   app.get<{ Params: { username: string } }>("/api/v1/profiles/:username", async (request, reply) => {
     const parsed = usernameSchema.safeParse(request.params.username);
     if (parsed.success) {
-      const result = await pool.query("select id, username, display_name, avatar_key from users where lower(username) = $1 and status = 'active'", [parsed.data.toLowerCase()]);
+      const result = await pool.query(`select id, username, display_name, avatar_key, ${equippedHatImage} as hat_image_id from users u where lower(username) = $1 and status = 'active'`, [parsed.data.toLowerCase()]);
       const user = result.rows[0];
       if (user) {
         const [activity, showcase] = await Promise.all([readProfileActivity(pool, user.id), readEmblemShowcase(pool, user.id)]);
-        return publicProfileSchema.parse({ username: user.username, displayName: user.display_name, avatarUrl: avatarUrl(user.avatar_key), activity, ...showcase });
+        return publicProfileSchema.parse({ username: user.username, displayName: user.display_name, avatarUrl: avatarUrl(user.avatar_key), activity, ...showcase, ...equippedHat(user.hat_image_id) });
       }
     }
     return reply.code(404).send({ error: { code: "PROFILE_NOT_FOUND", message: "Perfil não encontrado." } });
@@ -315,9 +317,10 @@ export const authRoutes: FastifyPluginAsync<{ pool: Pool; config: ReturnType<typ
       const active = await client.query("select status, password_hash from users where id = $1 for update", [user.id]);
       if (active.rows[0]?.status !== "active" || active.rows[0].password_hash !== user.password_hash) { await client.query("rollback"); return reply.code(401).send({ error: { code: "INVALID_CREDENTIALS", message: "Usuário ou senha inválidos." } }); }
       if (request.cookies[sessionName]) await client.query("delete from sessions where token_hash = $1", [tokenHash(request.cookies[sessionName])]);
+      const projected = publicUser(user, await readEquippedHat(client, user.id));
       const token = await issue(client, user.id); await client.query("commit");
       reply.setCookie(sessionName, token, { ...cookieOptions, maxAge: 30 * 86400 });
-      return sessionSchema.parse({ user: publicUser(user) });
+      return sessionSchema.parse({ user: projected });
     } catch (error) { await client.query("rollback"); throw error; } finally { client.release(); }
   });
   app.post("/api/v1/auth/logout", async (request, reply) => {
@@ -393,15 +396,20 @@ export const authRoutes: FastifyPluginAsync<{ pool: Pool; config: ReturnType<typ
         and s.idle_expires_at > clock_timestamp() for update of u, s`, [tokenHash(token)]);
       const user = locked.rows[0] as UserRow | undefined;
       if (!user) { await client.query("rollback"); return reply.code(401).send({ error: { code: "UNAUTHENTICATED", message: "Entre novamente." } }); }
-      if (user.username === data.data.username) { await client.query("commit"); return sessionSchema.parse({ user: publicUser(user) }); }
+      if (user.username === data.data.username) {
+        const projected = publicUser(user, await readEquippedHat(client, user.id));
+        await client.query("commit");
+        return sessionSchema.parse({ user: projected });
+      }
       const updated = await client.query(`update users set username = $1, username_changed_at = clock_timestamp()
         where id = $2 and (username_changed_at is null or username_changed_at + interval '720 hours' <= clock_timestamp()) returning *`, [data.data.username, user.id]);
       if (!updated.rows[0]) {
         await client.query("rollback");
         return reply.code(409).send({ error: { code: "USERNAME_CHANGE_COOLDOWN", message: "Você pode alterar seu usuário apenas uma vez a cada 30 dias." }, usernameChangeAvailableAt: publicUser(user).usernameChangeAvailableAt });
       }
+      const projected = publicUser(updated.rows[0], await readEquippedHat(client, user.id));
       await client.query("commit");
-      return sessionSchema.parse({ user: publicUser(updated.rows[0]) });
+      return sessionSchema.parse({ user: projected });
     } catch (error) {
       await client.query("rollback");
       if (error && typeof error === "object" && "code" in error && error.code === "23505") return reply.code(409).send({ error: { code: "USERNAME_TAKEN", message: "Este nome de usuário já está em uso." } });
@@ -416,7 +424,7 @@ export const authRoutes: FastifyPluginAsync<{ pool: Pool; config: ReturnType<typ
     if (!data.success) return reply.code(400).send({ error: { code: "INVALID_INPUT", message: "Informe um nome de 1 a 40 caracteres." } });
     const updated = await updateOwnProfile(pool, tokenHash(token), { kind: "name", displayName: data.data.displayName });
     if (!updated) return reply.code(401).send({ error: { code: "UNAUTHENTICATED", message: "Entre novamente." } });
-    return sessionSchema.parse({ user: publicUser(updated) });
+    return sessionSchema.parse({ user: publicUser(updated, await readEquippedHat(pool, user.id)) });
   });
   app.post("/api/v1/me/onboarding/defer", async (request, reply) => {
     const token = request.cookies[sessionName];
@@ -424,6 +432,6 @@ export const authRoutes: FastifyPluginAsync<{ pool: Pool; config: ReturnType<typ
     if (!user || !token) return reply.code(401).send({ error: { code: "UNAUTHENTICATED", message: "Entre novamente." } });
     const updated = await updateOwnProfile(pool, tokenHash(token), { kind: "defer" });
     if (!updated) return reply.code(401).send({ error: { code: "UNAUTHENTICATED", message: "Entre novamente." } });
-    return sessionSchema.parse({ user: publicUser(updated) });
+    return sessionSchema.parse({ user: publicUser(updated, await readEquippedHat(pool, user.id)) });
   });
 };

@@ -43,6 +43,8 @@ export function Topbar({
     userId,
     username,
     sessionReady,
+    sessionUnavailable,
+    retrySession,
     balance,
     walletReady,
     openLogin,
@@ -154,7 +156,14 @@ export function Topbar({
         )}
       </div>
 
-      {!sessionReady ? (
+      {sessionUnavailable ? (
+        <div className="col-start-3 flex shrink-0 items-center justify-self-end gap-2">
+          <span role="status" className="text-xs text-muted">Conta indisponível</span>
+          <Button variant="secondary" size="sm" onClick={retrySession} aria-label="Tentar novamente carregar a conta">
+            Tentar novamente
+          </Button>
+        </div>
+      ) : !sessionReady ? (
         <div
           role="status"
           aria-label="Carregando conta"

@@ -103,7 +103,7 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
     const person = room.participants.find(participant => participant.seat === seat);
     const color = classicSkin.playerColors[seat]!;
     return <GamePlayerRow key={player.id} seat={seat} current={room.status === "playing" && state.turn === seat}
-      profile={{ name: player.name, username: person?.username || undefined, avatarUrl: person?.avatarUrl }}
+      profile={{ name: player.name, username: person?.username || undefined, avatarUrl: person?.avatarUrl, equippedHatUrl: person?.equippedHatUrl }}
       bot={player.kind === "normal"}
       avatarBadge={<span title={color.name} className="block size-3 rounded-full border" style={{ background: color.fill, borderColor: color.stroke }} />}
       detail={<span className="flex flex-wrap items-center gap-2">

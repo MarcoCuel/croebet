@@ -106,7 +106,7 @@ function ResultDetails({ state, reveal, participants }: {
           className={cn("flex min-w-0 items-center gap-2.5 rounded-xl border border-transparent bg-contrast/4 px-2.5 py-2 motion-safe:animate-dialog-overlay-in",
             won && (role === null ? "border-brand/35 bg-brand/8" : "border-secondary/35 bg-secondary/10"))}
           style={{ animationDelay: `${index * 25}ms` }}>
-          <ProfileAvatar profile={profile} className="size-8 shrink-0" />
+          <ProfileAvatar profile={profile} size="sm" className="shrink-0" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold leading-tight wrap-anywhere">{profile.name}</p>
             <p className="mt-0.5 flex items-start gap-1 text-xs leading-tight text-muted">

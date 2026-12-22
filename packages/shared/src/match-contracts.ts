@@ -28,13 +28,13 @@ export const kickMatchSchema = z.object({ commandId: z.uuid(), expectedVersion: 
 export type KickMatch = z.infer<typeof kickMatchSchema>;
 export const matchAbandonSchema = z.object({ commandId: z.uuid(), expectedVersion: integer.positive() }).strict();
 export const matchCodeSchema = z.string().regex(/^[A-F0-9]{12}$/);
-export const matchParticipantSchema = z.object({ localControllerId: z.uuid().optional(), userId: z.uuid(), username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(), seat: integer.min(0) }).strict();
+export const matchParticipantSchema = z.object({ localControllerId: z.uuid().optional(), userId: z.uuid(), username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(), equippedHatUrl: z.string().optional(), seat: integer.min(0) }).strict();
 const fixedMatchParticipantSchema = matchParticipantSchema.extend({ seat });
 export const cancellationDurationSeconds = 60;
 export const cancellationProposalSchema=z.object({id:z.uuid(),proposedBy:z.uuid(),eligibleUserIds:z.array(z.uuid()).min(1).max(12),acceptedUserIds:z.array(z.uuid()).min(1).max(12),createdAt:z.iso.datetime()}).strict();
 export const cancellationVoteSchema=matchAbandonSchema.extend({proposalId:z.uuid(),accept:z.boolean()}).strict();
 export const matchRoomFields = { cancellation:cancellationProposalSchema.nullable().optional(), development:z.boolean().default(false), bots:integer.min(0).max(12).default(0), onlyBots:z.boolean().default(false), beta:z.boolean().optional(), ...matchEconomyFields, id: z.uuid(), code: matchCodeSchema, game: gameIdSchema, rulesVersion: integer.positive(), version: integer.positive(), capacity: integer.min(2).max(12), options: gameOptionsSchema, hostId: z.uuid(), participants: z.array(fixedMatchParticipantSchema).max(12) };
-export const lobbySchema = z.object({ ...matchRoomFields, status: z.literal("lobby"), state: z.null(), hostHatUrl: z.string().optional(), lobbyExpiresAt:z.iso.datetime().nullable().optional(), pendingInvitations: z.array(z.object({userId:z.uuid(),username:z.string(),displayName:z.string().optional(),avatarUrl:z.string().nullable()}).strict()).default([]), onlineUserIds:z.array(z.uuid()).default([]), confirmedUserIds:z.array(z.uuid()).default([]) }).strict();
+export const lobbySchema = z.object({ ...matchRoomFields, status: z.literal("lobby"), state: z.null(), lobbyExpiresAt:z.iso.datetime().nullable().optional(), pendingInvitations: z.array(z.object({userId:z.uuid(),username:z.string(),displayName:z.string().optional(),avatarUrl:z.string().nullable(),equippedHatUrl:z.string().optional()}).strict()).default([]), onlineUserIds:z.array(z.uuid()).default([]), confirmedUserIds:z.array(z.uuid()).default([]) }).strict();
 export type LobbyList = z.infer<typeof lobbyListSchema>;
 export const gameMatchSchema=z.object({...matchRoomFields,status:z.enum(["playing","finished","abandoned"]),participants:z.array(matchParticipantSchema),state:gameViewSchema,activeDurationSeconds: z.number().int().min(0).nullable().default(null), durationSeconds:integer.min(0).nullable().default(null)}).strict().superRefine((room,ctx)=>{
   const definition=getGameDefinition(room.game)!;
@@ -67,11 +67,11 @@ export type MatchParticipant = z.infer<typeof matchParticipantSchema>;
 export const invitePlayerSchema = z.object({ targetUserId: z.uuid() }).strict();
 export const lobbyPlayersQuerySchema = z.object({ q: z.string().trim().max(80).default("") }).strict();
 export const lobbyPlayersSchema = z.object({ items: z.array(z.object({
-  userId: z.uuid(), username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(), online: z.boolean(), invited: z.boolean(),
+  userId: z.uuid(), username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(), equippedHatUrl: z.string().optional(), online: z.boolean(), invited: z.boolean(),
 }).strict()), hasMore: z.boolean() }).strict();
 export const lobbyInvitationDurationMs = 24 * 60 * 60 * 1000;
 export const lobbyInvitationsSchema = z.object({ items: z.array(z.object({
-  code: matchCodeSchema, username: z.string(), avatarUrl: z.string().nullable(), game:gameIdSchema.default(legacyGameIdentity.id), gameName:z.string().default(legacyGameIdentity.name), development:z.boolean().default(false),
+  code: matchCodeSchema, username: z.string(), displayName: z.string().optional(), avatarUrl: z.string().nullable(), equippedHatUrl: z.string().optional(), game:gameIdSchema.default(legacyGameIdentity.id), gameName:z.string().default(legacyGameIdentity.name), development:z.boolean().default(false),
   expiresAt: z.iso.datetime().optional(),
 }).strict()) }).strict();
 export type LobbyPlayers = z.infer<typeof lobbyPlayersSchema>;

@@ -24,7 +24,7 @@ type CardPreview = { card: Card; label: string; cardKey: string; trigger: HTMLBu
 type BoardProps = {
   state: SocialView;
   table: TableView;
-  participants: readonly { seat: number; username?: string; avatarUrl: string | null }[];
+  participants: readonly { seat: number; username?: string; avatarUrl: string | null; equippedHatUrl?: string | null }[];
   ownSeat?: number;
 };
 
@@ -323,7 +323,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
         className="pointer-events-none absolute inset-x-0 bottom-0 grid gap-1 rounded-b-[inherit] bg-linear-to-t from-black/85 to-transparent px-2 pt-5 pb-2 text-xs font-semibold text-white"
         style={{ gridTemplateRows: `repeat(${voters.length},1.5rem)` }}>
         {votes.map(seat => <li key={seat} className={cn("flex min-w-0 items-center gap-1.5", reveal && revealEntrance)}>
-          <ProfileAvatar profile={profile(seat)} className="size-6 shrink-0" />
+          <ProfileAvatar profile={profile(seat)} size="xs" className="shrink-0" />
           <span className="truncate" title={state.players[seat].name}>{state.players[seat].name}</span>
         </li>)}
       </ul>}
@@ -375,7 +375,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
       {!preparingNext && table.clue && <SurfaceCard asChild className="mx-auto mt-2 grid w-full max-w-2xl justify-items-center gap-2 px-4 py-4 text-center sm:px-6 sm:py-5">
         <header aria-label="Dica do narrador">
           <ProfileLink profile={storyteller} className="inline-flex min-w-0 max-w-full items-center gap-2 text-sm font-semibold sm:text-base">
-            <ProfileAvatar profile={storyteller} className="size-6 shrink-0" />
+            <ProfileAvatar profile={storyteller} size="xs" className="shrink-0" />
             <span data-profile-name className="wrap-anywhere">{storyteller.name}</span>
           </ProfileLink>
           <p className="text-xl font-semibold wrap-anywhere sm:text-3xl">{table.clue}</p>
@@ -384,7 +384,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
       <div className="@container grid min-w-0 flex-1 content-center py-4">
         {waitingForClue ? <div role="status" className="grid justify-items-center gap-3 px-5 text-center">
           <span className="flex max-w-full items-center gap-2.5 text-lg font-semibold sm:text-2xl">
-            <ProfileAvatar profile={storyteller} className="size-9 shrink-0 sm:size-11" />
+            <ProfileAvatar profile={storyteller} size="md" className="shrink-0" />
             <span className="wrap-anywhere">{storyteller.name}</span>
           </span>
           <p className="text-2xl font-semibold sm:text-4xl">está preparando a pista</p>
@@ -398,7 +398,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
                 className="relative grid w-[clamp(7rem,calc((100cqi_-_var(--dixit-gaps))_/_var(--dixit-cards)),min(11rem,23dvh))] shrink-0 content-start gap-2">
                 <div className="flex h-6 min-w-0 items-center justify-between gap-1 whitespace-nowrap text-xs">
                   {authorVisible && <span data-dixit-author className={cn("flex min-w-0 items-center gap-1.5", reveal && revealEntrance)}>
-                    <ProfileAvatar profile={profile(author)} className="size-5 shrink-0" />
+                    <ProfileAvatar profile={profile(author)} size="2xs" className="shrink-0" />
                     <span className="truncate" title={state.players[author].name}>{state.players[author].name}</span>
                   </span>}
                   {authorVisible && gain && <RoundPoints gain={gain} name={state.players[author].name} animate={!!reveal} />}

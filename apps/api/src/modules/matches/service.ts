@@ -1,4 +1,4 @@
-import { readHostHats } from "../shop/service.ts";
+import { equippedHat, equippedHatImage, readEquippedHat } from "../shop/equipped-hat.ts";
 import { recordEmblemPresence } from "../achievements/emblems.ts";
 import { reconcileOnlineAchievements } from "../achievements/service.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -32,7 +32,7 @@ async function checkLobbyCapacity(client: PoolClient, game: GameId, capacity: nu
 }
 
 type Row = { continuous_room_id?: string | null; lobby_expires_at: Date; development:boolean; beta:boolean; bots:number; only_bots:boolean; entry_amount: string; created_by: string; id: string; code: string; game_id: string; game_slug: GameId; owner_id: string; capacity: number; options: unknown; rules_version: number; version: number; status: Room["status"]; state: unknown };
-type ParticipantRow = { local_controller_id?: string; match_id: string; user_id: string; username: string; display_name: string; avatar_key: string | null; seat: number };
+type ParticipantRow = { local_controller_id?: string; match_id: string; user_id: string; username: string; display_name: string; avatar_key: string | null; hat_image_id?: string | null; seat: number };
 type Client = Pool | PoolClient;
 type Frame = {version:number;state:GameView;action:GameEngineAction|{type:"start"}|{type:"replace";seat:number}};
 function isSpyfallTable(row: Row) {
@@ -54,13 +54,20 @@ const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(valu
 const continuousMatchGames = (Object.keys(gameDefinitions) as GameId[]).filter(game =>
   getGameDefinition(game)?.continuous);
 
+function readLobbyReceipt(response: Record<string, unknown>) {
+  // Idempotent requests can still replay a receipt from before hats belonged to players.
+  const receipt = { ...response };
+  delete receipt.hostHatUrl;
+  return receipt;
+}
+
 async function participants(client: Client, ids: string[]) {
   const result = new Map<string,MatchParticipant[]>();
   if (!ids.length) return result;
-  const rows = await client.query<ParticipantRow>(`select p.match_id,coalesce(p.user_id,p.id) as user_id,p.seat,coalesce(u.username,'') as username,coalesce(u.display_name,p.name) as display_name,u.avatar_key,case when p.kind='guest' then p.controller_id end as local_controller_id from game_match_players p left join users u on u.id=p.user_id where p.match_id=any($1::uuid[]) order by p.match_id,p.joined_at,p.seat`,[ids]);
+  const rows = await client.query<ParticipantRow>(`select p.match_id,coalesce(p.user_id,p.id) as user_id,p.seat,coalesce(u.username,'') as username,coalesce(u.display_name,p.name) as display_name,u.avatar_key,${equippedHatImage} as hat_image_id,case when p.kind='guest' then p.controller_id end as local_controller_id from game_match_players p left join users u on u.id=p.user_id where p.match_id=any($1::uuid[]) order by p.match_id,p.joined_at,p.seat`,[ids]);
   for (const row of rows.rows) {
     const list=result.get(row.match_id) ?? [];
-    list.push({ ...(row.local_controller_id ? { localControllerId: row.local_controller_id } : {}), userId:row.user_id,username:row.username,displayName:row.display_name,avatarUrl:avatarUrl(row.avatar_key),seat:row.seat });
+    list.push({ ...(row.local_controller_id ? { localControllerId: row.local_controller_id } : {}), userId:row.user_id,username:row.username,displayName:row.display_name,avatarUrl:avatarUrl(row.avatar_key), ...equippedHat(row.hat_image_id),seat:row.seat });
     result.set(row.match_id,list);
   }
   return result;
@@ -71,7 +78,7 @@ function view(row: Row, members: MatchParticipant[], seat:number|null=null): Gam
   return row.status==="lobby" ? lobbySchema.parse({ ...common,status:"lobby",state:null,lobbyExpiresAt:row.development || getGameDefinition(row.game_slug)?.continuous ? null :row.lobby_expires_at?.toISOString() }) : gameRoomSchema.parse({ ...common,status:row.status,state:driver.projectFor(driver.parse(row.state),seat) });
 }
 async function reservations(client: Client, id: string) {
-  return (await client.query<{userId:string;username:string;displayName:string;avatarUrl:string|null}>(`select u.id as "userId",u.username,u.display_name as "displayName",u.avatar_key as "avatarUrl" from game_match_invitations i join users u on u.id=i.recipient_id where i.match_id=$1 and i.expires_at>clock_timestamp() and not exists(select 1 from game_match_players p where p.match_id=i.match_id and p.user_id=i.recipient_id) order by i.expires_at,i.id`,[id])).rows.map(p=>({...p,avatarUrl:avatarUrl(p.avatarUrl)}));
+  return (await client.query<{userId:string;username:string;displayName:string;avatarUrl:string|null;hat_image_id?:string|null}>(`select u.id as "userId",u.username,u.display_name as "displayName",u.avatar_key as "avatarUrl",${equippedHatImage} as hat_image_id from game_match_invitations i join users u on u.id=i.recipient_id where i.match_id=$1 and i.expires_at>clock_timestamp() and not exists(select 1 from game_match_players p where p.match_id=i.match_id and p.user_id=i.recipient_id) order by i.expires_at,i.id`,[id])).rows.map(({hat_image_id, ...p})=>({...p,avatarUrl:avatarUrl(p.avatarUrl),...equippedHat(hat_image_id)}));
 }
 async function roomView(client: Client, row: Row, members: MatchParticipant[], seat:number|null=null): Promise<GameRoom> {
   const room=gameRoomSchema.parse({...view(row,members,seat),...(Number(row.entry_amount)>0?await readMatchEconomy(client,row.id):{})});
@@ -86,9 +93,6 @@ async function roomView(client: Client, row: Row, members: MatchParticipant[], s
     }
   }
   if(room.status!=="lobby")return {...room,cancellation:row.status==="playing"?await readCancellation(client,row.id):null};
-  const hostHatUrl=(await readHostHats(client,[row.owner_id])).get(row.owner_id);
-  if(hostHatUrl===undefined)delete room.hostHatUrl;
-  else room.hostHatUrl=hostHatUrl;
   room.confirmedUserIds=Number(row.entry_amount)>0?(await client.query<{user_id:string}>("select user_id from game_match_players where match_id=$1 and (confirmed_entry_amount=$2 or user_id=$3) order by seat",[row.id,row.entry_amount,row.owner_id])).rows.map(p=>p.user_id):[];
   room.pendingInvitations=await reservations(client,row.id);
   room.onlineUserIds=(await client.query<{user_id:string}>("select distinct user_id from match_presence where match_id=$1 and expires_at>clock_timestamp() order by user_id",[row.id])).rows.map(p=>p.user_id);
@@ -96,22 +100,22 @@ async function roomView(client: Client, row: Row, members: MatchParticipant[], s
   return room;
 }
 type EconomyMap = Awaited<ReturnType<typeof readMatchEconomies>>;
-type Reservation = { userId:string; username:string; displayName:string; avatarUrl:string|null };
+type Reservation = { userId:string; username:string; displayName:string; avatarUrl:string|null; equippedHatUrl?:string };
 type ConfirmedPlayer = { user_id:string; confirmed_entry_amount:string|null };
 type Cancellation = z.infer<typeof cancellationProposalSchema>;
 
 async function reservationsByMatch(client: Client, ids: string[]) {
   const result = new Map<string, Reservation[]>();
   if (!ids.length) return result;
-  const rows = await client.query<{match_id:string;userId:string;username:string;displayName:string;avatarUrl:string|null}>(`
-    select i.match_id,u.id as "userId",u.username,u.display_name as "displayName",u.avatar_key as "avatarUrl"
+  const rows = await client.query<{match_id:string;userId:string;username:string;displayName:string;avatarUrl:string|null;hat_image_id?:string|null}>(`
+    select i.match_id,u.id as "userId",u.username,u.display_name as "displayName",u.avatar_key as "avatarUrl",${equippedHatImage} as hat_image_id
     from game_match_invitations i join users u on u.id=i.recipient_id
     where i.match_id=any($1::uuid[]) and i.expires_at>clock_timestamp()
       and not exists(select 1 from game_match_players p where p.match_id=i.match_id and p.user_id=i.recipient_id)
     order by i.match_id,i.expires_at,i.id`,[ids]);
   for (const row of rows.rows) {
     const list=result.get(row.match_id) ?? [];
-    list.push({ userId:row.userId, username:row.username, displayName:row.displayName, avatarUrl:avatarUrl(row.avatarUrl) });
+    list.push({ userId:row.userId, username:row.username, displayName:row.displayName, avatarUrl:avatarUrl(row.avatarUrl), ...equippedHat(row.hat_image_id) });
     result.set(row.match_id,list);
   }
   return result;
@@ -166,14 +170,13 @@ async function listRoomViews(client: Client, rows: Row[], people: Map<string,Mat
   const online = await onlineUsersByMatch(client,ids);
   const confirmed = await confirmedByMatch(client,paid);
   const cancellations = await cancellationsByMatch(client,playing);
-  const hats = await readHostHats(client,rows.filter(row=>row.status==="lobby").map(row=>row.owner_id));
   const rooms=new Map<string,GameRoom>();
   for(const row of rows){
     const members=people.get(row.id) ?? [];
     if(row.status!=="lobby" && row.status!=="playing") { rooms.set(row.id,await roomView(client,row,members)); continue; }
     const base=view(row,members);
     if(base.status==="lobby"){
-      const room=lobbySchema.parse({...base,hostHatUrl:hats.get(row.owner_id),confirmedUserIds:Number(row.entry_amount)>0
+      const room=lobbySchema.parse({...base,confirmedUserIds:Number(row.entry_amount)>0
         ? (confirmed.get(row.id) ?? []).filter(person=>person.user_id===row.owner_id ||
           (person.confirmed_entry_amount!==null && BigInt(person.confirmed_entry_amount)===BigInt(row.entry_amount))).map(person=>person.user_id)
         : [],pendingInvitations:reservations.get(row.id) ?? [],onlineUserIds:online.get(row.id) ?? []});
@@ -286,10 +289,10 @@ export async function listPersonalMatches(pool: Pool, actor: string) {
         ? resolveDriver(row).summarize(resolveDriver(row).projectFor(row.state, null)).map((player, seat) => {
           const member = members.find(person => person.seat === seat);
           return { userId:member?.userId ?? null, seat, username:member?.username ?? player.name,
-            displayName:member?.displayName || player.name, avatarUrl:member?.avatarUrl ?? null, bot:player.bot };
+            displayName:member?.displayName || player.name, avatarUrl:member?.avatarUrl ?? null, ...(member?.equippedHatUrl ? { equippedHatUrl: member.equippedHatUrl } : {}), bot:player.bot };
         })
         : [...members.map(person => ({ userId:person.userId, seat:person.seat, username:person.username,
-            displayName:person.displayName || person.username, avatarUrl:person.avatarUrl, bot:false })),
+            displayName:person.displayName || person.username, avatarUrl:person.avatarUrl, ...(person.equippedHatUrl ? { equippedHatUrl: person.equippedHatUrl } : {}), bot:false })),
           ...emptySeats.slice(0, row.bots ?? 0).map((seat, index) => ({ userId:null, seat, username:`Bot ${index+1}`,
             displayName:`Bot ${index+1}`, avatarUrl:null, bot:true }))].sort((a, b) => a.seat - b.seat);
       let yourTurn = false;
@@ -363,9 +366,10 @@ function createLobby(pool: Pool, actor: string, sessionHash: string, request: Cr
     const previous=await client.query("select creation_hash,creation_response from game_matches where created_by=$1 and creation_request_id=$2",[actor,request.requestId]);
     if(previous.rows[0]) {
       if(previous.rows[0].creation_hash!==payloadHash) throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Este pedido já foi usado com outra configuração.");
-      const lobby = lobbySchema.parse(previous.rows[0].creation_response);
+      const lobby = lobbySchema.parse(readLobbyReceipt(previous.rows[0].creation_response));
       if (lobby.development) await requireGameTester(client,actor);
-      return { ...lobby, hostHatUrl: (await readHostHats(client,[actor])).get(actor) };
+      const hat = await readEquippedHat(client, actor);
+      return { ...lobby, participants: lobby.participants.map(person => ({ ...person, ...hat })) };
     }
 
     let input: CreateMatch;
@@ -417,7 +421,8 @@ function createLobby(pool: Pool, actor: string, sessionHash: string, request: Cr
       response.pendingInvitations = await reservations(client,id);
       await client.query("update game_matches set creation_response=$2 where id=$1", [id,JSON.stringify(response)]);
     }
-    return { ...response, hostHatUrl: (await readHostHats(client,[actor])).get(actor) };
+    const hat = await readEquippedHat(client, actor);
+    return { ...response, participants: response.participants.map(person => ({ ...person, ...hat })) };
   }, true);
 }
 async function recordFrames(client: PoolClient, id: string, frames: Frame[]) {
@@ -446,7 +451,7 @@ export async function kickMatch(pool: Pool, actor: string, sessionHash: string, 
     if(!gameDefinitions[row.game_slug].kickDuringPlay && row.status!=="lobby")throw new MatchError("LOBBY_CLOSED",409,"Só é possível remover jogadores no lobby deste jogo.");
     const payloadHash=hash({actor,kind:"kick",input});
     const receipt=await client.query("select payload_hash,response from game_match_commands where match_id=$1 and actor_id=$2 and command_id=$3",[row.id,actor,input.commandId]);
-    if(receipt.rows[0]){if(receipt.rows[0].payload_hash!==payloadHash)throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Comando já utilizado.");return gameRoomSchema.parse(receipt.rows[0].response);}
+    if(receipt.rows[0]){if(receipt.rows[0].payload_hash!==payloadHash)throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Comando já utilizado.");return gameRoomSchema.parse(readLobbyReceipt(receipt.rows[0].response));}
     if(row.owner_id!==actor)throw new MatchError("HOST_ONLY",403,"Somente o host pode expulsar participantes.");
     if(row.version!==input.expectedVersion || !["lobby","playing"].includes(row.status))throw new MatchError("VERSION_CONFLICT",409,"A sala mudou. Confira os participantes e tente novamente.");
     const people=(await participants(client,[row.id])).get(row.id) ?? [];
@@ -480,7 +485,7 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
     if(!row) throw new MatchError("NOT_FOUND",404,"Sala não encontrada.");
     const payloadHash=hash({actor,kind,input});
     const receipt=await client.query("select payload_hash,response from game_match_commands where match_id=$1 and actor_id=$2 and command_id=$3",[row.id,actor,input.commandId]);
-    if(receipt.rows[0]) { if(receipt.rows[0].payload_hash!==payloadHash) throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Comando já utilizado."); return lobbyActionResultSchema.parse(receipt.rows[0].response); }
+    if(receipt.rows[0]) { if(receipt.rows[0].payload_hash!==payloadHash) throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Comando já utilizado."); return lobbyActionResultSchema.parse(readLobbyReceipt(receipt.rows[0].response)); }
     const driver=resolveDriver(row),definition=gameDefinitions[row.game_slug];
     if (kind === "start" && isSpyfallTable(row) && !row.continuous_room_id && row.status === "finished") {
       const response = await restartSpyfall(client, row, actor, input.expectedVersion);
@@ -929,11 +934,11 @@ export async function readOnlineCount(client: Client) {
 }
 
 export async function readOnlineUsers(client: Client) {
-  const { rows } = await client.query<{ username: string; display_name: string; avatar_key: string | null }>(
-    `select u.username,u.display_name,u.avatar_key ${onlineAccounts} order by lower(u.username),u.id`,
+  const { rows } = await client.query<{ username: string; display_name: string; avatar_key: string | null; hat_image_id?: string | null }>(
+    `select u.username,u.display_name,u.avatar_key,${equippedHatImage} as hat_image_id ${onlineAccounts} order by lower(u.username),u.id`,
   );
   return onlineUsersSchema.parse(rows.map(user => ({
-    username: user.username, displayName: user.display_name, avatarUrl: avatarUrl(user.avatar_key),
+    username: user.username, displayName: user.display_name, avatarUrl: avatarUrl(user.avatar_key), ...equippedHat(user.hat_image_id),
   })));
 }
 
@@ -948,21 +953,21 @@ export async function refreshPresence(pool: Pool, actor: string, sessionHash: st
   });
 }
 export async function readLobbyInvitations(client: Client, actor: string) {
-  const result=await client.query<{code:string;game:string;game_name:string;development:boolean;username:string;avatar_key:string|null;expires_at:Date}>(`
-    select m.code,m.game_slug as game,g.name as game_name,m.development,u.username,u.avatar_key,i.expires_at from game_match_invitations i
+  const result=await client.query<{code:string;game:string;game_name:string;development:boolean;username:string;display_name:string;avatar_key:string|null;hat_image_id?:string|null;expires_at:Date}>(`
+    select m.code,m.game_slug as game,g.name as game_name,m.development,u.username,u.display_name,u.avatar_key,${equippedHatImage} as hat_image_id,i.expires_at from game_match_invitations i
     join game_matches m on m.id=i.match_id join games g on g.id=m.game_id join users u on u.id=i.sender_id
     where i.recipient_id=$1 and i.expires_at>clock_timestamp() and m.status='lobby' and g.enabled and u.status='active'
     and not exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)
     order by i.expires_at desc,i.id limit 50`,[actor]);
-  return lobbyInvitationsSchema.parse({items:result.rows.map(row=>({code:row.code,game:row.game,gameName:row.game_name,development:row.development,username:row.username,avatarUrl:avatarUrl(row.avatar_key),expiresAt:row.expires_at.toISOString()}))});
+  return lobbyInvitationsSchema.parse({items:result.rows.map(row=>({code:row.code,game:row.game,gameName:row.game_name,development:row.development,username:row.username,displayName:row.display_name,avatarUrl:avatarUrl(row.avatar_key), ...equippedHat(row.hat_image_id), expiresAt:row.expires_at.toISOString()}))});
 }
 
 export async function listLobbyPlayers(pool: Pool, actor: string, code: string, q: string) {
   return read(pool, async client => {
     const room=await client.query("select m.id from game_matches m join games g on g.id=m.game_id where m.code=$1 and m.owner_id=$2 and m.status='lobby' and g.enabled",[code,actor]);
     if(!room.rows[0])throw new MatchError("HOST_ONLY",403,"Somente o host pode convidar para uma sala aberta.");
-    const rows=await client.query<{id:string;username:string;display_name:string;avatar_key:string|null;online:boolean;invited:boolean}>(`
-      select u.id,u.username,u.display_name,u.avatar_key,coalesce(p.expires_at>clock_timestamp(),false) as online,
+    const rows=await client.query<{id:string;username:string;display_name:string;avatar_key:string|null;hat_image_id?:string|null;online:boolean;invited:boolean}>(`
+      select u.id,u.username,u.display_name,u.avatar_key,${equippedHatImage} as hat_image_id,coalesce(p.expires_at>clock_timestamp(),false) as online,
         exists(select 1 from game_match_invitations i where i.match_id=$1 and i.recipient_id=u.id and i.expires_at>clock_timestamp()) as invited
       from users u left join user_presence p on p.user_id=u.id
       where u.status='active' and u.id<>$2
@@ -974,7 +979,7 @@ export async function listLobbyPlayers(pool: Pool, actor: string, code: string, 
         userId: row.id,
         username: row.username,
         displayName: row.display_name,
-        avatarUrl: avatarUrl(row.avatar_key),
+        avatarUrl: avatarUrl(row.avatar_key), ...equippedHat(row.hat_image_id),
         online: row.online,
         invited: row.invited,
       })),

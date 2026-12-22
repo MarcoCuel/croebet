@@ -2,9 +2,11 @@
 
 import { Icon } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useMenus } from "@/features/menus/menu-provider";
+import { useMenuNavigation } from "@/features/menus/menu-provider";
 import { MenuDestination } from "@/features/menus/menu-destination";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/shared/empty-state";
 import { cn } from "@/lib/utils";
 
 export function MenuLinks({
@@ -15,11 +17,31 @@ export function MenuLinks({
   sidebar?: boolean;
 }) {
   const pathname = usePathname();
-  const menus = useMenus();
-  const menuLinks = menus?.main ?? [];
+  const { menus, loading, retry } = useMenuNavigation();
+  if (!menus) {
+    if (loading) return (
+      <div role="status" aria-label="Carregando menu" className="grid gap-2 motion-safe:animate-pulse">
+        {[0, 1, 2].map(row => (
+          <div key={row} aria-hidden="true" className="flex h-10 items-center gap-4 px-3">
+            <span className="size-4 rounded bg-contrast/6" />
+            <span className="h-3 w-24 rounded bg-contrast/6" />
+          </div>
+        ))}
+      </div>
+    );
+    return (
+      <EmptyState
+        title={<span role="status">Não foi possível carregar o menu.</span>}
+        icon={null}
+        className="items-start gap-2 px-3 py-2 text-left"
+        action={<Button size="sm" variant="secondary" onClick={retry} aria-label="Tentar novamente carregar o menu">Tentar novamente</Button>}
+      />
+    );
+  }
+  const menuLinks = menus.main;
+  if (!menuLinks.length) return null;
   return (
     <nav className="grid gap-2" aria-label="Navegação principal">
-      {!menus && <p role="status" className="px-3 text-sm text-muted">Menu indisponível.</p>}
       {menuLinks.map(item => item.disabled ? (
         <span
           key={item.id}

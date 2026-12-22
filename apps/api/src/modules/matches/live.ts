@@ -183,6 +183,9 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
   function changed(payload: string | undefined) {
     const event = matchNotificationSchema.safeParse((() => { try { return JSON.parse(payload ?? ""); } catch { return null; } })());
     if (!event.success) { app.log.error("Invalid match notification"); return; }
+    if (event.data.kind === "equipped-hat" && io.sockets.adapter.rooms.has(onlineRoom)) {
+      void (onlineDirectory ?? Promise.resolve()).then(syncOnlineUsers).catch(error => app.log.error(error));
+    }
     const notice = event.data.kind === "lobby-closed" ? event.data : null;
     for (const socket of io.sockets.sockets.values()) {
       const live = socket as LiveSocket;

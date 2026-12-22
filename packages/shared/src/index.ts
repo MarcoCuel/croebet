@@ -57,7 +57,7 @@ export function canTestGames(role: z.infer<typeof roleSchema> | undefined) {
   return gameTestRoles.some(testRole => testRole === role);
 }
 
-export const publicUserSchema = z.object({ id: z.uuid(), username: usernameSchema, displayName: z.string(), avatarUrl: avatarUrlSchema, usernameChangeAvailableAt: z.iso.datetime().nullable().default(null), role: roleSchema, onboarding: profileOnboardingSchema.nullable().default(null) }).strict();
+export const publicUserSchema = z.object({ id: z.uuid(), username: usernameSchema, displayName: z.string(), avatarUrl: avatarUrlSchema, equippedHatUrl: z.string().optional(), usernameChangeAvailableAt: z.iso.datetime().nullable().default(null), role: roleSchema, onboarding: profileOnboardingSchema.nullable().default(null) }).strict();
 export const sessionSchema = z.object({ user: publicUserSchema.nullable() }).strict();
 export type PublicUser = z.infer<typeof publicUserSchema>;
 export const profileActivityDaySchema = z.object({
@@ -69,7 +69,7 @@ export const profileActivitySchema = z.object({
 }).strict();
 export type ProfileActivity = z.infer<typeof profileActivitySchema>;
 export type ProfileActivityDay = z.infer<typeof profileActivityDaySchema>;
-export const publicProfileSchema = z.object({ username: usernameSchema, displayName: z.string(), avatarUrl: avatarUrlSchema, activity: profileActivitySchema, emblems: z.array(publicEmblemSchema).max(5).default([]), hasEmblems: z.boolean().default(false) }).strict();
+export const publicProfileSchema = z.object({ username: usernameSchema, displayName: z.string(), avatarUrl: avatarUrlSchema, equippedHatUrl: z.string().optional(), activity: profileActivitySchema, emblems: z.array(publicEmblemSchema).max(5).default([]), hasEmblems: z.boolean().default(false) }).strict();
 export type PublicProfile = z.infer<typeof publicProfileSchema>;
 export const profilePreviewSchema = publicProfileSchema.omit({ activity: true, emblems: true, hasEmblems: true }).extend({
   joinedAt: z.iso.date(), matches: z.number().int().nonnegative(),
@@ -135,7 +135,7 @@ export const adminUserIdentitySchema = z.object({
 export const userChangeSchema = z.object({ role: roleSchema, status: userStatusSchema, expectedRole: roleSchema, expectedStatus: userStatusSchema, reason: reasonSchema }).strict();
 export const balanceAdjustmentSchema = z.object({ requestId: z.uuid(), direction: z.enum(["add", "remove"]), amount: croinsSchema.min(1), reason: reasonSchema }).strict();
 export const adminUserSchema = z.object({
-  id: z.uuid(), username: usernameSchema, displayName: z.string(), avatarUrl: avatarUrlSchema,
+  id: z.uuid(), username: usernameSchema, displayName: z.string(), avatarUrl: avatarUrlSchema, equippedHatUrl: z.string().optional(),
   role: roleSchema, status: userStatusSchema, balance: signedCroinsSchema, createdAt: z.iso.datetime(), deletionScheduledAt: z.iso.datetime().nullable().default(null),
 }).strict();
 export type AdminUser = z.infer<typeof adminUserSchema>;
@@ -162,7 +162,7 @@ export const couponCountsSchema = z.object({ Todos: z.number().int().nonnegative
 export const couponsSchema = z.object({ items: z.array(couponSchema), hasMore: z.boolean(), total: z.number().int().nonnegative(), counts: couponCountsSchema }).strict();
 export const redemptionsSchema = z.object({
   items: z.array(z.object({
-    id: z.uuid(), username: z.string().nullable(), displayName: z.string().nullable().default(null), avatarUrl: avatarUrlSchema,
+    id: z.uuid(), username: z.string().nullable(), displayName: z.string().nullable().default(null), avatarUrl: avatarUrlSchema, equippedHatUrl: z.string().optional(),
     amount: couponAmountSchema, createdAt: z.iso.datetime(),
   }).strict()),
   hasMore: z.boolean(),
@@ -175,7 +175,7 @@ export const adminShopDetailSchema = z.object({
     hasMore: z.boolean(),
     items: z.array(z.object({
       operationId: z.uuid(), userId: z.uuid().nullable(), username: z.string().nullable(),
-      displayName: z.string().nullable(), avatarUrl: avatarUrlSchema,
+      displayName: z.string().nullable(), avatarUrl: avatarUrlSchema, equippedHatUrl: z.string().optional(),
       itemName: z.string(), price: adminShopItemSchema.shape.price, createdAt: z.iso.datetime(),
     })),
   }),

@@ -82,7 +82,11 @@ test("abre a interna, edita o item e consulta a compra pelo valor original", asy
   await search.press("Enter");
   await expect(row).toBeVisible();
 
+  await page.reload();
+  await expect(page.locator("header.topbar").getByText("Coroa nova", { exact: true })).toBeVisible();
   const settings = page.getByRole("complementary", { name: "Configurações do item" });
+  const preview = settings.getByRole("img", { name: "Prévia do chapéu no avatar" });
+  await expect(preview.locator('[data-slot="avatar-hat"]')).toBeVisible();
   const image = settings.getByRole("img", { name: "Imagem", exact: true });
   await expect(image).toBeVisible();
   await settings.getByRole("button", { name: "Remover imagem" }).click();

@@ -37,13 +37,13 @@ export function AccountMenu({
   name: string;
   sidebar?: boolean;
 }) {
-  const { signOut, avatar, permissions, displayName, username } = useSession();
+  const { signOut, avatar, equippedHatUrl, permissions, displayName, username } = useSession();
   const visibleName = displayName ?? name;
   const { theme, setTheme } = useTheme();
   const trigger = useRef<HTMLButtonElement>(null);
   const openingDialog = useRef(false);
   const openSettings = useOpenSettings();
-  const profile = { name: visibleName, avatarUrl: avatar };
+  const profile = { name: visibleName, avatarUrl: avatar, equippedHatUrl };
   return (
     <DropdownMenu>
       {sidebar ? (
@@ -53,7 +53,7 @@ export function AccountMenu({
             aria-label={`Perfil de ${visibleName}`}
             className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-panel pl-1.5 text-sm"
           >
-            <ProfileAvatar profile={{ ...profile, username }} />
+            <ProfileAvatar size="sm" profile={{ ...profile, username }} />
             <span data-profile-name className="min-w-0 truncate text-left">{visibleName}</span>
           </ProfileLink>
           <DropdownMenuTrigger asChild>
@@ -65,7 +65,7 @@ export function AccountMenu({
       ) : (
         <DropdownMenuTrigger asChild>
           <Button ref={trigger} variant="secondary" className="h-11 gap-1 px-1.5 py-0 pr-2" aria-label={`Conta de ${visibleName}`}>
-            <ProfileAvatar profile={profile} />
+            <ProfileAvatar size="sm" profile={profile} />
             <ChevronDown className="size-4 text-muted" aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>

@@ -48,6 +48,7 @@ async function fixture(t) {
   const app = createApp(async () => {}); t.after(() => app.close());
   const token = "a".repeat(43), nonce = "b".repeat(43);
   let user = { id: randomUUID(), username: "Tonho", display_name: "Tonho Público", role: "user", status: "active", username_changed_at: null, avatar_key: null };
+  const hatId = randomUUID();
   const files = new Map(), pending = new Set();
   let failUpload = false, active = true, failUpdate = false, attempts = 0;
   const query = async (sql, params) => {
@@ -62,7 +63,7 @@ async function fixture(t) {
     }
     if (sql.startsWith("insert into avatar_cleanup")) { pending.add(params[0]); return { rows: [] }; }
     if (sql.startsWith("delete from avatar_cleanup")) { pending.delete(params[0]); return { rows: [] }; }
-    if (sql.startsWith("select id, username")) return { rows: active ? [{ ...user }] : [] };
+    if (sql.includes("as hat_image_id")) return { rows: active ? [{ ...user, hat_image_id: hatId }] : [] };
     if (sql.startsWith("select 1 from users")) return { rows: active && user.avatar_key === params[0] ? [{ exists: 1 }] : [] };
     if (sql.startsWith("select key from avatar_cleanup")) return { rows: [...pending].map(key => ({ key })) };
     assert.ok(["begin", "commit", "rollback"].includes(sql), sql); return { rows: [] };
@@ -72,7 +73,7 @@ async function fixture(t) {
   await app.register(authRoutes, { pool, config, avatarStorage: storage });
   const cookies = { "croebet-session": token, "croebet-csrf": nonce };
   const headers = { origin: config.WEB_ORIGIN, "x-csrf-token": csrfToken(config.CSRF_SECRET, nonce, token), "content-type": "image/png" };
-  return { app, headers, cookies, pool, storage, files, pending, setActive: value => { active = value; }, failUpload: () => { failUpload = true; }, failUpdate: () => { failUpdate = true; } };
+  return { app, headers, cookies, pool, storage, files, pending, hatId, setActive: value => { active = value; }, failUpload: () => { failUpload = true; }, failUpdate: () => { failUpdate = true; } };
 }
 
 test("upload autorizado atualiza sessão e perfil público; troca/remoção invalidam foto antiga e limpam arquivos", async t => {
@@ -81,6 +82,7 @@ test("upload autorizado atualiza sessão e perfil público; troca/remoção inva
   const first = await put(); assert.equal(first.statusCode, 200);
   const url = first.json().user.avatarUrl;
   assert.match(url, /^\/api\/v1\/avatars\//);
+  assert.equal(first.json().user.equippedHatUrl, `/api/v1/media/${f.hatId}.webp`);
   assert.equal((await f.app.inject("/api/v1/profiles/Tonho")).json().avatarUrl, url);
   assert.equal((await f.app.inject({ url: "/api/v1/me", cookies: f.cookies })).json().user.avatarUrl, url);
   const photo = await f.app.inject(url); assert.equal(photo.statusCode, 200);

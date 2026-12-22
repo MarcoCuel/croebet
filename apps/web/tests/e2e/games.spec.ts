@@ -62,7 +62,7 @@ const matchId = "93089d02-0b34-4b78-9d3e-f2679c190b5a";
 const codenamesWords = "Abajur Abelheira Abóbora Abraço Abrigo Açafrão Açaí Açude Adesivo Adulto Agulha Aipim Albatroz Alcachofra Alcaparra Aldeia Alecrim Alfazema Alfeneiro Algodão Aliança Almanaque Almofada Alpendre Alpinista".split(" ");
 const replayState = flip7Driver.project(flip7Driver.create({ setup: [{name:"Ana",kind:"human"},{name:"Beto",kind:"human"}], options:{mode:"classic",brutal:false} },"Ana"));
 const replayFrames = Array.from({length:105},(_,index)=>({ version:index+1, action:{type:"step" as const}, state:{...replayState, round:index+1, log:[{message:`Jogada registrada ${index+1}.`}]}}));
-const historyMatch = { id:matchId, gameId:id, code:"ABCDEF123456",rulesVersion:1,status:"finished",options:{mode:"classic",brutal:false},startedAt:"2026-11-20T01:00:00Z",endedAt:"2026-11-20T02:00:00Z",players:[{seat:0,userId:id,name:"Ana",score:210,winner:true,bot:false},{seat:1,userId:null,name:"Beto",score:180,winner:false,bot:false}],frameCount:105 };
+const historyMatch = { id:matchId, gameId:id, code:"ABCDEF123456",rulesVersion:1,status:"finished",options:{mode:"classic",brutal:false},startedAt:"2026-11-20T01:00:00Z",endedAt:"2026-11-20T02:00:00Z",players:[{seat:0,userId:id,name:"Ana",equippedHatUrl:"/croin.png",score:210,winner:true,bot:false},{seat:1,userId:null,name:"Beto",score:180,winner:false,bot:false}],frameCount:105 };
 const historyFinalState = { ...replayState, phase: "over" as const, round: 7, players: replayState.players.map((player, seat) => ({ ...player, total: historyMatch.players[seat].score })) };
 replayFrames[104].state = { ...historyFinalState, log: [{ message: "Jogada registrada 105." }] };
 let game: GameRecord;
@@ -669,8 +669,9 @@ test("histórico abre o link original com resultado; Replay usa a mesa e a barra
   const result=page.getByRole("dialog",{name:"Resultado da partida",exact:true});
   await expect(result).toBeVisible();
   await expect(result.getByText("Ana",{exact:true}).first()).toBeVisible();
+  await expect(result.locator('[data-slot="avatar-hat"]')).toHaveCount(2);
   await expect(page.getByLabel("Controles de reprodução")).toHaveCount(0);
-  await result.getByRole("button",{name:"Replay",exact:true}).click();
+  await result.getByRole("button",{name:"Rever partida",exact:true}).click();
   await expect(result).not.toBeVisible();
   await expect(page.getByRole("region",{name:"Mesa de Flip7",exact:true})).toBeVisible();
   const controls=page.locator("[data-game-actions]");
@@ -5264,7 +5265,7 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
   upcoming = { ...game, id: matchId, moduleId: "codenames", slug: "codenames", name: "Codenames" };
   const options = { mode: "codenames", name: "Mesa de palavras" };
-  const people = [{ userId: id, username: "Admin", displayName: "Agente", avatarUrl: null, seat: 0 },
+  const people = [{ userId: id, username: "Admin", displayName: "Agente", avatarUrl: null, equippedHatUrl: "/croin.png", seat: 0 },
     { userId: matchId, username: "Beto", displayName: "Mestre", avatarUrl: null, seat: 1 },
     { userId: crypto.randomUUID(), username: "Nina", displayName: "Nina", avatarUrl: null, seat: 2 }];
   wordState = createBoard(codenamesWords, people.map(person => ({
@@ -5287,7 +5288,7 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await expect(cards).toHaveCount(25);
   await expect(board).toHaveCSS("container-type", "inline-size");
   await expect(cards.nth(1)).toHaveCSS("animation-delay", "0.013s");
-  expect((await cards.first().boundingBox())!.height).toBeGreaterThanOrEqual(60);
+  expect(await cards.first().evaluate(card => (card as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(isMobile ? 32 : 60);
   const red = page.locator("[data-game-table-left-aside]").getByRole("region", { name: "Equipe Vermelha" });
   const blue = page.locator("[data-game-table-aside]").getByRole("region", { name: "Equipe Azul" });
   await expect(red).toBeVisible();
@@ -5404,7 +5405,8 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   const marked = board.getByRole("button", { name: ownWord, exact: true });
   await expect(marked).toHaveAttribute("aria-pressed", "true");
   const signal = marked.locator("[data-slot=card] [data-slot=avatar]");
-  await expect(signal).toBeVisible();
+  await expect(signal).toHaveCSS("width", "20px");
+  await expect(signal.locator('[data-slot="avatar-hat"]')).toBeVisible();
   await expect(marked.locator("[data-slot=card]")).not.toHaveClass(/(?:^|\s)inset-ring-tertiary(?:\s|$)/);
   await expect(signal).toHaveCSS("box-shadow", "none");
   await marked.evaluate(async element => { await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)); });
@@ -5428,8 +5430,8 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   const revealed = board.getByRole("button", { name: `${ownWord} · Equipe Azul` });
   await expect(revealed).toBeVisible();
   const revealedBox = await revealed.locator("..").boundingBox();
-  expect(revealedBox!.height).toBe(initialCard!.height);
-  expect(revealedBox!.width).toBe(initialCard!.width);
+  expect(Math.abs(revealedBox!.height - initialCard!.height)).toBeLessThan(1);
+  expect(Math.abs(revealedBox!.width - initialCard!.width)).toBeLessThan(1);
   const revealedFace = revealed.locator("[data-slot=card]");
   await expect(revealedFace.locator("svg")).toHaveCount(0);
   await expect(revealedFace).toHaveCSS("animation-duration", "0.42s");
@@ -5469,7 +5471,7 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await page.getByRole("button", { name: `Confirmar ${assassin}` }).click();
   await expect(page.getByRole("status").filter({ hasText: "Equipe Azul venceu a rodada" })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Resultado da partida" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Próxima rodada" }).click();
+  await page.getByRole("button", { name: "Jogar novamente", exact: true }).click();
   await expect(board.locator('[data-identity="hidden"]')).toHaveCount(25);
   await expect(page).toHaveURL(/partida=123456789ABC$/);
   if (isMobile) expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));

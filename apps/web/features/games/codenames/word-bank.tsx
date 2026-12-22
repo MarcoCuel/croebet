@@ -168,7 +168,7 @@ export function WordBank({ admin = false }: { admin?: boolean }) {
             <span className="flex-1 text-sm text-muted">{item.kind === "add" ? "Adição" : "Remoção"}</span><Badge variant="secondary">{statuses[item.status]}</Badge>
           </div>
           <strong className="text-center text-lg wrap-anywhere bg-contrast/6 p-2 rounded-xl">{item.word}</strong>
-          <div className="flex items-center gap-2 text-xs text-muted"><span>Sugerido por</span><ProfileAvatar profile={{ username: item.author, name: item.authorName ?? item.author ?? "Conta excluída", avatarUrl: item.authorAvatarUrl }} className="size-6 shrink-0" /><span>{item.authorName ?? item.author ?? "Conta excluída"}</span></div>
+          <div className="flex items-center gap-2 text-xs text-muted"><span>Sugerido por</span><ProfileAvatar profile={{ username: item.author, name: item.authorName ?? item.author ?? "Conta excluída", avatarUrl: item.authorAvatarUrl, equippedHatUrl: item.equippedHatUrl }} size="xs" className="shrink-0" /><span>{item.authorName ?? item.author ?? "Conta excluída"}</span></div>
         </div>
         <VoteRatio positive={item.positive} negative={item.negative} word={item.word} />
         <div className="flex flex-wrap items-center gap-1.5 [&>button]:flex-1">

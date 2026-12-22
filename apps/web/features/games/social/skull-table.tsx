@@ -37,7 +37,7 @@ export function SkullCard({ card, seat, artwork }: { card: CardType | null; seat
   </span>;
 }
 
-type Props = { state: SocialView; participants: readonly {seat:number; username?:string; avatarUrl:string|null}[]; ownSeat?: number; playing: boolean; busy: boolean; play?: GameTableProps["play"]; header?: ReactNode; aside?: ReactNode; history: GameHistoryEntry[]; replayControls?: ReactNode; resultControl?: ReactNode; motion?: TableMotionOptions; onAnimating?: (busy:boolean)=>void };
+type Props = { state: SocialView; participants: readonly {seat:number; username?:string; avatarUrl:string|null; equippedHatUrl?: string | null}[]; ownSeat?: number; playing: boolean; busy: boolean; play?: GameTableProps["play"]; header?: ReactNode; aside?: ReactNode; history: GameHistoryEntry[]; replayControls?: ReactNode; resultControl?: ReactNode; motion?: TableMotionOptions; onAnimating?: (busy:boolean)=>void };
 export function SkullTable({ state, participants, ownSeat, playing, busy, play, header, aside, history, replayControls, resultControl, motion = {}, onAnimating }: Props) {
   const table = state.skull!;
   const board = useRef<HTMLElement>(null);
@@ -107,7 +107,7 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
       </div>
     </div>;
     return <PlayerSeat seat={id} identityBadge={<span data-table-anchor={`identity:${id}`} className="absolute inset-x-0 top-0 h-6" aria-hidden="true" />} profile={playerProfile(participants,id,player.name)}
-      identityClassName="justify-center" inactive={!player.active} className={cn("max-sm:gap-0.5",local?"w-fit max-w-full pt-0":"w-full max-w-52",insetTop && position?.column === 1 && "@[54rem]/table-oval:translate-x-[min(8cqi,6rem)]",insetTop && position?.column === 9 && "@[54rem]/table-oval:-translate-x-[min(8cqi,6rem)]")} avatarClassName="size-6!"
+      identityClassName="justify-center" inactive={!player.active} className={cn("max-sm:gap-0.5",local?"w-fit max-w-full pt-0":"w-full max-w-52",insetTop && position?.column === 1 && "@[54rem]/table-oval:translate-x-[min(8cqi,6rem)]",insetTop && position?.column === 9 && "@[54rem]/table-oval:-translate-x-[min(8cqi,6rem)]")} avatarSize="xs"
       speech={side === "top" ? speech : undefined}>
       {local ? <div data-table-anchor={`hand:${id}`} aria-label="Sua mão" className="grid grid-cols-[1fr_auto_1fr] items-end gap-4 sm:gap-8 [--skull-card-size:clamp(3.75rem,min(12dvh,18vw),7rem)]">
         {handGroup("flower")}{stack}{handGroup("skull")}

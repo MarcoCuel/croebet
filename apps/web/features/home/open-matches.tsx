@@ -104,7 +104,7 @@ export function OpenMatches({ initialDirectory, games }: { initialDirectory: Lob
                 {Array.from({ length: room.capacity }, (_, seat) => {
                   const person = room.participants.find(participant => participant.seat === seat);
                   return <li key={seat} className="relative shrink-0" aria-label={`${person ? person.displayName || person.username : "Disponível"}, vaga ${seat + 1}`}>
-                    {person ? <ProfileAvatar profile={{ ...person, name: person.displayName || person.username }} className="size-10" /> :
+                    {person ? <ProfileAvatar profile={{ ...person, name: person.displayName || person.username }} size="md" /> :
                       <span className="relative flex size-10 items-center justify-center rounded-full">
                         <SeatOutline /><UserRound className="size-4 text-muted" aria-hidden="true" />
                       </span>}

@@ -49,7 +49,7 @@ export function GameRanking({ gameName, rankings, className }: { gameName: strin
           {rows.map(item => <li key={item.userId} value={item.position} className="flex items-center gap-3 p-2 border-t border-contrast/6 first:border-0">
             <span className="w-6 shrink-0 text-center text-xs font-semibold text-muted tabular-nums" aria-hidden={!compact}>{item.position}</span>
             <ProfileLink profile={{ ...item, name: item.displayName }} className="flex min-w-0 flex-1 items-center gap-3">
-              {!compact && <UserAvatar username={item.username} className="size-8 shrink-0" aria-hidden="true"><AvatarImage src={item.avatarUrl ?? undefined} /><AvatarFallback className="bg-contrast/6 text-[0.625rem]">{item.displayName.slice(0, 2).toUpperCase()}</AvatarFallback></UserAvatar>}
+              {!compact && <UserAvatar username={item.username} equippedHatUrl={item.equippedHatUrl} size="sm" className="shrink-0" aria-hidden="true"><AvatarImage src={item.avatarUrl ?? undefined} /><AvatarFallback className="bg-contrast/6">{item.displayName.slice(0, 2).toUpperCase()}</AvatarFallback></UserAvatar>}
               <span data-profile-name className="min-w-0 truncate text-sm font-medium" title={item.displayName}>{item.displayName}{!compact && item.userId === own?.userId && <Badge className="py-1 px-2 ml-2">Você</Badge>}</span>
             </ProfileLink>
             <span className="shrink-0 text-sm font-semibold tabular-nums mr-2">{amount(item.value)}</span>

@@ -45,7 +45,7 @@ export function GameResult({ result, match }: { result: GameResultSummary; match
   return <>
     <DialogTitle>Resultado da partida</DialogTitle>
     <div className="my-4 grid justify-items-center gap-2 text-center">
-      {!result.teams && <div className="flex flex-wrap justify-center gap-3">{winners.map(player => <div className="relative" key={player.seat}><ProfileLink profile={identity(player)} className="block" aria-label={player.name}><ProfileAvatar profile={identity(player)} className="size-16" /></ProfileLink><span className="pointer-events-none absolute -bottom-1 -left-1 grid size-6 place-items-center rounded-full bg-brand text-white"><Trophy className="size-3.5" aria-hidden="true" /></span></div>)}</div>}
+      {!result.teams && <div className="flex flex-wrap justify-center gap-3">{winners.map(player => <div className="relative" key={player.seat}><ProfileLink profile={identity(player)} className="block" aria-label={player.name}><ProfileAvatar profile={identity(player)} size="lg" /></ProfileLink><span className="pointer-events-none absolute -bottom-1 -left-1 grid size-6 place-items-center rounded-full bg-brand text-white"><Trophy className="size-3.5" aria-hidden="true" /></span></div>)}</div>}
       <DialogDescription className="text-lg text-foreground">{result.teams ? <strong>{result.teamWinner ? `${result.teamWinner} venceu a partida!` : "Partida encerrada."}</strong> : <><span className="font-semibold">{winners.map((player, index) => <span key={player.seat}>{index > 0 && " e "}<ProfileLink profile={identity(player)}>{player.name}</ProfileLink></span>)}</span> {winners.length > 1 ? "venceram a partida!" : "venceu a partida!"}</>}</DialogDescription>
     </div>
     <dl className={cn("grid grid-cols-2 divide-x divide-contrast/12 bg-contrast/6 rounded-2xl p-4 mb-4", !!match?.entryAmount && "grid-cols-3")}>
@@ -66,7 +66,7 @@ export function GameResult({ result, match }: { result: GameResultSummary; match
         return <li key={player.seat} className={cn("flex min-w-0 items-center gap-2 px-4 py-2 text-sm border-b border-contrast/6", player.winner ? "bg-selected" : "")}>
           <span className="w-5 shrink-0 text-xs text-muted tabular-nums">{rank(player)}º</span>
           <ProfileLink profile={identity(player)} className="flex min-w-0 flex-1 items-center gap-4">
-            <ProfileAvatar profile={identity(player)} className="size-10" />
+            <ProfileAvatar profile={identity(player)} size="md" />
             <span data-profile-name className="min-w-0 break-words font-medium">{player.name}</span>
           </ProfileLink>
           <span className="flex shrink-0 justify-items-end gap-4">

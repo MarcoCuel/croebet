@@ -85,7 +85,7 @@ function PhaseClock({ deadline }: { deadline: number }) {
 
 function Players({ state, participants, ownSeat, currentSeat, targeting }: {
   targeting?: PlayerTargetSelection;
-  state: SocialView; participants: readonly { seat: number; username?: string; avatarUrl: string | null }[]; ownSeat?: number; currentSeat?: number;
+  state: SocialView; participants: readonly { seat: number; username?: string; avatarUrl: string | null; equippedHatUrl?: string | null }[]; ownSeat?: number; currentSeat?: number;
 }) {
   return <GamePlayersPanel>
     {state.players.map((player, seat) => {

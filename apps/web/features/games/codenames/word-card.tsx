@@ -25,11 +25,11 @@ function CardSignals({ seats, players, members }: {
   members: MatchParticipant[];
 }) {
   const signals = useLeaving(seats.slice(0, 4));
-  return <span className="pointer-events-none absolute top-2 left-2 flex items-center -space-x-1.5 sm:top-3 sm:left-3 sm:-space-x-1"
+  return <span className="pointer-events-none absolute top-0.5 left-2 flex items-center -space-x-1.5 sm:top-3 sm:left-3 sm:-space-x-1"
     aria-label={seats.map(seat => players[seat]?.name).join(", ") || undefined}>
     {signals.map(({ key: seat, leaving }) =>
       <span className={cn("flex", leaving ? "motion-safe:animate-codenames-depart motion-reduce:hidden" : "motion-safe:animate-codenames-arrive")} key={seat} aria-hidden="true">
-        <ProfileAvatar profile={playerProfile(members, seat, players[seat]?.name ?? "Participante")} className="size-[clamp(0.875rem,2.8cqi,1.375rem)]" />
+        <ProfileAvatar profile={playerProfile(members, seat, players[seat]?.name ?? "Participante")} size="2xs" />
       </span>)}
     {seats.length > 4 && <span className="rounded-full bg-surface px-1 text-[0.625rem]">+{seats.length - 4}</span>}
   </span>;
@@ -74,8 +74,8 @@ export function WordCard({ card, index, players, members, enabled, selected, clu
           <span aria-hidden="true" className="pointer-events-none absolute inset-1.5 rounded-[calc(var(--radius-panel)-0.375rem)] bg-black/12 sm:inset-2 sm:rounded-[calc(var(--radius-panel)-0.5rem)]" />
           <span data-word-label data-long-word={card.word.length > 12 || undefined} className={cn(
             bebasNeue.className,
-            "absolute inset-x-2 bottom-2 block min-w-0 rounded-sm bg-codenames-word-strip px-0.5 py-1.5 sm:inset-x-3 sm:bottom-3 sm:py-2",
-            "[@media(max-height:40rem)]:bottom-1 [@media(max-height:40rem)]:py-1",
+            "absolute inset-x-2 bottom-0.5 block min-w-0 rounded-sm bg-codenames-word-strip px-0.5 py-px sm:inset-x-3 sm:bottom-3 sm:py-2",
+            "sm:[@media(max-height:40rem)]:bottom-1 sm:[@media(max-height:40rem)]:py-1",
             "text-center text-[length:clamp(0.5625rem,calc(28cqi/var(--word-length)),2rem)] leading-[0.7] font-normal whitespace-nowrap text-white uppercase [[data-theme=light]_&]:text-black",
           )}>{card.word}</span>
           <CardSignals seats={card.signals} players={players} members={members} />

@@ -1,3 +1,4 @@
+import { equippedHat, equippedHatImage } from "../shop/equipped-hat.ts";
 import type { Pool } from "pg";
 import { profilePreviewSchema } from "@croebet/shared";
 import { avatarUrl } from "../avatars/storage.ts";
@@ -5,7 +6,7 @@ import { finalMatchSeats, finishedMatchForStats, humanMatchSeat } from "../match
 
 export async function readProfilePreview(pool: Pick<Pool, "query">, username: string) {
   const { rows: [user] } = await pool.query(`
-    select u.username, u.display_name, u.avatar_key,
+    select u.username, u.display_name, u.avatar_key,${equippedHatImage} as hat_image_id,
       to_char(u.created_at at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as joined_at,
       stats.matches, stats.wins,
       (select count(*)::int from achievement_unlocks unlocked
@@ -24,7 +25,7 @@ export async function readProfilePreview(pool: Pick<Pool, "query">, username: st
   `, [username.toLowerCase()]);
   if (!user) return null;
   return profilePreviewSchema.parse({
-    username: user.username, displayName: user.display_name, avatarUrl: avatarUrl(user.avatar_key),
+    username: user.username, displayName: user.display_name, avatarUrl: avatarUrl(user.avatar_key), ...equippedHat(user.hat_image_id),
     joinedAt: user.joined_at, matches: user.matches, wins: user.wins, achievements: user.achievements,
   });
 }

@@ -1,3 +1,4 @@
+import { equippedHat, equippedHatImage } from "../shop/equipped-hat.ts";
 import type { Pool } from "pg";
 import { gameDefinitions, getGameDefinition, isSpyfallRanking, rankingSchema, type RankingQuery } from "@croebet/shared";
 import { avatarUrl } from "../avatars/storage.ts";
@@ -53,7 +54,7 @@ export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery
       ${spyfall ? "and a.game_id in (select id from games where module_id='spyfall') and person->>'userId' is not null" : ""}
     group by person->>'userId'
   `}), ranked as (
-    select u.id as "userId",u.username,u.display_name as "displayName",u.avatar_key,
+    select u.id as "userId",u.username,u.display_name as "displayName",u.avatar_key,${equippedHatImage} as hat_image_id,
       m.value,m.games,rank() over(order by m.value desc) as position,
       row_number() over(order by m.value desc,lower(u.username),u.id) as ordering
     from metrics m join users u on u.id::text=m.user_id
@@ -61,7 +62,7 @@ export async function readRanking(pool: Pick<Pool, "query">, query: RankingQuery
   ) select * from ranked where (ordering>$2 and ordering<=$4) or "userId"=$3::uuid
     order by ordering`, params);
   const entry = (row: typeof result.rows[number]) => ({
-    userId: row.userId, username: row.username, displayName: row.displayName, avatarUrl: avatarUrl(row.avatar_key),
+    userId: row.userId, username: row.username, displayName: row.displayName, avatarUrl: avatarUrl(row.avatar_key), ...equippedHat(row.hat_image_id),
     position: Number(row.position), value: Number(row.value), games: Number(row.games),
   });
   return rankingSchema.parse({ category: query.category, period, page: query.page,

@@ -117,12 +117,12 @@ export function AdminCouponEditor({ initial }: { initial: ReturnType<typeof coup
         <table className="w-full text-left text-sm">
           <thead className="text-xs text-muted"><tr><th scope="col" className="py-3 font-medium">Usuário</th><th scope="col" className="px-4 py-3 font-medium">Data do resgate</th><th scope="col" className="py-3 text-right font-medium">Croins</th></tr></thead>
           <tbody>{redemptions.items.map(redemption => {
-            const { username, displayName, avatarUrl } = redemption;
-            const profile = { username, name: displayName ?? username ?? "Conta removida", avatarUrl };
+            const { username, displayName, avatarUrl, equippedHatUrl } = redemption;
+            const profile = { username, name: displayName ?? username ?? "Conta removida", avatarUrl, equippedHatUrl };
             return <tr key={redemption.id} className="border-t border-contrast/6">
               <td className="py-4">
                 {username ? <ProfileLink profile={profile} className="flex w-fit items-center gap-3">
-                  <ProfileAvatar profile={profile} className="size-9 shrink-0" />
+                  <ProfileAvatar profile={profile} size="md" className="shrink-0" />
                   <span className="min-w-0">
                     <span data-profile-name className="block break-words font-medium">{profile.name}</span>
                     <span className="block break-all text-xs text-muted">@{username}</span>

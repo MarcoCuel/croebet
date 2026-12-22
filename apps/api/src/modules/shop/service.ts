@@ -1,9 +1,10 @@
+import { equippedHat, equippedHatImage } from "./equipped-hat.ts";
 import type { Pool, PoolClient } from "pg";
 import { adminShopDetailSchema, adminShopSchema, adminShopItemSchema, shopSchema, type ShopItemLifecycle, type ShopItemWrite } from "@croebet/shared";
 import { adminTransaction, audit, ManagementError, readAudit } from "../admin/service.ts";
 import { avatarUrl } from "../avatars/storage.ts";
 import { issuanceAccountId } from "../economy/config.ts";
-import { mediaUrl } from "../media/service.ts";
+import { mediaUrl } from "../media/url.ts";
 import { transferCroinsInTransaction, WalletError } from "../wallet/service.ts";
 
 type ShopRow = {
@@ -38,9 +39,9 @@ export async function readAdminShopItem(pool: Pool, id: string, { q, offset, lim
   const [purchases, auditPage] = await Promise.all([
     pool.query<{
       operation_id: string; user_id: string | null; username: string | null; display_name: string | null;
-      avatar_key: string | null; item_name: string; price: string; created_at: Date;
+      avatar_key: string | null; hat_image_id?: string | null; item_name: string; price: string; created_at: Date;
     }>(`
-      select p.operation_id,u.id as user_id,u.username,u.display_name,u.avatar_key,p.item_name,p.price,p.created_at
+      select p.operation_id,u.id as user_id,u.username,u.display_name,u.avatar_key,${equippedHatImage} as hat_image_id,p.item_name,p.price,p.created_at
       from shop_purchases p join wallet_accounts a on a.id=p.account_id left join users u on u.id=a.user_id
       where p.item_id=$1 and ($2='' or u.username ilike $3 or u.display_name ilike $3)
       order by p.created_at desc,p.operation_id desc limit $4 offset $5`, [id, q, `%${q}%`, limit + 1, offset]),
@@ -53,7 +54,7 @@ export async function readAdminShopItem(pool: Pool, id: string, { q, offset, lim
       hasMore: purchases.rows.length > limit,
       items: purchases.rows.slice(0, limit).map(row => ({
         operationId: row.operation_id, userId: row.user_id, username: row.username, displayName: row.display_name,
-        avatarUrl: avatarUrl(row.avatar_key), itemName: row.item_name, price: Number(row.price),
+        avatarUrl: avatarUrl(row.avatar_key), ...equippedHat(row.hat_image_id), itemName: row.item_name, price: Number(row.price),
         createdAt: row.created_at.toISOString(),
       })),
     },
@@ -61,8 +62,8 @@ export async function readAdminShopItem(pool: Pool, id: string, { q, offset, lim
   });
 }
 
-async function notifyHostHat(client: PoolClient) {
-  await client.query("select pg_notify('croebet_matches', $1)", [JSON.stringify({ kind: "host-hat" })]);
+async function notifyEquippedHat(client: PoolClient) {
+  await client.query("select pg_notify('croebet_matches', $1)", [JSON.stringify({ kind: "equipped-hat" })]);
 }
 
 async function lockShopItem(client: PoolClient, id: string, version: number) {
@@ -118,7 +119,7 @@ export async function saveShopItem(pool: Pool, actor: string, hash: string, inpu
     await audit(client, actor, item.id, existing ? "shop.updated" : "shop.created", "Catálogo da loja", {
       before: before && adminItem(before), after: item,
     });
-    if (before && before.image_id !== after.image_id) await notifyHostHat(client);
+    if (before && before.image_id !== after.image_id) await notifyEquippedHat(client);
     return item;
   });
 }
@@ -198,16 +199,7 @@ export async function equipShopHat(pool: Pool, userId: string, hash: string, ite
     } else {
       changed = await client.query("delete from shop_equipped_hats where account_id=$1", [accountId]);
     }
-    if (changed.rowCount) await notifyHostHat(client);
+    if (changed.rowCount) await notifyEquippedHat(client);
     return readShop(client, userId);
   });
-}
-
-export async function readHostHats(client: PoolClient | Pool, ownerIds: string[]) {
-  if (!ownerIds.length) return new Map<string, string>();
-  const { rows } = await client.query<{ user_id: string; image_id: string }>(`
-    select a.user_id,i.image_id from wallet_accounts a
-    join shop_equipped_hats h on h.account_id=a.id join shop_items i on i.id=h.item_id
-    where a.user_id=any($1::uuid[])`, [[...new Set(ownerIds)]]);
-  return new Map(rows.map(row => [row.user_id, mediaUrl(row.image_id)]));
 }

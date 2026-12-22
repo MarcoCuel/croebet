@@ -188,7 +188,7 @@ function ChatPanel({ page = false }: { page?: boolean }) {
             const first = group[0];
             const own = !!userId && first.userId === userId;
             return <div key={first.id} className="flex items-stretch gap-2" data-chat-group>
-              {!own && <ProfileLink profile={first} className="sticky bottom-0 shrink-0 self-end" aria-label={first.name} onNavigate={() => changeOpen(false)}><ProfileAvatar profile={first} /></ProfileLink>}
+              {!own && <ProfileLink profile={first} className="sticky bottom-0 shrink-0 self-end" aria-label={first.name} onNavigate={() => changeOpen(false)}><ProfileAvatar profile={first} size="sm" /></ProfileLink>}
               <ol className="min-w-0 flex-1">{group.map((message, index) => <Message key={message.id} message={message} grouped={index > 0} admin={permissions.canManageSite} own={own} refresh={chat.refresh} close={()=>changeOpen(false)}/>)}</ol>
             </div>;
           })}

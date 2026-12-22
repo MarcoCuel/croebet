@@ -2,7 +2,6 @@
 
 import { PanelLeft } from "lucide-react";
 import Link from "next/link";
-import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -21,7 +20,6 @@ export function Sidebar({
   expanded: boolean;
   onToggle: () => void;
 }) {
-  const { sessionReady } = useSession();
   return (
     <>
       <aside
@@ -46,9 +44,6 @@ export function Sidebar({
           </div>
           <div className="flex shrink-0 flex-col gap-3">
             <AppInstall />
-            {!sessionReady ? (
-              <div role="status" aria-label="Carregando conta" className="h-28 rounded-panel bg-contrast/6 motion-safe:animate-pulse" />
-            ) : null}
             <Footer></Footer>
           </div>
         </div>

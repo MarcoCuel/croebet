@@ -7,7 +7,7 @@ export const chatMuteSchema = z.object({ minutes: z.union([z.literal(0), z.liter
 export const chatPageQuerySchema = z.object({ before: chatCursorSchema.optional() }).strict();
 export const chatSyncQuerySchema = z.object({ after: chatCursorSchema }).strict();
 export const chatMessageSchema = z.object({
-  id: chatCursorSchema, userId: z.uuid().nullable(), username: z.string().nullable(), name: z.string(), avatarUrl: z.string().nullable(),
+  id: chatCursorSchema, userId: z.uuid().nullable(), username: z.string().nullable(), name: z.string(), avatarUrl: z.string().nullable(), equippedHatUrl: z.string().optional(),
   text: z.string().nullable(), createdAt: z.iso.datetime(), deleted: z.boolean(),
 }).strict();
 export const chatPageSchema = z.object({ items: z.array(chatMessageSchema), hasMore: z.boolean(), cursor: chatCursorSchema, mutedUntil: z.iso.datetime().nullable() }).strict();

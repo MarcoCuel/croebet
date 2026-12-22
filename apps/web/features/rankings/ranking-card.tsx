@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { rankingSchema } from "@croebet/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
 import { ProfileLink } from "@/features/profile/profile-link";
 import { Trophy, TrendingDown } from "lucide-react";
 import type { Ranking } from "@croebet/shared";
@@ -80,8 +79,7 @@ export function RankingCard({ data: initialData, category, retry, period, monthH
             {data.items.slice(0,3).map((item,index) => <li key={item.userId} value={item.position} className={cn("min-w-0 text-center", index === 0 ? "col-start-2 row-start-1" : index === 1 ? "col-start-1 row-start-1" : "col-start-3 row-start-1")}>
               <ProfileLink profile={{ ...item, name: item.displayName }} aria-label={`Posição ${item.position} ${item.displayName}`} aria-describedby={`ranking-value-${category}-${item.userId}`} className="flex min-w-0 flex-col items-center gap-4">
                 <span className="relative shrink-0">
-                  <UserAvatar username={item.username} className={index === 0 ? "size-14" : "size-12"} aria-hidden="true"><AccountAvatarImage name={item.username} src={item.avatarUrl} /><AvatarFallback className="bg-contrast/6 text-sm">{item.displayName.slice(0,2).toUpperCase()}</AvatarFallback></UserAvatar>
-                  {index === 0 && <Image src="/host.svg" width={25} height={24} className="absolute -top-4 -left-4 h-10 w-auto" alt="" aria-hidden="true" />}
+                  <UserAvatar username={item.username} equippedHatUrl={item.equippedHatUrl} size="lg" aria-hidden="true"><AccountAvatarImage name={item.username} src={item.avatarUrl} /><AvatarFallback className="bg-contrast/6">{item.displayName.slice(0,2).toUpperCase()}</AvatarFallback></UserAvatar>
                 </span>
                 <div className="w-full min-w-0 text-sm leading-none">
                   <span data-profile-name className="mx-auto block w-fit max-w-full truncate font-medium" title={item.displayName}>{item.displayName}{item.userId===data.own?.userId && <span className="ml-1 text-xs text-brand">Você</span>}</span>
@@ -96,7 +94,7 @@ export function RankingCard({ data: initialData, category, retry, period, monthH
           {listItems.length > 0 && <ol role="list" aria-label={`Classificação de ${title}`} start={4} className="divide-y divide-contrast/6">
             {listItems.map(item => <li key={item.userId} value={item.position} className="flex items-center gap-4 px-4 py-2 @min-[26rem]:gap-4">
               <span className="min-w-2.5 shrink-0 text-center text-sm font-medium text-muted tabular-nums" aria-hidden="true">{item.position}</span>
-              <ProfileLink profile={{ ...item, name: item.displayName }} className="flex min-w-0 flex-1 items-center gap-3 @min-[26rem]:gap-4"><UserAvatar username={item.username} className="size-10 shrink-0" aria-hidden="true"><AccountAvatarImage name={item.username} src={item.avatarUrl} /><AvatarFallback className="bg-contrast/6 text-xs">{item.displayName.slice(0,2).toUpperCase()}</AvatarFallback></UserAvatar><span data-profile-name className="min-w-0 truncate text-sm font-medium" title={item.displayName}>{item.displayName}{item.userId===data.own?.userId && <span className="ml-2 text-xs text-brand">Você</span>}</span></ProfileLink>
+              <ProfileLink profile={{ ...item, name: item.displayName }} className="flex min-w-0 flex-1 items-center gap-3 @min-[26rem]:gap-4"><UserAvatar username={item.username} equippedHatUrl={item.equippedHatUrl} size="md" className="shrink-0" aria-hidden="true"><AccountAvatarImage name={item.username} src={item.avatarUrl} /><AvatarFallback className="bg-contrast/6">{item.displayName.slice(0,2).toUpperCase()}</AvatarFallback></UserAvatar><span data-profile-name className="min-w-0 truncate text-sm font-medium" title={item.displayName}>{item.displayName}{item.userId===data.own?.userId && <span className="ml-2 text-xs text-brand">Você</span>}</span></ProfileLink>
               <span className="shrink-0 text-right text-sm tabular-nums"><Amount item={item} category={category} /></span>
             </li>)}
           </ol>}

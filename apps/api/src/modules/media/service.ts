@@ -6,7 +6,7 @@ import { adminTransaction, audit, ManagementError } from "../admin/service.ts";
 import type { ImageStorage } from "../storage/images.ts";
 import { processMedia } from "./image.ts";
 import { requireMediaFolder } from "./folders.ts";
-export const mediaUrl = (id: string) => `/api/v1/media/${id}.webp`;
+import { mediaUrl } from "./url.ts";
 function urlPath(value: string) {
   try { return new URL(value, "https://media.invalid").pathname; }
   catch { return value; }

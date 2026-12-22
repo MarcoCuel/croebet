@@ -5,15 +5,28 @@ import Image from "next/image";
 import { useState, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
+const avatarSizes = {
+  "2xs": "size-5 text-[0.5625rem]",
+  xs: "size-6 text-[0.625rem]",
+  sm: "size-8 text-xs",
+  md: "size-10 text-sm",
+  lg: "size-14 text-lg",
+  xl: "size-24 text-3xl",
+};
+
+export type AvatarSize = keyof typeof avatarSizes;
+
 export function Avatar({
+  size = "md",
   className,
   ...props
-}: ComponentProps<typeof AvatarPrimitive.Root>) {
+}: ComponentProps<typeof AvatarPrimitive.Root> & { size?: AvatarSize }) {
   return (
     <AvatarPrimitive.Root
       data-slot="avatar"
       className={cn(
-        "relative flex size-8 shrink-0 overflow-hidden rounded-full backdrop-blur-md before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:inset-shadow-primary-button",
+        "relative flex shrink-0 overflow-visible rounded-full backdrop-blur-md before:pointer-events-none before:absolute before:inset-0 before:rounded-[inherit] before:inset-shadow-primary-button",
+        avatarSizes[size],
         className,
       )}
       {...props}
@@ -56,7 +69,7 @@ export function AvatarFallback({
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       className={cn(
-        "grid size-full place-items-center rounded-[inherit] bg-contrast/10 text-xs text-white font-semibold peer-data-[avatar-visible=true]:hidden",
+        "grid size-full place-items-center rounded-[inherit] bg-contrast/10 text-white font-semibold peer-data-[avatar-visible=true]:hidden",
         className,
       )}
       {...props}

@@ -128,7 +128,7 @@ export function ActiveMatchesMenu() {
             <Bot className="size-4" aria-label={name} />
           </span> : <DropdownMenuItem key={person.seat} asChild className="rounded-full border-0 p-0">
             <ProfileLink profile={profile} aria-label={name} onNavigate={() => setOpen(false)}>
-              <ProfileAvatar profile={profile} className="size-8 border-2 border-surface" />
+              <ProfileAvatar profile={profile} size="sm" className="border-2 border-surface" />
             </ProfileLink>
           </DropdownMenuItem>;
         })}

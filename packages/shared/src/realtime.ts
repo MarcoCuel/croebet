@@ -27,7 +27,7 @@ export type RealtimeReply = z.infer<typeof realtimeReplySchema>;
 export const lobbyClosedNoticeSchema = z.object({ ...code, reason: z.enum(["host-closed", "no-eligible-host", "duplicate-owner"]) }).strict();
 export const onlineCountSchema = z.number().int().nonnegative();
 export const onlineUsersSchema = z.array(z.object({
-  username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(),
+  username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(), equippedHatUrl: z.string().optional(),
 }).strict());
 export type OnlineUsers = z.infer<typeof onlineUsersSchema>;
 export const presenceSnapshotSchema = lobbyInvitationsSchema.extend({ onlineCount: onlineCountSchema, emblems: z.array(z.object({ id: z.uuid(), name: z.string() })).optional() }).strict();

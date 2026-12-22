@@ -13,8 +13,11 @@ export type SessionValue = {
   updateUsername: (username: string) => Promise<void>;
   updateDisplayName: (name: string) => Promise<void>;
   sessionReady: boolean;
+  sessionUnavailable: boolean;
+  retrySession: () => void;
   permissions: SessionPermissions;
   avatar: string | null;
+  equippedHatUrl?: string;
   updateAvatar: (avatar: File | null) => Promise<void>;
   openLogin: () => void;
   openRegister: () => void;

@@ -29,6 +29,8 @@ export function SessionProvider({ children, initialSession }: { children: ReactN
   const claimRequest = useRef<{ userId: string; id: string } | null>(null);
   const daily = wallet?.userId === user?.id ? wallet?.daily ?? null : null;
   const [ready, setReady] = useState(initialSession.ready);
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
+  const retrySession = useRef<(() => void) | null>(null);
   const [authMode, setAuthMode] = useState<"login" | "register" | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const revision = useRef(0);
@@ -59,19 +61,21 @@ export function SessionProvider({ children, initialSession }: { children: ReactN
     let lastCheck = initial.current.ready ? Date.now() : -Infinity;
     let retry: ReturnType<typeof setTimeout> | undefined;
 
-    async function refresh(knownSession?: InitialSession) {
+    async function refresh(knownSession?: InitialSession, manual = false) {
       if (running || pendingClaim.current) return;
       clearTimeout(retry);
       running = true;
+      if (manual) setSessionUnavailable(false);
       let version = revision.current;
       try {
-        const next = knownSession ? knownSession.user : await authRequest("/me");
+        const next = knownSession ? knownSession.user : await authRequest("/me", "GET", undefined, AbortSignal.timeout(3000));
         if (!mounted || revision.current !== version) return;
         lastCheck = Date.now();
         if (!knownSession) {
           version = ++revision.current;
           setUser(next);
           setReady(true);
+          setSessionUnavailable(false);
           if (!next) setWallet(null);
         }
         await Promise.all([
@@ -81,7 +85,10 @@ export function SessionProvider({ children, initialSession }: { children: ReactN
           }) : null,
         ]);
       } catch {
-        if (mounted && revision.current === version) retry = setTimeout(refresh, SESSION_REFRESH_INTERVAL_MS);
+        if (mounted && revision.current === version) {
+          setSessionUnavailable(true);
+          retry = setTimeout(refresh, SESSION_REFRESH_INTERVAL_MS);
+        }
       } finally {
         running = false;
       }
@@ -90,6 +97,7 @@ export function SessionProvider({ children, initialSession }: { children: ReactN
     const onFocus = () => {
       if (Date.now() - lastCheck >= SESSION_REFRESH_INTERVAL_MS) void refresh();
     };
+    retrySession.current = () => void refresh(undefined, true);
     window.addEventListener("focus", onFocus);
     const unsubscribe = subscribeRealtimeFailure(failure => {
       toast.error(failure.message);
@@ -105,6 +113,7 @@ export function SessionProvider({ children, initialSession }: { children: ReactN
     });
     return () => {
       mounted = false;
+      retrySession.current = null;
       clearTimeout(retry);
       window.removeEventListener("focus", onFocus);
       unsubscribe();
@@ -124,8 +133,11 @@ export function SessionProvider({ children, initialSession }: { children: ReactN
       const next = await authRequest("/me/username", "PATCH", { username }); ++revision.current; setUser(next);
     },
     sessionReady: ready,
+    sessionUnavailable: !ready && sessionUnavailable,
+    retrySession: () => retrySession.current?.(),
     permissions: { canManageSite: user?.role === "admin", canTestGames: canTestGames(user?.role) },
     avatar: user?.avatarUrl ?? null,
+    equippedHatUrl: user?.equippedHatUrl,
     balance: daily?.balance ?? 0,
     refreshAccount: async () => {
       const version = ++revision.current;

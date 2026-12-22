@@ -10,7 +10,7 @@ import { csrfToken, newToken, tokenHash } from "../../dist/modules/auth/security
 import { grantInitialBalance } from "../../dist/modules/economy/service.js";
 import { createMatch, lobbyAction, getMatch } from "../../dist/modules/matches/service.js";
 
-test("PostgreSQL e Socket.IO: compra de chapéu e atualização do host em sala aberta", async t => {
+test("PostgreSQL e Socket.IO: compra de chapéu e chapéus de participantes em sala aberta", async t => {
   assert.ok(process.env.TEST_DATABASE_URL, "Configure um banco exclusivo de test.");
   const { pool } = createDatabase(process.env.TEST_DATABASE_URL);
   const app = createApp(async () => {});
@@ -117,10 +117,13 @@ test("PostgreSQL e Socket.IO: compra de chapéu e atualização do host em sala 
   const blockedPublish = await request("PATCH", detailPath, admin, { ...itemInput, version: archivedDetail.item.version });
   assert.equal(blockedPublish.json().error.code, "SHOP_ITEM_ARCHIVED");
 
-  const room = await createMatch(pool, host.id, host.hash, {
-    requestId: randomUUID(), game: "flip7", capacity: 3, options: { mode: "classic", brutal: false },
-  });
-  assert.equal(room.hostHatUrl, undefined);
+  const creation = { requestId: randomUUID(), game: "flip7", capacity: 3, options: { mode: "classic", brutal: false } };
+  const room = await createMatch(pool, host.id, host.hash, creation);
+  assert.equal(room.participants[0].equippedHatUrl, undefined);
+  await pool.query("update game_matches set creation_response=creation_response || jsonb_build_object('hostHatUrl',$2::text) where id=$1", [room.id, item.imageUrl]);
+  const retried = await createMatch(pool, host.id, host.hash, creation);
+  assert.equal(retried.id, room.id);
+  assert.equal(Object.hasOwn(retried, "hostHatUrl"), false);
   assert.equal((await request("POST", `/shop/items/${expensive.id}/purchase`, viewer, { price: 50 })).statusCode, 409);
 
   socket = io(origin, {
@@ -137,33 +140,45 @@ test("PostgreSQL e Socket.IO: compra de chapéu e atualização do host em sala 
     socket.connect();
   });
   assert.equal((await socket.timeout(5000).emitWithAck("watch", { code: room.code, afterVersion: room.version, directory: true })).ok, true);
-  async function checkHat(imageUrl) {
+  async function checkHat(userId, imageUrl, version = room.version) {
     const end = Date.now() + 5000;
     while (Date.now() < end) {
       const latest = rooms.at(-1);
       const listed = directories.at(-1)?.items.find(candidate => candidate.code === room.code);
-      if (latest && listed && latest.hostHatUrl === imageUrl && listed.hostHatUrl === imageUrl) {
-        assert.equal(latest.version, room.version);
+      const participant = latest?.participants.find(person => person.userId === userId);
+      const listedParticipant = listed?.participants.find(person => person.userId === userId);
+      if (participant && listedParticipant && latest.version === version &&
+          participant.equippedHatUrl === imageUrl && listedParticipant.equippedHatUrl === imageUrl) {
+        assert.equal(listed.version, version);
         return;
       }
       await delay(10);
     }
-    assert.fail(`A sala e a lista não receberam o chapéu ${imageUrl ?? "padrão"}.`);
+    assert.fail(`A sala e a lista não receberam o chapéu ${imageUrl ?? "desequipado"}.`);
   }
 
-  await checkHat(undefined);
+  await checkHat(host.id, undefined);
   assert.equal((await request("PUT", "/shop/equipped-hat", host, { itemId: item.id })).json().equippedHatId, item.id);
-  await checkHat(item.imageUrl);
+  await checkHat(host.id, item.imageUrl);
   assert.equal((await request("PUT", "/shop/equipped-hat", host, { itemId: null })).json().equippedHatId, null);
-  await checkHat(undefined);
+  await checkHat(host.id, undefined);
 
   await request("PUT", "/shop/equipped-hat", host, { itemId: item.id });
-  await checkHat(item.imageUrl);
+  await checkHat(host.id, item.imageUrl);
   const joined = await lobbyAction(pool, viewer.id, viewer.hash, room.code, "join", { commandId: randomUUID() });
+  const viewerImageId = randomUUID();
+  await pool.query("insert into media_assets(id,name,width,height,bytes,state,created_by) values($1,'outro-chapeu.png',24,24,100,'ready',$2)", [viewerImageId, admin.id]);
+  const viewerHat = (await request("POST", "/admin/shop", admin, { ...itemInput, imageId: viewerImageId, name: "Chapéu da outra conta" })).json();
+  assert.equal((await request("POST", `/shop/items/${viewerHat.id}/purchase`, viewer, { price: 8 })).statusCode, 200);
+  assert.equal((await request("PUT", "/shop/equipped-hat", viewer, { itemId: viewerHat.id })).json().equippedHatId, viewerHat.id);
+  await checkHat(viewer.id, viewerHat.imageUrl, joined.version);
+  await checkHat(host.id, item.imageUrl, joined.version);
+  assert.equal((await request("GET", "/me", viewer)).json().user.equippedHatUrl, viewerHat.imageUrl);
+  assert.equal((await request("GET", `/profiles/${viewer.name}`)).json().equippedHatUrl, viewerHat.imageUrl);
   await lobbyAction(pool, host.id, host.hash, room.code, "leave", { commandId: randomUUID(), expectedVersion: joined.version });
   const transferred = await getMatch(pool, viewer.id, room.code);
   assert.equal(transferred.hostId, viewer.id);
-  assert.equal(transferred.hostHatUrl, undefined);
+  assert.equal(transferred.participants.find(person => person.userId === viewer.id).equippedHatUrl, viewerHat.imageUrl);
   const restored = await request("POST", lifecycle, admin, { action: "restore", version: archivedDetail.item.version });
   assert.equal(restored.statusCode, 200, restored.body);
   const restoredDetail = (await request("GET", detailPath, admin)).json();

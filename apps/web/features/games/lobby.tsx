@@ -34,7 +34,6 @@ import type {
 import { useSession } from "@/features/auth/session-context";
 import { CroinIcon } from "@/components/shared/croin-icon";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
-import { HostHat } from "@/features/shop/host-hat";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -1103,11 +1102,12 @@ export function LobbyScreen({
                         className="relative shrink-0"
                       >
                         {person ? (
-                          <span className="relative block size-14">
+                          <span className="relative block">
                             <ProfileLink profile={{ ...person, name: playerName(person) }} aria-label={playerName(person)} className="block">
                               <ProfileAvatar
                                 profile={{ ...person, name: playerName(person) }}
-                                className={cn("size-14", dim && "opacity-40")}
+                                size="lg"
+                                className={dim ? "opacity-40" : undefined}
                               />
                             </ProfileLink>
 
@@ -1121,7 +1121,6 @@ export function LobbyScreen({
                               </span>
                             )}
 
-                            {person.userId === lobby.hostId && <HostHat imageUrl={lobby.status === "lobby" ? lobby.hostHatUrl : undefined} />}
 
                             {!continuous && cardHost &&
                               member &&
@@ -1342,11 +1341,8 @@ export function LobbyScreen({
                     return (
                       <li key={person.seat} title={name} className="relative shrink-0">
                         <ProfileLink profile={profile} aria-label={name} className="block">
-                          <ProfileAvatar profile={profile} className="size-14" />
+                          <ProfileAvatar profile={profile} size="lg" />
                         </ProfileLink>
-                        {person.userId === match.hostId && (
-                          <HostHat />
-                        )}
                       </li>
                     );
                   })}

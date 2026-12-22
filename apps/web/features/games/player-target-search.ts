@@ -1,4 +1,4 @@
-export type TargetPlayer = { seat: number; name: string; username?: string; avatarUrl?: string | null };
+export type TargetPlayer = { seat: number; name: string; username?: string; avatarUrl?: string | null; equippedHatUrl?: string | null };
 
 function normalizeName(value: string) {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

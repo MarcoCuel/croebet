@@ -1,3 +1,4 @@
+import { equippedHat, equippedHatImage } from "../shop/equipped-hat.ts";
 import type { Pool, PoolClient } from "pg";
 import { z } from "zod";
 import { matchHistoryItemSchema, matchHistoryListSchema, gameReplaySchema, gameDefinitions, gameTestRoles, legacyGameIdentity, spyfallTableRulesVersion, type matchHistoryQuerySchema } from "@croebet/shared";
@@ -7,7 +8,7 @@ import { MatchEconomyError, refundCancelledMatch } from "../matches/economy.ts";
 import { adminTransaction, audit, ManagementError } from "./service.ts";
 const identities = z.array(z.object({ seat: z.number().int(), userId: z.uuid().nullable(), name: z.string() }));
 type ArchiveRow = { beta?:boolean; development?:boolean; valid_for_stats?:boolean; duration_seconds?:number|null; active_seconds?:number|null; entry_amount?:string; pot_total?:string; payouts?:unknown; settlement?:string; id: string; game_id: string; code: string; rules_version: number; status: string; options: unknown; participants: unknown; state: unknown; started_at: Date; ended_at: Date | null; frame_count: number };
-type Profiles = ReadonlyMap<string, { avatarUrl: string | null; name: string; username?: string }>;
+type Profiles = ReadonlyMap<string, { avatarUrl: string | null; equippedHatUrl?: string; name: string; username?: string }>;
 export function historyItem(row: ArchiveRow, profiles?: Profiles) {
   const game=archivedGame(row.state);
   const driver = gameDriverForVersion(game, row.rules_version) ?? gameDriver(game);
@@ -23,7 +24,7 @@ export function historyItem(row: ArchiveRow, profiles?: Profiles) {
       const person = people.find(participant => participant.seat === seat);
       const profile = person?.userId ? profiles?.get(person.userId) : undefined;
       return { seat, userId: person?.userId ?? null, ...(profile?.username && { username: profile.username }), name: profile?.name || person?.name || player.name,
-        avatarUrl: profile?.avatarUrl ?? null, score: player.score,
+        avatarUrl: profile?.avatarUrl ?? null, ...(profile?.equippedHatUrl ? { equippedHatUrl: profile.equippedHatUrl } : {}), score: player.score,
         ...(player.placement !== undefined && { placement: player.placement }),
         winner: row.status === "finished" && player.winner, bot: player.bot };
     }),
@@ -31,11 +32,11 @@ export function historyItem(row: ArchiveRow, profiles?: Profiles) {
 }
 async function readParticipantProfiles(client: Pool | PoolClient, rows: ArchiveRow[]): Promise<Profiles> {
   const ids = [...new Set(rows.flatMap(row => identities.parse(row.participants).flatMap(person => person.userId ? [person.userId] : [])))];
-  const users = ids.length ? (await client.query<{ id: string; avatar_key: string | null; display_name: string; username: string; status: string }>(
-    "select id,avatar_key,display_name,username,status from users where id=any($1::uuid[])", [ids],
+  const users = ids.length ? (await client.query<{ id: string; avatar_key: string | null; hat_image_id?: string | null; display_name: string; username: string; status: string }>(
+    `select u.id,u.avatar_key,u.display_name,u.username,u.status,${equippedHatImage} as hat_image_id from users u where u.id=any($1::uuid[])`, [ids],
   )).rows : [];
   return new Map(users.map(user => [user.id, {
-    avatarUrl: avatarUrl(user.avatar_key), name: user.display_name?.trim() || user.username,
+    avatarUrl: avatarUrl(user.avatar_key), ...equippedHat(user.hat_image_id), name: user.display_name?.trim() || user.username,
     username: user.status === "active" ? user.username : undefined,
   }]));
 }

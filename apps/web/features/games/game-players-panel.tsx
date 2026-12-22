@@ -48,9 +48,9 @@ export function GamePlayerRow({ profile, seat, current, inactive, compact, bot, 
 }) {
   const target = targeting?.seats.includes(seat) ? targeting : undefined;
   const selected = target?.selected === seat;
-  const avatar = <ProfileAvatar profile={profile} className={cn(
+  const avatar = <ProfileAvatar profile={profile} size={compact ? "sm" : "md"} className={cn(
     "shrink-0 transition-[box-shadow,opacity] duration-300 motion-reduce:transition-none",
-    compact ? "size-7" : "size-9", current && "ring-2 ring-brand", inactive && "opacity-50",
+    current && "ring-2 ring-brand", inactive && "opacity-50",
   )} />;
   return <li data-player-seat={seat} data-target-preview={selected || undefined} aria-current={current || undefined}
     className={cn("relative flex min-w-0 items-center gap-2 rounded-panel", compact ? "p-1.5" : "p-2", footer && "flex-wrap gap-y-1")}>

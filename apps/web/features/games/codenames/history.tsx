@@ -28,7 +28,7 @@ export function codenamesHistory(view: CodenamesView, members: MatchParticipant[
             "flex items-center gap-1.5 rounded-md p-1 text-base leading-none font-normal text-black sm:text-lg")}>
             <span className="sr-only">{teamLabels[team]}</span>
             <ProfileLink profile={author} aria-label={author.name} className="shrink-0">
-              <ProfileAvatar profile={author} className="size-7" />
+              <ProfileAvatar profile={author} size="sm" />
             </ProfileLink>
             <span className="min-w-0 flex-1 rounded-sm bg-white px-1 py-0.5 text-center wrap-anywhere uppercase">{event.clue.word}</span>
             <span className="rounded-full bg-white px-1.5 py-0.5 tabular-nums" aria-label="Associações">{event.clue.quantity === "unlimited" ? "∞" : event.clue.quantity}</span>
@@ -40,7 +40,7 @@ export function codenamesHistory(view: CodenamesView, members: MatchParticipant[
                 "inline-flex max-w-full items-center gap-1 rounded-sm px-1 py-0.5 text-sm leading-none wrap-anywhere uppercase",
                 identity === "assassin" ? "text-white" : "text-black")}>
                 <ProfileLink profile={player} aria-label={player.name} className="shrink-0">
-                  <ProfileAvatar profile={player} className="size-5" />
+                  <ProfileAvatar profile={player} size="2xs" />
                 </ProfileLink>
                 <span className="min-w-0">{word}</span>
                 <span className="sr-only">, {identityLabels[identity]}</span>

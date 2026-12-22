@@ -3,19 +3,19 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { usernameSchema, type ProfilePreview } from "@croebet/shared";
-import { AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AvatarFallback, AvatarImage, type AvatarSize } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cachedProfilePreview, loadProfilePreview } from "./profile-preview-cache";
 import { UserAvatar } from "./user-avatar";
 
-export type ProfileIdentity = { username?: string | null; name: string; avatarUrl?: string | null };
+export type ProfileIdentity = { username?: string | null; name: string; avatarUrl?: string | null; equippedHatUrl?: string | null };
 const formatCount = new Intl.NumberFormat("pt-BR");
 const profileHref = (username: string) => `/perfil/${encodeURIComponent(username)}`;
 
-export function ProfileAvatar({ profile, className }: { profile: ProfileIdentity; className?: string }) {
-  return <UserAvatar username={profile.username} className={className} aria-hidden="true">
+export function ProfileAvatar({ profile, size, className }: { profile: ProfileIdentity; size?: AvatarSize; className?: string }) {
+  return <UserAvatar username={profile.username} equippedHatUrl={profile.equippedHatUrl} size={size} className={className} aria-hidden="true">
     <AvatarImage src={profile.avatarUrl ?? undefined} />
     <AvatarFallback>{Array.from(profile.name)[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
   </UserAvatar>;
@@ -96,10 +96,10 @@ function ProfilePreviewContent({ profile, username, onNavigate }: { profile: Pro
     return () => { active = false; };
   }, [username]);
 
-  const identity = preview ? { username: preview.username, name: preview.displayName, avatarUrl: preview.avatarUrl } : profile;
+  const identity = preview ? { username: preview.username, name: preview.displayName, avatarUrl: preview.avatarUrl, equippedHatUrl: preview.equippedHatUrl } : profile;
   return <div className="grid gap-2">
     <div className="flex min-w-0 items-center gap-4">
-      <ProfileAvatar profile={identity} className="size-11" />
+      <ProfileAvatar profile={identity} />
       <div className="min-w-0">
         <p className="truncate font-semibold">{identity.name}</p>
         <p className="truncate text-xs text-muted">@{identity.username}</p>

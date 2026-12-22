@@ -65,7 +65,7 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
   function seek(value:number) {setPlaying(false);setError("");setIndex(value);if (table2D) motion.seek();}
   function step() {setPlaying(false);motion.step();setIndex(value => value + 1);}
   const match = { ...initial.match, validForStats: savedValidity ?? initial.match.validForStats };
-  const participants = match.players.flatMap(player => player.userId ? [{ userId: player.userId, seat: player.seat, username: player.username ?? "", displayName: player.name, avatarUrl: player.avatarUrl }] : []);
+  const participants = match.players.flatMap(player => player.userId ? [{ userId: player.userId, seat: player.seat, username: player.username ?? "", displayName: player.name, avatarUrl: player.avatarUrl, equippedHatUrl: player.equippedHatUrl }] : []);
   const flipState = frame && "brutal" in frame.state ? frame.state : null;
   const loveState = frame && !("choices" in frame.state) && !("game" in frame.state) && !("brutal" in frame.state) ? frame.state : undefined;
   const replayControls = <ReplayControls index={index} count={match.frameCount}
@@ -117,7 +117,7 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
               const identity = match.players.find(person => person.seat === seat) ?? { name: player.name, avatarUrl: null };
               return <div key={seat} className="grid gap-4 py-4 last:pb-0">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3"><ProfileLink profile={identity} className="flex min-w-0 items-center gap-3"><MatchPlayerAvatar player={identity} className="size-10" /><div className="min-w-0"><p data-profile-name className="w-fit max-w-full truncate text-sm font-semibold">{identity.name}</p><p className="text-xs text-muted tabular-nums">{player.total} pontos</p></div></ProfileLink>{player.kind !== "human" && <Badge variant="secondary">Bot</Badge>}</div>
+                  <div className="flex min-w-0 items-center gap-3"><ProfileLink profile={identity} className="flex min-w-0 items-center gap-3"><MatchPlayerAvatar player={identity} size="md" /><div className="min-w-0"><p data-profile-name className="w-fit max-w-full truncate text-sm font-semibold">{identity.name}</p><p className="text-xs text-muted tabular-nums">{player.total} pontos</p></div></ProfileLink>{player.kind !== "human" && <Badge variant="secondary">Bot</Badge>}</div>
                   <Badge variant="secondary" className={player.status === "busted" ? "bg-prediction-no/10 text-prediction-no" : undefined}>{{ playing: "Ativo", stayed: "Parou", frozen: "Congelado", busted: "Estourou" }[player.status]}</Badge>
                 </div>
                 <div className="flex min-w-0 flex-wrap gap-2 sm:pl-13">{player.cards.map(card => <PlayingCard key={card.id} card={card} compact flipped={player.status === "busted"} />)}{!player.cards.length && <p className="text-xs text-muted">Sem cartas nesta rodada.</p>}</div>

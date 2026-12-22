@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { useSession } from "@/features/auth/session-context";
 
 export function ProfileOnboarding({ remindAt, onDefer, onComplete }: { remindAt: string | null; onDefer: () => Promise<void>; onComplete: () => void }) {
-  const { username, displayName, avatar, updateDisplayName, updateAvatar } = useSession();
+  const { username, displayName, avatar, equippedHatUrl, updateDisplayName, updateAvatar } = useSession();
   const [name, setName] = useState(displayName ?? "");
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -75,9 +75,9 @@ export function ProfileOnboarding({ remindAt, onDefer, onComplete }: { remindAt:
           }
         }}>
           <div className="flex flex-col justify-center items-center gap-4" role="group" aria-label="Avatar">
-            <UserAvatar username={username} className="size-20">
+            <UserAvatar username={username} equippedHatUrl={equippedHatUrl} size="xl">
               {(photo?.url ?? avatar) && <AvatarImage src={photo?.url ?? avatar ?? undefined} alt="Seu avatar" />}
-              <AvatarFallback className="text-2xl">{Array.from(name.trim() || username || "")[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
+              <AvatarFallback>{Array.from(name.trim() || username || "")[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
             </UserAvatar>
             <div className="grid gap-1">
               <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={() => input.current?.click()}>

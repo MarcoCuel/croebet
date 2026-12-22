@@ -1,3 +1,4 @@
+import { equippedHat, equippedHatImage } from "../shop/equipped-hat.ts";
 import type { Pool, PoolClient } from "pg";
 import { chatMessageSchema, chatPageSchema, chatSyncSchema, type chatSendSchema } from "@croebet/shared";
 import type { z } from "zod";
@@ -8,9 +9,9 @@ export class ChatError extends Error {
   status: number;
   constructor(code: string, status: number, message: string) { super(message); this.code=code; this.status=status; }
 }
-const columns = `m.id::text, m.user_id, u.username, u.display_name, u.avatar_key, m.text, m.created_at, m.deleted_at`;
-type Row = { id: string; user_id: string | null; username: string | null; display_name: string | null; avatar_key: string | null; text: string; created_at: Date; deleted_at: Date | null };
-const project = (row: Row) => chatMessageSchema.parse({ id: row.id, userId: row.user_id, username: row.username, name: row.display_name || row.username || "Conta excluída", avatarUrl: avatarUrl(row.avatar_key), text: row.deleted_at ? null : row.text, createdAt: row.created_at.toISOString(), deleted: !!row.deleted_at });
+const columns = `m.id::text, m.user_id, u.username, u.display_name, u.avatar_key,${equippedHatImage} as hat_image_id, m.text, m.created_at, m.deleted_at`;
+type Row = { id: string; user_id: string | null; username: string | null; display_name: string | null; avatar_key: string | null; hat_image_id?: string | null; text: string; created_at: Date; deleted_at: Date | null };
+const project = (row: Row) => chatMessageSchema.parse({ id: row.id, userId: row.user_id, username: row.username, name: row.display_name || row.username || "Conta excluída", avatarUrl: avatarUrl(row.avatar_key), ...equippedHat(row.hat_image_id), text: row.deleted_at ? null : row.text, createdAt: row.created_at.toISOString(), deleted: !!row.deleted_at });
 async function mutedUntil(client: PoolClient, userId: string) {
   const result = await client.query('select "until" from chat_mutes where user_id=$1 and "until">clock_timestamp()', [userId]);
   return result.rows[0]?.until.toISOString() ?? null;

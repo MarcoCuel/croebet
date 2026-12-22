@@ -17,7 +17,7 @@ const barMargin = 16;
 export function GameActionPlayer({ profile }: { profile: ComponentProps<typeof ProfileAvatar>["profile"] }) {
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-2 align-baseline leading-6">
-      <ProfileAvatar profile={profile} className="size-6 shrink-0" />
+      <ProfileAvatar profile={profile} size="xs" className="shrink-0" />
       <span className="self-baseline wrap-anywhere">{profile.name}</span>
     </span>
   );

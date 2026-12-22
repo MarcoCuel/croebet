@@ -20,7 +20,6 @@ import { Switch } from "@/components/ui/switch";
 import { useSession } from "@/features/auth/session-context";
 import { ImagePicker } from "@/features/media/image-picker";
 import { ProfileAvatar } from "@/features/profile/profile-link";
-import { HostHat } from "@/features/shop/host-hat";
 import { Balance } from "@/features/wallet/balance";
 import { AdminFilterCount, AdminListHeader } from "./admin-list-header";
 import { managementRequest, ManagementRequestError } from "./management-api";
@@ -151,12 +150,8 @@ export function ShopItemEditor({ initial, purchaseCount = 0, children }: { initi
           <p className="text-sm font-semibold">Imagem</p>
           <div className="grid gap-4">
             <ImagePicker value={imageUrl} onChange={setImageUrl} disabled={saving} />
-            {imageUrl && <div className="grid justify-items-center gap-2">
-              <div className="relative size-14">
-                <ProfileAvatar profile={{ name: displayName ?? "Host", avatarUrl: avatar, username }} className="size-14" />
-                <HostHat imageUrl={imageUrl} decorative />
-              </div>
-              <span className="text-xs text-muted">Prévia no lobby</span>
+            {imageUrl && <div role="img" aria-label="Prévia do chapéu no avatar" className="grid justify-items-center">
+              <ProfileAvatar profile={{ name: displayName ?? "Visitante", avatarUrl: avatar, username, equippedHatUrl: imageUrl }} size="lg" />
             </div>}
           </div>
         </div>

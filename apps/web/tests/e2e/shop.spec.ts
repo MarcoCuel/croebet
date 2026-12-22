@@ -19,6 +19,7 @@ test("compra, equipa e desequipa o chapéu pela própria loja", async ({ context
   await context.addCookies([{ name: "croebet-session", value: "shop-test", url: baseURL! }]);
   let owned = false;
   let equippedHatId: string | null = null;
+  await page.route("**/api/v1/me", route => route.fulfill({ json: { user: { ...user, equippedHatUrl: equippedHatId ? item.imageUrl : undefined } } }));
   const catalog = () => ({ items: [{ ...item, owned }, otherHat], equippedHatId });
   await page.route(`**${user.avatarUrl}`, route => route.fulfill({ path: "public/croin.png" }));
   await page.route("**/api/v1/shop", route => route.fulfill({ json: catalog() }));
@@ -62,7 +63,8 @@ test("compra, equipa e desequipa o chapéu pela própria loja", async ({ context
   expect(shadow.radius).toBe(await avatar.evaluate(element => getComputedStyle(element).borderRadius));
   const hat = preview.locator(`img[src="${item.imageUrl}"]`);
   await expect(hat).toBeVisible();
-  expect(await hat.boundingBox()).toMatchObject({ width: 40, height: 40 });
+  expect((await hat.boundingBox())?.width).toBeCloseTo(56 * 0.72, 1);
+  await expect(avatar).toHaveCSS("width", "56px");
 
   const otherPreview = page.getByRole("img", { name: `Prévia de ${otherHat.name} no avatar` });
   const previewHeight = (await otherPreview.boundingBox())!.height;
@@ -83,6 +85,7 @@ test("compra, equipa e desequipa o chapéu pela própria loja", async ({ context
   expect(await card.boundingBox()).toMatchObject({ height: cardHeight });
   await card.getByRole("button", { name: "Equipar", exact: true }).click();
   await expect(card.getByText("Equipado", { exact: true })).toBeVisible();
+  await expect(page.locator('header [data-slot="avatar-hat"]').first()).toBeVisible();
   await filters.getByRole("button", { name: "Equipado" }).click();
   await expect(card).toBeVisible();
   expect(await preview.boundingBox()).toMatchObject({ height: previewHeight });
@@ -93,4 +96,5 @@ test("compra, equipa e desequipa o chapéu pela própria loja", async ({ context
   await expect(page.getByText("Nenhum item encontrado.")).toBeVisible();
   await filters.getByRole("button", { name: "Adquiridos" }).click();
   await expect(card.getByRole("button", { name: "Equipar", exact: true })).toBeVisible();
+  await expect(page.locator('header [data-slot="avatar-hat"]')).toHaveCount(0);
 });

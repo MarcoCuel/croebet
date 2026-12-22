@@ -72,11 +72,11 @@ export function SettingsDialog({
 
 function SettingsContent({ onClose }: { onClose: () => void }) {
   const [section, setSection] = useState<(typeof sections)[number]>("Geral");
-  const { userId, username, displayName, avatar, balance, walletReady, dailyClaimed } =
+  const { userId, username, displayName, avatar, equippedHatUrl, balance, walletReady, dailyClaimed } =
     useSession();
   const { theme, setTheme } = useTheme();
   const panelId = useId();
-  const profile = { username, name: displayName || username || "", avatarUrl: avatar };
+  const profile = { username, name: displayName || username || "", avatarUrl: avatar, equippedHatUrl };
 
   return (
     <>

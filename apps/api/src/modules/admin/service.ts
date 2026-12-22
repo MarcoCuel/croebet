@@ -1,3 +1,4 @@
+import { equippedHat, equippedHatImage } from "../shop/equipped-hat.ts";
 import { hash as hashPassword, argon2id } from "argon2";
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
@@ -46,9 +47,9 @@ export async function readAudit(pool: Pool, targetId: string, offset = 0, limit 
   return auditPageSchema.parse({ items: result.rows.slice(0, limit).map(row => ({ id: row.id, actorId: row.actor_id, actorUsername: row.username ?? null,
     action: row.action, reason: row.reason, details: row.details, createdAt: row.created_at.toISOString() })), hasMore: result.rows.length > limit });
 }
-const userProjection = "select u.id,u.username,u.display_name,u.avatar_key,u.role,u.status,u.deletion_scheduled_at,u.created_at,coalesce(a.balance,0) as balance from users u left join wallet_accounts a on a.user_id=u.id";
+const userProjection = `select u.id,u.username,u.display_name,u.avatar_key,${equippedHatImage} as hat_image_id,u.role,u.status,u.deletion_scheduled_at,u.created_at,coalesce(a.balance,0) as balance from users u left join wallet_accounts a on a.user_id=u.id`;
 function userData(row: Record<string, unknown>) {
-  return adminUserSchema.parse({ id: row.id, username: row.username, displayName: row.display_name, avatarUrl: avatarUrl(row.avatar_key as string | null),
+  return adminUserSchema.parse({ id: row.id, username: row.username, displayName: row.display_name, avatarUrl: avatarUrl(row.avatar_key as string | null), ...equippedHat(row.hat_image_id as string | null),
     role: row.role, status: row.status, deletionScheduledAt: row.deletion_scheduled_at ? (row.deletion_scheduled_at as Date).toISOString() : null, createdAt: (row.created_at as Date).toISOString(), balance: Number(row.balance) });
 }
 export async function readAdminUser(pool: Pool, id: string) {
@@ -192,12 +193,12 @@ export async function readCoupons(pool: Pool, query: z.infer<typeof couponsQuery
   return couponsSchema.parse({ items: rows.rows.slice(0, query.limit).map(couponData), hasMore: rows.rows.length > query.limit, total: counts[query.status], counts });
 }
 export async function readRedemptions(pool: Pool, couponId: string, q = "", offset = 0, limit = 20) {
-  const result = await pool.query(`select r.id,r.amount,r.created_at,u.username,u.display_name,u.avatar_key from coupon_redemptions r
+  const result = await pool.query(`select r.id,r.amount,r.created_at,u.username,u.display_name,u.avatar_key,${equippedHatImage} as hat_image_id from coupon_redemptions r
     join wallet_accounts a on a.id=r.account_id left join users u on u.id=a.user_id
     where r.coupon_id=$1 and ($2='' or u.username ilike $3) order by r.created_at desc,r.id desc limit $4 offset $5`, [couponId, q, `%${q}%`, limit + 1, offset]);
   return redemptionsSchema.parse({
     items: result.rows.slice(0, limit).map(row => ({
-      id: row.id, username: row.username, displayName: row.display_name, avatarUrl: avatarUrl(row.avatar_key),
+      id: row.id, username: row.username, displayName: row.display_name, avatarUrl: avatarUrl(row.avatar_key), ...equippedHat(row.hat_image_id),
       amount: Number(row.amount), createdAt: row.created_at.toISOString(),
     })),
     hasMore: result.rows.length > limit,

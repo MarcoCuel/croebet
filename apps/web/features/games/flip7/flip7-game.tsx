@@ -151,7 +151,18 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
   const incoming=useRef<RoomSync|null>(null);
   const [liveRevision,setLiveRevision]=useState(0);
   const {connected,spectators}=useMatchLive(initial.match?.code,matchInfo?.version ?? 0,!replay,sync=>{
-    if(sync.room.version<=receivedVersion.current)return;
+    if (sync.room.version < receivedVersion.current) return;
+    if (sync.room.version === receivedVersion.current) {
+      const current = serverMatch.current;
+      if (current?.code === sync.room.code && current.participants.some((person, index) =>
+        person.equippedHatUrl !== sync.room.participants[index]?.equippedHatUrl
+      )) {
+        const next = { ...current, participants: sync.room.participants };
+        serverMatch.current = next;
+        setMatchInfo(next);
+      }
+      return;
+    }
     const prior=incoming.current;
     incoming.current=prior && !sync.reset ? {...sync,frames:[...prior.frames,...sync.frames.filter(frame=>frame.version>prior.room.version)],reset:prior.reset} : sync;
     setLiveRevision(n=>n+1);
@@ -792,7 +803,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
             <div className="group/avatar relative shrink-0" title={isBot ? "Bot" : undefined}>
               <ProfileLink profile={profile} aria-label={player.name} className="block">
                 <ProfileAvatar profile={profile} className={cn(
-                  "size-9 transition-[box-shadow,opacity] duration-300 ease-in-out motion-reduce:transition-none",
+                  "transition-[box-shadow,opacity] duration-300 ease-in-out motion-reduce:transition-none",
                   dimAvatar && "opacity-50",
                   visibleGame.phase === "playing" && activeSeat === i && "shadow-[0_0_0_2px_var(--color-brand)]",
                 )} />
@@ -917,7 +928,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
                 <div className={cn("flex items-center justify-between text-sm", compactTable ? "mb-2 gap-1" : "mb-3 gap-2")}>
                   <h3 className="relative z-10 min-w-0 font-medium">
                     <ProfileLink profile={profile} className={cn("flex min-w-0 items-center gap-2")}>
-                      <ProfileAvatar profile={profile} className="size-8" />
+                      <ProfileAvatar profile={profile} size="sm" />
                       {canChooseSeat(i) && <span className="shrink-0 text-xs text-muted tabular-nums">#{i + 1}</span>}
                       <span data-profile-name className="truncate" title={compactTable ? player.name : undefined}>{player.name}</span>
                     </ProfileLink>

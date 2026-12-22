@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowRight, X } from "lucide-react";
-import { commandResultSchema, lobbyInvitationDurationMs, lobbyInvitationsSchema, presenceSnapshotSchema, type LobbyInvitations } from "@croebet/shared";
+import { commandResultSchema, lobbyInvitationsSchema, presenceSnapshotSchema, type LobbyInvitations } from "@croebet/shared";
 import { changeLobby } from "./match-api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { realtimeRequest } from "./realtime";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { GameCover } from "./game-cover";
 import { useGameLinks } from "./game-links";
+import { playerName } from "./player-name";
 
 export function useLobbyInvitations() {
   const {userId}=useSession();
@@ -46,12 +47,12 @@ export function useLobbyInvitations() {
         const id = toast.custom(id => {
           const dismiss = () => toast.dismiss(id);
           return (
-            <div role="alert" className="min-w-0 flex-1 overflow-hidden rounded-[inherit]">
+            <div role="alert" className="min-w-0 flex-1">
               <Invitation invite={invite} coverUrl={coverUrl} onDismiss={dismiss} />
-              {invite.expiresAt && <InvitationCountdown expiresAt={invite.expiresAt} onExpire={dismiss} />}
+              <InvitationCountdown onComplete={dismiss} />
             </div>
           );
-        }, { duration: Infinity, className: "p-0!" });
+        }, { duration: Infinity, className: "overflow-hidden p-0!" });
         shown.set(invite.code, { id, expiresAt: invite.expiresAt });
         play("invite");
       }
@@ -78,28 +79,32 @@ export function useLobbyInvitations() {
 
 type Invite = LobbyInvitations["items"][number];
 
-function InvitationCountdown({ expiresAt, onExpire }: { expiresAt: string; onExpire: () => void }) {
-  const deadline = Date.parse(expiresAt);
-  const [remaining, setRemaining] = useState(() => Math.max(0, deadline - Date.now()));
+const invitationNoticeDurationMs = 12_000;
+
+function InvitationCountdown({ onComplete }: { onComplete: () => void }) {
+  const [percent, setPercent] = useState(100);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setRemaining(Math.max(0, deadline - Date.now())), 1000);
-    const expiry = window.setTimeout(onExpire, Math.max(0, deadline - Date.now()));
-    return () => {
-      window.clearInterval(timer);
-      window.clearTimeout(expiry);
-    };
-  }, [deadline, onExpire]);
+    const startedAt = performance.now();
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(0, invitationNoticeDurationMs - (performance.now() - startedAt));
+      setPercent((remaining / invitationNoticeDurationMs) * 100);
+      if (remaining === 0) {
+        window.clearInterval(timer);
+        onComplete();
+      }
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [onComplete]);
 
-  const percent = Math.min(100, (remaining / lobbyInvitationDurationMs) * 100);
   return (
     <div
       role="progressbar"
-      aria-label="Tempo restante do convite"
+      aria-label="Tempo restante do aviso"
       aria-valuenow={Math.round(percent)}
-      className="h-1 bg-contrast/6"
+      className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-contrast/6"
     >
-      <div className="h-full bg-brand" style={{ width: `${percent}%` }} />
+      <div className="h-full bg-brand motion-safe:transition-[width] motion-safe:duration-100 motion-safe:ease-linear" style={{ width: `${percent}%` }} />
     </div>
   );
 }
@@ -126,7 +131,7 @@ function Invitation({ invite, coverUrl, onDismiss }: { invite: Invite; coverUrl:
     }
   }
 
-  const profile = { ...invite, name: invite.username };
+  const profile = { ...invite, name: playerName(invite) };
   return (
     <div className="relative space-y-3 p-4">
       <div className="flex items-center gap-3">
@@ -138,8 +143,8 @@ function Invitation({ invite, coverUrl, onDismiss }: { invite: Invite; coverUrl:
           </div>
           <p className="mt-1 break-words text-sm text-muted">
             <ProfileLink profile={profile} onNavigate={onDismiss}>
-              <ProfileAvatar profile={profile} className="me-1 inline-flex size-5 align-middle" />
-              <span data-profile-name className="align-middle text-foreground">{invite.username}</span>
+              <ProfileAvatar profile={profile} size="2xs" className="me-1 inline-flex align-middle" />
+              <span data-profile-name className="align-middle text-foreground">{profile.name}</span>
             </ProfileLink>
             {" "}convidou você.
           </p>

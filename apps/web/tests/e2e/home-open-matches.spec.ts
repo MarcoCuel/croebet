@@ -13,7 +13,7 @@ test.beforeEach(async ({ context }) => {
     id: host.id, code, game: "flip7", rulesVersion: 1, version: 1,
     status: "lobby", state: null, hostId: host.id, capacity: 4,
     options: { mode: "classic", brutal: false }, entryAmount: 10,
-    participants: [{ userId: host.id, username: host.username, displayName: host.displayName, avatarUrl: null, seat: 0 }],
+    participants: [{ userId: host.id, username: host.username, displayName: host.displayName, avatarUrl: null, equippedHatUrl: "/croin.png", seat: 0 }],
   }), frames: [] });
   close = await startPublicApi(fixtureUser, fixture.handler, fixture.attach);
   await context.addCookies([{ name: "croebet-session", value: "game-fixture-marco", url: "http://127.0.0.1:3100" }]);
@@ -27,6 +27,7 @@ test("home entra na sala diretamente e preserva o aceite existente de Croins", a
   await expect(section.getByLabel("1 de 4 lugares ocupados")).toBeVisible();
   await expect(section.getByRole("list", { name: "Vagas do lobby" }).getByRole("listitem")).toHaveCount(4);
   await expect(section.getByLabel("Disponível, vaga 2", { exact: true })).toBeVisible();
+  await expect(section.locator('[data-slot="avatar-hat"]')).toBeVisible();
   await section.getByRole("button", { name: "Entrar · 10 Croins", exact: true }).click();
   // The first visit compiles the game route in the disposable dev server.
   await expect(page).toHaveURL(new RegExp(`partida=${code}`), { timeout: 15000 });

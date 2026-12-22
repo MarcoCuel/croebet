@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { useSession } from "@/features/auth/session-context";
 
 export function AvatarSettings({ variant = "settings" }: { variant?: "settings" | "profile" }) {
-  const { username, displayName, avatar, updateAvatar } = useSession();
+  const { username, displayName, avatar, equippedHatUrl, updateAvatar } = useSession();
   const input = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   // Ignore a pending image if this account section unmounts during decoding.
@@ -33,9 +33,9 @@ export function AvatarSettings({ variant = "settings" }: { variant?: "settings" 
         <div className="grid gap-3" role="group" aria-label="Foto de perfil">
           <p className="text-sm text-muted">Foto de perfil</p>
           <div className="flex flex-wrap items-center gap-4">
-            <UserAvatar username={username} className="size-16">
+            <UserAvatar username={username} equippedHatUrl={equippedHatUrl} size="lg">
               {avatar && <AvatarImage src={avatar} alt="Sua foto de perfil" />}
-              <AvatarFallback className="text-lg">{Array.from(displayName ?? "")[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
+              <AvatarFallback>{Array.from(displayName ?? "")[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
             </UserAvatar>
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" size="sm" loading={saving} onClick={() => input.current?.click()}>{avatar ? "Trocar foto" : "Adicionar foto"}</Button>

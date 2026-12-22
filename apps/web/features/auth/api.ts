@@ -20,7 +20,7 @@ export class AuthRequestError extends Error {
   }
 }
 
-export async function authRequest(path: string, method = "GET", body?: unknown) {
+export async function authRequest(path: string, method = "GET", body?: unknown, signal?: AbortSignal) {
   const headers: Record<string, string> = {};
   if (method !== "GET") {
     const csrf = await fetch("/api/v1/auth/csrf", { credentials: "same-origin", cache: "no-store" });
@@ -32,7 +32,7 @@ export async function authRequest(path: string, method = "GET", body?: unknown) 
   }
   // Explicit JSON also works when a reverse proxy streams an otherwise empty POST.
   const payload = body instanceof File ? body : body === undefined ? (method === "GET" ? undefined : "{}") : JSON.stringify(body);
-  const response = await fetch(`/api/v1${path}`, { method, headers, credentials: "same-origin", cache: "no-store", body: payload });
+  const response = await fetch(`/api/v1${path}`, { method, headers, credentials: "same-origin", cache: "no-store", body: payload, signal });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
     const { message, code } = error?.error ?? {};

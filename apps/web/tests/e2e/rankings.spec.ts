@@ -12,7 +12,7 @@ test.beforeAll(async()=>{closeApi=await startPublicApi(()=>null,async(req,res)=>
   res.setHeader('content-type','application/json');
   if(unavailable){res.statusCode=503;res.end('{}');return true;}
   const category=q.get('category');
-  const items=category==='losers' && !showLosers?[]:Array.from({length:expanded?10:4},(_,i)=>({userId:`93089d02-0b34-4b78-9d3e-f2679c190b${60+i}`,username:`Player${i}`,displayName:`Jogador ${i}`,avatarUrl:i===2?null:avatar(i===0?80:160,i===0?160:80),position:i+1,value:category==='losers'?4-i:100-i,games:100}));
+  const items=category==='losers' && !showLosers?[]:Array.from({length:expanded?10:4},(_,i)=>({userId:`93089d02-0b34-4b78-9d3e-f2679c190b${60+i}`,username:`Player${i}`,displayName:`Jogador ${i}`,avatarUrl:i===2?null:avatar(i===0?80:160,i===0?160:80),equippedHatUrl:i>=2?'/croin.png':undefined,position:i+1,value:category==='losers'?4-i:100-i,games:100}));
   res.end(JSON.stringify({category,period:q.get('period'),page:Number(q.get('page')),items,own:ownPosition?{userId:'93089d02-0b34-4b78-9d3e-f2679c190b99',username:'Own',displayName:'Minha conta',avatarUrl:null,position:11,value:175,games:100}:null,hasMore:expanded}));return true;
 });});
 test.afterEach(()=>{expanded=false;ownPosition=false;});
@@ -32,7 +32,14 @@ test('fotos verticais e horizontais mantêm recorte circular no destaque e na li
     })).toBe(true);
     await expect(image.locator('..').locator('[data-slot="avatar-fallback"]')).toBeHidden();
   }
-  await expect(wins.getByRole('link',{name:'Posição 3 Jogador 2',exact:true}).locator('[data-slot="avatar-fallback"]')).toBeVisible();
+  const thirdPlace = wins.getByRole('link',{name:'Posição 3 Jogador 2',exact:true});
+  await expect(thirdPlace.locator('[data-slot="avatar-fallback"]')).toBeVisible();
+  await expect(thirdPlace.locator('[data-slot="avatar-hat"]')).toBeVisible();
+  await expect(thirdPlace.locator('[data-slot="avatar"]')).toHaveCSS('width', '56px');
+  await expect(wins.getByRole('link',{name:'Posição 1 Jogador 0',exact:true}).locator('[data-slot="avatar-hat"]')).toHaveCount(0);
+  const fourthPlace = wins.getByRole('link',{name:'Jogador 3',exact:true});
+  await expect(fourthPlace.locator('[data-slot="avatar-hat"]')).toBeVisible();
+  await expect(fourthPlace.locator('[data-slot="avatar"]')).toHaveCSS('width', '40px');
 });
 test('cards seguem o pódio do Figma, filtros independentes e empty state',async({page})=>{
   unavailable=false;await page.goto('/rankings');

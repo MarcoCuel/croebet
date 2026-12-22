@@ -127,7 +127,7 @@ export function SeatSpeech({ compact, side = "top", children, contentClassName }
   </div>;
 }
 
-export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", inactive, chosen, choose, targetLabel, number, identityBadge, summary, speech, style, className, identityClassName, avatarClassName, fullName, children }: {
+export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", inactive, chosen, choose, targetLabel, number, identityBadge, summary, speech, style, className, identityClassName, avatarSize, fullName, children }: {
   profile: ComponentProps<typeof ProfileAvatar>["profile"];
   seat: number;
   current?: boolean;
@@ -143,7 +143,7 @@ export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", i
   speech?: ReactNode;
   className?: string;
   identityClassName?: string;
-  avatarClassName?: string;
+  avatarSize?: ComponentProps<typeof ProfileAvatar>["size"];
   fullName?: boolean;
   children: ReactNode;
 }) {
@@ -157,9 +157,9 @@ export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", i
     {speech}
     <div className={cn("flex w-full min-w-0 items-center justify-between gap-1 sm:gap-2", identityClassName)}>
       <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-        <ProfileAvatar profile={profile} className={cn(
-          "size-6 shrink-0 transition-[box-shadow,opacity] duration-300 motion-reduce:transition-none sm:size-8",
-          current && turnHighlight === "avatar" && "ring-2 ring-brand", inactive && "opacity-50", avatarClassName,
+        <ProfileAvatar profile={profile} size={avatarSize ?? "sm"} className={cn(
+          "transition-[box-shadow,opacity] duration-300 motion-reduce:transition-none",
+          current && turnHighlight === "avatar" && "ring-2 ring-brand", inactive && "opacity-50",
         )} />
         {number && choose && <span className="shrink-0 text-xs text-muted tabular-nums">#{seat + 1}</span>}
         <p className={cn("text-xs font-semibold sm:text-sm", fullName ? "whitespace-nowrap" : "truncate")} title={profile.name}>{profile.name}</p>

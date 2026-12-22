@@ -73,7 +73,7 @@ export function CodenamesTeamPanel({ team, view, members, waitingTeams, waitingM
         return <li key={person.seat} className="w-16 max-w-full">
           <ProfileLink profile={profile} className="grid justify-items-center gap-0.5 rounded-lg focus-visible:outline-2"
             aria-label={profile.name} title={profile.name}>
-            <ProfileAvatar profile={profile} className="size-10" />
+            <ProfileAvatar profile={profile} size="md" />
             <span data-profile-name className="block w-fit max-w-full truncate text-center text-xs font-semibold">{profile.name}</span>
           </ProfileLink>
         </li>;

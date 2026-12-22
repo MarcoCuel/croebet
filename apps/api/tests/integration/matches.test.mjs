@@ -575,6 +575,8 @@ test("Socket.IO: contagem e diretório online são únicos por conta e chegam a 
 test("PostgreSQL: convites autorizados, presença, repetição e reserva de vaga, recusa e entrada",async t=>{
   const {refreshPresence,listLobbyPlayers,inviteLobbyPlayer}=await import("../../dist/modules/matches/service.js");
   const {pool,actors,sessions,create,lobby}=await environment(t),room=await create(2);
+  const inviterName = "Nome do anfitrião";
+  await pool.query("update users set display_name=$1 where id=$2", [inviterName, actors[0]]);
   const surname = `Ribeiro_${randomBytes(6).toString("hex")}`;
   const displayName = `Ana ${surname}`;
   const { rows: [{ username }] } = await pool.query("update users set display_name=$1 where id=$2 returning username", [displayName, actors[1]]);
@@ -600,6 +602,7 @@ test("PostgreSQL: convites autorizados, presença, repetição e reserva de vaga
   const { rows: [reservation] } = await pool.query("select expires_at from game_match_invitations where match_id=$1", [room.id]);
   const [invitation] = (await refreshPresence(pool, actors[1], sessions[1])).items;
   assert.equal(invitation.code, room.code);
+  assert.equal(invitation.displayName, inviterName);
   assert.equal(invitation.expiresAt, reservation.expires_at.toISOString());
   assert.equal((await refreshPresence(pool,actors[2],sessions[2])).items.length,0);
   assert.equal((await listLobbyPlayers(pool,actors[0],room.code,"")).items.find(p=>p.userId===actors[1]).invited,true);

@@ -15,14 +15,14 @@ import { ProfileLink } from "./profile-link";
 export function ProfileView({ profile }: { profile: PublicProfile }) {
   const { username: currentUsername } = useSession();
   const own = currentUsername?.toLowerCase() === profile.username.toLowerCase();
-  const identity = { username: profile.username, name: profile.displayName, avatarUrl: profile.avatarUrl };
+  const identity = { username: profile.username, name: profile.displayName, avatarUrl: profile.avatarUrl, equippedHatUrl: profile.equippedHatUrl };
 
   return (
     <section className="mx-auto flex w-full max-w-5xl min-w-0 flex-col items-center py-12 text-center sm:py-16">
       <div className="group/avatar relative">
-        <UserAvatar username={profile.username} className="size-24" aria-hidden="true">
+        <UserAvatar username={profile.username} equippedHatUrl={profile.equippedHatUrl} size="xl" aria-hidden="true">
           <AccountAvatarImage name={profile.username} src={profile.avatarUrl} />
-          <AvatarFallback className="text-3xl">{Array.from(profile.displayName)[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
+          <AvatarFallback >{Array.from(profile.displayName)[0]?.toLocaleUpperCase("pt-BR")}</AvatarFallback>
         </UserAvatar>
         {own && (
           <AvatarSettings variant="profile" />

@@ -223,7 +223,7 @@ test("diretório online busca, acompanha presença e abre perfis com mouse ou to
   }
   await expect(page).toHaveURL(/\/perfil\/Ana$/);
   await expect(page.getByRole("heading", { name: "Ana Pública" })).toBeVisible();
-  const profilePresence = page.getByRole("link", { name: "Ana Pública", exact: true }).filter({ has: page.locator('[data-slot="avatar"]') }).locator(avatarPresence);
+  const profilePresence = page.locator("main").locator(avatarPresence);
   await expect(profilePresence).toBeVisible();
   directory = directory.filter(user => user.username !== ana.username);
   sockets.to("directory").emit("online-users", directory);

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { Server } from "socket.io";
-import type { ChatMessage } from "@croebet/shared";
+import { lobbyInvitationDurationMs, type ChatMessage } from "@croebet/shared";
 import { startPublicApi } from "../public-api-fixture";
 
 const id="93089d02-0b34-4b78-9d3e-f2679c190b5b";
@@ -171,9 +171,10 @@ test("chat flutuante mantém a página disponível e cabe na tela",async({page,c
 });
 
 
-test("agrupa mensagens consecutivas por pessoa nas duas visualizações", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Chat geral", exact: true }).filter({ visible: true }).click();
+test("agrupa mensagens consecutivas por pessoa nas duas visualizações", async ({ page, isMobile }) => {
+  messages = messages.map(message => ({ ...message, equippedHatUrl: "/croin.png" }));
+  await page.goto(isMobile ? "/chat" : "/");
+  if (!isMobile) await page.getByRole("button", { name: "Chat geral", exact: true }).filter({ visible: true }).click();
   let panel = page.getByRole("complementary", { name: "Chat geral" });
   await expect(panel.getByText("Mensagem anterior 55", { exact: true })).toBeVisible();
   const first = panel.locator('li[data-message-id="6"]');
@@ -181,15 +182,16 @@ test("agrupa mensagens consecutivas por pessoa nas duas visualizações", async 
   await expect(first.getByText("Ana da comunidade")).toBeVisible();
   await expect(second.getByText("Ana da comunidade")).toHaveCount(0);
   const group = first.locator("xpath=../..");
-  const profile = group.getByRole("link", { name: "Ana da comunidade", exact: true });
-  await expect(profile.locator('[data-slot="avatar"]')).toHaveCount(1);
+  const profile = group.getByRole("link", { name: "Ana da comunidade", exact: true }).filter({ has: page.locator('[data-slot="avatar"]') });
+  await expect(profile.locator('[data-slot="avatar"]')).toHaveCSS("width", "32px");
+  await expect(profile.locator('[data-slot="avatar-hat"]')).toBeVisible();
   await expect(profile).toHaveCSS("position", "sticky");
   await expect(profile).toHaveCSS("bottom", "0px");
   publish(makeMessage("Outra pessoa", id));
   publish(makeMessage("Ana voltou"));
   await expect(panel.getByText("Ana voltou")).toBeVisible();
   await expect(panel.locator("li").filter({ hasText: "Ana voltou" }).getByText("Ana da comunidade")).toBeVisible();
-  await panel.getByRole("link", { name: "Expandir chat" }).click();
+  if (!isMobile) await panel.getByRole("link", { name: "Expandir chat" }).click();
   panel = page.getByRole("complementary", { name: "Chat geral" });
   await expect(panel.locator('li[data-message-id="7"]').getByText("Ana da comunidade")).toHaveCount(0);
   await expect(panel.locator("li").filter({ hasText: "Ana voltou" }).getByText("Ana da comunidade")).toBeVisible();
@@ -302,4 +304,40 @@ test("título acompanha notificações sem perder metadata da página", async ({
   await expect(page).toHaveTitle("(1) Outra página | Croebet");
   sockets.emit("invitations", { items: [] });
   await expect(page).toHaveTitle("Outra página | Croebet");
+});
+
+test("aviso de convite mostra nome de exibição e atualiza a barra interna", async ({ page }) => {
+  await page.goto("/");
+  await expect.poll(() => sockets.sockets.sockets.size).toBeGreaterThan(0);
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  const originalTitle = await page.title();
+  const invite = {
+    code: "ABCDEF123456",
+    username: "torres",
+    avatarUrl: null,
+    expiresAt: new Date(now + lobbyInvitationDurationMs / 2).toISOString(),
+  };
+  sockets.emit("invitations", { items: [{ ...invite, displayName: "Ana Torres" }] });
+  const card = page.locator("[data-sonner-toast]").filter({ hasText: "Ana Torres convidou você." });
+  await expect(card.getByRole("link", { name: "Ana Torres" })).toHaveAttribute("href", "/perfil/torres");
+  await expect(card).toHaveCSS("overflow", "hidden");
+  const progress = card.getByRole("progressbar", { name: "Tempo restante do aviso" });
+  await expect(progress).toHaveCSS("position", "absolute");
+  await expect(progress).toHaveCSS("bottom", "0px");
+  expect(await progress.evaluate(element => element instanceof HTMLElement && element.offsetParent === element.closest("[data-sonner-toast]"))).toBe(true);
+  await page.clock.fastForward(6_000);
+  const percent = Number(await progress.getAttribute("aria-valuenow"));
+  expect(percent).toBeGreaterThan(0);
+  expect(percent).toBeLessThanOrEqual(50);
+  await page.clock.fastForward(6_100);
+  await expect(card).toHaveCount(0);
+  await expect(page).toHaveTitle(`(1) ${originalTitle}`);
+
+  sockets.emit("invitations", { items: [
+    { ...invite, displayName: "Ana Torres" },
+    { ...invite, code: "ABCDEF123457", displayName: " " },
+  ] });
+  await expect(page.locator("[data-sonner-toast]").getByText("torres", { exact: true })).toBeVisible();
+  await expect(card).toHaveCount(0);
 });

@@ -1222,7 +1222,7 @@ test("convite reserva vaga, pode ser fechado ou recusado e o aceite libera o inÃ
     await peer.page.goto("/jogos/flip7");
     const notice = peer.page.getByRole("alert").filter({ hasText: "Marco convidou vocÃª." });
     await expect(notice.getByText("Flip 7", { exact: true })).toBeVisible();
-    await expect(notice.getByRole("progressbar", { name: "Tempo restante do convite" })).toBeVisible();
+    await expect(notice.getByRole("progressbar", { name: "Tempo restante do aviso" })).toBeVisible();
     await expect(notice.getByRole("button", { name: "Recusar", exact: true })).toBeVisible();
     await notice.getByRole("button", { name: "Fechar aviso de convite" }).click();
     await expect(notice).toHaveCount(0);
