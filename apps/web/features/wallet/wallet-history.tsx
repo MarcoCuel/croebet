@@ -109,7 +109,7 @@ export function WalletHistory({ initial, direction, now }: {
                   <li key={entry.id}>
                     <Dialog>
                       <DialogTrigger asChild>
-                        <Button variant="ghost" className="w-full justify-start gap-4 rounded-none px-4 py-4 text-left font-normal text-foreground sm:gap-4 sm:px-6">
+                        <Button variant="ghost" className="w-full justify-start gap-4 rounded-none h-auto px-4 py-4 text-left font-normal text-foreground sm:gap-4 sm:px-6">
                           <CroinMovementIcon description={entry.description} amount={entry.amount} />
                           <span className="min-w-0 flex-1">
                             <span className="block break-words text-sm font-medium">{entry.description}</span>
