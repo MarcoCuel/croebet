@@ -295,7 +295,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
           if (!socket.data.actor) throw new MatchError("UNAUTHENTICATED", 401, "Entre para jogar.");
           const request = realtimeRequestSchema.parse(value);
           if (!await options.limit(`matches:${socket.data.actor}`, 1200)) throw new MatchError("RATE_LIMIT", 429, "Muitas ações. Aguarde e tente novamente.");
-          if (request.type === "invite" && !await options.limit(`invitations:${socket.data.actor}`, 30)) throw new MatchError("RATE_LIMIT", 429, "Muitos convites. Aguarde antes de enviar outros.");
+          if ((request.type === "invite" || request.type === "rematch") && !await options.limit(`invitations:${socket.data.actor}`, 30)) throw new MatchError("RATE_LIMIT", 429, "Muitos convites. Aguarde antes de enviar outros.");
           const data = await applyRealtimeRequest(pool, socket.data.actor, socket.data.session, request);
           if (request.type === "presence" && "onlineCount" in data) {
             const changed = onlineCount !== data.onlineCount + visitorCount();

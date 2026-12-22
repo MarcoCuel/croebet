@@ -1,4 +1,4 @@
-import { defaultSeoSettings, lobbySchema, matchSchema } from "@croebet/shared";
+import { defaultSeoSettings, lobbySchema, matchReplaySchema, matchSchema } from "@croebet/shared";
 import sharp from "sharp";
 import { createDeck, createGame, transition } from "../../../api/src/modules/games/flip7/engine";
 import { flip7Driver } from "../../../api/src/modules/games/flip7/driver";
@@ -27,8 +27,17 @@ async function closeMatchOptions(page: Page) {
 
 let fixture:ReturnType<typeof matchesFixture>;
 let close:(()=>Promise<void>)|undefined;
+let archivedReplay: ReturnType<typeof matchReplaySchema.parse> | undefined;
 test.beforeEach(async({context})=>{
-  fixture=matchesFixture();close=undefined;close=await startPublicApi(fixtureUser,fixture.handler,fixture.attach);
+  fixture=matchesFixture();close=undefined;archivedReplay=undefined;
+  close=await startPublicApi(fixtureUser, async (request, response) => {
+    if (archivedReplay && request.url?.split("?")[0] === `/api/v1/me/matches/${archivedReplay.match.code}`) {
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify(archivedReplay));
+      return true;
+    }
+    return fixture.handler(request, response);
+  }, fixture.attach);
   await context.addCookies([{name:"croebet-session",value:"game-fixture-marco",url:"http://127.0.0.1:3100"}]);
 });
 test.afterEach(async({context})=>{try{await context.close();}finally{await close?.();}});
@@ -1509,7 +1518,7 @@ test("six nine gira continuamente enquanto adjacente e para ao comprar um númer
   await original.dispose();
 });
 
-test("resultado apresenta vencedor, duração, rodadas, prêmio e placar com avatares", async ({ page }) => {
+test("resultado apresenta placar, volta ao lobby e propõe revanche com convite", async ({ page, browser }) => {
   const code="ABCDEF123456";
   const state=flip7Driver.project(createGame(matchUsers.map(user=>({name:user.username,kind:"human" as const})),42,{mode:"classic",brutal:false}));
   state.phase="over";state.round=7;state.players[0].total=214;state.players[1].total=166;
@@ -1521,14 +1530,52 @@ test("resultado apresenta vencedor, duração, rodadas, prêmio e placar com ava
   await expect(dialog.getByText("venceu a partida!",{exact:false})).toBeVisible();
   await expect(dialog.getByText("12 min 34 s",{exact:true})).toBeVisible();
   await expect(dialog.locator("dl").getByText("7",{exact:true})).toBeVisible();
-  await expect(dialog.getByText("Prêmio (Pote)",{exact:true})).toBeVisible();
-  await expect(dialog.getByRole("list",{name:"Classificação final"}).getByRole("listitem")).toHaveCount(2);
+  await expect(dialog.getByText("Prêmio",{exact:true})).toBeVisible();
+  const standings=dialog.getByRole("list",{name:"Classificação final"});
+  await expect(standings.getByRole("listitem")).toHaveCount(2);
+  await expect(standings.getByRole("listitem").filter({hasText:"Marco"})).toContainText("+10");
+  const loss=standings.getByRole("listitem").filter({hasText:"Beto"}).getByRole("img",{name:"Perdeu 5 Croins"});
+  await expect(loss).toHaveText("−5");
+  await expect(loss).toHaveClass(/text-brand/);
+  await expect(standings.getByRole("img",{name:/Perdeu/})).toHaveCount(1);
   await expect(dialog.locator("[data-slot=avatar]")).toHaveCount(3);
   await expect(dialog.getByText("Flip 7",{exact:true})).toHaveCount(0);
   await dialog.getByRole("button",{name:"Fechar",exact:true}).first().click();
   await expect(dialog).not.toBeVisible();
   await page.getByRole("button",{name:"Ver resultado",exact:true}).click();
   await expect(dialog.getByText("12 min 34 s",{exact:true})).toBeVisible();
+  await dialog.getByRole("button",{name:"Voltar ao lobby",exact:true}).click();
+  await expect(page).toHaveURL("/jogos/flip7");
+  expect(fixture.states.size).toBe(1);
+
+  archivedReplay = matchReplaySchema.parse({
+    match: {
+      id: room.id, code, gameId: "93089d02-0b34-4b78-9d3e-f2679c190b5c", rulesVersion: 1,
+      status: "finished", options: room.options, startedAt: "2026-11-20T12:00:00.000Z", endedAt: "2026-11-20T12:12:34.000Z",
+      players: room.participants.map(player => ({
+        seat: player.seat, userId: player.userId, name: player.displayName, avatarUrl: null,
+        score: state.players[player.seat].total, winner: player.seat === 0, bot: false,
+      })),
+      frameCount: 1, entryAmount: room.entryAmount, potTotal: room.potTotal, payouts: room.payouts, settlement: room.settlement,
+    },
+    finalState: state, frames: [{ version: 1, action: { type: "start" }, state }], offset: 0, hasMore: false,
+  });
+  const peer=await second(browser);
+  try {
+    await peer.page.goto("/jogos/flip7");
+    await page.goto(`/jogos/flip7?partida=${code}`);
+    await expect(dialog.getByRole("button",{name:"Rever partida",exact:true})).toBeVisible();
+    await expect(loss).toBeVisible();
+    await dialog.getByRole("button",{name:"Propor revanche",exact:true}).click();
+    await expect(page).toHaveURL(/partida=000000000001$/);
+    const next=fixture.states.get("000000000001")?.room;
+    expect(next).toMatchObject({status:"lobby",options:room.options,capacity:room.capacity,entryAmount:room.entryAmount,hostId:matchUsers[0].id});
+    const notice=peer.page.getByRole("alert").filter({hasText:"Marco convidou você."});
+    await notice.getByRole("button",{name:"Aceitar",exact:true}).click();
+    await expect(peer.page).toHaveURL(/partida=000000000001$/);
+    await expect(peer.page.getByText("Aguardando o host",{exact:true})).toBeVisible();
+    expect(fixture.states.get(code)?.room.status).toBe("finished");
+  } finally { await peer.context.close(); }
 });
 
 test("resultado mantém o fechar e as ações fixos enquanto o placar rola", async ({ page }) => {
@@ -1543,6 +1590,7 @@ test("resultado mantém o fechar e as ações fixos enquanto o placar rola", asy
   await page.goto(`/jogos/flip7?partida=${code}`);
   const dialog=page.getByRole("dialog",{name:"Resultado da partida"});
   await expect(dialog).toBeVisible({timeout:10000});
+  await expect(dialog.getByRole("img",{name:/Perdeu/})).toHaveCount(0);
   await dialog.evaluate(element=>Promise.all(element.getAnimations({subtree:true}).map(animation=>animation.finished)));
   await page.evaluate(()=>document.fonts.ready);
   const body=dialog.locator("[data-slot=dialog-body]");
@@ -1551,17 +1599,17 @@ test("resultado mantém o fechar e as ações fixos enquanto o placar rola", asy
   expect(scroll.scrollHeight).toBeGreaterThan(scroll.clientHeight);
   const close=dialog.getByRole("button",{name:"Fechar",exact:true}).last();
   const footer=dialog.locator("[data-slot=dialog-footer]");
-  const playAgain=footer.getByRole("button",{name:"Jogar novamente",exact:true});
-  const footerClose=footer.getByRole("button",{name:"Fechar",exact:true});
-  const replay=footer.getByRole("button",{name:"Replay",exact:true});
+  const rematch=footer.getByRole("button",{name:"Propor revanche",exact:true});
+  const backToLobby=footer.getByRole("button",{name:"Voltar ao lobby",exact:true});
+  const replay=footer.getByRole("button",{name:"Rever partida",exact:true});
   const dialogBefore=await dialog.boundingBox();
   const closeBefore=await close.boundingBox();
   const footerBefore=await footer.boundingBox();
   expect(closeBefore).not.toBeNull();
   expect(footerBefore).not.toBeNull();
   await body.evaluate(element=>{element.scrollTop=element.scrollHeight;});
-  await expect(playAgain).toBeVisible();
-  await expect(footerClose).toBeVisible();
+  await expect(rematch).toBeVisible();
+  await expect(backToLobby).toBeVisible();
   await expect(replay).toBeVisible();
   const dialogAfter=await dialog.boundingBox();
   const closeAfter=await close.boundingBox();
@@ -1573,7 +1621,7 @@ test("resultado mantém o fechar e as ações fixos enquanto o placar rola", asy
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.y+box.height).toBeLessThanOrEqual(viewport.height);
   }
-  await footerClose.click();
+  await backToLobby.click();
   await expect(dialog).not.toBeVisible();
 });
 
@@ -1820,12 +1868,17 @@ test("replay anima e toca cartas, pausa sem avançar e centraliza o reprodutor",
   const finalState = { ...state, phase: "over", round: 2 };
   const room = matchSchema.parse({ id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", code, game: "flip7", rulesVersion: 1, version: 3, status: "finished", state: finalState, hostId: matchUsers[0].id, capacity: 2, options: { mode: "classic", brutal: false }, participants: matchUsers.map((user, seat) => ({ userId: user.id, username: user.username, displayName: user.displayName, avatarUrl: null, seat })) });
   fixture.states.set(code, { room, frames: [] });
-  await page.route(`**/api/v1/me/matches/${code}?*`, route => route.fulfill({ json: {
+  archivedReplay = matchReplaySchema.parse({
     match: { id: room.id, code, gameId: "93089d02-0b34-4b78-9d3e-f2679c190b5c", rulesVersion: 1, status: "finished", options: room.options, startedAt: "2026-11-20T12:00:00.000Z", endedAt: "2026-11-20T12:01:00.000Z", players: matchUsers.map((user, seat) => ({ seat, userId: user.id, name: user.username, avatarUrl: null, score: 0, winner: true, bot: false })), frameCount: 3, entryAmount: 0, potTotal: 0, payouts: [], settlement: "paid" },
     finalState, frames: [{ version: 1, action: { type: "start" }, state: flip7Driver.project(before) }, { version: 2, action: { type: "draw" }, state }, { version: 3, action: { type: "next" }, state: finalState }], offset: 0, hasMore: false,
-  } }));
+  });
   await page.goto(`/jogos/flip7?partida=${code}`);
-  await page.getByRole("dialog", { name: "Resultado da partida" }).getByRole("button", { name: "Replay", exact: true }).click();
+  const result = page.getByRole("dialog", { name: "Resultado da partida" });
+  await result.getByRole("button", { name: "Fechar", exact: true }).first().click();
+  const actions = page.locator("[data-game-actions]");
+  await expect(actions.getByText(/venceram!$/)).toHaveCount(1);
+  await actions.getByRole("button", { name: "Ver resultado", exact: true }).click();
+  await result.getByRole("button", { name: /^(Replay|Rever partida)$/ }).click();
   const controls = page.getByLabel("Controles de reprodução", { exact: true });
   await expect(controls.getByText("Jogada 1 de 3", { exact: true })).toBeVisible();
   await expect(page.getByTestId("flip-table-scene")).toHaveCount(0);

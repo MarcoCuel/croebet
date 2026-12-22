@@ -126,11 +126,20 @@ export function matchesFixture() {
     const key=`${actor.id}:${body.commandId ?? body.requestId}`;
     if(receipts.has(key)){notify();return send(receipts.get(key));}
     const person=(seat:number):MatchParticipant=>({userId:actor.id,username:actor.username,displayName:actor.displayName,avatarUrl:null,seat});
-    if(path==="/api/v1/matches"){
+    const rematch=path.endsWith("/rematch");
+    if(path==="/api/v1/matches" || rematch){
+      const source=rematch ? states.get(code)?.room : undefined;
+      if(rematch && (source?.status!=="finished" || !source.participants.some(player=>player.userId===actor.id)))
+        return send({error:{message:"Revanche indisponível."}},409);
       if(directory(actor.id).owned)return send({error:{message:"Você já tem um lobby criado."}},409);
-      const input=createMatchSchema.parse(body),code=(++createdCount).toString(16).padStart(12,"0").toUpperCase();
-      const room:Room={development:false,bots:0,onlyBots:false,entryAmount:input.entryAmount,potTotal:0,payouts:[],settlement:null,confirmedUserIds:input.entryAmount>0?[actor.id]:[],id:randomUUID(),code,game:"flip7",rulesVersion:1,version:1,status:"lobby",state:null,pendingInvitations:[],onlineUserIds:[],capacity:input.capacity,options:input.options,hostId:actor.id,participants:[person(0)]};
-      states.set(code,{room,frames:[]});receipts.set(key,room);notify();return send(room);
+      const input=source ?? createMatchSchema.parse(body);
+      const nextCode=(++createdCount).toString(16).padStart(12,"0").toUpperCase();
+      const room:Room={development:input.development,bots:input.bots,onlyBots:input.onlyBots,entryAmount:input.entryAmount,potTotal:0,payouts:[],settlement:null,confirmedUserIds:input.entryAmount>0?[actor.id]:[],id:randomUUID(),code:nextCode,game:"flip7",rulesVersion:1,version:1,status:"lobby",state:null,pendingInvitations:[],onlineUserIds:[],capacity:input.capacity,options:input.options,hostId:actor.id,participants:[person(0)]};
+      for(const player of source?.participants ?? []){
+        if(player.userId===actor.id)continue;
+        invitations.set(`${nextCode}:${player.userId}`,{code:nextCode,sender:actor.id,target:player.userId,expiresAt:new Date(Date.now()+lobbyInvitationDurationMs).toISOString()});
+      }
+      states.set(nextCode,{room,frames:[]});receipts.set(key,room);notify();return send(room);
     }
     const saved=states.get(code);if(!saved)return send({error:{message:"Sala não encontrada."}},404);
     if(path.endsWith("/kick")){

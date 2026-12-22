@@ -16,6 +16,7 @@ export const createMatchSchema = z.object({ requestId: z.uuid(), game: gameIdSch
   if("bots" in definition && definition.bots === false && (input.bots || input.onlyBots))ctx.addIssue({code:"custom",path:["bots"],message:"Este jogo exige pessoas reais."});
   if(input.onlyBots && input.bots<definition.minPlayers)ctx.addIssue({code:"custom",path:["bots"],message:"Número de bots insuficiente para este jogo."});
 });
+export const proposeRematchSchema = z.object({ requestId: z.uuid() }).strict();
 export const lobbyCommandSchema = z.object({ commandId: z.uuid() }).strict();
 export const updateLobbySchema = z.object({ commandId: z.uuid(), expectedVersion: integer.positive(), capacity: integer.min(2).max(12), options: gameOptionsSchema, entryAmount: integer.min(0).default(0) }).strict();
 export type UpdateLobby = z.infer<typeof updateLobbySchema>;

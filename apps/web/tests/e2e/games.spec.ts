@@ -1568,7 +1568,7 @@ test("Love Letter abre resultado após as jogadas, permite reabrir e voltar ao l
  await expect(result).toBeVisible();
  await page.reload();
  await expect(result).toBeVisible();
- await result.getByRole("button",{name:"Jogar novamente",exact:true}).click();
+ await result.getByRole("button",{name:"Voltar ao lobby",exact:true}).click();
  await expect(page).toHaveURL("/jogos/love-letter?teste=1");
  await expect(result).toHaveCount(0);
 });

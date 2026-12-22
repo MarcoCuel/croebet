@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createDatabase } from "../../dist/db/client.js";
-import { createMatch, commandMatch, getMatch, getRoomSync, listMatches, listLobbies, lobbyAction, kickMatch, listPersonalMatches } from "../../dist/modules/matches/service.js";
+import { createMatch, proposeRematch, commandMatch, getMatch, getRoomSync, listMatches, listLobbies, lobbyAction, kickMatch, listPersonalMatches } from "../../dist/modules/matches/service.js";
 import { createApp } from "../../dist/app.js";
 import { authRoutes } from "../../dist/modules/auth/routes.js";
 import { csrfToken, tokenHash, newToken } from "../../dist/modules/auth/security.js";
@@ -771,8 +771,10 @@ test("PostgreSQL: ativar aposta exige confirmação, reduzir aceita e manter pre
  assert.deepEqual(await balances(),original);
 });
 
-test("PostgreSQL: prêmio autoritativo, pote vazio, retry e arquivo financeiro preservado",async t=>{
- const {pool,actors,sessions,lobby,room,confirm}=await paidEnvironment(t);
+test("PostgreSQL: prêmio autoritativo, pote vazio, revanche e arquivo financeiro preservado",async t=>{
+ const {pool,actors,sessions,lobby,room,confirm,balances}=await paidEnvironment(t);
+ const propose=(index,requestId=randomUUID())=>proposeRematch(pool, actors[index], sessions[index], room.code, requestId);
+ await assert.rejects(propose(1), {code:"REMATCH_UNAVAILABLE"});
  let current=await confirm(1);
  let match=await lobby(room.code,0,"start",{expectedVersion:current.version});
  let lastInput,lastActor,lastResult;
@@ -788,6 +790,25 @@ test("PostgreSQL: prêmio autoritativo, pote vazio, retry e arquivo financeiro p
  assert.ok(match.payouts.every(p=>match.state.players[p.seat].total===Math.max(...match.state.players.map(p=>p.total)) && !p.house));
  assert.deepEqual(wire(await commandMatch(pool,actors[lastActor],sessions[lastActor],room.code,lastInput)),wire(lastResult));
  assert.equal((await pool.query("select balance from wallet_accounts where id=(select pot_account_id from game_match_stakes where match_id=$1)",[room.id])).rows[0].balance,'0');
+ await assert.rejects(propose(2), {code:"PLAYER_ONLY"});
+ const originalBalances=await balances();
+ const requestId=randomUUID();
+ const [rematch,retry]=await Promise.all([propose(1,requestId),propose(1,requestId)]);
+ assert.deepEqual(wire(rematch),wire(retry));
+ assert.notEqual(rematch.code,room.code);
+ assert.equal(rematch.hostId,actors[1]);
+ assert.equal(rematch.capacity,match.capacity);
+ assert.deepEqual(rematch.options,match.options);
+ assert.equal(rematch.entryAmount,5);
+ assert.equal(rematch.potTotal,0);
+ assert.deepEqual(rematch.confirmedUserIds,[actors[1]]);
+ assert.deepEqual(rematch.participants.map(player=>player.userId),[actors[1]]);
+ assert.deepEqual(rematch.pendingInvitations.map(invitation=>invitation.userId),[actors[0]]);
+ assert.deepEqual((await getMatch(pool,actors[1],rematch.code)).pendingInvitations,rematch.pendingInvitations);
+ await assert.rejects(propose(1), {code:"LOBBY_EXISTS"});
+ await lobby(rematch.code,0,"join");
+ assert.deepEqual((await getMatch(pool,actors[1],rematch.code)).pendingInvitations,[]);
+ assert.deepEqual(await balances(),originalBalances);
  const {readGameHistory}=await import("../../dist/modules/admin/match-history.js");
  const gameId=(await pool.query("select game_id from game_matches where id=$1",[room.id])).rows[0].game_id;
  await pool.query("delete from game_matches where id=$1",[room.id]);

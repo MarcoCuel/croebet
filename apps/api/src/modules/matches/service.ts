@@ -350,8 +350,42 @@ export async function getMatch(pool: Pool, actor: string | null, code: string, s
   return room;
 }
 export async function createMatch(pool: Pool, actor: string, sessionHash: string, input: CreateMatch) {
-  input=createMatchSchema.parse(input);
+  return createLobby(pool, actor, sessionHash, createMatchSchema.parse(input));
+}
+
+export function proposeRematch(pool: Pool, actor: string, sessionHash: string, code: string, requestId: string) {
+  return createLobby(pool, actor, sessionHash, { requestId, sourceCode: code });
+}
+
+function createLobby(pool: Pool, actor: string, sessionHash: string, request: CreateMatch | { requestId: string; sourceCode: string }) {
   return matchTransaction(pool,actor,sessionHash,async(client,username)=>{
+    const payloadHash=hash(request);
+    const previous=await client.query("select creation_hash,creation_response from game_matches where created_by=$1 and creation_request_id=$2",[actor,request.requestId]);
+    if(previous.rows[0]) {
+      if(previous.rows[0].creation_hash!==payloadHash) throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Este pedido já foi usado com outra configuração.");
+      const lobby = lobbySchema.parse(previous.rows[0].creation_response);
+      if (lobby.development) await requireGameTester(client,actor);
+      return { ...lobby, hostHatUrl: (await readHostHats(client,[actor])).get(actor) };
+    }
+
+    let input: CreateMatch;
+    let source: Pick<Row, "id" | "owner_id" | "capacity" | "options" | "entry_amount" | "development" | "bots" | "only_bots"> | undefined;
+    if ("sourceCode" in request) {
+      const found = await client.query<NonNullable<typeof source>>(
+        "select id,owner_id,capacity,options,entry_amount,development,bots,only_bots from game_matches where code=$1 and game_slug='flip7' and status='finished' for share",
+        [request.sourceCode],
+      );
+      source = found.rows[0];
+      if (!source) throw new MatchError("REMATCH_UNAVAILABLE", 409, "A revanche exige uma partida de Flip 7 concluída.");
+      const played = await client.query("select 1 from game_match_players where match_id=$1 and user_id=$2", [source.id, actor]);
+      if (!played.rowCount && !(source.development && source.only_bots && source.owner_id === actor))
+        throw new MatchError("PLAYER_ONLY", 403, "Somente quem participou pode propor a revanche.");
+      input = createMatchSchema.parse({
+        requestId: request.requestId, game: "flip7", capacity: source.capacity, options: source.options,
+        entryAmount: Number(source.entry_amount), development: source.development, bots: source.bots, onlyBots: source.only_bots,
+      });
+    } else input = request;
+
     if(input.development)await requireGameTester(client,actor);
     const definition=getGameDefinition(input.game)!,driver=gameDriver(input.game);
     const beta=!input.development && definition.beta === true;
@@ -363,12 +397,6 @@ export async function createMatch(pool: Pool, actor: string, sessionHash: string
     if(input.capacity>max || input.bots+(input.onlyBots?0:1)>input.capacity)throw new MatchError("INVALID_INPUT",400,"Confira a quantidade de jogadores e bots.");
     definition.options.parse(input.options);
     if(input.entryAmount && (beta || !definition.croins))throw new MatchError("ECONOMY_UNAVAILABLE",400,"Este jogo não aceita Croins.");
-    const payloadHash=hash(input);
-    const previous=await client.query("select creation_hash,creation_response from game_matches where created_by=$1 and creation_request_id=$2",[actor,input.requestId]);
-    if(previous.rows[0]) {
-      if(previous.rows[0].creation_hash!==payloadHash) throw new MatchError("IDEMPOTENCY_CONFLICT",409,"Este pedido já foi usado com outra configuração.");
-      return { ...lobbySchema.parse(previous.rows[0].creation_response), hostHatUrl: (await readHostHats(client,[actor])).get(actor) };
-    }
     const owned=await client.query("select 1 from game_matches where owner_id=$1 and game_slug=$2 and status='lobby'",[actor,input.game]);
     if(owned.rows.length)throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala aberta deste jogo.");
     const catalog=await client.query("select id from games where module_id=$1 and enabled=true and deleted_at is null for share",[input.game]);
@@ -381,6 +409,14 @@ export async function createMatch(pool: Pool, actor: string, sessionHash: string
     await client.query(`insert into game_matches(id,code,game_id,game_slug,owner_id,created_by,rules_version,version,status,state,capacity,options,creation_request_id,creation_hash,creation_response,entry_amount,development,bots,only_bots,beta) values($1,$2,$3,$4,$5,$5,$6,1,'lobby',null,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,[id,code,catalog.rows[0].id,input.game,actor,driver.rulesVersion,input.capacity,JSON.stringify(input.options),input.requestId,payloadHash,JSON.stringify(response),input.entryAmount ?? 0,input.development,input.bots,input.onlyBots,beta]);
     if(input.onlyBots)await client.query("select pg_notify('croebet_matches',$1)",[JSON.stringify({kind:"account",userId:actor})]);
     if(!input.onlyBots)await client.query("insert into game_match_players(match_id,seat,user_id,controller_id,name,kind) values($1,0,$2,$2,$3,'user')",[id,actor,username]);
+    if (source && !input.onlyBots) {
+      await client.query(`insert into game_match_invitations(match_id,sender_id,recipient_id,expires_at)
+        select distinct $1::uuid,$2::uuid,p.user_id,statement_timestamp()+($4 * interval '1 millisecond')
+        from game_match_players p join users u on u.id=p.user_id
+        where p.match_id=$3 and p.user_id<>$2 and u.status='active'`, [id,actor,source.id,lobbyInvitationDurationMs]);
+      response.pendingInvitations = await reservations(client,id);
+      await client.query("update game_matches set creation_response=$2 where id=$1", [id,JSON.stringify(response)]);
+    }
     return { ...response, hostHatUrl: (await readHostHats(client,[actor])).get(actor) };
   }, true);
 }

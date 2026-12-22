@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { spyfallLocalPlayerSchema, spyfallLocalSeatSchema, wordBankQuerySchema, wordSuggestionInputSchema, wordVoteSchema, continuousStartSchema, continuousTeamSchema, continuousMasterSchema, continuousMasterSlotsSchema, cancellationVoteSchema, gameCommandSchema, confirmEntrySchema, invitePlayerSchema, lobbyPlayersQuerySchema, createMatchSchema, matchAbandonSchema, matchCodeSchema, lobbyCommandSchema, updateLobbySchema, kickMatchSchema, pushSubscriptionSchema, pushUnsubscribeSchema } from "@croebet/shared";
+import { spyfallLocalPlayerSchema, spyfallLocalSeatSchema, wordBankQuerySchema, wordSuggestionInputSchema, wordVoteSchema, continuousStartSchema, continuousTeamSchema, continuousMasterSchema, continuousMasterSlotsSchema, cancellationVoteSchema, gameCommandSchema, confirmEntrySchema, invitePlayerSchema, lobbyPlayersQuerySchema, createMatchSchema, proposeRematchSchema, matchAbandonSchema, matchCodeSchema, lobbyCommandSchema, updateLobbySchema, kickMatchSchema, pushSubscriptionSchema, pushUnsubscribeSchema } from "@croebet/shared";
 import { matchLive } from "./live.ts";
 import { tokenHash } from "../auth/security.ts";
 import { PushError, type PushService } from "../push/service.ts";
-import { addLocalSpyfallPlayer, readSpyfallCard, trackTestPlayback, abandonLove, collectiveCancellation, endTest, stepTest, commandLove, declineInvitation, refreshPresence, listLobbyPlayers, inviteLobbyPlayer, MatchError, listMatches, getMatch, createMatch, commandMatch, listLobbies, lobbyAction, kickMatch } from "./service.ts";
+import { addLocalSpyfallPlayer, readSpyfallCard, trackTestPlayback, abandonLove, collectiveCancellation, endTest, stepTest, commandLove, declineInvitation, refreshPresence, listLobbyPlayers, inviteLobbyPlayer, MatchError, listMatches, getMatch, createMatch, proposeRematch, commandMatch, listLobbies, lobbyAction, kickMatch } from "./service.ts";
 
 import { readWordBank, submitWordSuggestion, voteOnWord } from "../games/codenames/word-bank.ts";
 
@@ -66,6 +66,10 @@ export async function matchRoutes(app: FastifyInstance, options: Options) {
   app.post<{Params:{code:string}}>("/api/v1/matches/:code/invite",(req,reply)=>run(req,reply,async(id,hash)=>{
     if(!await limit(`invitations:${id}`,30))return reply.code(429).send({error:{code:"RATE_LIMIT",message:"Muitos convites. Aguarde antes de enviar outros."}});
     return inviteLobbyPlayer(pool,id,hash,matchCodeSchema.parse(req.params.code),invitePlayerSchema.parse(req.body).targetUserId);
+  }));
+  app.post<{Params:{code:string}}>("/api/v1/matches/:code/rematch",(req,reply)=>run(req,reply,async(id,hash)=>{
+    if(!await limit(`invitations:${id}`,30))return reply.code(429).send({error:{code:"RATE_LIMIT",message:"Muitos convites. Aguarde antes de enviar outros."}});
+    return proposeRematch(pool,id,hash,matchCodeSchema.parse(req.params.code),proposeRematchSchema.parse(req.body).requestId);
   }));
   app.post<{Params:{code:string}}>("/api/v1/matches/:code/decline",(req,reply)=>run(req,reply,(id,hash)=>declineInvitation(pool,id,hash,matchCodeSchema.parse(req.params.code))));
   app.get("/api/v1/matches/lobbies",(req,reply)=>view(req,reply,id=>listLobbies(pool,id)));

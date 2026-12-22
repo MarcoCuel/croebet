@@ -8,6 +8,7 @@ import {cancellationRules,CancellationNotice,proposeCancellation} from "../match
 import { Flip7ReplayControls, useFlip7Replay, type ResultMetadata } from "./flip7-replay";
 import { Flip7Result } from "./flip7-result";
 import { GameResultActions } from "../game-result";
+import { proposeServerRematch } from "../match-api";
 import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-action-bar";
 import { shortcutLabel, useGameActionBar } from "../use-game-action-bar";
 import { GameTableLayout } from "../game-table-layout";
@@ -186,6 +187,8 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
   const game = liveGame;
   const [resolvingCard, setResolvingCard] = useState(() => forcedActionPresentation(replay?.state ?? creation?.before ?? initial.match?.state ?? null));
   const resolvingCardFinished = !!resolvingCard && !game?.forced;
+  const rematchRequest = useRef<{ code: string; id: string; pending: boolean } | null>(null);
+  const [rematchLoading, setRematchLoading] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const leavingRef = useRef(false);
   const gameRef = useRef<Game | null>(game);
@@ -697,17 +700,20 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
     </div>
   );
 
-  const actionStatus = flight ? <>{playerLabel(flight.target)} está recebendo uma carta</> : movingCards ? "Movendo cartas" : status;
-  const actionBar = <GameActionBar wide={replay?.active} above={deckPanel}
+  const archivedView = !!replay && !replay.active;
+  const actionStatus = archivedView && !replay.finished ? "Partida encerrada"
+    : flight ? <>{playerLabel(flight.target)} está recebendo uma carta</>
+    : movingCards ? "Movendo cartas" : status;
+  const actionBar = <GameActionBar wide={replay?.active} inlineStatus={archivedView} above={deckPanel}
     settings={replay ? undefined : actionBarSettings}
     status={decision === null ? actionStatus : <TargetPicker key={decision} status={actionStatus} playerCount={game.players.length}
       targets={targetSeats.map(seat => ({ seat, ...playerProfile(tableParticipants, seat, displayGame.players[seat].name) }))}
       selected={selectedTarget} onPreview={seat => setTargetPreview(seat === null ? null : { decision, seat })}
       onConfirm={chooseSeat} />}>
     {replay ? <>
-      {replay.active ? replay.controls : <h2 className="text-sm font-medium">{replay.finished ? status : "Partida encerrada"}</h2>}
+      {replay.active && replay.controls}
       {!replay.finished && !replay.active && <Button onClick={replay.restart}>Replay</Button>}
-      {game.phase === "over" && !replay.loading && <Button ref={resultTriggerRef} size="sm" variant="secondary" onClick={() => { setResultReady(true); setResultDismissed(false); }}>Ver resultado</Button>}
+      {game.phase === "over" && !replay.loading && <Button ref={resultTriggerRef} onClick={() => { setResultReady(true); setResultDismissed(false); }}>Ver resultado</Button>}
     </> : <>
       {playable && <>
         <GameShortcutButton className="min-w-24" label="Comprar" shortcut={drawShortcut} disabled={!canDraw} onClick={draw} />
@@ -740,7 +746,34 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
             {!exitControl && !replay && !spectator && game.phase !== "over" && <Button size="icon" variant="ghost" title="Abandonar partida" aria-label="Abandonar partida" disabled={leaving} onClick={event => { exitTriggerRef.current = event.currentTarget; setExitOpen(true); }}><LogOut className="size-4" aria-hidden="true" /></Button>}
             </>} /> };
 
-  const resultActions = <GameResultActions leaving={leaving} onPlayAgain={() => matchUrl(null)} replayLoading={replayPending} onReplay={replay || ownSeat != null || (matchInfo?.development && matchInfo.hostId === userId && permissions.canTestGames) ? () => { if (replay) { setResultDismissed(true); replay.restart(); } else void onRequestReplay?.(); } : undefined} />;
+  async function proposeRematch(code: string) {
+    if (rematchRequest.current?.pending) return;
+    const id = rematchRequest.current?.code === code ? rematchRequest.current.id : randomUUID();
+    rematchRequest.current = { code, id, pending: true };
+    setRematchLoading(true);
+    try {
+      const lobby = await proposeServerRematch(code, id);
+      router.push(gameUrl(lobby.game, { code: lobby.code, development: lobby.development }), { scroll: false });
+    } catch (error) {
+      rematchRequest.current.pending = false;
+      setRematchLoading(false);
+      toast.error(error instanceof Error ? error.message : "Não foi possível propor a revanche.");
+    }
+  }
+
+  const canReplay = ownSeat != null || (matchInfo?.development && matchInfo.hostId === userId && permissions.canTestGames);
+  const canRematch = matchInfo?.status === "finished"
+    && (matchInfo.participants.some(player => player.userId === userId)
+      || (matchInfo.onlyBots && matchInfo.development && matchInfo.hostId === userId))
+    && (!matchInfo.development || permissions.canTestGames);
+  const resultActions = <GameResultActions
+    leaving={leaving}
+    onBackToLobby={() => router.push(gameUrl(gameSlug, { development: matchInfo?.development }), { scroll: false })}
+    onRematch={canRematch ? () => void proposeRematch(matchInfo.code) : undefined}
+    rematchLoading={rematchLoading}
+    replayLoading={replayPending}
+    onReplay={replay || canReplay ? () => { if (replay) { setResultDismissed(true); replay.restart(); } else void onRequestReplay?.(); } : undefined}
+  />;
 
   // Participantes acompanham o histórico no aside da mesa: o placar ainda
   // pertence à partida, mas deixa de disputar a largura das mãos.

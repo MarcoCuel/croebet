@@ -26,7 +26,7 @@ export function MatchResult({ room, result, onReplay }: {
       <DialogContent
         className="max-h-[85dvh] w-[min(36rem,calc(100%-2rem))] overflow-visible"
         data-lenis-prevent
-        footer={<GameResultActions leaving={false} onReplay={onReplay} onPlayAgain={() => router.push(gameUrl(room.game, { development: room.development }), { scroll: false })} />}
+        footer={<GameResultActions leaving={false} onReplay={onReplay} onBackToLobby={() => router.push(gameUrl(room.game, { development: room.development }), { scroll: false })} />}
       >
         <GameResult result={result} match={room} />
       </DialogContent>

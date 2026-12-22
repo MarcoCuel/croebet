@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { confirmEntrySchema, createMatchSchema, invitePlayerSchema, kickMatchSchema, lobbyCommandSchema, lobbyInvitationsSchema, matchAbandonSchema, matchCodeSchema, gameCommandSchema, updateLobbySchema } from "./matches.js";
+import { confirmEntrySchema, createMatchSchema, proposeRematchSchema, invitePlayerSchema, kickMatchSchema, lobbyCommandSchema, lobbyInvitationsSchema, matchAbandonSchema, matchCodeSchema, gameCommandSchema, updateLobbySchema } from "./matches.js";
 
 const code = { code: matchCodeSchema };
 export const matchSpectatorsSchema = z.object({ ...code, names: z.array(z.string()) }).strict();
 export const matchWatchSchema = z.object({ code: matchCodeSchema.optional(), active: z.boolean().default(true), directory: z.boolean().default(true), afterVersion: z.number().int().nonnegative().default(0) }).strict();
 export const realtimeRequestSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("create"), input: createMatchSchema }).strict(),
+  z.object({ type: z.literal("rematch"), ...code, input: proposeRematchSchema }).strict(),
   ...(["join", "leave", "keep-open"] as const).map(type => z.object({ type: z.literal(type), ...code, input: lobbyCommandSchema }).strict()),
   z.object({ type: z.literal("confirm-entry"), ...code, input: confirmEntrySchema }).strict(),
   ...(["start", "close"] as const).map(type => z.object({ type: z.literal(type), ...code, input: matchAbandonSchema }).strict()),

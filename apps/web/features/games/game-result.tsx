@@ -5,10 +5,10 @@ import { History, Trophy, RotateCcwClock, type LucideIcon, ChevronLeft } from "l
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { playerProfile } from "./player-name";
 import { Button } from "@/components/ui/button";
-import { DialogClose, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { CroinIcon } from "@/components/shared/croin-icon";
 import { cn } from "@/lib/utils";
-export type ResultMetadata = Pick<Exclude<GameRoom, { status: "lobby" }>, "participants" | "entryAmount" | "potTotal" | "payouts" | "durationSeconds"> & { activeDurationSeconds?: number | null };
+export type ResultMetadata = Pick<Exclude<GameRoom, { status: "lobby" }>, "participants" | "entryAmount" | "potTotal" | "payouts" | "settlement" | "durationSeconds"> & { activeDurationSeconds?: number | null };
 export type GameResultSummary = {
   round: number;
   teamWinner?: string;
@@ -60,6 +60,9 @@ export function GameResult({ result, match }: { result: GameResultSummary; match
       </li>)}</ul> : <ol aria-label="Classificação final" className="grid bg-contrast/6 rounded-xl overflow-hidden">
       {standings.map(player => {
         const payout = match?.payouts.find(item => item.seat === player.seat);
+        const received = payout && !payout.house ? payout.amount : 0;
+        const loss = match?.settlement === "paid" ? match.entryAmount - received : 0;
+        const lossLabel = loss > 0 ? loss.toLocaleString("pt-BR") : null;
         return <li key={player.seat} className={cn("flex min-w-0 items-center gap-2 px-4 py-2 text-sm border-b border-contrast/6", player.winner ? "bg-selected" : "")}>
           <span className="w-5 shrink-0 text-xs text-muted tabular-nums">{rank(player)}º</span>
           <ProfileLink profile={identity(player)} className="flex min-w-0 flex-1 items-center gap-4">
@@ -73,7 +76,8 @@ export function GameResult({ result, match }: { result: GameResultSummary; match
             {showScores && player.roundScore !== undefined && <span role="img"
               aria-label={`${player.roundScore} na última rodada`} title={`${player.roundScore} na última rodada`}
               className="flex items-center gap-1 text-xs text-muted tabular-nums"><History className="size-4" aria-hidden="true" />{player.roundScore}</span>}
-            {payout && <span className="flex items-center font-semibold gap-1 text-sm text-brand tabular-nums">+ {payout.amount.toLocaleString("pt-BR")}{payout.house && " · Casa"} <CroinIcon size={14} /></span>}
+            {payout && <span className="flex items-center font-semibold gap-1 text-sm text-tertiary tabular-nums">+{payout.amount.toLocaleString("pt-BR")}{payout.house && " · Casa"} <CroinIcon size={14} /></span>}
+            {lossLabel && <span role="img" aria-label={`Perdeu ${lossLabel} Croins`} className="flex items-center font-semibold gap-1 text-sm text-brand tabular-nums">−{lossLabel} <CroinIcon size={14} /></span>}
           </span>
         </li>;
       })}
@@ -81,10 +85,17 @@ export function GameResult({ result, match }: { result: GameResultSummary; match
   </>;
 }
 
-export function GameResultActions({ leaving, onPlayAgain, onReplay, replayLoading = false }: { leaving: boolean; onPlayAgain?: () => void; onReplay?: () => void; replayLoading?: boolean }) {
-  return <div className={cn("grid gap-2", !onPlayAgain ? "flex justify-end" : onReplay ? "grid-cols-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]" : "grid-cols-[minmax(0,1fr)_auto]")}>
-    {onPlayAgain && <Button disabled={leaving} onClick={onPlayAgain} className={cn("bg-quaternary text-white")}>Propor revanche</Button>}
-    {onReplay && <Button variant="secondary" loading={replayLoading} onClick={onReplay}><RotateCcwClock className="size-5" aria-hidden="true" />Rever partida</Button>}
-    {onPlayAgain && <Button variant="secondary" disabled={leaving} onClick={onPlayAgain}><ChevronLeft  className="size-5" aria-hidden="true" /> Voltar ao lobby</Button>}
+export function GameResultActions({ leaving, onBackToLobby, onRematch, rematchLoading = false, onReplay, replayLoading = false }: {
+  leaving: boolean;
+  onBackToLobby: () => void;
+  onRematch?: () => void;
+  rematchLoading?: boolean;
+  onReplay?: () => void;
+  replayLoading?: boolean;
+}) {
+  return <div className={cn("gap-2", !onRematch ? "flex flex-wrap justify-end" : onReplay ? "grid grid-cols-2 sm:grid-cols-2" : "grid grid-cols-[minmax(0,1fr)_auto]")}>
+    {onRematch && <Button disabled={leaving || replayLoading} loading={rematchLoading} onClick={onRematch} className="bg-quaternary text-white col-span-2">Propor revanche</Button>}
+        <Button variant="secondary" disabled={leaving || rematchLoading || replayLoading} onClick={onBackToLobby}><ChevronLeft className="size-5" aria-hidden="true" />Voltar ao lobby</Button>
+    {onReplay && <Button variant="secondary" disabled={rematchLoading} loading={replayLoading} onClick={onReplay}><RotateCcwClock className="size-5" aria-hidden="true" />Rever partida</Button>}
   </div>;
 }
