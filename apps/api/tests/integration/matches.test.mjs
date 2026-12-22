@@ -597,7 +597,10 @@ test("PostgreSQL: convites autorizados, presença, repetição e reserva de vaga
   await Promise.all([1,2].map(()=>inviteLobbyPlayer(pool,actors[0],sessions[0],room.code,actors[1])));
   assert.equal((await pool.query("select count(*)::int total from game_match_invitations where match_id=$1",[room.id])).rows[0].total,1);
   assert.equal((await getMatch(pool,actors[0],room.code)).participants.length,1);
-  assert.equal((await refreshPresence(pool,actors[1],sessions[1])).items[0].code,room.code);
+  const { rows: [reservation] } = await pool.query("select expires_at from game_match_invitations where match_id=$1", [room.id]);
+  const [invitation] = (await refreshPresence(pool, actors[1], sessions[1])).items;
+  assert.equal(invitation.code, room.code);
+  assert.equal(invitation.expiresAt, reservation.expires_at.toISOString());
   assert.equal((await refreshPresence(pool,actors[2],sessions[2])).items.length,0);
   assert.equal((await listLobbyPlayers(pool,actors[0],room.code,"")).items.find(p=>p.userId===actors[1]).invited,true);
   assert.equal((await listLobbyPlayers(pool,actors[0],room.code,"%" )).items.length,0);

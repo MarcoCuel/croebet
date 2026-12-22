@@ -1195,7 +1195,7 @@ test("vagas ficam lado a lado e apenas a próxima permite convidar Online e Offl
   await expect(dialog.getByRole("button",{name:"Convite enviado para Beto",exact:true})).toBeVisible();
   await expect(ana).toHaveCount(0);
 });
-test("convite reserva vaga, alerta permite recusar e aceitar libera o início",async({page,browser})=>{
+test("convite reserva vaga, pode ser fechado ou recusado e o aceite libera o início",async({page,browser})=>{
   await lobby(page);
   async function invite(){
     await page.getByRole("button",{name:"Convidar jogadores",exact:true}).click();
@@ -1203,23 +1203,33 @@ test("convite reserva vaga, alerta permite recusar e aceitar libera o início",a
     await page.keyboard.press("Escape");
   }
   await invite();
-  const slots=page.getByLabel("Lobbies abertos").getByRole("list",{name:"Vagas do lobby"});
-  await expect(slots.getByRole("listitem",{name:/Beto/})).toHaveClass(/opacity-40/);
-  await expect(page.getByRole("button",{name:"Jogar",exact:true})).toBeDisabled();
+  const slots = page.getByRole("region", { name: "Salas e partidas" }).getByRole("list",{name:"Vagas do lobby"});
+  const reservedSeat = slots.getByRole("listitem", { name: /Beto/ });
+  const reservedAvatar = reservedSeat.locator('[data-slot="avatar"]');
+  await expect(reservedAvatar).toHaveClass(/opacity-40/);
+  await expect(page.getByRole("button",{name:"Iniciar",exact:true})).toBeDisabled();
   const peer=await second(browser);
   try{
     await peer.page.goto("/jogos/flip7");
-    await peer.page.getByRole("alert").filter({hasText:"Marco convidou"}).getByRole("button",{name:"Recusar",exact:true}).click();
-    await expect(slots.getByRole("listitem",{name:/Beto/})).toHaveCount(0);
+    const notice = peer.page.getByRole("alert").filter({ hasText: "Marco convidou você." });
+    await expect(notice.getByText("Flip 7", { exact: true })).toBeVisible();
+    await expect(notice.getByRole("progressbar", { name: "Tempo restante do convite" })).toBeVisible();
+    await expect(notice.getByRole("button", { name: "Recusar", exact: true })).toBeVisible();
+    await notice.getByRole("button", { name: "Fechar aviso de convite" }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(reservedAvatar).toHaveClass(/opacity-40/);
+    await peer.page.reload();
+    await notice.getByRole("button", { name: "Recusar", exact: true }).click();
+    await expect(reservedSeat).toHaveCount(0);
     await invite();
     await peer.page.getByRole("alert").filter({hasText:"Marco convidou"}).getByRole("button",{name:"Aceitar",exact:true}).click();
-    await expect(peer.page.getByRole("button",{name:"Aguardando o host",exact:true})).toBeVisible();
-    await expect(slots.getByRole("listitem",{name:/Beto/})).not.toHaveClass(/opacity-40/);
-    await expect(page.getByRole("button",{name:"Jogar",exact:true})).toBeEnabled();
+    await expect(peer.page.getByText("Aguardando o host", { exact: true })).toBeVisible();
+    await expect(reservedAvatar).not.toHaveClass(/opacity-40/);
+    await expect(page.getByRole("button",{name:"Iniciar",exact:true})).toBeEnabled();
     await peer.page.goto("/");
-    await expect(page.getByRole("button",{name:"Jogar",exact:true})).toBeDisabled();
+    await expect(page.getByRole("button",{name:"Iniciar",exact:true})).toBeDisabled();
     await peer.page.goto(page.url());
-    await expect(page.getByRole("button",{name:"Jogar",exact:true})).toBeEnabled();
+    await expect(page.getByRole("button",{name:"Iniciar",exact:true})).toBeEnabled();
   }finally{await peer.context.close();}
 });
 

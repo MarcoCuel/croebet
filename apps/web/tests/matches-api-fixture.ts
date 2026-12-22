@@ -1,4 +1,4 @@
-import { matchSummarySchema, flip7OptionsSchema } from "@croebet/shared";
+import { lobbyInvitationDurationMs, matchSummarySchema, flip7OptionsSchema } from "@croebet/shared";
 import type { IncomingMessage, ServerResponse, Server as HttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import { randomUUID } from "node:crypto";
@@ -13,7 +13,7 @@ export function matchesFixture() {
   const states=new Map<string,{room:Room;privateState?:Game;frames:MatchFrame[]}>();
   const receipts=new Map<string,unknown>();
   const commands:unknown[]=[];
-  const invitations=new Map<string,{code:string;sender:string;target:string}>();
+  const invitations=new Map<string,{code:string;sender:string;target:string;expiresAt:string}>();
   const streams=new Set<{socket:Socket;code:string|null;actor:string;version:number;active:boolean}>();
   let failAfterCommit=false;
   let createdCount=0;
@@ -51,7 +51,7 @@ export function matchesFixture() {
   function notify(){for(const stream of streams){
     stream.socket.emit("lobbies",directory(stream.actor));
     stream.socket.emit("matches",{items:matchSummaries()});
-    stream.socket.emit("invitations",{items:[...invitations.values()].filter(i=>i.target===stream.actor && states.get(i.code)?.room.status==="lobby").map(i=>({code:i.code,username:matchUsers.find(u=>u.id===i.sender)!.username,avatarUrl:null}))});
+    stream.socket.emit("invitations",{items:[...invitations.values()].filter(i=>i.target===stream.actor && states.get(i.code)?.room.status==="lobby").map(i=>({code:i.code,username:matchUsers.find(u=>u.id===i.sender)!.username,avatarUrl:null,expiresAt:i.expiresAt}))});
     if(!stream.code)continue;
     const saved=states.get(stream.code);
     if(!saved){stream.socket.emit("room-closed",{matchCode:stream.code,message:"Sala encerrada."});stream.code=null;continue;}
@@ -101,7 +101,7 @@ export function matchesFixture() {
       return send({token});
     }
     if(path==="/api/v1/matches/lobbies")return send(directory(actor.id));
-    if(path==="/api/v1/matches/presence")return send({items:[...invitations.values()].filter(i=>i.target===actor.id && states.get(i.code)?.room.status==="lobby" && !states.get(i.code)?.room.participants.some(p=>p.userId===actor.id)).map(i=>({code:i.code,username:matchUsers.find(u=>u.id===i.sender)!.username,avatarUrl:null}))});
+    if(path==="/api/v1/matches/presence")return send({items:[...invitations.values()].filter(i=>i.target===actor.id && states.get(i.code)?.room.status==="lobby" && !states.get(i.code)?.room.participants.some(p=>p.userId===actor.id)).map(i=>({code:i.code,username:matchUsers.find(u=>u.id===i.sender)!.username,avatarUrl:null,expiresAt:i.expiresAt}))});
     if(path.endsWith("/players")){
       const room=states.get(path.split("/")[4])?.room;
       const candidates=[
@@ -122,7 +122,7 @@ export function matchesFixture() {
     if(actor.id==="visitor")return send({error:{message:"Entre para jogar."}},401);
     let raw="";for await(const chunk of request)raw+=String(chunk);const body=raw?JSON.parse(raw):{};
     if(path.endsWith("/decline")){invitations.delete(`${code}:${actor.id}`);const saved=states.get(code);if(saved)saved.room.version++;notify();return send({ok:true});}
-    if(path.endsWith("/invite")){invitations.set(`${code}:${body.targetUserId}`,{code,sender:actor.id,target:body.targetUserId});const saved=states.get(code);if(saved)saved.room.version++;notify();return send({ok:true});}
+    if(path.endsWith("/invite")){invitations.set(`${code}:${body.targetUserId}`,{code,sender:actor.id,target:body.targetUserId,expiresAt:new Date(Date.now()+lobbyInvitationDurationMs).toISOString()});const saved=states.get(code);if(saved)saved.room.version++;notify();return send({ok:true});}
     const key=`${actor.id}:${body.commandId ?? body.requestId}`;
     if(receipts.has(key)){notify();return send(receipts.get(key));}
     const person=(seat:number):MatchParticipant=>({userId:actor.id,username:actor.username,displayName:actor.displayName,avatarUrl:null,seat});

@@ -12,6 +12,7 @@ export const buttonVariants = cva(
         default:
           "border-0 bg-brand bg-(image:--background-image-primary-button) text-white inset-shadow-primary-button focus-visible:border-(length:--border-width-hairline) ",
         secondary: "bg-contrast/6 text-foreground hover:bg-contrast/12 backdrop-blur-2xl",
+        tertiary: "bg-tertiary text-tertiary-foreground hover:bg-tertiary/90",
         outline:
           "border-field-border bg-transparent text-foreground hover:bg-contrast/12",
         ghost:

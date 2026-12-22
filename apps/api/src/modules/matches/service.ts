@@ -4,7 +4,7 @@ import { reconcileOnlineAchievements } from "../achievements/service.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Pool, PoolClient } from "pg";
-import { codenamesOptionsSchema, codenamesTeamSchema, type CodenamesTeam, lobbyPlayersSchema, lobbyInvitationsSchema, lobbySchema, lobbyListSchema, lobbyActionResultSchema, updateLobbySchema, gameExecutionResultSchema, matchListSchema,  type CreateMatch, type GameCommand, type GameView, type GameEngineAction, type GameId, type GameRoom, type MatchParticipant, type Room, type UpdateLobby, type KickMatch } from "@croebet/shared";
+import { codenamesOptionsSchema, codenamesTeamSchema, type CodenamesTeam, lobbyPlayersSchema, lobbyInvitationDurationMs, lobbyInvitationsSchema, lobbySchema, lobbyListSchema, lobbyActionResultSchema, updateLobbySchema, gameExecutionResultSchema, matchListSchema,  type CreateMatch, type GameCommand, type GameView, type GameEngineAction, type GameId, type GameRoom, type MatchParticipant, type Room, type UpdateLobby, type KickMatch } from "@croebet/shared";
 import { gameDriver, gameDriverForVersion, gameDriverVersions } from "../games/registry.ts";
 import { publishedDixitPlayerLimit } from "../games/dixit-deck.ts";
 import { isSpyfallGuessing } from "../games/spyfall/table.ts";
@@ -912,13 +912,13 @@ export async function refreshPresence(pool: Pool, actor: string, sessionHash: st
   });
 }
 export async function readLobbyInvitations(client: Client, actor: string) {
-  const result=await client.query<{code:string;game:string;game_name:string;development:boolean;username:string;avatar_key:string|null}>(`
-    select m.code,m.game_slug as game,g.name as game_name,m.development,u.username,u.avatar_key from game_match_invitations i
+  const result=await client.query<{code:string;game:string;game_name:string;development:boolean;username:string;avatar_key:string|null;expires_at:Date}>(`
+    select m.code,m.game_slug as game,g.name as game_name,m.development,u.username,u.avatar_key,i.expires_at from game_match_invitations i
     join game_matches m on m.id=i.match_id join games g on g.id=m.game_id join users u on u.id=i.sender_id
     where i.recipient_id=$1 and i.expires_at>clock_timestamp() and m.status='lobby' and g.enabled and u.status='active'
     and not exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)
     order by i.expires_at desc,i.id limit 50`,[actor]);
-  return lobbyInvitationsSchema.parse({items:result.rows.map(row=>({code:row.code,game:row.game,gameName:row.game_name,development:row.development,username:row.username,avatarUrl:avatarUrl(row.avatar_key)}))});
+  return lobbyInvitationsSchema.parse({items:result.rows.map(row=>({code:row.code,game:row.game,gameName:row.game_name,development:row.development,username:row.username,avatarUrl:avatarUrl(row.avatar_key),expiresAt:row.expires_at.toISOString()}))});
 }
 
 export async function listLobbyPlayers(pool: Pool, actor: string, code: string, q: string) {
@@ -963,9 +963,9 @@ export async function inviteLobbyPlayer(pool: Pool, actor: string, sessionHash: 
     const recipient=await client.query("select 1 from users where id=$1 and status='active'",[target]);
     if(!recipient.rows.length)throw new MatchError("NOT_FOUND",404,"Usuário indisponível.");
     await checkLobbyCapacity(client,room.game_slug,occupied+1);
-    await client.query(`insert into game_match_invitations(match_id,sender_id,recipient_id,expires_at) values($1,$2,$3,clock_timestamp()+interval '1 day')
+    await client.query(`insert into game_match_invitations(match_id,sender_id,recipient_id,expires_at) values($1,$2,$3,clock_timestamp()+($4 * interval '1 millisecond'))
       on conflict(match_id,recipient_id) do update set sender_id=excluded.sender_id,expires_at=excluded.expires_at
-      where game_match_invitations.expires_at<=clock_timestamp()`,[room.id,actor,target]);
+      where game_match_invitations.expires_at<=clock_timestamp()`,[room.id,actor,target,lobbyInvitationDurationMs]);
     await client.query("update game_matches set version=version+1 where id=$1",[room.id]);
     return {ok:true as const};
   }, true);
