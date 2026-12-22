@@ -254,7 +254,7 @@ function Table({ game, room, viewerId, busy, controls, exit, play, replayControl
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>
     {labels.map(label => <Badge key={label} variant="secondary">{label}</Badge>)}
     {room.development ? <Badge>Dev</Badge> : room.beta ? <Badge>Beta</Badge> : null}
-    {room.entryAmount > 0 && <Badge className="gap-2 tabular-nums"><CroinIcon />Pote: {room.potTotal.toLocaleString("pt-BR")} Croins</Badge>}
+    {room.entryAmount > 0 && <Badge className="gap-2 tabular-nums">Pote: {room.potTotal.toLocaleString("pt-BR")} <CroinIcon /></Badge>}
   </>;
   const controlsInHeader = <GameControls audio={audio} exit={exit} developmentControls={controls}><TableRules game={state.game} name={game.name} /></GameControls>;
   return <SocialBoard variantCards={"variantCards" in room.options && room.options.variantCards === true} roomCode={room.code} key={room.code} state={state} name={game.name} participants={room.participants}

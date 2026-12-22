@@ -20,7 +20,7 @@ import { useGeneralChat } from "./chat-context";
 const messageError=(error:unknown)=>error instanceof Error?error.message:"Não foi possível concluir. Tente novamente.";
 const time=(value:string)=>new Date(value).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
 
-const dateBadgeClass = "bg-contrast/6 backdrop-blur-xl";
+const dateBadgeClass = "bg-contrast/6 backdrop-blur-md";
 
 function localDay(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -53,7 +53,7 @@ export function GeneralChat() {
     changeOpen(!open, false, event.currentTarget);
   }}>
     <MessageCircle className="size-4" aria-hidden="true" /> Chat
-    {chat.unread > 0 && <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-brand px-1 text-[0.625rem] leading-4 text-white">{chat.unread > 99 ? "99+" : chat.unread}</span>}
+    {chat.unread > 0 && <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-brand px-1 text-sm leading-4 text-white">{chat.unread > 99 ? "99+" : chat.unread}</span>}
   </Button>;
 }
 
@@ -202,8 +202,8 @@ function ChatPanel({ page = false }: { page?: boolean }) {
           <label htmlFor="general-chat-message" className="sr-only">Mensagem</label>
           <Textarea ref={input} id="general-chat-message" placeholder="Mensagem…" enterKeyHint="send" maxLength={500} rows={1} className="min-h-11 max-h-32 resize-none rounded-2xl text-sm" value={text} disabled={sending || !!chat.mutedUntil} onChange={event=>setText(event.target.value)} onKeyDown={event=>{if(event.key==="Enter" && !event.shiftKey && !event.nativeEvent.isComposing){event.preventDefault();void submit();}}}/>
         </form>
-        {mutationError && <p className="mt-2 text-xs text-muted" role="alert">{mutationError}</p>}
-        {!chat.connected && !chat.error && <p className="mt-2 text-xs text-muted" role="status">Reconectando…</p>}
+        {mutationError && <p className="mt-2 text-sm text-muted" role="alert">{mutationError}</p>}
+        {!chat.connected && !chat.error && <p className="mt-2 text-sm text-muted" role="status">Reconectando…</p>}
       </div>
     </aside>;
   return page ? <div className="flex min-h-0 w-full flex-1 px-(--page-gap) pb-4">{content}</div> : <div className="pointer-events-none fixed inset-0 z-30 overflow-hidden">{content}</div>;
@@ -217,10 +217,10 @@ function Message({message,grouped,admin,own,refresh,close}:{message:ChatMessage;
   }
   return <li className={cn("group/message relative flex items-start gap-2", grouped ? "mt-1" : "mt-3 first:mt-0", own && "flex-row-reverse")} data-message-id={message.id} data-menu-open={menuOpen} tabIndex={0}>
     <div className={cn("flex min-w-0 max-w-full flex-col items-start", own && "items-end")}>
-      {!grouped && <div className="mb-1 truncate px-1 text-xs font-medium text-muted"><ProfileLink profile={message} onNavigate={close}>{message.name}</ProfileLink></div>}
+      {!grouped && <div className="mb-2 truncate px-2 text-sm font-medium text-muted"><ProfileLink profile={message} onNavigate={close}>{message.name}</ProfileLink></div>}
       <div className={cn("flex min-w-0 items-center gap-2", own && "flex-row-reverse")}>
-        <p className={cn("min-w-0 rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere", own ? "bg-brand text-white" : "bg-contrast/6", message.deleted && "italic opacity-70")}>{message.deleted?"Mensagem removida":message.text}</p>
-        <time className="shrink-0 text-[0.625rem] text-muted opacity-0 transition-opacity group-hover/message:opacity-100 group-focus/message:opacity-100 group-focus-within/message:opacity-100 motion-reduce:transition-none" dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString("pt-BR")}>{time(message.createdAt)}</time>
+        <p className={cn("min-w-0 rounded-2xl px-3 py-2 whitespace-pre-wrap wrap-anywhere", own ? "bg-brand text-white" : "bg-contrast/6", message.deleted && "italic opacity-70")}>{message.deleted?"Mensagem removida":message.text}</p>
+        <time className="shrink-0 text-muted opacity-0 transition-opacity group-hover/message:opacity-100 group-focus/message:opacity-100 group-focus-within/message:opacity-100 motion-reduce:transition-none" dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString("pt-BR")}>{time(message.createdAt)}</time>
       </div>
     </div>
     {admin && <DropdownMenu onOpenChange={setMenuOpen}><DropdownMenuTrigger asChild><Button variant="secondary" size="icon-sm" className={cn("absolute top-0 size-7 opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100 group-data-[menu-open=true]/message:opacity-100 data-[state=open]:opacity-100 motion-reduce:transition-none", own ? "left-0" : "right-0")} disabled={busy} aria-label={`Moderar mensagem de ${message.name}`}><MoreHorizontal className="size-4" aria-hidden="true"/></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
