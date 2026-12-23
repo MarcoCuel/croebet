@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activeShopOffers, catalogShopPrice, formatShopDiscountPercent } from "../features/shop/promotion.ts";
+import { activeShopOffers, catalogShopPrice, formatShopDiscountPercent, formatShopPromotionRemaining } from "../features/shop/promotion.ts";
 
 test("o catálogo não reaplica o desconto ao preço efetivo da API", () => {
   const now = Date.parse("2026-12-23T12:00:00Z");
@@ -36,4 +36,15 @@ test("destaques só incluem ofertas disponíveis e ordenam por maior desconto", 
     { ...other, id: "scheduled", promotion: { ...other.promotion, startsAt: new Date(now + 1000).toISOString() } },
   ];
   assert.deepEqual(activeShopOffers(items, now).map(offer => offer.id), ["b", "a"]);
+});
+
+test("o contador de promoção mostra as duas maiores unidades de tempo", () => {
+  const now = Date.parse("2026-12-23T12:00:00Z");
+  const remaining = seconds => formatShopPromotionRemaining(new Date(now + seconds * 1000).toISOString(), now);
+  assert.equal(remaining(172741), "Termina em 1d 23h");
+  assert.equal(remaining(86400), "Termina em 1d 0h");
+  assert.equal(remaining(8100), "Termina em 2h 15min");
+  assert.equal(remaining(332), "Termina em 5min 32s");
+  assert.equal(remaining(30), "Termina em 30s");
+  assert.equal(remaining(-1), "Termina em 0s");
 });

@@ -121,7 +121,7 @@ test("promoção temporária expira com a compra aberta e exige revisar o preço
   const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: item.name, exact: true }) });
   await filters.getByRole("button", { name: "Em promoção" }).click();
   await expect(card.getByText("-50%")).toBeVisible();
-  await expect(card.getByRole("timer")).toBeVisible();
+  await expect(card.getByRole("timer")).toHaveText(/^Termina em \d+min \d+s$/);
   await expect(page.getByRole("heading", { name: otherHat.name })).toHaveCount(0);
   await card.getByRole("button", { name: "Comprar" }).click();
   const dialog = page.getByRole("dialog");

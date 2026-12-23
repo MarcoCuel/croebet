@@ -30,6 +30,10 @@ export function activeShopOffers(items: CatalogItem[], now: number) {
 export function formatShopPromotionRemaining(end: string, now: number) {
   const seconds = Math.max(0, Math.ceil((Date.parse(end) - now) / 1000));
   const days = Math.floor(seconds / 86400);
-  const time = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
-  return days ? `${days}d ${time}` : time;
+  const hours = Math.floor(seconds / 3600) % 24;
+  const minutes = Math.floor(seconds / 60) % 60;
+  if (days) return `Termina em ${days}d ${hours}h`;
+  if (hours) return `Termina em ${hours}h ${minutes}min`;
+  if (minutes) return `Termina em ${minutes}min ${seconds % 60}s`;
+  return `Termina em ${seconds}s`;
 }
