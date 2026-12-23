@@ -67,7 +67,7 @@ export function RankingCard({ data: initialData, category, retry, period, monthH
     observer.observe(sentinel.current);
     return () => observer.disconnect();
   });
-  return <Card asChild className="@container flex h-[calc(100dvh-var(--header-height)-1rem)] min-h-0 flex-col overflow-hidden bg-contrast/6 p-0 pb-4 rounded-xl"><section aria-labelledby={`ranking-${category}`}>
+  return <Card asChild className="@container flex h-[calc(100dvh-var(--header-height)-1rem)] min-h-0 flex-col overflow-hidden p-0 pb-4 rounded-xl"><section aria-labelledby={`ranking-${category}`}>
     <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 p-6">
       <Heading id={`ranking-${category}`} className="text-2xl font-medium leading-none @min-[26rem]:text-ranking-title">{title.split(" ").map(word => <span key={word} className="block">{word}</span>)}</Heading>
       {category !== "richest" && <nav aria-label={`Período de ${title}`} className="flex shrink-0 gap-2">{([['month','Este mês',monthHref],['all','Geral',allHref]] as const).map(([key,label,href]) => <Button key={key} asChild variant={key===period ? "secondary" : "ghost"} size="sm" className="min-h-9 px-2 text-sm font-medium @min-[26rem]:px-3"><Link href={href} aria-current={key===period ? "page" : undefined}>{label}</Link></Button>)}</nav>}
