@@ -33,6 +33,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
   let onlineDirectory: Promise<OnlineUsers> | undefined;
   let onlineSignature = "";
   const onlineRoom = "online-users";
+  const pendingWork = new Set<Promise<void>>();
 
   function visitorCount() {
     return new Set([...io.sockets.sockets.values()].filter(socket => !socket.data.actor).map(socket => socket.data.visitorId)).size;
@@ -81,11 +82,16 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
     if (!reply.ok) socket.emit("closed", reply.error);
     socket.disconnect(true);
   }
+  function track(task: Promise<void>) {
+    const pending = task.finally(() => { pendingWork.delete(pending); });
+    pendingWork.add(pending);
+    return pending;
+  }
   function enqueue(socket: LiveSocket, action: () => Promise<void>) {
     if (stopping) return;
-    socket.data.tail = socket.data.tail.then(async () => {
+    socket.data.tail = track(socket.data.tail.then(async () => {
       if (socket.connected) await action();
-    }).catch(error => close(socket, error));
+    }).catch(error => close(socket, error)));
   }
   async function syncPresence(c: Connection) {
     const joined=c.actor ? await pool.query<{id:string}>(`select m.id from game_matches m join game_match_players p on p.match_id=m.id where p.controller_id=$1 and m.continuous_room_id is null and m.status in ('lobby','playing') union select id from game_matches where owner_id=$1 and development and status='lobby'`,[c.actor]) : {rows:[]};
@@ -321,7 +327,9 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
     socket.on("disconnect", () => {
       void sendOnlineCount(socket).catch(error => app.log.error(error));
       if (socket.data.code) publishSpectators(socket.data.code);
-      void socket.data.tail.finally(() => pool.query("delete from match_presence where id=any($1::uuid[])", [[...socket.data.presence.values()]])).catch(error => app.log.error(error));
+      void track(socket.data.tail.finally(async () => {
+        await pool.query("delete from match_presence where id=any($1::uuid[])", [[...socket.data.presence.values()]]);
+      }).catch(error => app.log.error(error)));
     });
   });
   const timer = setInterval(() => {
@@ -341,12 +349,12 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
   timer.unref();
   app.addHook("preClose", async () => {
     stopping = true; clearInterval(timer);
-    const tails = [...io.sockets.sockets.values()].map(s => s.data.tail as Promise<void>);
     // Transport closure triggers normal client reconnection. Namespace
     // disconnection is reserved for authorization failures and does not retry.
     for (const socket of io.sockets.sockets.values()) socket.conn.close();
     await new Promise<void>(resolve => io.close(() => resolve()));
-    await Promise.allSettled(tails); await maintenance;
+    // The frontend can close the transport before the API receives SIGTERM.
+    await Promise.allSettled(pendingWork); await maintenance;
     if (listener) { const client = listener; listener = undefined; await client.query("UNLISTEN *"); client.release(); }
   });
 }

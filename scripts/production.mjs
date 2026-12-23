@@ -164,6 +164,55 @@ async function stopRuntime() {
   for(let attempt=0;attempt<60;attempt++){if(!await running(shared))return;await delay(500);}
   throw new Error('O supervisor não encerrou. Banco e imagens não serão alterados.');
 }
+
+// A primeira publicação ainda precisa drenar o Next iniciado pela release sem o patch.
+export async function pauseForDeployment(shared, supervisor, previous, candidate) {
+  const patch='patches/next@16.4.6.patch';
+  if (process.platform!=='darwin' || !supervisor.ready || supervisor.release!==previous
+    || !existsSync(join(candidate,patch)) || existsSync(join(previous,patch))) {
+    return control(shared,{command:'pause'});
+  }
+
+  const capture=(bin,args)=>run(bin,args,{capture:true}).then(output=>output.trim(),()=>null);
+  const listener=async port=> {
+    const output=await capture('lsof',['-nP','-a',`-iTCP@127.0.0.1:${port}`,'-sTCP:LISTEN','-Fp']);
+    const pids=(output ?? '').split('\n').filter(line=>/^p\d+$/.test(line));
+    return pids.length===1 ? Number(pids[0].slice(1)) : null;
+  };
+  const parent=async pid=>Number(await capture('ps',['-p',String(pid),'-o','ppid=']));
+  const [api,web]=await Promise.all([listener(supervisor.apiPort),listener(supervisor.webPort)]);
+  if (!api || !web || api===web) return control(shared,{command:'pause'});
+  const owner=await parent(web);
+  const sockets=owner>1 && await capture('lsof',['-nP','-a','-p',String(owner),'-U','-Fn']);
+  if (!sockets || !sockets.split('\n').includes(`n${join(shared,'run/control.sock')}`) || await parent(api)!==owner) {
+    return control(shared,{command:'pause'});
+  }
+
+  const started=Date.now();
+  let pauseFinished=false;
+  function apiExited() {
+    try { process.kill(api,0); return false; }
+    catch (error) { if (error.code==='ESRCH') return true; throw error; }
+  }
+  async function retireLegacyWeb() {
+    while (!pauseFinished) {
+      if (Date.now()-started>=10000 && apiExited()) {
+        const state=await running(shared);
+        if (state?.paused && state.release===previous && await parent(web)===owner && !pauseFinished) {
+          try { process.kill(web,'SIGKILL'); }
+          catch (error) { if (error.code==='ESRCH') return; throw error; }
+          console.warn('Frontend anterior não drenou após a saída da API. Somente o processo web foi encerrado.');
+        }
+        return;
+      }
+      await delay(500);
+    }
+  }
+  await Promise.all([
+    control(shared,{command:'pause'}).finally(()=>{pauseFinished=true;}),
+    retireLegacyWeb().catch(error=>console.warn(`Drenagem do frontend anterior: ${error.message}`)),
+  ]);
+}
 // The dump and manifest share one MVCC snapshot while players keep writing.
 export async function withBackupSnapshot(connection, save) {
   await connection.query('begin isolation level repeatable read read only');
@@ -318,7 +367,7 @@ async function publish() {
     const supervisor=await running(shared);
     swapping=supervisor?.deploymentSwap===true;
     stopped=true;
-    if(swapping) await control(shared,{command:'pause'});
+    if(swapping) await pauseForDeployment(shared,supervisor,activeRelease(),release);
     else await stopRuntime();
     await lockDeploymentDatabase(c,migrations);
     await validateRelease(c,release);
@@ -338,7 +387,10 @@ async function publish() {
       if(stopped && previous) {
         if(swapping) {
           const state=await running(shared);
-          if(state?.paused) await control(shared,{command:'resume',release:previous});
+          if(state?.paused) {
+            try { await control(shared,{command:'resume',release:previous}); }
+            catch (resumeError) { console.warn(`Retomada da release anterior: ${resumeError.message}`); }
+          }
         }
         else await background(shared,'production',previous);
       }

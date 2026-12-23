@@ -1,0 +1,40 @@
+diff --git a/dist/server/lib/start-server.js b/dist/server/lib/start-server.js
+index 28d75d0798562b04d8c5fef8a8643988f3129032..61b662ac24a417061d0d8a36b73e17f7cdba27df 100644
+--- a/dist/server/lib/start-server.js
++++ b/dist/server/lib/start-server.js
+@@ -233,7 +233,17 @@ async function startServer(serverOptions) {
+     if (keepAliveTimeout) {
+         server.keepAliveTimeout = keepAliveTimeout;
+     }
++    const upgradedSockets = new Set();
++    let closing = false;
+     server.on('upgrade', async (req, socket, head)=>{
++        if (closing) {
++            socket.destroy();
++            return;
++        }
++        if (!isDev) {
++            upgradedSockets.add(socket);
++            socket.once('close', ()=>upgradedSockets.delete(socket));
++        }
+         try {
+             await upgradeHandler(req, socket, head);
+         } catch (err) {
+@@ -312,6 +322,7 @@ async function startServer(serverOptions) {
+                         return;
+                     }
+                     cleanupStarted = true;
++                    closing = true;
+                     (async ()=>{
+                         debug('start-server process cleanup');
+                         // first, stop accepting new connections and finish pending requests,
+@@ -324,6 +335,9 @@ async function startServer(serverOptions) {
+                             if (isDev) {
+                                 server.closeAllConnections();
+                                 closeUpgraded == null ? void 0 : closeUpgraded();
++                            } else {
++                                // server.close() does not close upgraded connections.
++                                for (const socket of upgradedSockets) socket.destroy();
+                             }
+                         });
+                         // now that no new requests can come in, clean up the rest

@@ -23,7 +23,9 @@ async function until(check) {
   throw Error('Reinício de test não concluiu no prazo.');
 }
 
-test('deploy: API reinicia com partidas pagas e privadas, drena comando em voo e recupera recibo sem duplicar',{timeout:60000},async t=>{
+for (const frontendFirst of [false, true]) test(
+  `deploy: drena jogada e recupera recibo com ${frontendFirst ? 'frontend' : 'API'} fechando o transporte primeiro`,
+  {timeout:60000},async t=>{
   assert.ok(process.env.TEST_DATABASE_URL,'Configure banco exclusivo de test.');
   const pool=new pg.Pool({connectionString:process.env.TEST_DATABASE_URL});
   assert.equal((await pool.query('select environment from application_environment where id=1')).rows[0]?.environment,'test');
@@ -72,13 +74,25 @@ test('deploy: API reinicia com partidas pagas e privadas, drena comando em voo e
   const watched=await socket.timeout(5000).emitWithAck('watch',{code:flip.code,afterVersion:flip.version});
   assert.equal(watched.ok,true);
   blocker=await pool.connect();
-  await blocker.query('begin');await blocker.query('select id from game_matches where id=$1 for update',[flip.id]);
+  await blocker.query('begin');
+  if(frontendFirst) await blocker.query('lock table sessions, user_presence in access exclusive mode');
+  else await blocker.query('select id from game_matches where id=$1 for update',[flip.id]);
   const request={type:'command',code:flip.code,input:{commandId:randomUUID(),expectedVersion:flip.version,action:botAction(privateFlip)}};
   const unconfirmed=socket.timeout(15000).emitWithAck('request',request).catch(()=>null);
-  await until(async()=>(await pool.query("select 1 from pg_stat_activity where datname=current_database() and wait_event_type='Lock' and query like 'select * from game_matches where code=%'")).rows.length);
+  const blockedQuery=frontendFirst ? 'select 1 from sessions s join users%' : 'select * from game_matches where code=%';
+  await until(async()=>(await pool.query("select 1 from pg_stat_activity where datname=current_database() and wait_event_type='Lock' and query like $1",[blockedQuery])).rows.length);
   const disconnected=once(socket,'disconnect');
+  if(frontendFirst) {
+    socket.io.engine.close();
+    await disconnected;
+    await until(async()=>(await pool.query("select 1 from pg_stat_activity where datname=current_database() and wait_event_type='Lock' and query like 'select count(*)::int as count from user_presence%'")).rows.length);
+  }
   const stopping=stop();
-  const [reason]=await disconnected;assert.equal(reason,'transport close');
+  if(frontendFirst) await delay(250);
+  else {
+    const [reason]=await disconnected;
+    assert.equal(reason,'transport close');
+  }
   await blocker.query('commit');blocker.release();released=true;
   await stopping;await unconfirmed;
   const afterStop=await getMatch(pool,actor.id,flip.code);

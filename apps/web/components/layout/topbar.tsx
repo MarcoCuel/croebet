@@ -108,7 +108,7 @@ export function Topbar({
 
   return (
     <header className="topbar fixed top-0 right-0 left-(--sidebar-width) z-20 flex h-(--header-height) items-center justify-between gap-2 bg-linear-to-b from-background to-transparent px-(--page-gap) transition-[left] duration-300 ease-in-out motion-reduce:transition-none md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-      <div className="flex min-w-0 items-center gap-2 transition-[padding-left] duration-300 ease-in-out motion-reduce:transition-none md:group-data-[sidebar=collapsed]/navigation:pl-8">
+      <div className="flex min-w-0 items-center gap-2 transition-[padding-left] duration-300 ease-in-out motion-reduce:transition-none md:group-data-[sidebar=collapsed]/navigation:pl-12">
         <Button
           variant="secondary"
           size="icon"

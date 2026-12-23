@@ -181,6 +181,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  next@16.4.6: 74d59c50f49e0c346f85ed71ea19c13216618fc982becdd29141228aeef79ace
+
 importers:
 
   .: {}
@@ -301,7 +304,7 @@ importers:
         version: 1.47.0(react@19.2.8)
       next:
         specifier: 16.4.6
-        version: 16.4.6(@babel/core@7.29.7(supports-color@7.2.0))(@playwright/test@1.63.0)(@types/node@24.13.4)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 16.4.6(patch_hash=74d59c50f49e0c346f85ed71ea19c13216618fc982becdd29141228aeef79ace)(@babel/core@7.29.7(supports-color@7.2.0))(@playwright/test@1.63.0)(@types/node@24.13.4)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react:
         specifier: 19.2.8
         version: 19.2.8
@@ -7750,7 +7753,7 @@ snapshots:
 
   negotiator@0.6.3: {}
 
-  next@16.4.6(@babel/core@7.29.7(supports-color@7.2.0))(@playwright/test@1.63.0)(@types/node@24.13.4)(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
+  next@16.4.6(patch_hash=74d59c50f49e0c346f85ed71ea19c13216618fc982becdd29141228aeef79ace)(@babel/core@7.29.7(supports-color@7.2.0))(@playwright/test@1.63.0)(@types/node@24.13.4)(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
     dependencies:
       '@next/env': 16.4.6
       '@swc/helpers': 0.5.23

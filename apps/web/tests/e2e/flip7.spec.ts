@@ -1122,6 +1122,8 @@ test("aviso de manutenção permite jogar e preserva a mesa durante a troca",asy
   }finally{await peer.context.close();}
 });
 test("atualização disponível recarrega a mesma mesa sem abandonar, repetir jogadas ou perder cartas",async({page,browser})=>{
+  // Escape deve testar o aviso sem acionar o atalho padrão de Parar na mesa.
+  await page.addInitScript(() => localStorage.setItem("croebet:game-action-bar:shortcuts:flip7", JSON.stringify({stop:""})));
   const peer=await start(page,browser);
   try{
     const url=page.url();
