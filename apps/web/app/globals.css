@@ -177,7 +177,7 @@
 
 @media (min-width: 48rem) {
   :root {
-    --page-gap: 2rem;
+    --page-gap: 1rem;
   }
 }
 

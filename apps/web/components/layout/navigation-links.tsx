@@ -41,7 +41,7 @@ export function MenuLinks({
   const menuLinks = menus.main;
   if (!menuLinks.length) return null;
   return (
-    <nav className="grid gap-2" aria-label="Navegação principal">
+    <nav className="grid gap-1" aria-label="Navegação principal">
       {menuLinks.map(item => item.disabled ? (
         <span
           key={item.id}
