@@ -1,6 +1,13 @@
 "use client";
 
-import type { GameRoom } from "@croebet/shared";
+import { rematchCapacity, type GameRoom } from "@croebet/shared";
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { useSession } from "@/features/auth/session-context";
+import { randomUUID } from "@/lib/uuid";
+import { gameUrl } from "./game-url";
+import { proposeServerRematch } from "./match-api";
 import { History, Trophy, RotateCcwClock, type LucideIcon, ChevronLeft } from "lucide-react";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
 import { playerProfile } from "./player-name";
@@ -85,17 +92,41 @@ export function GameResult({ result, match }: { result: GameResultSummary; match
   </>;
 }
 
-export function GameResultActions({ leaving, onBackToLobby, onRematch, rematchLoading = false, onReplay, replayLoading = false }: {
+export function GameResultActions({ match, leaving, onBackToLobby, onReplay, replayLoading = false }: {
+  match: Exclude<GameRoom, { status: "lobby" }> | null;
   leaving: boolean;
   onBackToLobby: () => void;
-  onRematch?: () => void;
-  rematchLoading?: boolean;
-  onReplay?: () => void;
+  onReplay: () => void;
   replayLoading?: boolean;
 }) {
-  return <div className={cn("gap-2", !onRematch ? "flex flex-wrap justify-end" : onReplay ? "grid grid-cols-2 sm:grid-cols-2" : "grid grid-cols-[minmax(0,1fr)_auto]")}>
-    {onRematch && <Button disabled={leaving || replayLoading} loading={rematchLoading} onClick={onRematch} className="bg-quaternary text-white col-span-2">Propor revanche</Button>}
-        <Button variant="secondary" disabled={leaving || rematchLoading || replayLoading} onClick={onBackToLobby}><ChevronLeft className="size-5" aria-hidden="true" />Voltar ao lobby</Button>
-    {onReplay && <Button variant="secondary" disabled={rematchLoading} loading={replayLoading} onClick={onReplay}><RotateCcwClock className="size-5" aria-hidden="true" />Rever partida</Button>}
+  const router = useRouter();
+  const { userId, permissions } = useSession();
+  const request = useRef<{ code: string; id: string; pending: boolean } | null>(null);
+  const [rematchLoading, setRematchLoading] = useState(false);
+  const played = match?.participants.some(player => player.userId === userId) ?? false;
+  const full = match && rematchCapacity(match.game, match.options, match.capacity, match.state.players.length, played) === null;
+  const canRematch = userId && match?.status === "finished" && !full && (!match.development || permissions.canTestGames);
+
+  async function propose(code: string) {
+    if (request.current?.pending) return;
+    const id = request.current?.code === code ? request.current.id : randomUUID();
+    request.current = { code, id, pending: true };
+    setRematchLoading(true);
+    try {
+      const lobby = await proposeServerRematch(code, id);
+      router.push(gameUrl(lobby.game, { code: lobby.code, development: lobby.development }), { scroll: false });
+    } catch (error) {
+      request.current.pending = false;
+      setRematchLoading(false);
+      toast.error(error instanceof Error ? error.message : "Não foi possível propor a revanche.");
+    }
+  }
+
+  return <div className="grid grid-cols-2 gap-2">
+    <Button disabled={!canRematch || leaving || replayLoading} loading={rematchLoading}
+      title={full ? "A mesa jogou com o máximo de jogadores." : undefined}
+      onClick={match ? () => void propose(match.code) : undefined} className="bg-quaternary text-white col-span-2">Propor revanche</Button>
+    <Button variant="secondary" disabled={leaving || rematchLoading || replayLoading} onClick={onBackToLobby}><ChevronLeft className="size-5" aria-hidden="true" />Voltar ao lobby</Button>
+    <Button variant="secondary" disabled={rematchLoading} loading={replayLoading} onClick={onReplay}><RotateCcwClock className="size-5" aria-hidden="true" />Rever partida</Button>
   </div>;
 }

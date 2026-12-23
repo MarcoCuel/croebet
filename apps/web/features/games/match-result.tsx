@@ -9,7 +9,7 @@ import { GameResult, GameResultActions, type GameResultSummary } from "./game-re
 import { gameUrl } from "./game-url";
 
 export function MatchResult({ room, result, onReplay }: {
-  onReplay?: () => void;
+  onReplay: () => void;
   room: Exclude<GameRoom, { status: "lobby" }>;
   result: GameResultSummary;
 }) {
@@ -26,7 +26,7 @@ export function MatchResult({ room, result, onReplay }: {
       <DialogContent
         className="max-h-[85dvh] w-[min(36rem,calc(100%-2rem))] overflow-visible"
         data-lenis-prevent
-        footer={<GameResultActions leaving={false} onReplay={onReplay} onBackToLobby={() => router.push(gameUrl(room.game, { development: room.development }), { scroll: false })} />}
+        footer={<GameResultActions match={room} leaving={false} onReplay={onReplay} onBackToLobby={() => router.push(gameUrl(room.game, { development: room.development }), { scroll: false })} />}
       >
         <GameResult result={result} match={room} />
       </DialogContent>

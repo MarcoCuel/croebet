@@ -34,9 +34,12 @@ export function useSkullMotion(boardRef: RefObject<HTMLElement | null>, state: S
   }, (board, timeline, previous, current) => {
     if (!previous) return;
     const element = (key: string) => Array.from(board.querySelectorAll<HTMLElement>("[data-skull-piece]")).find(el => el.dataset.skullPiece === key)?.querySelector<HTMLElement>("[data-skull-disc]");
-    function fly(piece: Piece, target: Rect, at: number, reveal = false, turnBack = false, destination?: HTMLElement) {
+    function fly(piece: Piece, target: Rect, at: number, {reveal = false, turnBack = false, destination, fadeIn = false}: {
+      reveal?: boolean; turnBack?: boolean; destination?: HTMLElement; fadeIn?: boolean;
+    } = {}) {
       const floating = flyCardArt(board, timeline, piece.art, piece.rect, target, at, {reveal});
       if (!floating) return;
+      if (fadeIn) timeline.fromTo(floating, {opacity: 0}, {opacity: 1, duration: tableTiming.travel, ease: "power1.out"}, at);
       if (turnBack) flipCard(timeline, cardFace(floating), 0, 180, at + 0.12);
       if (destination) {
         timeline.set(destination, {opacity: 0}, 0);
@@ -52,7 +55,7 @@ export function useSkullMotion(boardRef: RefObject<HTMLElement | null>, state: S
         if (hand) {
           const size = Math.min(piece.rect.width, hand.width, hand.height);
           const target = {left:hand.left+(hand.width-size)/2,top:hand.top+(hand.height-size)/2,width:size,height:size};
-          fly(piece, target, order++ * 0.04, false, key.startsWith("reveal:") && seat !== ownSeat);
+          fly(piece, target, order++ * 0.04, {turnBack: key.startsWith("reveal:") && seat !== ownSeat});
         }
       }
       const hand = ownSeat === undefined ? null : tableAnchor(board, `hand:${ownSeat}`);
@@ -70,14 +73,14 @@ export function useSkullMotion(boardRef: RefObject<HTMLElement | null>, state: S
             const source = played ? previous.pieces.get(`hand:${seat}:${played}:0`) : undefined;
             const entryOffset = Number.parseFloat(getComputedStyle(board.ownerDocument.documentElement).fontSize);
             const origin = source?.rect ?? {...target.rect, top:target.rect.top-entryOffset};
-            if (origin) fly({rect:origin, art:source?.art ?? target.art}, target.rect, 0, false, !!source, destination);
+            fly({rect:origin, art:source?.art ?? target.art}, target.rect, 0, {turnBack: !!source, destination, fadeIn: !source});
           }
         }
         for (let index = old.revealed.length; index < pile.revealed.length; index++) {
           const key = `reveal:${seat}:${index}`, target = current.pieces.get(key), destination = element(key);
           const source = previous.pieces.get(`stack:${seat}:${old.count - 1}`);
           // The new face has just become public. Its reverse remains the owner's common back.
-          if (source && target && destination) fly({rect:source.rect, art:target.art}, target.rect, (index - old.revealed.length) * tableTiming.stagger, true, false, destination);
+          if (source && target && destination) fly({rect:source.rect, art:target.art}, target.rect, (index - old.revealed.length) * tableTiming.stagger, {reveal: true, destination});
         }
         const mat = board.querySelector<HTMLElement>(`[data-skull-motion-mat="${seat}"]`);
         if (mat && current.scores[seat] > previous.scores[seat]) {

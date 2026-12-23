@@ -8,7 +8,6 @@ import {cancellationRules,CancellationNotice,proposeCancellation} from "../match
 import { Flip7ReplayControls, useFlip7Replay, type ResultMetadata } from "./flip7-replay";
 import { Flip7Result } from "./flip7-result";
 import { GameResultActions } from "../game-result";
-import { proposeServerRematch } from "../match-api";
 import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-action-bar";
 import { shortcutLabel, useGameActionBar } from "../use-game-action-bar";
 import { GameTableLayout } from "../game-table-layout";
@@ -103,7 +102,7 @@ export default function Flip7Game({ initial, game, rankings, testControls, exitC
     if (!initial.match || preparingReplay) return;
     setPreparingReplay(true);
     try {
-      const response = await fetch(`/api/v1/me/matches/${initial.match.code}?limit=100`, { credentials: "same-origin", cache: "no-store" });
+      const response = await fetch(`/api/v1/matches/${initial.match.code}/replay?limit=100`, { credentials: "same-origin", cache: "no-store" });
       if (!response.ok) throw new Error("Não foi possível abrir o replay da partida.");
       setRequestedReplay(matchReplaySchema.parse(await response.json()));
     } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível abrir o replay da partida."); }
@@ -118,7 +117,8 @@ export default function Flip7Game({ initial, game, rankings, testControls, exitC
 }
 
 function Flip7Playback({ initial, startPlaying = false }: { initial: InitialMatches; startPlaying?: boolean }) {
-  const playback = useFlip7Replay(initial.replay!, startPlaying);
+  const endpoint = startPlaying && initial.match ? `/api/v1/matches/${initial.match.code}/replay` : undefined;
+  const playback = useFlip7Replay(initial.replay!, startPlaying, endpoint);
   if (!initial.replay?.frames.length) return <Surface><p className="text-sm text-muted">Nenhuma jogada disponível nesta partida.</p></Surface>;
   return <Flip7Table initial={initial} replay={{ epoch: playback.epoch, index: playback.index, frame: playback.frame, paused: playback.animationPaused, delay: playback.delay, onPresented: playback.onPresented, state: playback.state, active: playback.active, finished: initial.replay!.match.status === "finished", metadata: playback.metadata, restart: playback.restart, loading: playback.loading, controls: <Flip7ReplayControls playback={playback} /> }} />;
 }
@@ -198,8 +198,6 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
   const game = liveGame;
   const [resolvingCard, setResolvingCard] = useState(() => forcedActionPresentation(replay?.state ?? creation?.before ?? initial.match?.state ?? null));
   const resolvingCardFinished = !!resolvingCard && !game?.forced;
-  const rematchRequest = useRef<{ code: string; id: string; pending: boolean } | null>(null);
-  const [rematchLoading, setRematchLoading] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const leavingRef = useRef(false);
   const gameRef = useRef<Game | null>(game);
@@ -757,33 +755,12 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
             {!exitControl && !replay && !spectator && game.phase !== "over" && <Button size="icon" variant="ghost" title="Abandonar partida" aria-label="Abandonar partida" disabled={leaving} onClick={event => { exitTriggerRef.current = event.currentTarget; setExitOpen(true); }}><LogOut className="size-4" aria-hidden="true" /></Button>}
             </>} /> };
 
-  async function proposeRematch(code: string) {
-    if (rematchRequest.current?.pending) return;
-    const id = rematchRequest.current?.code === code ? rematchRequest.current.id : randomUUID();
-    rematchRequest.current = { code, id, pending: true };
-    setRematchLoading(true);
-    try {
-      const lobby = await proposeServerRematch(code, id);
-      router.push(gameUrl(lobby.game, { code: lobby.code, development: lobby.development }), { scroll: false });
-    } catch (error) {
-      rematchRequest.current.pending = false;
-      setRematchLoading(false);
-      toast.error(error instanceof Error ? error.message : "Não foi possível propor a revanche.");
-    }
-  }
-
-  const canReplay = ownSeat != null || (matchInfo?.development && matchInfo.hostId === userId && permissions.canTestGames);
-  const canRematch = matchInfo?.status === "finished"
-    && (matchInfo.participants.some(player => player.userId === userId)
-      || (matchInfo.onlyBots && matchInfo.development && matchInfo.hostId === userId))
-    && (!matchInfo.development || permissions.canTestGames);
   const resultActions = <GameResultActions
+    match={matchInfo}
     leaving={leaving}
     onBackToLobby={() => router.push(gameUrl(gameSlug, { development: matchInfo?.development }), { scroll: false })}
-    onRematch={canRematch ? () => void proposeRematch(matchInfo.code) : undefined}
-    rematchLoading={rematchLoading}
     replayLoading={replayPending}
-    onReplay={replay || canReplay ? () => { if (replay) { setResultDismissed(true); replay.restart(); } else void onRequestReplay?.(); } : undefined}
+    onReplay={() => { if (replay) { setResultDismissed(true); replay.restart(); } else void onRequestReplay?.(); }}
   />;
 
   // Participantes acompanham o histórico no aside da mesa: o placar ainda

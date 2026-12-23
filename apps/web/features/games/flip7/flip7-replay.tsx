@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 type Replay = ReturnType<typeof matchReplaySchema.parse>;
 export type { ResultMetadata } from "../game-result";
 
-export function useFlip7Replay(initial: Replay, startPlaying = false) {
+export function useFlip7Replay(initial: Replay, startPlaying = false, endpoint = `/api/v1/me/matches/${initial.match.code}`) {
   const [epoch, setEpoch] = useState(0);
   const [presentedIndex, setPresentedIndex] = useState(0);
   const [animationPaused, setAnimationPaused] = useState(false);
@@ -31,14 +31,14 @@ export function useFlip7Replay(initial: Replay, startPlaying = false) {
   useEffect(() => {
     if (offset === initial.offset) return;
     const controller = new AbortController();
-    void fetch(`/api/v1/me/matches/${initial.match.code}?offset=${offset}&limit=100`, { credentials: "same-origin", cache: "no-store", signal: controller.signal })
+    void fetch(`${endpoint}?offset=${offset}&limit=100`, { credentials: "same-origin", cache: "no-store", signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error(response.status === 401 ? "Entre novamente para rever a partida." : response.status === 404 ? "Partida não encontrada." : "Não foi possível carregar as jogadas.");
         return matchReplaySchema.parse(await response.json());
       }).then(value => { if (!controller.signal.aborted) { setPage(value); setError(""); } })
       .catch(reason => { if (!controller.signal.aborted) { setPlaying(false); setError(reason instanceof Error ? reason.message : "Não foi possível carregar as jogadas."); } });
     return () => controller.abort();
-  }, [initial, offset, attempt]);
+  }, [initial, offset, attempt, endpoint]);
   useEffect(() => {
     if (!active || !playing || loading || !frame || atEnd || error || presenting) return;
     const timer = setTimeout(() => { setLastFrame(frame); setIndex(value => value + 1); }, delay);

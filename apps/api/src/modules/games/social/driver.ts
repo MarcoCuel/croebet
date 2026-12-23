@@ -112,7 +112,7 @@ export function socialDriver<S extends Base>(
     finished: (raw) => parse(raw).phase === "over",
     decision: (raw) => {
       const s = parse(raw);
-      return s.phase !== "over" && s.players[s.turn].kind === "human"
+      return s.phase !== "over" && !systemAction(s) && s.players[s.turn].kind === "human"
         ? { seat: s.turn, key: s.round + ":" + s.step }
         : null;
     },

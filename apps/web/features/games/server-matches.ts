@@ -41,16 +41,17 @@ export async function getInitialMatches(code: string | undefined, game?:GameId):
       try { room = gameRoomSchema.parse(await request(`/${code}`)); }
       catch (error) { if (!(error instanceof Error) || error.message !== "Sala não encontrada.") throw error; }
       if(room && game && room.game!==game)throw Error("Sala não encontrada.");
-      if ((!room || room.status === "finished" || room.status === "abandoned") && cookie) {
+      if ((!room || room.status === "abandoned" || (room.status === "finished" && (room.game === "flip7" || room.game === "codenames" || room.game === "spyfall"))) && cookie) {
         const response = await fetch(`${process.env.API_INTERNAL_URL ?? "http://127.0.0.1:3001"}/api/v1/me/matches/${code}?limit=100`, { headers: { cookie: `${cookie.name}=${encodeURIComponent(cookie.value)}` }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000) });
         if (response.ok) return {
           ...empty,
-          match: room?.game === "flip7" && room.status === "finished" && !room.development ? room : null,
+          match: room?.game === "flip7" && room.status === "finished" ? room : null,
           replay: gameReplaySchema.parse(await response.json()),
         };
         if (response.status !== 401 && response.status !== 404) throw Error("unavailable");
       }
       if (!room) throw Error("Sala não encontrada.");
+      if (room.status === "finished") return { ...empty, match: room };
       const directory = lobbyListSchema.parse(await request("/lobbies"));
       return room.status === "lobby" ? { ...empty, directory, lobby: room } : { ...empty, directory, match: room };
     }

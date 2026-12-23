@@ -180,10 +180,11 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
     return { status: 200, data: { ok: true } };
   }
   if (archivedReplay && (path === `/api/v1/me/matches/${archivedReplay.match.code}` ||
+    path === `/api/v1/matches/${archivedReplay.match.code}/replay` ||
     path === `/api/v1/admin/games/${archivedReplay.match.gameId}/matches/${archivedReplay.match.id}`)) {
     return { status: 200, data: archivedReplay };
   }
-  if(loveRoom && loveRoom.status!=="lobby" && path===`/api/v1/me/matches/${loveRoom.code}`) {
+  if(loveRoom && loveRoom.status!=="lobby" && (path===`/api/v1/me/matches/${loveRoom.code}` || path===`/api/v1/matches/${loveRoom.code}/replay`)) {
     const state=loveRoom.state;
     if(!("tokens" in state.players[0]))throw Error("Fixture de outro jogo");
     const publicState={...state,legalActions:[],privateInfo:[],players:state.players.map(p=>({...p,hand:null}))};
@@ -1680,7 +1681,7 @@ for (const mode of ["classic", "modern"] as const) for (const count of (mode ===
   });
   loveRoom = gameRoomSchema.parse({ ...loveRoom, status: "finished", version: 4, state: last });
   await page.reload();
-  await page.getByRole("dialog", { name: "Resultado da partida" }).getByRole("button", { name: "Replay", exact: true }).click();
+  await page.getByRole("dialog", { name: "Resultado da partida" }).getByRole("button", { name: "Rever partida", exact: true }).click();
   async function verifyReplay() {
    const controls = table.getByLabel("Controles de reprodução");
    await expect(controls).toBeVisible();
@@ -1947,7 +1948,7 @@ test("resultado de teste Love Letter mostra tempo ativo e reproduz na barra comp
  await page.goto("/jogos/love-letter?partida=ABCDEF654321&teste=1");
  const result=page.getByRole("dialog",{name:"Resultado da partida"});
  await expect(result).toContainText("Em reprodução: 1 min 30 s");
- await result.getByRole("button",{name:"Replay",exact:true}).click();
+ await result.getByRole("button",{name:"Rever partida",exact:true}).click();
  await expect(page.getByText("Primeira jogada do teste.",{exact:true})).toBeVisible();
  const table=page.getByLabel("Mesa do Love Letter",{exact:true});
  const bar=table.locator("[data-game-actions]");
@@ -2903,7 +2904,7 @@ test("Solo: replay pessoal e administrativo usam a mesma mesa e cancelam compras
  });
  loveRoom = gameRoomSchema.parse({ ...room, status: "finished", version: 3, state: last });
  await page.goto(`/jogos/solo?partida=${room.code}&teste=1`);
- await page.getByRole("dialog", { name: "Resultado da partida" }).getByRole("button", { name: "Replay", exact: true }).click();
+ await page.getByRole("dialog", { name: "Resultado da partida" }).getByRole("button", { name: "Rever partida", exact: true }).click();
 
  async function verifyReplay() {
   const table = page.getByTestId("solo-table-scene");
@@ -6029,6 +6030,49 @@ for (const withFrames of [false, true]) test(`Love Letter aguarda a animação f
  await expect(result).toBeVisible();
 });
 
+test("Skull: o espectador vê revanche e replay com bots e no limite de vagas", async ({page}) => {
+ const driver = gameDriver("skull"), options = gameDefinitions.skull.defaults;
+ const code = "ABCDEF654321";
+ const max = gameDefinitions.skull.maxPlayers(options);
+ upcoming = {...game,moduleId:"skull",slug:"skull",name:"Skull"};
+ function finish(count: number, played: boolean) {
+  const setup = Array.from({ length: count }, (_, seat) => ({ name: `Bot ${seat+1}`, kind: played && seat===0 ? "human" as const : "normal" as const }));
+  const projection = socialViewSchema.parse(driver.project(driver.create({setup,options},"Ana")));
+  const state = socialViewSchema.parse({ ...projection, phase:"over", winners:[0] });
+  loveRoom = gameMatchSchema.parse({id:matchId,code,game:"skull",rulesVersion:1,version:3,status:"finished",beta:true,
+    development:true,options,capacity:count,hostId:id,bots:count-Number(played),onlyBots:!played,
+    participants:played ? [{userId:id,username:"Ana",displayName:"Ana",avatarUrl:null,seat:0}] : [],state});
+  archivedReplay = gameReplaySchema.parse({
+    match:{...historyMatch,code,game:"skull",development:true,options,frameCount:1,
+      players:state.players.map((player,seat)=>({seat,userId:null,name:player.name,score:player.score,winner:seat===0,bot:true}))},
+    finalState:state,frames:[{version:1,action:{type:"start"},state:projection}],offset:0,hasMore:false,
+  });
+ }
+ const url = `/jogos/skull?partida=${code}&teste=1`;
+ const result = page.getByRole("dialog", {name:"Resultado da partida"});
+ const rematch = result.getByRole("button", {name:"Propor revanche", exact:true});
+ const replay = result.getByRole("button", {name:"Rever partida", exact:true});
+ finish(4, false);
+ await page.goto(url);
+ await expect(rematch).toBeEnabled();
+ await expect(replay).toBeEnabled();
+
+ finish(max, true);
+ await page.reload();
+ await expect(rematch).toBeEnabled();
+ await expect(replay).toBeEnabled();
+
+ finish(max, false);
+ await page.reload();
+ await expect(rematch).toBeVisible();
+ await expect(rematch).toBeDisabled();
+ await replay.click();
+ await expect(page.getByLabel("Controles de reprodução")).toBeVisible();
+ await page.getByRole("button", {name:"Voltar ao resultado", exact:true}).click();
+ await expect(result).toBeVisible();
+ await expect(rematch).toBeDisabled();
+});
+
 for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa mão e pilhas e envia escolhas autorizadas`, async ({page,isMobile},testInfo) => {
  if(!isMobile)await page.setViewportSize({width:1366,height:768});
  const driver = gameDriver("skull"), options = gameDefinitions.skull.defaults;
@@ -6039,7 +6083,7 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  const room = () => gameRoomSchema.parse({id:matchId,code,game:"skull",rulesVersion:1,version:2,capacity:count,options,hostId:id,development:true,status:"playing",bots:0,
   participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0}],state:driver.projectFor(state,0)});
  loveRoom=room();
- await page.goto(`/jogos/skull?partida=${code}`);
+ await page.goto(`/jogos/skull?partida=${code}&teste=1`);
  const table=page.getByTestId("skull-table");
  await expect(table.getByLabel("0 discos na mesa", {exact:true})).toHaveText("0");
  await expect(table.getByRole("timer")).toHaveCount(0);
@@ -6253,10 +6297,41 @@ test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada c
   participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0}],state:driver.projectFor(state,0)});
  loveRoom=room();
  await page.emulateMedia({reducedMotion:"no-preference"});
- await page.goto("/jogos/skull?partida=ABCDEF654321");
+ await page.addInitScript(() => {
+  const data = new WeakSet<ArrayBuffer>();
+  const buffers = new WeakSet<AudioBuffer>();
+  const fetchAudio = window.fetch;
+  window.fetch = async (...args) => {
+   const response = await fetchAudio(...args);
+   if (String(args[0]).endsWith("/card-slide-1.ogg")) {
+    const read = response.arrayBuffer.bind(response);
+    response.arrayBuffer = async () => { const bytes = await read(); data.add(bytes); return bytes; };
+   }
+   return response;
+  };
+  const decode = AudioContext.prototype.decodeAudioData;
+  AudioContext.prototype.decodeAudioData = async function (bytes) {
+   const buffer = await decode.call(this, bytes);
+   if (data.has(bytes)) {
+    buffers.add(buffer);
+    document.documentElement.dataset.skullCardPlays = "0";
+   }
+   return buffer;
+  };
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (...args) {
+   const html = document.documentElement;
+   if (this.buffer && buffers.has(this.buffer)) html.dataset.skullCardPlays = String(Number(html.dataset.skullCardPlays) + 1);
+   return start.apply(this, args);
+  };
+ });
+ await page.goto("/jogos/skull?partida=ABCDEF654321&teste=1");
  const table=page.getByTestId("skull-table"),layer=table.locator("[data-table-motion-layer]");
  await expect(table.getByRole("group",{name:"Ações do Skull",exact:true}).getByRole("button",{name:"Jogar flor",exact:true})).toBeEnabled();
  const surface=table.locator("[data-skull-surface]"),actions=table.locator("[data-skull-actions]");
+ const cardAudio=page.locator("html");
+ await table.click({position:{x:5,y:5}});
+ await expect(cardAudio).toHaveAttribute("data-skull-card-plays","0");
  const initialSurface=(await surface.boundingBox())!;
  const initialActions=(await actions.boundingBox())!;
  expect(initialActions.height).toBe(64);
@@ -6273,7 +6348,7 @@ test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada c
   const turn=socialViewSchema.parse(driver.project(state)).turn;
   const choice=socialViewSchema.parse(driver.projectFor(state,turn)).choices.find(c=>c.key.startsWith(prefix))!;
   state=driver.apply(state,{type:"social-choice",game:"skull",seat:turn,key:choice.key});version++;
-  loveRoom=room();sockets.emit("room",{room:loveRoom,frames:[],reset:false});
+  loveRoom=room();sockets.emit("room",{room:loveRoom,frames:[],reset:true});
  };
  const animated=async()=>{
   await expect(table).toHaveAttribute("data-table-animating","");
@@ -6289,7 +6364,15 @@ test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada c
  await expect(table.getByRole("group",{name:"Ações do Skull",exact:true}).getByRole("button")).toHaveCount(0);
  await page.screenshot({path:testInfo.outputPath("skull-disc-flight.png")});
  await expect(table).not.toHaveAttribute("data-table-animating","");
- push("place:flower@");await animated();
+ await expect(cardAudio).toHaveAttribute("data-skull-card-plays","1");
+ push("place:flower@");
+ await expect.poll(() => layer.locator(":scope > *").evaluateAll(pieces => pieces.some(piece => {
+  const opacity = Number(getComputedStyle(piece).opacity);
+  return opacity > 0 && opacity < 0.9;
+ })), {intervals:[16,32,64],timeout:1000}).toBe(true);
+ await expect(table).not.toHaveAttribute("data-table-animating","");
+ await expect(table.locator('[data-skull-piece="stack:1:0"] [data-skull-disc]')).toHaveCSS("opacity","1");
+ await expect(cardAudio).toHaveAttribute("data-skull-card-plays","2");
  push("place:flower@");await animated();
  push("bid:3@");
  await expect(table.locator('[data-skull-bid="leading"]')).toHaveText("3");
@@ -6307,7 +6390,9 @@ test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada c
  await expect(table.getByLabel("Sua mão",{exact:true}).getByRole("img",{name:"Flor",exact:true})).toHaveCount(3);
  await expect(table.getByRole("list",{name:"Discos revelados",exact:true})).toHaveCount(0);
  await page.emulateMedia({reducedMotion:"reduce"});
+ const playsBeforeReducedMotion=Number(await cardAudio.getAttribute("data-skull-card-plays"));
  push("place:flower@");
+ await expect(cardAudio).toHaveAttribute("data-skull-card-plays",String(playsBeforeReducedMotion+1));
  await expect(table.getByLabel("Sua mão",{exact:true}).getByRole("img",{name:"Flor",exact:true})).toHaveCount(2);
  await expect(table).not.toHaveAttribute("data-table-animating","");
  await expect(layer.locator(":scope > *")).toHaveCount(0);
@@ -6317,6 +6402,54 @@ test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada c
  await page.emulateMedia({reducedMotion:"reduce"});
  await expect(table).not.toHaveAttribute("data-table-animating","");
  await expect(layer.locator(":scope > *")).toHaveCount(0);
+});
+
+test("Skull: própria pilha revela em sequência com um clique, bloqueia ações e preserva estado ao reconectar", async ({page})=>{
+ const driver=gameDriver("skull"),options=gameDefinitions.skull.defaults;
+ let state=driver.parse({...driver.create({setup:["Ana","Bot 1","Bot 2"].map(name=>({name,kind:"human"})),options},"Ana") as object,starter:0,turn:0});
+ let version=2;
+ upcoming={...game,moduleId:"skull",slug:"skull",name:"Skull"};
+ const move=(prefix:string)=>{
+  const turn=socialViewSchema.parse(driver.project(state)).turn;
+  const choice=socialViewSchema.parse(driver.projectFor(state,turn)).choices.find(c=>c.key.startsWith(prefix))!;
+  state=driver.apply(state,{type:"social-choice",game:"skull",seat:turn,key:choice.key});version++;
+ };
+ const room=()=>gameRoomSchema.parse({id:matchId,code:"ABCDEF654321",game:"skull",rulesVersion:1,version,capacity:3,options,hostId:id,development:true,status:"playing",bots:0,
+  participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0}],state:driver.projectFor(state,0)});
+ // Ana builds [flower, skull, flower] (top is flower, middle is skull, bottom is flower).
+ move("place:flower@");move("place:flower@");move("place:flower@");
+ move("place:skull@");move("place:flower@");move("place:flower@");
+ move("place:flower@");move("bid:1@");move("pass@");move("bid:4@");move("pass@");
+ gameCommands=[];loveRoom=room();
+ await page.goto("/jogos/skull?partida=ABCDEF654321&teste=1");
+ const table=page.getByTestId("skull-table");
+ const ownPile=table.getByRole("button",{name:"Revelar pilha de Ana",exact:true});
+ const opponentPile=table.getByRole("button",{name:"Revelar pilha de Bot 1",exact:true});
+ await expect(ownPile).toBeEnabled();
+ await expect(opponentPile).toBeDisabled();
+ // Rapid double click sends only a single command.
+ await ownPile.dblclick();
+ await expect.poll(()=>gameCommands.length).toBe(1);
+ expect(gameCommands[0]).toMatchObject({game:"skull",seat:0,key:expect.stringMatching(/^reveal:0@/)});
+ expect(gameCommands.length).toBe(1);
+ // Server applies first reveal and enters auto-reveal sequence.
+ move("reveal:0@");loveRoom=room();sockets.emit("room",{room:loveRoom,frames:[],reset:true});
+ await expect(table.getByRole("status")).toContainText("Revelando a pilha de Ana…");
+ await expect(ownPile).toBeDisabled();
+ await expect(opponentPile).toBeDisabled();
+ // Reloading mid-sequence preserves locked revealing state and already revealed disc.
+ await page.reload();
+ await expect(table.getByRole("status")).toContainText("Revelando a pilha de Ana…");
+ await expect(table.getByRole("list",{name:"Discos revelados",exact:true}).getByRole("listitem")).toHaveCount(1);
+ await expect(ownPile).toBeDisabled();
+ await expect(opponentPile).toBeDisabled();
+ // Next server tick reveals the middle skull and stops immediately.
+ state=driver.apply(state,driver.automatic(state)!);version++;
+ loveRoom=room();sockets.emit("room",{room:loveRoom,frames:[],reset:true});
+ await expect(table.getByRole("list",{name:"Discos revelados",exact:true}).getByRole("listitem")).toHaveCount(2);
+ await expect(table.getByRole("status")).toContainText("Escolha seu disco perdido em segredo");
+ await expect(ownPile).toBeDisabled();
+ await expect(opponentPile).toBeDisabled();
 });
 
 

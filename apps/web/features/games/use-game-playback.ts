@@ -155,6 +155,12 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
       else logLength.current = standardLogLength(latest.state);
       return;
     }
+    // Skull receives viewer-specific snapshots, including for confirmed moves.
+    if (latest.game === "skull" && !sync.frames.length && previous?.code === latest.code && previous.status === "playing" &&
+        (latest.status === "playing" || latest.status === "finished") && latest.version === previous.version + 1 &&
+        "skull" in previous.state && "skull" in latest.state && latest.state.step === previous.state.step + 1) {
+      onCue.current?.();
+    }
     if (previous?.code === sync.room.code && previous.version === sync.room.version) {
       if (sync.reset && latest.game !== "love-letter") { stop(); setAnimating(false); logLength.current = standardLogLength(sync.room.state); }
       if (!timer.current) setRoom(sync.room);

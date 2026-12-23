@@ -50,13 +50,19 @@ test('Skull: leilão não permite retorno de quem passou e o lance máximo encer
 test('Skull: próprios discos primeiro, topo obrigatório, liberdade nas pilhas adversárias',()=>{
  let s=opening(['skull','flower','flower']);s=act(s,'place:flower');s=act(s,'place:skull');s=act(s,'place:flower');s=challenge(s,4);
  assert.deepEqual(d.projectFor(s,0).choices.map(c=>c.key.split('@')[0]),['reveal:0']);
- s=act(s,'reveal:0');assert.equal(s.progress,1);
- assert.equal(d.projectFor(s,0).choices.length,1);
- s=act(s,'reveal:0');assert.equal(s.phase,'loss');assert.deepEqual(s.revealed[0],['flower','skull']);
+ s=act(s,'reveal:0');assert.equal(s.progress,1);assert.equal(s.autoRevealOwn,true);
+ assert.deepEqual(d.projectFor(s,0).choices,[]);assert.equal(d.decision(s),null);
+ assert.equal(d.project(s).heading,'Revelando a pilha de P0…');
+ const auto=d.automatic(s);assert.deepEqual(auto,{type:'social-choice',game:'skull',seat:0,key:'auto-reveal'});
+ assert.equal(d.authorize(s,0,auto),false);
+ assert.equal(d.authorize(s,0,{type:'social-choice',game:'skull',seat:0,key:`reveal:0@${s.round}:${s.step}`}),false);
+ assert.equal(d.authorize(s,0,{type:'social-choice',game:'skull',seat:0,key:`reveal:1@${s.round}:${s.step}`}),false);
+ s=d.apply(s,auto);assert.equal(s.phase,'loss');assert.equal(s.autoRevealOwn,false);assert.equal(d.automatic(s),null);
+ assert.deepEqual(s.revealed[0],['flower','skull']);
  const publicBefore=d.project(s);s=act(s,'lose:flower');assert.equal(s.cards[0].length,3);assert.equal(s.cards[0].includes('skull'),true);
  assert.deepEqual(d.project(s).skull.seats[0].revealed,publicBefore.skull.seats[0].revealed);
  assert.equal(d.project(s).log.at(-1),'P0 perdeu um disco secreto.');
- s=act(s,'next');assert.equal(s.turn,0);assert.equal(s.hands[0].length,3);
+ s=act(s,'next');assert.equal(s.turn,0);assert.equal(s.hands[0].length,3);assert.equal(s.autoRevealOwn,false);
 });
 test('Skull: sucesso, recolhimento e vitória no segundo desafio',()=>{
  let s=challenge(opening(),2);s=act(s,'reveal:0');
@@ -108,10 +114,46 @@ test('Skull: sem discos na mão, só é possível desafiar; toda a pilha própri
  let s=opening();
  for(let n=0;n<9;n++)s=act(s,n<6?'place:flower':'place:skull');
  assert.equal(s.hands[0].length,0);assert.ok(d.projectFor(s,0).choices.every(c=>c.key.startsWith('bid:')));
- s=challenge(s,1);s=act(s,'reveal:0');assert.equal(s.phase,'loss');
+ s=challenge(s,1);s=act(s,'reveal:0');assert.equal(s.phase,'loss');assert.equal(s.autoRevealOwn,false);assert.equal(d.automatic(s),null);
  let t=opening();t=act(t,'place:flower');t=act(t,'place:flower');t=act(t,'place:flower');
- t=challenge(t,1);t=act(t,'reveal:0');assert.equal(t.phase,'revealing');
- t=act(t,'reveal:0');assert.equal(t.phase,'resolved');assert.equal(t.players[0].score,1);
+ t=challenge(t,1);t=act(t,'reveal:0');assert.equal(t.phase,'revealing');assert.equal(t.autoRevealOwn,true);
+ const auto=d.automatic(t);assert.deepEqual(auto,{type:'social-choice',game:'skull',seat:0,key:'auto-reveal'});
+ t=d.apply(t,auto);assert.equal(t.phase,'resolved');assert.equal(t.autoRevealOwn,false);assert.equal(t.players[0].score,1);
+});
+
+test('Skull: sequência automática da própria pilha não vaza discos fechados, para na caveira e aceita snapshots legados',()=>{
+ const setup=(middle)=>{
+  let s=opening(['flower','flower','flower']);
+  s=act(s,`place:${middle}`);s=act(s,'place:flower');s=act(s,'place:flower');
+  s=act(s,'place:flower');
+  s=act(s,'bid:1');s=act(s,'pass');s=act(s,'bid:4');s=act(s,'pass');
+  return s;
+ };
+ // Top flower with skull below vs top flower with flower below produce identical public projection and automation before the next step.
+ let withSkull=setup('skull');
+ let allFlowers=setup('flower');
+ withSkull=act(withSkull,'reveal:0');
+ allFlowers=act(allFlowers,'reveal:0');
+ const skullView=d.project(withSkull),flowerView=d.project(allFlowers);
+ assert.deepEqual(skullView.heading,flowerView.heading);
+ assert.deepEqual(skullView.choices,flowerView.choices);
+ assert.deepEqual(skullView.skull,flowerView.skull);
+ assert.deepEqual(d.automatic(withSkull),{type:'social-choice',game:'skull',seat:0,key:'auto-reveal'});
+ assert.deepEqual(d.automatic(allFlowers),{type:'social-choice',game:'skull',seat:0,key:'auto-reveal'});
+ // Stops immediately on the middle skull, leaving the bottom flower unrevealed.
+ withSkull=d.apply(withSkull,d.automatic(withSkull));
+ assert.equal(withSkull.phase,'loss');assert.equal(withSkull.autoRevealOwn,false);
+ assert.deepEqual(withSkull.stacks[0],['flower']);assert.deepEqual(withSkull.revealed[0],['flower','skull']);
+ // All flowers finish own stack and hand control back to manual opponent reveals.
+ allFlowers=d.apply(allFlowers,d.automatic(allFlowers));
+ assert.equal(allFlowers.phase,'revealing');assert.equal(allFlowers.autoRevealOwn,true);
+ allFlowers=d.apply(allFlowers,d.automatic(allFlowers));
+ assert.equal(allFlowers.phase,'revealing');assert.equal(allFlowers.autoRevealOwn,false);assert.equal(d.automatic(allFlowers),null);
+ assert.deepEqual(d.projectFor(allFlowers,0).choices.map(c=>c.key.split('@')[0]),['reveal:1','reveal:2']);
+ // Inconsistent autoRevealOwn snapshots are rejected; legacy snapshots default to false.
+ assert.throws(()=>d.parse({...allFlowers,autoRevealOwn:true}));
+ const legacy=structuredClone(allFlowers);delete legacy.autoRevealOwn;
+ assert.equal(d.parse(legacy).autoRevealOwn,false);
 });
 
 test('Skull: projeção mantém o lance de cada pessoa após passar e limpa na nova rodada',()=>{

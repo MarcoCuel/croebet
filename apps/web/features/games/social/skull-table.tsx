@@ -41,11 +41,16 @@ type Props = { state: SocialView; participants: readonly {seat:number; username?
 export function SkullTable({ state, participants, ownSeat, playing, busy, play, header, aside, history, replayControls, resultControl, motion = {}, onAnimating }: Props) {
   const table = state.skull!;
   const board = useRef<HTMLElement>(null);
+  const pending = useRef(false);
   const [animating,setAnimating] = useState(false);
   useSkullMotion(board,state,ownSeat,motion,value=>{setAnimating(value);onAnimating?.(value);});
   const locked = busy || animating;
   const available = playing && ownSeat !== undefined && play ? state.choices : [];
-  const send = (key: string) => { if (!locked && ownSeat !== undefined && available.some(c => c.key === key)) void play?.({type:"social-choice", game:"skull", seat:ownSeat, key}); };
+  const send = (key: string) => {
+    if (locked || pending.current || ownSeat === undefined || !play || !available.some(c => c.key === key)) return;
+    pending.current = true;
+    void Promise.resolve(play({type:"social-choice", game:"skull", seat:ownSeat, key})).finally(() => { pending.current = false; });
+  };
   const actionFor = (prefix: string) => available.find(c => c.key.split("@")[0] === prefix);
   const revealed = table.seats.flatMap((pile, seat) => pile.revealed.map((card, index) => ({card, seat, index}))).sort((a, b) => Number(a.card === "skull") - Number(b.card === "skull"));
   const center = <div className={cn("relative grid justify-items-center gap-2 text-center text-sm",revealed.length > 0 && "pb-6")}>

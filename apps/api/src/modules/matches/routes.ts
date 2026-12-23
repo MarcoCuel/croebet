@@ -1,13 +1,14 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { spyfallLocalPlayerSchema, spyfallLocalSeatSchema, wordBankQuerySchema, wordSuggestionInputSchema, wordVoteSchema, continuousStartSchema, continuousTeamSchema, continuousMasterSchema, continuousMasterSlotsSchema, cancellationVoteSchema, gameCommandSchema, confirmEntrySchema, invitePlayerSchema, lobbyPlayersQuerySchema, createMatchSchema, proposeRematchSchema, matchAbandonSchema, matchCodeSchema, lobbyCommandSchema, updateLobbySchema, kickMatchSchema, pushSubscriptionSchema, pushUnsubscribeSchema } from "@croebet/shared";
+import { spyfallLocalPlayerSchema, spyfallLocalSeatSchema, wordBankQuerySchema, wordSuggestionInputSchema, wordVoteSchema, continuousStartSchema, continuousTeamSchema, continuousMasterSchema, continuousMasterSlotsSchema, cancellationVoteSchema, gameCommandSchema, confirmEntrySchema, invitePlayerSchema, lobbyPlayersQuerySchema, createMatchSchema, proposeRematchSchema, matchHistoryQuerySchema, matchAbandonSchema, matchCodeSchema, lobbyCommandSchema, updateLobbySchema, kickMatchSchema, pushSubscriptionSchema, pushUnsubscribeSchema } from "@croebet/shared";
 import { matchLive } from "./live.ts";
 import { tokenHash } from "../auth/security.ts";
 import { PushError, type PushService } from "../push/service.ts";
-import { addLocalSpyfallPlayer, readSpyfallCard, trackTestPlayback, abandonLove, collectiveCancellation, endTest, stepTest, commandLove, declineInvitation, refreshPresence, listLobbyPlayers, inviteLobbyPlayer, MatchError, listMatches, getMatch, createMatch, proposeRematch, commandMatch, listLobbies, lobbyAction, kickMatch } from "./service.ts";
+import { addLocalSpyfallPlayer, readSpyfallCard, trackTestPlayback, abandonLove, collectiveCancellation, endTest, stepTest, commandLove, declineInvitation, refreshPresence, listLobbyPlayers, inviteLobbyPlayer, MatchError, listMatches, getMatch, getFinishedMatchReplay, createMatch, proposeRematch, commandMatch, listLobbies, lobbyAction, kickMatch } from "./service.ts";
 
 import { readWordBank, submitWordSuggestion, voteOnWord } from "../games/codenames/word-bank.ts";
+import { ManagementError } from "../admin/service.ts";
 
 type Options = { pool: Pool; sessionName: string; maxConnections?: number; trustCloudflareProxy?: boolean; origins?: readonly string[]; current: (token: string | undefined) => Promise<{ id: string } | null>; csrfName: string; csrfSecret: string; environment: string; limit: (key: string, maximum: number) => Promise<boolean>; push: PushService };
 export async function matchRoutes(app: FastifyInstance, options: Options) {
@@ -28,12 +29,17 @@ export async function matchRoutes(app: FastifyInstance, options: Options) {
   async function view<T>(request: FastifyRequest, reply: FastifyReply, action: (id: string | null) => Promise<T>) {
     try { return await action((await current(request.cookies[sessionName]))?.id ?? null); }
     catch (error) {
-      if (error instanceof MatchError) return reply.code(error.status).send({ error: { code: error.code, message: error.message } });
+      if (error instanceof MatchError || error instanceof ManagementError) return reply.code(error.status).send({ error: { code: error.code, message: error.message } });
       if (error instanceof z.ZodError) return reply.code(400).send({ error: { code: "INVALID_INPUT", message: error.issues[0].message } });
       throw error;
     }
   }
   matchLive(app,pool,options);
+  app.get<{Params:{code:string}}>("/api/v1/matches/:code/replay",(req,reply)=>view(req,reply,actor=>{
+    reply.header("Cache-Control","private, no-store");
+    const { offset, limit } = matchHistoryQuerySchema.parse(req.query);
+    return getFinishedMatchReplay(pool,actor,matchCodeSchema.parse(req.params.code),offset,limit);
+  }));
   app.get("/api/v1/games/codenames/words",(req,reply)=>run(req,reply,id=>readWordBank(pool,id,wordBankQuerySchema.parse(req.query))));
   app.post("/api/v1/games/codenames/suggestions",(req,reply)=>run(req,reply,async(id,hash)=>{
     if (!await limit(`codenames-suggestions:${id}`, 25)) return reply.code(429).send({ error: { code: "RATE_LIMIT", message: "Aguarde para enviar outra sugestão." } });

@@ -4,7 +4,7 @@ import { reconcileOnlineAchievements } from "../achievements/service.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Pool, PoolClient } from "pg";
-import { codenamesOptionsSchema, codenamesTeamSchema, type CodenamesTeam, lobbyPlayersSchema, lobbyInvitationDurationMs, lobbyInvitationsSchema, lobbySchema, lobbyListSchema, lobbyActionResultSchema, updateLobbySchema, gameExecutionResultSchema, matchListSchema,  type CreateMatch, type GameCommand, type GameView, type GameEngineAction, type GameId, type GameRoom, type MatchParticipant, type Room, type UpdateLobby, type KickMatch } from "@croebet/shared";
+import { codenamesOptionsSchema, codenamesTeamSchema, type CodenamesTeam, lobbyPlayersSchema, lobbyInvitationDurationMs, lobbyInvitationsSchema, rematchCapacity, lobbySchema, lobbyListSchema, lobbyActionResultSchema, updateLobbySchema, gameExecutionResultSchema, matchListSchema,  type CreateMatch, type GameCommand, type GameView, type GameEngineAction, type GameId, type GameRoom, type MatchParticipant, type Room, type UpdateLobby, type KickMatch } from "@croebet/shared";
 import { gameDriver, gameDriverForVersion, gameDriverVersions } from "../games/registry.ts";
 import { publishedDixitPlayerLimit } from "../games/dixit-deck.ts";
 import { isSpyfallGuessing } from "../games/spyfall/table.ts";
@@ -16,6 +16,7 @@ import { fundMatch, settleMatch, readMatchEconomy, readMatchEconomies, MatchEcon
 import { WalletError } from "../wallet/service.ts";
 import { SetupUnavailable, type GameSetup, type MatchDriver } from "./driver.ts";
 import { execute } from "./execution.ts";
+import { readMatchReplay } from "../admin/match-history.ts";
 
 export class MatchError extends Error {
   code: string; status: number;
@@ -32,6 +33,7 @@ async function checkLobbyCapacity(client: PoolClient, game: GameId, capacity: nu
 }
 
 type Row = { continuous_room_id?: string | null; lobby_expires_at: Date; development:boolean; beta:boolean; bots:number; only_bots:boolean; entry_amount: string; created_by: string; id: string; code: string; game_id: string; game_slug: GameId; owner_id: string; capacity: number; options: unknown; rules_version: number; version: number; status: Room["status"]; state: unknown };
+type RoomAccess = Pick<Row, "id" | "game_slug" | "owner_id" | "status" | "development" | "beta" | "continuous_room_id">;
 type ParticipantRow = { local_controller_id?: string; match_id: string; user_id: string; username: string; display_name: string; avatar_key: string | null; hat_image_id?: string | null; seat: number };
 type Client = Pool | PoolClient;
 type Frame = {version:number;state:GameView;action:GameEngineAction|{type:"start"}|{type:"replace";seat:number}};
@@ -352,6 +354,19 @@ export async function getMatch(pool: Pool, actor: string | null, code: string, s
   if(room.status==="abandoned")throw new MatchError("NOT_FOUND",404,"Partida encerrada.");
   return room;
 }
+export async function getFinishedMatchReplay(pool: Pool, actor: string | null, code: string, offset: number, limit: number) {
+  const row = await read(pool, async client => {
+    const found = await client.query<RoomAccess & { game_id: string }>(`
+      select id,game_id,game_slug,owner_id,status,development,beta,continuous_room_id
+      from game_matches where code=$1 and status='finished'`, [code]);
+    const source = found.rows[0];
+    if (!source || !getGameDefinition(source.game_slug)?.replay || continuousMatchGames.includes(source.game_slug) || source.game_slug === "spyfall")
+      throw new MatchError("NOT_FOUND", 404, "Partida concluída não encontrada.");
+    await authorizeRoomAccess(client, source, actor);
+    return source;
+  });
+  return readMatchReplay(pool, row.game_id, row.id, offset, limit);
+}
 export async function createMatch(pool: Pool, actor: string, sessionHash: string, input: CreateMatch) {
   return createLobby(pool, actor, sessionHash, createMatchSchema.parse(input));
 }
@@ -373,20 +388,25 @@ function createLobby(pool: Pool, actor: string, sessionHash: string, request: Cr
     }
 
     let input: CreateMatch;
-    let source: Pick<Row, "id" | "owner_id" | "capacity" | "options" | "entry_amount" | "development" | "bots" | "only_bots"> | undefined;
+    let source: Row | undefined;
     if ("sourceCode" in request) {
-      const found = await client.query<NonNullable<typeof source>>(
-        "select id,owner_id,capacity,options,entry_amount,development,bots,only_bots from game_matches where code=$1 and game_slug='flip7' and status='finished' for share",
+      const found = await client.query<Row>(
+        "select * from game_matches where code=$1 and status='finished' for share",
         [request.sourceCode],
       );
       source = found.rows[0];
-      if (!source) throw new MatchError("REMATCH_UNAVAILABLE", 409, "A revanche exige uma partida de Flip 7 concluída.");
+      if (!source || continuousMatchGames.includes(source.game_slug) || source.game_slug === "spyfall")
+        throw new MatchError("REMATCH_UNAVAILABLE", 409, "A revanche exige uma partida concluída.");
+      await authorizeRoomAccess(client, source, actor);
       const played = await client.query("select 1 from game_match_players where match_id=$1 and user_id=$2", [source.id, actor]);
-      if (!played.rowCount && !(source.development && source.only_bots && source.owner_id === actor))
-        throw new MatchError("PLAYER_ONLY", 403, "Somente quem participou pode propor a revanche.");
+      const driver = resolveDriver(source);
+      const playerCount = driver.project(driver.parse(source.state)).players.length;
+      const capacity = rematchCapacity(source.game_slug, source.options, source.capacity, playerCount, !!played.rowCount);
+      if (capacity === null)
+        throw new MatchError("PLAYER_ONLY", 403, "A mesa jogou com o máximo de jogadores. Somente quem participou pode propor a revanche.");
       input = createMatchSchema.parse({
-        requestId: request.requestId, game: "flip7", capacity: source.capacity, options: source.options,
-        entryAmount: Number(source.entry_amount), development: source.development, bots: source.bots, onlyBots: source.only_bots,
+        requestId: request.requestId, game: source.game_slug, capacity, options: source.options,
+        entryAmount: Number(source.entry_amount), development: source.development, bots: source.bots,
       });
     } else input = request;
 
@@ -1027,7 +1047,7 @@ async function requireGameTester(client:Client,actor:string){
  const user=await client.query("select 1 from users where id=$1 and role=any($2::text[]) and status='active'",[actor,gameTestRoles]);
  if(!user.rows.length)throw new MatchError("GAME_TEST_FORBIDDEN",403,"Esta ação exige permissão para testar jogos.");
 }
-async function authorizeRoomAccess(client:Client,row:Row,actor:string|null){
+async function authorizeRoomAccess(client:Client,row:RoomAccess,actor:string|null){
  const continuous = getGameDefinition(row.game_slug)?.continuous;
  if(!row.development && !(row.beta && continuous))return;
  if(!actor && (row.development || row.continuous_room_id))throw new MatchError("NOT_FOUND",404,"Sala não encontrada.");

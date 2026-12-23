@@ -131,7 +131,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
    /> : null;
  const controls=room?.development && canTest && room.hostId===userId && room.status==="playing" && room.onlyBots?<div role="group" aria-label="Controles de desenvolvimento" className="flex items-center gap-1"><Button size="icon" variant="ghost" disabled={busy || waitForPresentation} aria-label={running?"Pausar teste":"Reproduzir teste"} title={running?"Pausar teste":"Reproduzir teste"} aria-pressed={running} onClick={()=>setRunning(!running)}>{running?<Pause className="size-4"/>:<Play className="size-4"/>}</Button><Button size="icon" variant="ghost" disabled={busy || running || waitForPresentation} aria-label="Avançar jogada" title="Avançar jogada" onClick={()=>void step()}><StepForward className="size-4"/></Button></div>:null;
  if(code && !room)return error?<div role="alert" className="space-y-4"><p>{error}</p><Button variant="secondary" onClick={()=>{setError("");void refresh().catch(e=>setError(e instanceof Error?e.message:"Não foi possível abrir a partida."));}}>Tentar novamente</Button></div>:<Skeleton className="min-h-96 w-full" aria-label="Carregando partida"/>;
- if(replaying && room && room.status!=="lobby")return <GameReplay game={game} code={room.code} room={room} onClose={()=>setReplaying(false)}/>;
+ if(replaying && room && room.status==="finished")return <GameReplay game={game} code={room.code} room={room} endpoint={`/matches/${room.code}/replay`} onClose={()=>setReplaying(false)}/>;
  const disconnected=room?.status==="playing" && connectionEpoch>=0 && !connected;
  const rematch=simplifiedSpyfall && room?.status==="finished" && room.hostId===userId
   ? <Button disabled={busy || !connected} onClick={()=>void run(async()=>{
@@ -139,7 +139,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
     await refresh();
   })}>Jogar novamente</Button> : null;
  const result=simplifiedSpyfall ? rematch : room?.status==="finished" && !presentation.managesLive && !playback.animating
-  ? <MatchResult key={room.code} room={room} result={presentation.result(room)} onReplay={room.participants.some(person=>person.userId===userId) || (room.development && room.hostId===userId) ? ()=>setReplaying(true) : undefined}/>
+  ? <MatchResult key={room.code} room={room} result={presentation.result(room)} onReplay={()=>setReplaying(true)}/>
   : null;
  const exitControl=exit ?? ((!development || simplifiedSpyfall) ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : null);
  const tableExit=permissions.canManageSite && !presentation.managesLive && room?.status==="playing" ? <>

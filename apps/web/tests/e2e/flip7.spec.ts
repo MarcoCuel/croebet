@@ -31,7 +31,8 @@ let archivedReplay: ReturnType<typeof matchReplaySchema.parse> | undefined;
 test.beforeEach(async({context})=>{
   fixture=matchesFixture();close=undefined;archivedReplay=undefined;
   close=await startPublicApi(fixtureUser, async (request, response) => {
-    if (archivedReplay && request.url?.split("?")[0] === `/api/v1/me/matches/${archivedReplay.match.code}`) {
+    const path = request.url?.split("?")[0];
+    if (archivedReplay && (path === `/api/v1/me/matches/${archivedReplay.match.code}` || path === `/api/v1/matches/${archivedReplay.match.code}/replay`)) {
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify(archivedReplay));
       return true;

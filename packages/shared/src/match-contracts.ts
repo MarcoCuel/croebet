@@ -17,6 +17,11 @@ export const createMatchSchema = z.object({ requestId: z.uuid(), game: gameIdSch
   if(input.onlyBots && input.bots<definition.minPlayers)ctx.addIssue({code:"custom",path:["bots"],message:"Número de bots insuficiente para este jogo."});
 });
 export const proposeRematchSchema = z.object({ requestId: z.uuid() }).strict();
+export function rematchCapacity(game: z.infer<typeof gameIdSchema>, options: unknown, capacity: number, playerCount: number, played: boolean) {
+  if (played) return capacity;
+  if (playerCount >= gameDefinitions[game].maxPlayers(options)) return null;
+  return Math.max(capacity, playerCount + 1);
+}
 export const lobbyCommandSchema = z.object({ commandId: z.uuid() }).strict();
 export const updateLobbySchema = z.object({ commandId: z.uuid(), expectedVersion: integer.positive(), capacity: integer.min(2).max(12), options: gameOptionsSchema, entryAmount: integer.min(0).default(0) }).strict();
 export type UpdateLobby = z.infer<typeof updateLobbySchema>;

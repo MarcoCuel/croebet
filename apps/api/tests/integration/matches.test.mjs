@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createDatabase } from "../../dist/db/client.js";
-import { createMatch, proposeRematch, commandMatch, getMatch, getRoomSync, listMatches, listLobbies, lobbyAction, kickMatch, listPersonalMatches } from "../../dist/modules/matches/service.js";
+import { createMatch, proposeRematch, commandMatch, getMatch, getFinishedMatchReplay, getRoomSync, listMatches, listLobbies, lobbyAction, kickMatch, listPersonalMatches } from "../../dist/modules/matches/service.js";
 import { createApp } from "../../dist/app.js";
 import { authRoutes } from "../../dist/modules/auth/routes.js";
 import { csrfToken, tokenHash, newToken } from "../../dist/modules/auth/security.js";
@@ -793,8 +793,16 @@ test("PostgreSQL: prêmio autoritativo, pote vazio, revanche e arquivo financeir
  assert.ok(match.payouts.every(p=>match.state.players[p.seat].total===Math.max(...match.state.players.map(p=>p.total)) && !p.house));
  assert.deepEqual(wire(await commandMatch(pool,actors[lastActor],sessions[lastActor],room.code,lastInput)),wire(lastResult));
  assert.equal((await pool.query("select balance from wallet_accounts where id=(select pot_account_id from game_match_stakes where match_id=$1)",[room.id])).rows[0].balance,'0');
- await assert.rejects(propose(2), {code:"PLAYER_ONLY"});
  const originalBalances=await balances();
+ const spectatorLobby=await propose(2);
+ assert.equal(spectatorLobby.capacity,match.capacity);
+ assert.deepEqual(spectatorLobby.participants.map(player=>player.userId),[actors[2]]);
+ assert.deepEqual(new Set(spectatorLobby.pendingInvitations.map(invitation=>invitation.userId)),new Set(actors.slice(0,2)));
+ const publicReplay=await getFinishedMatchReplay(pool,null,room.code,0,2);
+ assert.equal(publicReplay.match.id,room.id);
+ assert.equal(publicReplay.frames.length,2);
+ assert.equal(publicReplay.hasMore,true);
+ assert.equal((await getFinishedMatchReplay(pool,actors[2],room.code,2,2)).offset,2);
  const requestId=randomUUID();
  const [rematch,retry]=await Promise.all([propose(1,requestId),propose(1,requestId)]);
  assert.deepEqual(wire(rematch),wire(retry));
@@ -1208,16 +1216,17 @@ test("PostgreSQL: lobby de desenvolvimento só expira após trinta minutos offli
  await maintainLobbies(pool);assert.equal((await getMatch(pool,actors[0],room.code)).status,"playing");
 });
 
-for (const game of ['flip7','love-letter']) test(`PostgreSQL: ${game} arquiva testes, mede reprodução sem pausas e preserva replay`,async t=>{
+for (const [game, count] of [['flip7',2],['love-letter',2],['love-letter',4]]) test(`PostgreSQL: ${game} arquiva testes com ${count} bots, mede reprodução e preserva replay`,async t=>{
  const {pool,actors,sessions}=await environment(t);
  const {stepTest,trackTestPlayback}=await import('../../dist/modules/matches/service.js');
  const {readOwnMatchReplay,readMatchReplay,readGameHistory}=await import('../../dist/modules/admin/match-history.js');
  const {matchHistoryQuerySchema}=await import('@croebet/shared');
  await pool.query("update users set role='admin' where id=$1",[actors[0]]);
- const lobby=await createMatch(pool,actors[0],sessions[0],{requestId:randomUUID(),game,capacity:2,options:{mode:'classic',brutal:false},development:true,bots:2,onlyBots:true});
+ const lobby=await createMatch(pool,actors[0],sessions[0],{requestId:randomUUID(),game,capacity:count,options:{mode:'classic',brutal:false},development:true,bots:count,onlyBots:true});
  let room=await lobbyAction(pool,actors[0],sessions[0],lobby.code,'start',{commandId:randomUUID(),expectedVersion:lobby.version});
  await assert.rejects(trackTestPlayback(pool,actors[1],sessions[1],room.code,true),{code:'GAME_TEST_FORBIDDEN'});
  await assert.rejects(readOwnMatchReplay(pool,actors[1],room.code,0,100),{code:'NOT_FOUND'});
+ await assert.rejects(getFinishedMatchReplay(pool,actors[0],room.code,0,100),{code:'NOT_FOUND'});
  await trackTestPlayback(pool,actors[0],sessions[0],room.code,true);
  // Expired lease: 10 seconds of playback, then 50 seconds away from the tab.
  await pool.query("update game_matches set playback_since=statement_timestamp()-interval '60 seconds',playback_until=statement_timestamp()-interval '50 seconds',started_at=statement_timestamp()-interval '120 seconds' where id=$1",[room.id]);
@@ -1236,6 +1245,20 @@ for (const game of ['flip7','love-letter']) test(`PostgreSQL: ${game} arquiva te
  }
  assert.equal(room.status,'finished');assert.ok(room.durationSeconds>=120);assert.equal(room.activeDurationSeconds,10);
  const first=await readOwnMatchReplay(pool,actors[0],room.code,0,100);
+ assert.deepEqual(await getFinishedMatchReplay(pool,actors[0],room.code,0,100),first);
+ await assert.rejects(getFinishedMatchReplay(pool,actors[1],room.code,0,100),{code:'NOT_FOUND'});
+ await assert.rejects(getFinishedMatchReplay(pool,null,room.code,0,100),{code:'NOT_FOUND'});
+ const propose=()=>proposeRematch(pool,actors[0],sessions[0],room.code,randomUUID());
+ if (count === 4) await assert.rejects(propose(),{code:'PLAYER_ONLY'});
+ else {
+  const next=await propose();
+  assert.equal(next.game,game);
+  assert.equal(next.capacity,count+1);
+  assert.equal(next.bots,count);
+  assert.equal(next.onlyBots,false);
+  assert.equal(next.participants[0].userId,actors[0]);
+  await pool.query('delete from game_matches where id=$1',[next.id]);
+ }
  const gameId=(await pool.query('select game_id from game_matches where id=$1',[room.id])).rows[0].game_id;
  assert.equal(first.match.development,true);assert.equal(first.match.activeDurationSeconds,10);
  assert.ok(first.match.frameCount>1);assert.equal(first.frames[0].action.type,'start');
@@ -1247,7 +1270,7 @@ for (const game of ['flip7','love-letter']) test(`PostgreSQL: ${game} arquiva te
  assert.equal((await pool.query('select 1 from game_match_archives where id=$1',[room.id])).rowCount,0);
  assert.equal((await pool.query('select 1 from game_match_stakes where match_id=$1',[room.id])).rowCount,0);
  const history=await readGameHistory(pool,gameId,matchHistoryQuerySchema.parse({source:'development',q:room.code}));
- assert.equal(history.items[0].id,room.id);assert.ok(history.averages.some(group=>group.onlyBots && group.players===2 && group.count>=1));
+ assert.equal(history.items[0].id,room.id);assert.ok(history.averages.some(group=>group.onlyBots && group.players===count && group.count>=1));
  const official=await readGameHistory(pool,gameId,matchHistoryQuerySchema.parse({q:room.code}));assert.equal(official.items.length,0);
  await pool.query('delete from game_matches where id=$1',[room.id]);
  await pool.query('delete from sessions where user_id=$1',[actors[0]]);

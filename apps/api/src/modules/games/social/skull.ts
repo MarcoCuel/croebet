@@ -17,11 +17,13 @@ export const skullStateSchema = base.extend({
   bid: z.number().int().nonnegative(),
   progress: z.number().int().nonnegative(),
   skullOwner: z.number().int().nullable(),
+  autoRevealOwn: z.boolean().default(false),
 }).refine(s => {
   const count = s.players.length;
   if ([s.cards, s.hands, s.stacks, s.revealed, s.passed].some(a => a.length !== count)) return false;
   if (s.turn >= count || s.starter >= count || (s.challenger !== null && (s.challenger < 0 || s.challenger >= count))) return false;
   if (s.skullOwner !== null && (s.skullOwner < 0 || s.skullOwner >= count)) return false;
+  if (s.autoRevealOwn && (s.phase !== "revealing" || s.challenger !== s.turn || !s.stacks[s.turn].length)) return false;
   const liveRound = !["resolved", "starter", "over"].includes(s.phase);
   return s.cards.every((cards, i) => {
     if (s.players[i].active !== (cards.length > 0)) return false;
@@ -43,6 +45,7 @@ function choices(s: SkullState, seat: number): Choice[] {
     return s.phase === "placing" ? [...cards("place", s.hands[seat]), ...bids] : [...bids, option("pass", "Passar")];
   }
   if (s.phase === "revealing") {
+    if (s.autoRevealOwn) return [];
     const own = s.stacks[seat].length > 0;
     return s.stacks.flatMap((stack, target) => stack.length && (!own || target === seat) ? [option(`reveal:${target}`, `Revelar pilha de ${s.players[target].name}`)] : []);
   }
@@ -80,11 +83,13 @@ function newRound(s: SkullState) {
   s.bids = s.players.map(() => 0);
   s.bid = s.progress = 0;
   s.challenger = s.skullOwner = null;
+  s.autoRevealOwn = false;
   log(s, `Rodada ${s.round}: ${s.players[s.starter].name} começa.`);
 }
 function startReveal(s: SkullState) {
   s.phase = "revealing";
   s.turn = s.challenger!;
+  s.autoRevealOwn = false;
   log(s, `${s.players[s.turn].name} vai revelar ${s.bid} ${s.bid === 1 ? "disco" : "discos"}.`);
 }
 function nextBidder(s: SkullState) {
@@ -99,9 +104,10 @@ export const skull: Rules<SkullState> = {
     skullOptionsSchema.parse(rawOptions);
     const starter = randomInt(people.length);
     const cards: SkullCard[][] = people.map(() => ["flower", "flower", "flower", "skull"]);
-    return { ...initial(people), phase: "opening", bids: people.map(() => 0), cards, hands: cards.map(c => [...c]), stacks: people.map(() => []), revealed: people.map(() => []), passed: people.map(() => false), starter, turn: starter, challenger: null, bid: 0, progress: 0, skullOwner: null };
+    return { ...initial(people), phase: "opening", bids: people.map(() => 0), cards, hands: cards.map(c => [...c]), stacks: people.map(() => []), revealed: people.map(() => []), passed: people.map(() => false), starter, turn: starter, challenger: null, bid: 0, progress: 0, skullOwner: null, autoRevealOwn: false };
   },
   choices,
+  systemAction: s => s.phase === "revealing" && s.autoRevealOwn && s.stacks[s.turn].length > 0 ? "auto-reveal" : undefined,
   move(s, seat, rawKey) {
     const [action, value] = rawKey.split("@")[0].split(":");
     if (action === "place") {
@@ -119,21 +125,27 @@ export const skull: Rules<SkullState> = {
       s.passed[seat] = true;
       log(s, `${s.players[seat].name} passou.`);
       nextBidder(s);
-    } else if (action === "reveal") {
-      const target = Number(value), card = s.stacks[target].pop()!;
+    } else if (action === "reveal" || action === "auto-reveal") {
+      const target = action === "auto-reveal" ? seat : Number(value), card = s.stacks[target].pop()!;
       s.revealed[target].push(card);
       log(s, `${s.players[seat].name} revelou ${card === "flower" ? "uma flor" : "uma caveira"} de ${s.players[target].name}.`);
       if (card === "skull") {
+        s.autoRevealOwn = false;
         s.skullOwner = target;
         if (seat === target) s.phase = "loss";
         else lose(s, s.cards[seat][randomInt(s.cards[seat].length)]);
       } else {
         s.progress++;
-        if (s.progress >= s.bid && !s.stacks[seat].length) {
-          s.players[seat].score++;
-          log(s, `${s.players[seat].name} completou o desafio.`);
-          if (s.players[seat].score === 2) finish(s, [seat], `${s.players[seat].name} venceu com dois desafios.`);
-          else { s.starter = seat; s.phase = "resolved"; }
+        if (seat === target && s.stacks[seat].length > 0) {
+          s.autoRevealOwn = true;
+        } else {
+          s.autoRevealOwn = false;
+          if (s.progress >= s.bid && !s.stacks[seat].length) {
+            s.players[seat].score++;
+            log(s, `${s.players[seat].name} completou o desafio.`);
+            if (s.players[seat].score === 2) finish(s, [seat], `${s.players[seat].name} venceu com dois desafios.`);
+            else { s.starter = seat; s.phase = "resolved"; }
+          }
         }
       }
     } else if (action === "lose") lose(s, value as SkullCard);
@@ -151,7 +163,8 @@ export const skull: Rules<SkullState> = {
   },
   screen(s, viewer) {
     const headings = { opening: "Todos jogam o primeiro disco", placing: "Jogue um disco ou inicie um desafio", bidding: "Aumente o lance ou passe", revealing: "Revele primeiro sua pilha, depois escolha os adversários", loss: "Escolha seu disco perdido em segredo", starter: "Escolha quem inicia a próxima rodada", resolved: "Desafio encerrado", over: "Partida encerrada" };
-    return { heading: headings[s.phase], deadline: null,
+    const heading = s.phase === "revealing" && s.autoRevealOwn ? `Revelando a pilha de ${s.players[s.turn].name}…` : headings[s.phase];
+    return { heading, deadline: null,
       skull: { starter: s.starter, bid: s.bid, challenger: s.challenger, progress: s.progress, total: total(s), ownHand: viewer === null ? [] : s.hands[viewer], ownStack: viewer === null ? [] : s.stacks[viewer], seats: s.players.map((_, i) => ({ count: s.stacks[i].length, remaining: s.cards[i].length, passed: s.passed[i], bid: s.bids[i] ?? 0, revealed: s.revealed[i] })) },
       details: s.players.map((p, i) => `${p.score}/2 desafios · ${s.cards[i].length} ${s.cards[i].length === 1 ? "disco" : "discos"}${s.passed[i] ? " · passou" : ""}`),
     };
