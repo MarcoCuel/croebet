@@ -499,6 +499,11 @@ export const shopItems = pgTable("shop_items", {
   category: text("category").notNull(),
   imageId: uuid("image_id").notNull().references(() => mediaAssets.id),
   price: bigint("price", { mode: "bigint" }).notNull(),
+  promotionEnabled: boolean("promotion_enabled").notNull().default(false),
+  promotionType: text("promotion_type"),
+  promotionAmount: bigint("promotion_amount", { mode: "bigint" }),
+  promotionStartsAt: timestamp("promotion_starts_at", { withTimezone: true }),
+  promotionEndsAt: timestamp("promotion_ends_at", { withTimezone: true }),
   active: boolean("active").notNull().default(false),
   archived: boolean("archived").notNull().default(false),
   version: integer("version").notNull().default(1),
@@ -508,6 +513,13 @@ export const shopItems = pgTable("shop_items", {
   check("shop_item_price_check", sql`${table.price} between 1 and 9007199254740991`),
   check("shop_item_version_check", sql`${table.version} > 0`),
   check("shop_item_archive_check", sql`not (${table.active} and ${table.archived})`),
+  check("shop_item_promotion_check", sql`(
+    (${table.promotionType} is null and ${table.promotionAmount} is null and not ${table.promotionEnabled} and ${table.promotionStartsAt} is null and ${table.promotionEndsAt} is null)
+    or (${table.promotionType} is not null and ${table.promotionAmount} is not null and ${table.promotionAmount} > 0 and (
+      (${table.promotionType} = 'percent' and ${table.promotionAmount} < 100 and ${table.price}::numeric * ${table.promotionAmount} >= 100)
+      or (${table.promotionType} = 'fixed' and ${table.promotionAmount} < ${table.price})
+    ) and (${table.promotionStartsAt} is null or ${table.promotionEndsAt} is null or ${table.promotionStartsAt} < ${table.promotionEndsAt}))
+  )`),
   index("shop_items_image_idx").on(table.imageId),
 ]);
 
@@ -517,9 +529,11 @@ export const shopPurchases = pgTable("shop_purchases", {
   operationId: uuid("operation_id").notNull().unique().references(() => walletOperations.id),
   itemName: text("item_name").notNull(),
   price: bigint("price", { mode: "bigint" }).notNull(),
+  originalPrice: bigint("original_price", { mode: "bigint" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, table => [
   primaryKey({ columns: [table.accountId, table.itemId] }),
+  check("shop_purchase_original_price_check", sql`${table.originalPrice} is null or ${table.originalPrice} between ${table.price} and 9007199254740991`),
   check("shop_purchase_price_check", sql`${table.price} between 1 and 9007199254740991`),
 ]);
 

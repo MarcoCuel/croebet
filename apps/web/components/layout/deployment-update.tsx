@@ -2,9 +2,10 @@
 
 import { deploymentNoticeSchema, type DeploymentNotice } from "@croebet/shared";
 import { useEffect, useState } from "react";
-import { Dices } from "lucide-react";
+import { CircleCheck, Clock, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { hasPendingMatchRequest } from "@/features/games/realtime";
 
 async function release(signal = AbortSignal.timeout(5000)) {
@@ -73,30 +74,45 @@ export function DeploymentUpdate() {
       document.removeEventListener("visibilitychange", visible);
     };
   }, []);
+  const phase = available ? "available" : notice?.phase;
+  if (!phase) return null;
+
+  const title = available ? "Nova versão disponível" : phase === "scheduled" ? "Atualização a caminho" : "Atualizando a Croebet";
+  const description = available
+    ? "Atualize a página para continuar de onde parou."
+    : phase === "scheduled"
+      ? "Você pode continuar jogando normalmente. Haverá uma breve pausa para atualizar."
+      : "Aguarde nesta página. Vamos reconectar sua mesa quando terminar.";
+
   return (
-    <>
-    {!available && notice && <div role="status" className="pointer-events-none fixed inset-x-4 top-20 z-50 mx-auto max-w-lg rounded-xl border border-contrast/30 bg-surface p-4 text-sm shadow-lg">
-      {notice.phase === "scheduled"
-        ? "Vamos atualizar em instantes. Você pode continuar jogando; haverá uma breve pausa para retomar a mesa."
-        : "Atualização em andamento. Aguarde nesta página: vamos reconectar sua mesa quando terminar."}
-    </div>}
-    <Dialog open={available}>
-      <DialogContent
-        showCloseButton={false}
-        onEscapeKeyDown={event => event.preventDefault()}
-        onInteractOutside={event => event.preventDefault()}
+    <Card
+      data-deployment-notification
+      className="pointer-events-none fixed inset-x-4 top-[calc(var(--header-height)+0.5rem)] z-50 mx-auto max-w-[26.25rem] border border-contrast/12 shadow-lg"
+    >
+      <div role="status" className="flex items-start gap-3">
+        <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-contrast/6" aria-hidden="true">
+          <Clock className={cn("col-start-1 row-start-1 size-5 text-muted motion-safe:transition-opacity", phase !== "scheduled" && "opacity-0")} />
+          <LoaderCircle className={cn("col-start-1 row-start-1 size-5 text-secondary motion-safe:transition-opacity", phase === "switching" ? "motion-safe:animate-spin" : "opacity-0")} />
+          <CircleCheck className={cn("col-start-1 row-start-1 size-5 text-tertiary motion-safe:transition-opacity", !available && "opacity-0")} />
+        </div>
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm font-semibold">{title}</p>
+          <p className="text-sm text-muted">{description}</p>
+        </div>
+      </div>
+      <div
+        inert={!available}
+        className={cn("grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-200", available ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}
       >
-        <Dices className="mb-4 size-6 text-brand" aria-hidden="true" />
-        <DialogTitle className="pr-0">Atualização disponível</DialogTitle>
-        <DialogDescription>
-          A dona da bet deve ter manipulado os números de novo… Atualize para continuar de onde parou.
-        </DialogDescription>
-        {message && <p role="status" className="mt-4 text-sm text-muted">{message}</p>}
-        <Button className="mt-6 w-full" loading={refreshing} onClick={() => { void refresh(); }}>
-          Atualizar e continuar
-        </Button>
-      </DialogContent>
-    </Dialog>
-    </>
+        <div className="min-h-0 overflow-hidden">
+          {available && <div className="space-y-3 pt-4">
+            {message && <p role="status" className="text-sm text-muted">{message}</p>}
+            <Button variant="tertiary" className="pointer-events-auto w-full" loading={refreshing} onClick={() => { void refresh(); }}>
+              Atualizar página
+            </Button>
+          </div>}
+        </div>
+      </div>
+    </Card>
   );
 }

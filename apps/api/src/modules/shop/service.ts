@@ -1,6 +1,6 @@
 import { equippedHat, equippedHatImage } from "./equipped-hat.ts";
 import type { Pool, PoolClient } from "pg";
-import { adminShopDetailSchema, adminShopSchema, adminShopItemSchema, shopSchema, type ShopItemLifecycle, type ShopItemWrite } from "@croebet/shared";
+import { adminShopDetailSchema, adminShopSchema, adminShopItemSchema, shopSchema, effectiveShopPrice, type ShopPromotion, type ShopItemLifecycle, type ShopItemWrite } from "@croebet/shared";
 import { adminTransaction, audit, ManagementError, readAudit } from "../admin/service.ts";
 import { avatarUrl } from "../avatars/storage.ts";
 import { issuanceAccountId } from "../economy/config.ts";
@@ -16,13 +16,26 @@ type ShopRow = {
   active: boolean;
   archived: boolean;
   version: number;
+  promotion_enabled: boolean;
+  promotion_type: ShopPromotion["type"] | null;
+  promotion_amount: string | null;
+  promotion_starts_at: Date | null;
+  promotion_ends_at: Date | null;
 };
+const promotionFor = (row: ShopRow): ShopPromotion | null => row.promotion_type ? {
+  enabled: row.promotion_enabled, type: row.promotion_type, amount: Number(row.promotion_amount),
+  startsAt: row.promotion_starts_at?.toISOString() ?? null, endsAt: row.promotion_ends_at?.toISOString() ?? null,
+} : null;
+async function shopTime(db: Pool | PoolClient) {
+  const { rows: [row] } = await db.query<{ now: Date }>("select clock_timestamp() as now");
+  return row.now;
+}
 const publicItem = (row: ShopRow) => ({
   id: row.id, name: row.name, category: row.category, price: Number(row.price), active: row.active,
   imageUrl: mediaUrl(row.image_id),
 });
 const adminItem = (row: ShopRow) => adminShopItemSchema.parse({
-  ...publicItem(row), imageId: row.image_id, version: row.version, archived: row.archived,
+  ...publicItem(row), promotion: promotionFor(row), imageId: row.image_id, version: row.version, archived: row.archived,
 });
 
 export async function readAdminShop(pool: Pool) {
@@ -39,9 +52,9 @@ export async function readAdminShopItem(pool: Pool, id: string, { q, offset, lim
   const [purchases, auditPage] = await Promise.all([
     pool.query<{
       operation_id: string; user_id: string | null; username: string | null; display_name: string | null;
-      avatar_key: string | null; hat_image_id?: string | null; item_name: string; price: string; created_at: Date;
+      avatar_key: string | null; hat_image_id?: string | null; item_name: string; price: string; original_price: string | null; created_at: Date;
     }>(`
-      select p.operation_id,u.id as user_id,u.username,u.display_name,u.avatar_key,${equippedHatImage} as hat_image_id,p.item_name,p.price,p.created_at
+      select p.operation_id,u.id as user_id,u.username,u.display_name,u.avatar_key,${equippedHatImage} as hat_image_id,p.item_name,p.price,p.original_price,p.created_at
       from shop_purchases p join wallet_accounts a on a.id=p.account_id left join users u on u.id=a.user_id
       where p.item_id=$1 and ($2='' or u.username ilike $3 or u.display_name ilike $3)
       order by p.created_at desc,p.operation_id desc limit $4 offset $5`, [id, q, `%${q}%`, limit + 1, offset]),
@@ -55,6 +68,7 @@ export async function readAdminShopItem(pool: Pool, id: string, { q, offset, lim
       items: purchases.rows.slice(0, limit).map(row => ({
         operationId: row.operation_id, userId: row.user_id, username: row.username, displayName: row.display_name,
         avatarUrl: avatarUrl(row.avatar_key), ...equippedHat(row.hat_image_id), itemName: row.item_name, price: Number(row.price),
+        originalPrice: row.original_price === null ? null : Number(row.original_price),
         createdAt: row.created_at.toISOString(),
       })),
     },
@@ -89,7 +103,7 @@ export async function changeShopItemLifecycle(pool: Pool, actor: string, hash: s
       const archived = action === "archive";
       if (before.archived !== archived) {
         const { rows: [after] } = await client.query<ShopRow>(
-          "update shop_items set archived=$2,active=false,version=version+1 where id=$1 returning *", [id, archived]);
+          "update shop_items set archived=$2,active=false,promotion_enabled=false,version=version+1 where id=$1 returning *", [id, archived]);
         await audit(client, actor, id, archived ? "shop.archived" : "shop.restored", "Catálogo da loja", {
           before: adminItem(before), after: adminItem(after),
         });
@@ -109,12 +123,14 @@ export async function saveShopItem(pool: Pool, actor: string, hash: string, inpu
     const media = await client.query("select 1 from media_assets where id=$1 and state='ready'", [input.imageId]);
     if (!media.rows.length) throw new ManagementError(400, "INVALID_IMAGE", "Escolha uma imagem da biblioteca.");
 
-    const values = [input.name, input.category, input.imageId, input.price, input.active];
+    const promotion = input.promotion;
+    const values = [input.name, input.category, input.imageId, input.price, input.active,
+      promotion?.enabled ?? false, promotion?.type ?? null, promotion?.amount ?? null, promotion?.startsAt ?? null, promotion?.endsAt ?? null];
     const { rows: [after] } = existing
-      ? await client.query<ShopRow>(`update shop_items set name=$1,category=$2,image_id=$3,price=$4,active=$5,version=version+1
-          where id=$6 returning *`, [...values, existing.id])
-      : await client.query<ShopRow>(`insert into shop_items (name,category,image_id,price,active)
-          values ($1,$2,$3,$4,$5) returning *`, values);
+      ? await client.query<ShopRow>(`update shop_items set name=$1,category=$2,image_id=$3,price=$4,active=$5,promotion_enabled=$6,promotion_type=$7,promotion_amount=$8,promotion_starts_at=$9,promotion_ends_at=$10,version=version+1
+          where id=$11 returning *`, [...values, existing.id])
+      : await client.query<ShopRow>(`insert into shop_items (name,category,image_id,price,active,promotion_enabled,promotion_type,promotion_amount,promotion_starts_at,promotion_ends_at)
+          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning *`, values);
     const item = adminItem(after);
     await audit(client, actor, item.id, existing ? "shop.updated" : "shop.created", "Catálogo da loja", {
       before: before && adminItem(before), after: item,
@@ -133,8 +149,15 @@ export async function readShop(db: Pool | PoolClient, userId: string | null) {
     left join shop_equipped_hats h on h.account_id=a.id
     where i.active or p.item_id is not null
     order by i.active desc,i.name,i.id`, [userId]);
+  const now = await shopTime(db);
   return shopSchema.parse({
-    items: rows.map(row => ({ ...publicItem(row), owned: row.owned })),
+    items: rows.map(row => {
+      const promotion = row.active && !row.owned && row.promotion_enabled ? promotionFor(row) : null;
+      const originalPrice = Number(row.price);
+      return { ...publicItem(row), owned: row.owned, originalPrice, promotion,
+        price: effectiveShopPrice(originalPrice, promotion, now.getTime()) };
+    }),
+    serverTime: now.toISOString(),
     equippedHatId: rows[0]?.equipped_hat_id ?? null,
   });
 }
@@ -168,15 +191,17 @@ export async function purchaseShopItem(pool: Pool, userId: string, hash: string,
 
     const { rows: [item] } = await client.query<ShopRow>("select * from shop_items where id=$1 and active for share", [itemId]);
     if (!item) throw new ManagementError(409, "ITEM_UNAVAILABLE", "Este item saiu da loja.");
-    if (Number(item.price) !== price) throw new ManagementError(409, "PRICE_CHANGED", "O preço mudou. Confira o novo valor para comprar.");
+    const originalPrice = Number(item.price);
+    const effectivePrice = effectiveShopPrice(originalPrice, promotionFor(item), (await shopTime(client)).getTime());
+    if (effectivePrice !== price) throw new ManagementError(409, "PRICE_CHANGED", "O preço mudou. Confira o novo valor para comprar.");
     try {
       const receipt = await transferCroinsInTransaction(client, {
         scope: `shop:${accountId}`, idempotencyKey: itemId,
         from: accountId, to: issuanceAccountId, actorAccountId: accountId,
-        amount: price, reason: "Compra na loja", reference: item.name,
+        amount: effectivePrice, reason: "Compra na loja", reference: item.name,
       });
-      await client.query("insert into shop_purchases (account_id,item_id,operation_id,item_name,price) values ($1,$2,$3,$4,$5)",
-        [accountId, itemId, receipt.operationId, item.name, price]);
+      await client.query("insert into shop_purchases (account_id,item_id,operation_id,item_name,price,original_price) values ($1,$2,$3,$4,$5,$6)",
+        [accountId, itemId, receipt.operationId, item.name, effectivePrice, originalPrice]);
     } catch (error) {
       if (error instanceof WalletError && error.code === "INSUFFICIENT_FUNDS")
         throw new ManagementError(409, error.code, "Saldo insuficiente para comprar este item.");

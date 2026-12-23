@@ -29,7 +29,7 @@ export function AdminCoupons({ initial, query }: { initial: ReturnType<typeof co
     <AdminListHeader create={{ href: "/admin/cupons/novo", label: "Criar cupom" }} filterLabel="Status dos cupons" filters={<>{["Todos", "Ativo", "Agendado", "Pausado", "Expirado", "Esgotado", "Arquivado"].map(status => <Button key={status} size="sm" variant={query.status === status ? "secondary" : "ghost"} asChild><Link href={listHref("/admin/cupons", { ...query, status, offset: 0 })} aria-current={query.status === status ? "page" : undefined}>{status === "Arquivado" ? "Arquivados" : status} {query.status === status && <AdminFilterCount count={initial.counts[status as keyof typeof initial.counts]} />}</Link></Button>)}</>} search={<ManagementSearch base="/admin/cupons" query={query} label="Buscar cupons" placeholder="Buscar por código" />} />
     <Card className="overflow-hidden p-0 sm:p-0">
       {initial.items.length ? <ul aria-label="Cupons" className="divide-y divide-contrast/6">
-        {initial.items.map(c => <li key={c.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-5">
+        {initial.items.map(c => <li key={c.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 p-5">
           <div className="min-w-0 flex-1 basis-48">
             <div className="flex flex-wrap items-center gap-2">
               <Link className="break-all font-semibold" href={`/admin/cupons/${c.id}`}>{c.code}</Link>
@@ -37,7 +37,7 @@ export function AdminCoupons({ initial, query }: { initial: ReturnType<typeof co
             </div>
             <p className="mt-1 text-sm text-muted"><span className="tabular-nums">{formatBalance.format(c.amount)}</span> Croins por resgate</p>
           </div>
-          <dl className="flex flex-wrap gap-x-5 gap-y-3 text-sm">
+          <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
             <div><dt className="text-xs text-muted">Resgates</dt><dd className="mt-1 tabular-nums">{c.redeemed} / {c.limit ?? "ilimitado"}</dd></div>
             <div><dt className="text-xs text-muted">Total líquido</dt><dd className="mt-1 tabular-nums">{formatBalance.format(c.distributed)} Croins</dd></div>
             <div><dt className="text-xs text-muted">Início</dt><dd className="mt-1">{c.startsAt ? adminDate(c.startsAt) : "Imediato"}</dd></div>

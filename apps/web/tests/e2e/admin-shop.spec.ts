@@ -4,6 +4,7 @@ import { startPublicApi } from "../public-api-fixture";
 const admin = { id: "93089d02-0b34-4b78-9d3e-f2679c190b5b", username: "Marco", displayName: "Marco", role: "admin" };
 const imageId = "93089d02-0b34-4b78-9d3e-f2679c190b5c";
 const item = {
+  promotion: null as null | { enabled: boolean; type: string; amount: number; startsAt: string | null; endsAt: string | null },
   id: "93089d02-0b34-4b78-9d3e-f2679c190b5d", name: "Coroa rosa", category: "hat", price: 12,
   imageId, imageUrl: `/api/v1/media/${imageId}.webp`, active: true, version: 1, archived: false,
 };
@@ -40,8 +41,9 @@ test("abre a interna, edita o item e consulta a compra pelo valor original", asy
     if (route.request().method() !== "PATCH") return route.continue();
     expect(route.request().postDataJSON()).toEqual({
       name: "Coroa nova", category: "hat", price: 12, imageId, active: true, version: 1,
+      promotion: { enabled: true, type: "fixed", amount: 4, startsAt: null, endsAt: null },
     });
-    saved = { ...item, name: "Coroa nova", version: 2 };
+    saved = { ...item, name: "Coroa nova", version: 2, promotion: route.request().postDataJSON().promotion };
     await route.fulfill({ json: saved });
   });
 
@@ -70,6 +72,9 @@ test("abre a interna, edita o item e consulta a compra pelo valor original", asy
   await expect(row.locator("time")).toHaveText(/02:30/);
 
   await page.getByLabel("Nome", { exact: true }).fill("Coroa nova");
+  await page.getByRole("switch", { name: "Desconto", exact: true }).click();
+  await page.getByLabel("Tipo de desconto").selectOption("fixed");
+  await page.getByLabel("Desconto em Croins").fill("4");
   await page.getByRole("complementary", { name: "Configurações do item" }).getByRole("button", { name: "Salvar item" }).click();
   await expect(page.locator("header.topbar").getByText("Coroa nova", { exact: true })).toBeVisible();
   await expect(row).toBeVisible();

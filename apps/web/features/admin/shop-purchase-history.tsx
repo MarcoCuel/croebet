@@ -46,7 +46,9 @@ export function ShopPurchaseHistory({ itemId, purchases, query }: {
             </td>
             <td className="whitespace-nowrap px-4 py-3 text-muted"><time dateTime={purchase.createdAt}>{adminDate(purchase.createdAt)}</time></td>
             <td className="px-4 py-3">{purchase.itemName}</td>
-            <td className="py-3 text-right tabular-nums">{formatBalance.format(purchase.price)}</td>
+            <td className="py-3 text-right tabular-nums">{formatBalance.format(purchase.price)}
+              {purchase.originalPrice !== null && purchase.originalPrice > purchase.price && <span className="block text-xs text-muted"><span className="line-through">{formatBalance.format(purchase.originalPrice)}</span> · −{formatBalance.format(purchase.originalPrice - purchase.price)}</span>}
+            </td>
           </tr>;
         })}</tbody>
       </table>

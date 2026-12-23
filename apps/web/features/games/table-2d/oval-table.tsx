@@ -38,7 +38,7 @@ export function OvalTable({ count, localSeat, live, fitHeight = false, center, c
         "@[47rem]/table-oval:pt-[clamp(0rem,calc(100dvh-42rem),3.5rem)] @[47rem]/table-oval:pb-0 @[47rem]/table-oval:gap-y-0",
         lastRow === 4 && "@[47rem]/table-oval:grid-rows-[repeat(4,minmax(0,1fr))]",
       ],
-      !fitHeight && "max-sm:gap-y-3 max-sm:pt-6 max-sm:pb-12",
+      !fitHeight && "max-sm:gap-y-2 max-sm:pt-6 max-sm:pb-12",
       speechSpace && "pt-18 max-sm:pt-16 @[47rem]/table-oval:pt-[clamp(3rem,calc(100dvh-42rem),3.5rem)]",
       !fitHeight && spectator && "max-sm:pb-6",
       live && !fitHeight && spectator && !expanded && "@[47rem]/table-oval:pb-0",

@@ -63,7 +63,7 @@ export function AdminPages({ pages }: { pages: SitePageRecord[] }) {
     </>} search={<SearchInput value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar páginas…" aria-label="Buscar páginas" />} />
     <Card className="overflow-hidden p-0 sm:p-0">
       {visible.length ? <ul aria-label="Páginas" className="divide-y divide-contrast/6">
-        {visible.map(page => <li key={page.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-5">
+        {visible.map(page => <li key={page.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 p-5">
           <div className="min-w-0 flex-1 basis-48">
             <div className="flex flex-wrap items-center gap-2">
               {page.status === "trash" ? <span className="break-words font-semibold">{page.title}</span> : <Link className="break-words font-semibold" href={`/admin/paginas/${page.id}`}>{page.title}</Link>}

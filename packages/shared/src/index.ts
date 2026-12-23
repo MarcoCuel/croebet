@@ -176,7 +176,7 @@ export const adminShopDetailSchema = z.object({
     items: z.array(z.object({
       operationId: z.uuid(), userId: z.uuid().nullable(), username: z.string().nullable(),
       displayName: z.string().nullable(), avatarUrl: avatarUrlSchema, equippedHatUrl: z.string().optional(),
-      itemName: z.string(), price: adminShopItemSchema.shape.price, createdAt: z.iso.datetime(),
+      itemName: z.string(), price: adminShopItemSchema.shape.price, originalPrice: adminShopItemSchema.shape.price.nullable().default(null), createdAt: z.iso.datetime(),
     })),
   }),
   audit: auditPageSchema,

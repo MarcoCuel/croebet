@@ -526,6 +526,13 @@
       "when": 1797890407340,
       "tag": "0074_beta_matches",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797995238770,
+      "tag": "0075_shop_promotions",
+      "breakpoints": true
     }
   ]
 }

@@ -56,7 +56,8 @@ test("PostgreSQL e Socket.IO: compra de chapéu e chapéus de participantes em s
   );
   const itemInput = { name: "Coroa rosa", category: "hat", imageId, price: 8, active: true };
   assert.equal((await request("POST", "/admin/shop", host, itemInput)).statusCode, 404);
-  const created = await request("POST", "/admin/shop", admin, itemInput);
+  const promotion = { enabled: true, type: "percent", amount: 20, startsAt: null, endsAt: null };
+  const created = await request("POST", "/admin/shop", admin, { ...itemInput, price: 10, promotion });
   assert.equal(created.statusCode, 200, created.body);
   const item = created.json();
   const expensive = (await request("POST", "/admin/shop", admin, { ...itemInput, name: "Cartola", price: 50 })).json();
@@ -66,6 +67,11 @@ test("PostgreSQL e Socket.IO: compra de chapéu e chapéus de participantes em s
   const purchase = `/shop/items/${item.id}/purchase`;
   assert.equal((await request("PUT", "/shop/equipped-hat", host, { itemId: item.id })).json().error.code, "NOT_OWNED");
   assert.equal((await request("POST", purchase, host, { price: 7 })).json().error.code, "PRICE_CHANGED");
+  assert.equal((await request("POST", purchase, host, { price: 10 })).json().error.code, "PRICE_CHANGED");
+  const promoItem = (await request("GET", "/shop")).json().items.find(entry => entry.id === item.id);
+  assert.equal(promoItem.price, 8);
+  assert.equal(promoItem.originalPrice, 10);
+  assert.deepEqual(promoItem.promotion, promotion);
   assert.equal((await request("POST", `/shop/items/${expensive.id}/purchase`, host, { price: 50 })).json().error.code, "INSUFFICIENT_FUNDS");
   const receipts = await Promise.all([request("POST", purchase, host, { price: 8 }), request("POST", purchase, host, { price: 8 })]);
   for (const receipt of receipts) {
@@ -95,6 +101,7 @@ test("PostgreSQL e Socket.IO: compra de chapéu e chapéus de participantes em s
   assert.equal(purchases.items[0].userId, host.id);
   assert.equal(purchases.items[0].itemName, itemInput.name);
   assert.equal(purchases.items[0].price, itemInput.price);
+  assert.equal(purchases.items[0].originalPrice, 10);
   assert.ok(Number.isFinite(Date.parse(purchases.items[0].createdAt)));
   assert.deepEqual(audit.items.map(entry => entry.action).sort(), ["shop.created", "shop.updated"]);
   assert.deepEqual((await request("GET", `${detailPath}?q=${viewer.name}`, admin)).json().purchases,
@@ -185,6 +192,27 @@ test("PostgreSQL e Socket.IO: compra de chapéu e chapéus de participantes em s
   assert.equal(restoredDetail.item.archived, false);
   assert.equal(restoredDetail.item.active, false);
   assert.equal(restoredDetail.purchases.total, 1);
+
+  const promoBuyer = await actor("user");
+  const now = new Date();
+  const future = new Date(now.getTime() + 3600000).toISOString();
+  const past = new Date(now.getTime() - 3600000).toISOString();
+  const fixed = { enabled: true, type: "fixed", amount: 4, startsAt: future, endsAt: null };
+  const timedInput = { ...itemInput, name: "Promoção agendada", price: 10, promotion: fixed };
+  const timed = (await request("POST", "/admin/shop", admin, timedInput)).json();
+  const timedPurchase = `/shop/items/${timed.id}/purchase`;
+  assert.equal((await request("POST", timedPurchase, promoBuyer, { price: 6 })).json().error.code, "PRICE_CHANGED");
+  const expired = (await request("PATCH", `/admin/shop/${timed.id}`, admin, {
+    ...timedInput, promotion: { ...fixed, startsAt: null, endsAt: past }, version: timed.version,
+  })).json();
+  assert.equal((await request("POST", timedPurchase, promoBuyer, { price: 6 })).json().error.code, "PRICE_CHANGED");
+  const activePromo = await request("PATCH", `/admin/shop/${timed.id}`, admin, {
+    ...timedInput, promotion: { ...fixed, startsAt: past, endsAt: future }, version: expired.version,
+  });
+  assert.equal(activePromo.statusCode, 200, activePromo.body);
+  assert.equal((await request("POST", timedPurchase, promoBuyer, { price: 10 })).json().error.code, "PRICE_CHANGED");
+  assert.equal((await request("POST", timedPurchase, promoBuyer, { price: 6 })).statusCode, 200);
+  assert.deepEqual((await request("GET", "/me/wallet", promoBuyer)).json(), { balance: 24 });
 
   const removed = await request("POST", `/admin/shop/${expensive.id}/lifecycle`, admin, { action: "delete", version: expensive.version });
   assert.equal(removed.statusCode, 200, removed.body);

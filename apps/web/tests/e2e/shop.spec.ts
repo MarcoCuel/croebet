@@ -6,7 +6,7 @@ const user = {
   avatarUrl: "/api/v1/avatars/93089d02-0b34-4b78-9d3e-f2679c190b5b.webp",
 };
 const item = {
-  id: "93089d02-0b34-4b78-9d3e-f2679c190b5d", name: "Coroa rosa", category: "hat", price: 8, imageUrl: "/host.svg", active: true,
+  id: "93089d02-0b34-4b78-9d3e-f2679c190b5d", name: "Coroa rosa", category: "hat", price: 8, originalPrice: 8, imageUrl: "/host.svg", active: true,
 };
 const otherHat = { ...item, id: "93089d02-0b34-4b78-9d3e-f2679c190b5e", name: "Chapéu verde", owned: false };
 let closeApi: () => Promise<void>;
@@ -20,7 +20,7 @@ test("compra, equipa e desequipa o chapéu pela própria loja", async ({ context
   let owned = false;
   let equippedHatId: string | null = null;
   await page.route("**/api/v1/me", route => route.fulfill({ json: { user: { ...user, equippedHatUrl: equippedHatId ? item.imageUrl : undefined } } }));
-  const catalog = () => ({ items: [{ ...item, owned }, otherHat], equippedHatId });
+  const catalog = () => ({ items: [{ ...item, owned }, otherHat], equippedHatId, serverTime: new Date().toISOString() });
   await page.route(`**${user.avatarUrl}`, route => route.fulfill({ path: "public/croin.png" }));
   await page.route("**/api/v1/shop", route => route.fulfill({ json: catalog() }));
   await page.route("**/api/v1/auth/csrf", route => route.fulfill({ json: { token: "fixture" } }));
@@ -97,4 +97,39 @@ test("compra, equipa e desequipa o chapéu pela própria loja", async ({ context
   await filters.getByRole("button", { name: "Adquiridos" }).click();
   await expect(card.getByRole("button", { name: "Equipar", exact: true })).toBeVisible();
   await expect(page.locator('header [data-slot="avatar-hat"]')).toHaveCount(0);
+});
+
+test("promoção temporária expira com a compra aberta e exige revisar o preço", async ({ context, page, baseURL }) => {
+  await context.addCookies([{ name: "croebet-session", value: "shop-test", url: baseURL! }]);
+  const now = new Date("2026-12-23T12:00:00Z");
+  await page.clock.install({ time: now });
+  const promotion = { enabled: true, type: "percent", amount: 50, startsAt: null, endsAt: new Date(now.getTime() + 120000).toISOString() };
+  let purchased = false;
+  const catalog = () => ({ items: [{ ...item, price: purchased ? 8 : 4, owned: purchased, promotion: purchased ? null : promotion }, otherHat], equippedHatId: null, serverTime: now.toISOString() });
+  await page.route("**/api/v1/shop", route => route.fulfill({ json: catalog() }));
+  await page.route("**/api/v1/auth/csrf", route => route.fulfill({ json: { token: "fixture" } }));
+  await page.route(`**/api/v1/shop/items/${item.id}/purchase`, route => {
+    expect(route.request().postDataJSON()).toEqual({ price: 8 });
+    purchased = true;
+    return route.fulfill({ json: catalog() });
+  });
+  await page.goto("/loja");
+  const filters = page.getByRole("navigation", { name: "Filtrar itens da loja" });
+  const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: item.name, exact: true }) });
+  await filters.getByRole("button", { name: "Em promoção" }).click();
+  await expect(card.getByText("-50%")).toBeVisible();
+  await expect(card.getByRole("timer")).toBeVisible();
+  await expect(page.getByRole("heading", { name: otherHat.name })).toHaveCount(0);
+  await card.getByRole("button", { name: "Comprar" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/debitada em 4 Croins/)).toBeVisible();
+  await page.clock.fastForward(121000);
+  await expect(dialog.getByText(/Novo preço: 8 Croins/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Confirmar compra" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Revisar preço" }).click();
+  await expect(dialog.getByText(/debitada em 8 Croins/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Confirmar compra" }).click();
+  await expect(dialog).toHaveCount(0);
+  await filters.getByRole("button", { name: "Todos" }).click();
+  await expect(card.getByText("Adquirido")).toBeVisible();
 });
