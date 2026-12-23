@@ -17,6 +17,7 @@ type Props = ComponentPropsWithoutRef<"form"> & {
   scene: string;
   handSlots: readonly number[];
   motionEnabled: boolean;
+  onAnimating: (busy: boolean) => void;
 };
 
 function onScreen(pose: Pose, scroll?: DOMRect) {
@@ -213,11 +214,13 @@ export class DixitMotionForm extends Component<Props, object, Map<string, Card> 
       window.removeEventListener("resize", finish);
       document.removeEventListener("visibilitychange", finish);
       media.removeEventListener("change", finish);
+      this.props.onAnimating(false);
     };
     this.finish = finish;
     window.addEventListener("resize", finish);
     document.addEventListener("visibilitychange", finish);
     media.addEventListener("change", finish);
+    this.props.onAnimating(true);
     timeline.eventCallback("onComplete", finish).play();
   }
 
@@ -226,8 +229,8 @@ export class DixitMotionForm extends Component<Props, object, Map<string, Card> 
   }
 
   render() {
-    const { scene: _scene, handSlots: _handSlots, motionEnabled: _motionEnabled, children, ...props } = this.props;
-    void _scene; void _handSlots; void _motionEnabled;
+    const { scene: _scene, handSlots: _handSlots, motionEnabled: _motionEnabled, onAnimating: _onAnimating, children, ...props } = this.props;
+    void _scene; void _handSlots; void _motionEnabled; void _onAnimating;
     return <form ref={this.form} {...props}>
       {children}
       <div ref={this.layer} data-table-motion-layer aria-hidden="true" className="pointer-events-none fixed inset-0 z-30 overflow-hidden" />

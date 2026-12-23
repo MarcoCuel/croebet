@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowBigUp, Infinity as InfinityIcon, LogOut } from "lucide-react";
 import { clueQuantitySchema, codenamesClueSchema, type CodenamesAction, type CodenamesTeam, type CodenamesView, type MatchParticipant } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
@@ -15,6 +15,8 @@ import { GameActionBar, GameActionPlayer } from "../game-action-bar";
 import { GameControls } from "../game-controls";
 import type { GameTableProps } from "../game-module";
 import { GameTableLayout } from "../game-table-layout";
+import type { GameResultSummary } from "../game-result";
+import { MatchResult } from "../match-result";
 import { playerProfile } from "../player-name";
 import { GameCard } from "../table-2d/components";
 import { identityBackgrounds } from "./colors";
@@ -159,7 +161,7 @@ function CurrentClue({ view, showClock }: { view: CodenamesView; showClock: bool
 type CodenamesTableProps = GameTableProps & {
   chooseTeam?: (team: CodenamesTeam | null) => void;
   notice?: ReactNode;
-  nextRound?: { roster: (team: CodenamesTeam) => ReactNode; controls: ReactNode };
+  nextRound?: { roster: (team: CodenamesTeam) => ReactNode; controls: ReactNode; result: GameResultSummary; resultPaused: boolean };
 };
 
 export function CodenamesTable({ room, ...props }: CodenamesTableProps) {
@@ -169,6 +171,22 @@ export function CodenamesTable({ room, ...props }: CodenamesTableProps) {
 }
 
 function CodenamesTableView({ game, room, view, play, controls, exit, busy, resultControl, replayControls, audio, chooseTeam, notice, nextRound }: Omit<CodenamesTableProps, "viewerId"> & { view: CodenamesView }) {
+  const board = useRef<HTMLDivElement>(null);
+  const ambient = useRef<HTMLDivElement>(null);
+  const resultId = nextRound ? room.id : null;
+  const [presentedResult, setPresentedResult] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!resultId) return;
+    const animations = [
+      ...board.current!.getAnimations({ subtree: true }),
+      ...ambient.current!.getAnimations(),
+    ].filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    let active = true;
+    void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      if (active) setPresentedResult(resultId);
+    });
+    return () => { active = false; };
+  }, [resultId]);
   const viewer = view.viewer ? view.players[view.viewer.seat] : null;
   const active = !!viewer?.team && view.team === viewer.team && room.status === "playing";
   const live = !!view.viewer && room.status === "playing";
@@ -217,7 +235,7 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
   const fitViewport = !replayControls;
   return <div className="relative isolate">
     <div className={cn("pointer-events-none inset-0 -z-10 overflow-clip", fitViewport ? "fixed" : "absolute")} aria-hidden="true">
-      <div data-codenames-ambient={displayTeam} className={cn(
+      <div ref={ambient} data-codenames-ambient={displayTeam} className={cn(
         "absolute inset-x-[20%] top-[30%] h-[min(150dvh,60rem)] rounded-[50%] opacity-[0.5] blur-[clamp(2rem,10vw,10rem)]",
         "motion-safe:transition-[background-color] motion-safe:duration-420 motion-safe:ease-[ease]",
         identityBackgrounds[displayTeam],
@@ -231,7 +249,7 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
     </div>} leftAside={roster("brand")} aside={roster("secondary")} history={history.length ? history : undefined}>
       <div className={cn(centeredBoard, "@container/clue-bar flex min-h-0 min-w-0 flex-1 flex-col gap-3",
         fitViewport && "[@media(max-height:40rem)]:gap-1.5")} data-word-board>
-        <div className={cn("@container/codenames grid grid-cols-5 gap-1.5 perspective-[850px] sm:gap-3",
+        <div ref={board} className={cn("@container/codenames grid grid-cols-5 gap-1.5 perspective-[850px] sm:gap-3",
           fitViewport ? "min-h-0 flex-1 grid-rows-5 [@media(max-height:40rem)]:gap-1.5" : "shrink-0 grow grid-rows-[repeat(5,minmax(clamp(3.75rem,7cqi,5rem),1fr))]")} key={room.code} aria-label="Tabuleiro">
           {view.cards.map((card, index) => {
             const ownClueCard = !!draftKey && card.identity === viewer?.team && !card.revealed;
@@ -249,7 +267,10 @@ function CodenamesTableView({ game, room, view, play, controls, exit, busy, resu
           showPass && "@min-[32rem]/clue-bar:px-32")}>
         {nextRound && <div className="grid justify-items-center gap-2 text-center">
           <p role="status" className="font-bold">{status}</p>
-          <div className="flex flex-wrap justify-center gap-2">{nextRound.controls}</div>
+          <div className="flex flex-wrap justify-center gap-2">
+            {presentedResult === resultId && <MatchResult room={room} result={nextRound.result} paused={nextRound.resultPaused} />}
+            {nextRound.controls}
+          </div>
         </div>}
         {!nextRound && !clue && <CurrentClue view={view} showClock={!replayControls} />}
         {showPass && <Button disabled={busy || !view.guesses}

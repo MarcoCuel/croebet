@@ -19,6 +19,7 @@ export type GameTableProps = {
   replayControls?:ReactNode;
   replayDelay?:number;
   tableMotion?:TableMotionOptions;
+  /** Report active table motion so playback and the result can wait for it. */
   onAnimating?:(busy:boolean)=>void;
   audio?:ReturnType<typeof useGameAudio>;
 };

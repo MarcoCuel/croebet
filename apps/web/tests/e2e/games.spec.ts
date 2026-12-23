@@ -2155,8 +2155,8 @@ test("Solo reabre o resultado pela barra inferior da mesa", async ({ page }) => 
   const button = table.locator("[data-game-actions]").getByRole("button", { name: "Ver resultado", exact: true });
   await expect(table).toBeVisible();
   const ana = table.getByRole("group", { name: "Jogador Ana", exact: true });
-  const players = page.getByRole("region", { name: "Jogadores da mesa" });
-  const bot1 = players.getByRole("listitem").filter({ hasText: "Bot 1" });
+  const bot1 = table.getByRole("group", { name: "Jogador Bot 1", exact: true });
+  const bot2 = table.getByRole("group", { name: "Jogador Bot 2", exact: true });
   const score = ana.getByTitle("20 pontos de penalidade", { exact: true });
   await expect(score).toHaveClass(/text-tertiary/);
   await expect(score).toHaveText("20 pontos de penalidade");
@@ -2188,8 +2188,8 @@ test("Solo reabre o resultado pela barra inferior da mesa", async ({ page }) => 
     .getByRole("img", { name: "0 na última rodada", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(result).toBeHidden();
-  await expect(ana.getByTitle("1 carta", { exact: true })).toHaveText("1 carta");
-  await expect(players.getByTitle("0 cartas", { exact: true })).toHaveText("0 cartas");
+  await expect(ana.getByTitle("1 carta", { exact: true })).toHaveText("SOLO");
+  await expect(bot2.getByTitle("0 cartas", { exact: true })).toHaveText("0 cartas");
   await expect(button).toBeFocused();
   await expect(page.getByRole("button", { name: "Ver resultado", exact: true })).toHaveCount(1);
   await page.keyboard.press("Enter");
@@ -4470,8 +4470,8 @@ test("Coup: termina a animação de prova e a perda antes de abrir o resultado",
   await expect(result).toHaveCount(0);
   await expect(resultButton).toHaveCount(0);
   await expect(result).toBeVisible();
-  await expect(result.getByRole("heading", { name: "Classificação final", exact: true })).toBeVisible();
   const standings = result.getByRole("list", { name: "Classificação final" });
+  await expect(standings).toBeVisible();
   await expect(standings.getByRole("listitem")).toHaveCount(2);
   await expect(standings.getByRole("listitem").nth(0)).toContainText("1º");
   await expect(standings.getByRole("listitem").nth(0)).toContainText("Ana");
@@ -4485,7 +4485,11 @@ test("Coup: termina a animação de prova e a perda antes de abrir o resultado",
   const winner = status.getByText("Ana", { exact: true });
   await expect(winner).toBeVisible();
   await expect(status.locator('[data-slot="avatar"]')).toBeVisible();
-  const nameTop = await winner.evaluate(name => name.getBoundingClientRect().top);
+  const nameTop = await winner.evaluate(name => {
+    const range = document.createRange();
+    range.selectNodeContents(name);
+    return range.getBoundingClientRect().top;
+  });
   const messageTop = await status.evaluate(element => {
     const range = document.createRange();
     range.selectNodeContents(element.lastChild!);
@@ -4792,18 +4796,18 @@ test("Dixit: seleção e zoom no celular, duas cartas concorrentes e votos revel
   await showResult.click();
   await expect(result).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.clock.fastForward(10_000);
+  await page.clock.fastForward(2_000);
   await expect(result).toBeHidden();
 
   await page.reload();
   await expect(showResult).toBeVisible();
   await expect(result).toBeHidden();
-  await page.clock.fastForward(10_000);
+  await page.clock.fastForward(2_000);
   await expect(result).toBeVisible();
 });
 
 
-test("Dixit: acompanha três votos na mesma carta e conta os pontos da apuração ao vivo", async ({ page }) => {
+for (const finalRound of [false, true]) test(`Dixit: acompanha três votos na mesma carta e conta os pontos da apuração ${finalRound ? "antes do modal final" : "ao vivo"}`, async ({ page }) => {
   const driver = gameDriver("dixit");
   const options = gameDefinitions.dixit.defaults;
   const code = "ABCDEF654321";
@@ -4826,6 +4830,7 @@ test("Dixit: acompanha três votos na mesma carta e conta os pontos da apuraçã
   const target = projected(1).dixit!.gallery.findIndex(card => card.own);
   select(1, `vote:1:${answer}`);
   for (const seat of [2, 3]) select(seat, `vote:1:${target}`);
+  if (finalRound) state = driver.parse({ ...state as object, deck: [] });
   upcoming = { ...game, id: matchId, slug: "dixit", moduleId: "dixit", name: "Dixit" };
   const before = gameRoomSchema.parse({
     id: matchId, code, game: "dixit", rulesVersion: driver.rulesVersion, version: 9, capacity: 5, options,
@@ -4836,7 +4841,7 @@ test("Dixit: acompanha três votos na mesma carta e conta os pontos da apuraçã
   loveRoom = before;
   await page.route("**/api/v1/media/*.webp", route => route.fulfill({ path: "public/games/dixit/card.png", contentType: "image/png" }));
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto(`/jogos/dixit?partida=${code}`);
+  await page.goto(`/jogos/dixit?partida=${code}&teste=1`);
   const gallery = page.getByRole("list", { name: "Galeria da rodada" });
   const card = gallery.locator(":scope > li").nth(target);
   const next = page.getByRole("button", { name: "Dar pista", exact: true });
@@ -4869,10 +4874,12 @@ test("Dixit: acompanha três votos na mesma carta e conta os pontos da apuraçã
   }, target);
 
   select(4, `vote:1:${target}`);
-  const after = gameRoomSchema.parse({ ...before, version: 10, state: projected(1) });
+  const after = gameRoomSchema.parse({ ...before, version: 10, status: driver.finished(state) ? "finished" : "playing", state: projected(1) });
   loveRoom = after;
   sockets.emit("room", { room: loveRoom, frames: [], reset: false });
-  await expect(next).toBeVisible();
+  const result = page.getByRole("dialog", { name: "Resultado da partida" });
+  if (finalRound) await expect(result).toHaveCount(0);
+  else await expect(next).toBeVisible();
   const layout = page.locator("[data-game-table-layout]");
   await expect(layout).toHaveAttribute("data-reveal-steps", /.+/);
   const steps: { authors: number; clue: boolean; count: number; voters: string[]; gain: string; score: number; history: boolean }[] =
@@ -4890,6 +4897,12 @@ test("Dixit: acompanha três votos na mesma carta e conta os pontos da apuraçã
   expect(steps.find(step => step.gain)).toMatchObject({ count: 3, score: 0, gain: "+3+3" });
   expect(steps.at(-1)?.history).toBe(true);
   await expect(card.getByRole("group", { name: "Pontos de Ana nesta rodada" })).toHaveText("+3+3");
+  if (finalRound) {
+    await expect(page.getByRole("button", { name: "Ver resultado", exact: true })).toBeVisible();
+    await expect(result).toHaveCount(0);
+    await expect(result).toBeVisible();
+    return;
+  }
 
   loveRoom = before;
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -5471,7 +5484,13 @@ test("Codenames sincroniza a sala, confirma uma palavra e abre o banco comunitá
   await board.getByRole("button", { name: assassin, exact: true }).click();
   await page.getByRole("button", { name: `Confirmar ${assassin}` }).click();
   await expect(page.getByRole("status").filter({ hasText: "Equipe Azul venceu a rodada" })).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Resultado da partida" })).toHaveCount(0);
+  const result = page.getByRole("dialog", { name: "Resultado da partida" });
+  await expect(result).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Ver resultado", exact: true })).toBeVisible();
+  await expect(result).toHaveCount(0);
+  await expect(result).toContainText("Equipe Azul venceu a partida!");
+  await page.keyboard.press("Escape");
+  await expect(result).toBeHidden();
   await page.getByRole("button", { name: "Jogar novamente", exact: true }).click();
   await expect(board.locator('[data-identity="hidden"]')).toHaveCount(25);
   await expect(page).toHaveURL(/partida=123456789ABC$/);
@@ -5739,6 +5758,8 @@ test("Spyfall em sala mista protege cartas, restaura descartes privados e redist
   state = driver.apply(state, guess);
   publish("finished");
   const result = page.getByRole("dialog", { name: "Vitória dos espiões" });
+  await expect(board.getByText("Um espião acertou o local.", { exact: true })).toBeVisible();
+  await expect(result).toHaveCount(0);
   await expect(result.locator("[data-spyfall-secret-location]")).toHaveCSS("background-image", new RegExp(artwork!));
   const winner = result.getByRole("listitem").first();
   await expect(winner).toContainText("Bia local");
@@ -6023,7 +6044,7 @@ for (const withFrames of [false, true]) test(`Love Letter aguarda a animação f
  await page.waitForTimeout(1000);
  await expect(result).toHaveCount(0);
  await expect(result).toBeVisible({ timeout: 2500 });
- await result.getByRole("button", { name: "Fechar", exact: true }).filter({ hasText: /^Fechar$/ }).click();
+ await page.keyboard.press("Escape");
  const reopen = table.locator("[data-game-actions]").getByRole("button", { name: "Ver resultado", exact: true });
  await expect(reopen).toBeVisible();
  await reopen.click();
@@ -6067,7 +6088,7 @@ test("Skull: o espectador vê revanche e replay com bots e no limite de vagas", 
  await expect(rematch).toBeVisible();
  await expect(rematch).toBeDisabled();
  await replay.click();
- await expect(page.getByLabel("Controles de reprodução")).toBeVisible();
+ await expect(page.getByRole("slider", {name:"Ir para jogada", exact:true})).toBeVisible();
  await page.getByRole("button", {name:"Voltar ao resultado", exact:true}).click();
  await expect(result).toBeVisible();
  await expect(rematch).toBeDisabled();
@@ -6293,7 +6314,7 @@ test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada c
  let state=driver.parse({...driver.create({setup:["Ana","Bot 1","Bot 2"].map(name=>({name,kind:"human"})),options},"Ana") as object,starter:0,turn:0});
  let version=2;
  upcoming={...game,moduleId:"skull",slug:"skull",name:"Skull"};
- const room=()=>gameRoomSchema.parse({id:matchId,code:"ABCDEF654321",game:"skull",rulesVersion:1,version,capacity:3,options,hostId:id,development:true,status:"playing",bots:0,
+ const room=()=>gameRoomSchema.parse({id:matchId,code:"ABCDEF654321",game:"skull",rulesVersion:1,version,capacity:3,options,hostId:id,development:true,status:socialViewSchema.parse(driver.project(state)).phase==="over"?"finished":"playing",bots:0,
   participants:[{userId:id,username:"Admin",displayName:"Ana",avatarUrl:null,seat:0}],state:driver.projectFor(state,0)});
  loveRoom=room();
  await page.emulateMedia({reducedMotion:"no-preference"});
@@ -6402,6 +6423,21 @@ test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada c
  await page.emulateMedia({reducedMotion:"reduce"});
  await expect(table).not.toHaveAttribute("data-table-animating","");
  await expect(layer.locator(":scope > *")).toHaveCount(0);
+ await page.emulateMedia({reducedMotion:"no-preference"});
+ push("place:flower@");await animated();
+ push("bid:3@");
+ await expect(table.locator('[data-skull-bid="leading"]')).toHaveText("3");
+ push("reveal:0@");await animated();
+ push("reveal:1@");await animated();
+ push("reveal:2@");
+ const result = page.getByRole("dialog", {name:"Resultado da partida"});
+ await expect(table).toHaveAttribute("data-table-animating","");
+ await expect(result).toHaveCount(0);
+ await expect(table).not.toHaveAttribute("data-table-animating","");
+ await expect(actions.getByRole("button",{name:"Ver resultado"})).toBeVisible();
+ await page.waitForTimeout(800);
+ await expect(result).toHaveCount(0);
+ await expect(result).toContainText("Ana");
 });
 
 test("Skull: própria pilha revela em sequência com um clique, bloqueia ações e preserva estado ao reconectar", async ({page})=>{

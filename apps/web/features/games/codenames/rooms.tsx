@@ -15,6 +15,7 @@ import { ContinuousBoardStart } from "./continuous-board-start";
 import { GameOverview } from "../lobby-aside";
 import { GameTableLayout } from "../game-table-layout";
 import { CodenamesTable, CodenamesTeamPanel } from "./codenames-table";
+import { presentation } from "./module";
 import { GameReplay } from "../game-replay";
 import { changeLobby, sendGameCommand } from "../match-api";
 import { useRoomLive } from "../use-room-live";
@@ -39,6 +40,7 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [configuringBoard, setConfiguringBoard] = useState<string | null>(null);
   const [replayCode, setReplayCode] = useState<string | null>(null);
   const pending = useRef({ room: false, decision: false });
   const { connected, spectators } = useRoomLive(code, snapshot?.data.room.version ?? 0, !!userId,
@@ -150,7 +152,8 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
     waitingTeams={waitingTeams} waitingMasters={waitingMasters} waitingSlots={waitingSlots} viewerId={userId ?? undefined}
     remaining={finished ? settings?.remaining[team] : undefined}
     chooseTeam={chooseTeam} chooseMaster={chooseMaster} busy={busy || !connected} />;
-  const nextRoundSettings = finished && canStart && <Dialog>
+  const nextRoundSettings = finished && canStart && <Dialog open={configuringBoard === view.id}
+    onOpenChange={open => setConfiguringBoard(open ? view.id : null)}>
     <DialogTrigger asChild><Button variant="secondary">Configurar próxima rodada</Button></DialogTrigger>
     <DialogContent>
       <DialogTitle>Configurar próxima rodada</DialogTitle>
@@ -161,6 +164,8 @@ export function CodenamesRoom({ game, code }: { game: GameRecord; code: string }
   </Dialog>;
   const nextRound = finished && view ? {
     roster: waitingTeam,
+    result: presentation.result(view),
+    resultPaused: closing || configuringBoard === view.id,
     controls: <>
       {join}
       {replayAvailable && <Button variant="secondary" onClick={() => setReplayCode(view.code)}>Replay</Button>}

@@ -146,14 +146,14 @@ test('Skull: sequência automática da própria pilha não vaza discos fechados,
  // Stops immediately on the middle skull, leaving the bottom flower unrevealed.
  withSkull=d.apply(withSkull,d.automatic(withSkull));
  assert.equal(withSkull.phase,'loss');assert.equal(withSkull.autoRevealOwn,false);
- assert.equal(d.deferredAutomaticMs.forState(withSkull),1200);
+ assert.equal(d.deferredAutomaticMs.forState(withSkull),1000);
  assert.deepEqual(withSkull.stacks[0],['flower']);assert.deepEqual(withSkull.revealed[0],['flower','skull']);
  // All flowers finish own stack and hand control back to manual opponent reveals.
  allFlowers=d.apply(allFlowers,d.automatic(allFlowers));
  assert.equal(allFlowers.phase,'revealing');assert.equal(allFlowers.autoRevealOwn,true);
  allFlowers=d.apply(allFlowers,d.automatic(allFlowers));
  assert.equal(allFlowers.phase,'revealing');assert.equal(allFlowers.autoRevealOwn,false);assert.equal(d.automatic(allFlowers),null);
- assert.equal(d.deferredAutomaticMs.forState(allFlowers),1200);
+ assert.equal(d.deferredAutomaticMs.forState(allFlowers),1000);
  assert.deepEqual(d.projectFor(allFlowers,0).choices.map(c=>c.key.split('@')[0]),['reveal:1','reveal:2']);
  // Inconsistent autoRevealOwn snapshots are rejected; legacy snapshots default to false.
  assert.throws(()=>d.parse({...allFlowers,autoRevealOwn:true}));

@@ -8,6 +8,7 @@ import {cancellationRules,CancellationNotice,proposeCancellation} from "../match
 import { Flip7ReplayControls, useFlip7Replay, type ResultMetadata } from "./flip7-replay";
 import { Flip7Result } from "./flip7-result";
 import { GameResultActions } from "../game-result";
+import { useResultDialog } from "../use-result-dialog";
 import { GameActionBar, GameActionPlayer, GameShortcutButton } from "../game-action-bar";
 import { shortcutLabel, useGameActionBar } from "../use-game-action-bar";
 import { GameTableLayout } from "../game-table-layout";
@@ -177,22 +178,6 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
   const [commandError, setCommandError] = useState("");
   const [exitOpen, setExitOpen] = useState(false);
   const exitTriggerRef = useRef<HTMLElement | null>(null);
-  const [resultDismissed, setResultDismissed] = useState(false);
-  const [resultReady, setResultReady] = useState(!!replay && !replay.active && replay.finished);
-  const prizePlayed = useRef(initial.match?.status === "finished");
-  useEffect(() => {
-    if (replay || !resultReady || prizePlayed.current) return;
-    prizePlayed.current = true;
-    if (matchInfo?.potTotal && matchInfo.settlement === "paid") playSound("prize");
-  }, [replay, resultReady, matchInfo?.potTotal, matchInfo?.settlement, playSound]);
-  const refreshedEconomy=useRef("");
-  useEffect(()=>{
-    if(replay || !userId || !initial.match?.entryAmount || (matchInfo?.status==="finished" && !resultReady))return;
-    const key=`${userId}:${matchInfo?.id}:${matchInfo?.settlement}`;
-    if(refreshedEconomy.current===key)return;
-    refreshedEconomy.current=key;
-    void refreshWalletRef.current();
-  },[matchInfo?.settlement,matchInfo?.status,matchInfo?.id,resultReady,userId,initial.match?.entryAmount,replay]);
   const resultTriggerRef = useRef<HTMLButtonElement>(null);
   const [liveGame, setGame] = useState<Game | null>(replay?.state ?? creation?.before ?? initial.match?.state ?? null);
   const game = liveGame;
@@ -216,6 +201,24 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
   const [selectedCards, setSelectedCards] = useState<number[]>([]);
   const [swapPreview, setSwapPreview] = useState<number[] | null>(null);
   const [movingCards, setMovingCards] = useState<CardMovement[] | null>(null);
+  const resultReady = game?.phase === "over" && !frames.length && !resolvingCard && !flight && !movingCards
+    && !busy && !exitOpen && !replay?.loading;
+  const resultKey = replay ? (replay.active ? `replay:${replay.epoch}` : "archive") : matchInfo?.id ?? null;
+  const { shown: resultShown, open: resultOpen, onOpenChange: setResultOpen } = useResultDialog("flip7", resultKey, resultReady, !replay?.active);
+  const prizePlayed = useRef(initial.match?.status === "finished");
+  useEffect(() => {
+    if (replay || !resultShown || prizePlayed.current) return;
+    prizePlayed.current = true;
+    if (matchInfo?.potTotal && matchInfo.settlement === "paid") playSound("prize");
+  }, [replay, resultShown, matchInfo?.potTotal, matchInfo?.settlement, playSound]);
+  const refreshedEconomy=useRef("");
+  useEffect(()=>{
+    if(replay || !userId || !initial.match?.entryAmount || (matchInfo?.status==="finished" && !resultShown))return;
+    const key=`${userId}:${matchInfo?.id}:${matchInfo?.settlement}`;
+    if(refreshedEconomy.current===key)return;
+    refreshedEconomy.current=key;
+    void refreshWalletRef.current();
+  },[matchInfo?.settlement,matchInfo?.status,matchInfo?.id,resultShown,userId,initial.match?.entryAmount,replay]);
   const notifiedTurn = useRef<string | null>(null);
   const tableParticipants = useMemo(() => replay?.metadata.participants ?? matchInfo?.participants ?? initial.match?.participants ?? [], [replay?.metadata.participants, matchInfo?.participants, initial.match?.participants]);
   const ownSeat = tableParticipants.find(person => person.userId === userId)?.seat;
@@ -260,11 +263,6 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
     document.addEventListener("visibilitychange", sync);
     return () => document.removeEventListener("visibilitychange", sync);
   }, [replay, snapToLatest]);
-  useEffect(() => {
-    if (replay || game?.phase !== "over" || resolvingCard || flight || movingCards) return;
-    const timeout = window.setTimeout(() => setResultReady(true), 1500);
-    return () => window.clearTimeout(timeout);
-  }, [game?.phase, resolvingCard, flight, movingCards, replay]);
   const replayActive = replay?.active;
   const replayPot = replay?.metadata.potTotal;
   const present = useCallback((action: Action, next: Game) => {
@@ -352,7 +350,6 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
         setGame(replayFrame.state);
         setResolvingCard(forcedActionPresentation(replayFrame.state));
         replayPrizePlayed.current = replayFrame.state.phase === "over";
-        setResultReady(false); setResultDismissed(true);
       } else present(replayFrame.action, replayFrame.state);
     }, 0);
     return () => window.clearTimeout(timer);
@@ -407,8 +404,6 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
     setSelectedCards([]);
     setGame(null);
     setResolvingCard(null);
-    setResultDismissed(false);
-    setResultReady(false);
     serverMatch.current = null;
     matchUrl(null);
     return true;
@@ -722,7 +717,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
     {replay ? <>
       {replay.active && replay.controls}
       {!replay.finished && !replay.active && <Button onClick={replay.restart}>Replay</Button>}
-      {game.phase === "over" && !replay.loading && <Button ref={resultTriggerRef} onClick={() => { setResultReady(true); setResultDismissed(false); }}>Ver resultado</Button>}
+      {resultReady && <Button ref={resultTriggerRef} onClick={() => setResultOpen(true)}>Ver resultado</Button>}
     </> : <>
       {playable && <>
         <GameShortcutButton className="min-w-24" label="Comprar" shortcut={drawShortcut} disabled={!canDraw} onClick={draw} />
@@ -733,7 +728,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
         <Button variant="secondary" onClick={() => swapPreview ? animateSwapPreview(swapPreview, true) : setSelectedCards([])}>Cancelar</Button>
       </div>}
       {!resolvingCardFinished && !flight && !movingCards && game.bonusChoice != null && human && <Button onClick={() => send({ type: "bonus", target: null })}>Ganhar 15 pontos</Button>}
-      {game.phase === "over" && !flight && !movingCards && <Button ref={resultTriggerRef} onClick={() => { setResultReady(true); setResultDismissed(false); }}>Ver resultado</Button>}
+      {resultReady && <Button ref={resultTriggerRef} onClick={() => setResultOpen(true)}>Ver resultado</Button>}
     </>}
   </GameActionBar>;
 
@@ -760,7 +755,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
     leaving={leaving}
     onBackToLobby={() => router.push(gameUrl(gameSlug, { development: matchInfo?.development }), { scroll: false })}
     replayLoading={replayPending}
-    onReplay={() => { if (replay) { setResultDismissed(true); replay.restart(); } else void onRequestReplay?.(); }}
+    onReplay={() => { if (replay) { setResultOpen(false); replay.restart(); } else void onRequestReplay?.(); }}
   />;
 
   // Participantes acompanham o histórico no aside da mesa: o placar ainda
@@ -927,7 +922,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
           </div>
         </div>
       </GameTableLayout>
-      <Dialog open={game.phase === "over" && resultReady && !flight && !movingCards && !exitOpen && !resultDismissed} onOpenChange={open => setResultDismissed(!open)}>
+      <Dialog open={resultOpen} onOpenChange={setResultOpen}>
         <DialogContent className="max-h-[85dvh] w-[min(36rem,calc(100%-2rem))] overflow-visible" data-lenis-prevent footer={resultActions} onCloseAutoFocus={event => { event.preventDefault(); resultTriggerRef.current?.focus(); }}>
           <Flip7Result game={displayGame} match={replay?.metadata ?? matchInfo} />
         </DialogContent>

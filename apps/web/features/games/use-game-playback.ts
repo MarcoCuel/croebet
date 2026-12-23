@@ -14,7 +14,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
   const [room, setRoom] = useState<GameRoom | null>(initialRoom);
   const [animating, setAnimating] = useState(false);
   const [motionEpoch, setMotionEpoch] = useState(0);
-  const [soloPresenting, setSoloPresenting] = useState(false);
+  const [presenting, setPresenting] = useState(false);
   const [soloConfirmedVersion, setSoloConfirmedVersion] = useState(initialRoom?.version);
   const confirmed = useRef<GameRoom | null>(initialRoom);
   const queue = useRef<GameRoom[]>([]);
@@ -47,9 +47,9 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     cueFrame(next.state);
     setRoom(next);
     const summary = next.status !== "lobby" && next.state.phase === "summary";
-    // The confirmed Love Letter frame already authorizes the next decision.
-    // Its card timeline can finish without an extra presentation-only pause.
-    if (next.game === "love-letter" && !queue.current.length && next.version === confirmed.current?.version) {
+    // The final frame waits for the table timeline and the shared result delay.
+    // A confirmed Love Letter frame can also release the next decision without a frame interval.
+    if ((next.status === "finished" || next.game === "love-letter") && !queue.current.length && next.version === confirmed.current?.version) {
       timer.current = null;
       setAnimating(false);
       return;
@@ -59,7 +59,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
   useEffect(() => { resume.current = advance; }, [advance]);
   const setPresentationBusy = useCallback((busy: boolean) => {
     presentationBusy.current = busy;
-    if (confirmed.current?.game === "solo" || confirmed.current?.game === "love-letter") setSoloPresenting(busy);
+    setPresenting(busy);
     if (!busy && waiting.current) {
       waiting.current = false;
       timer.current = setTimeout(() => resume.current(), 0);
@@ -68,7 +68,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
   // Each Solo frame starts after the previous commit has measured the table
   // and reported its animation. A burst of socket events cannot batch the frames away.
   useEffect(() => {
-    if (room?.game !== "solo" || !animating || soloPresenting || presentationBusy.current) return;
+    if (room?.game !== "solo" || !animating || presenting || presentationBusy.current) return;
     const next = queue.current.shift();
     if (next) {
       cueFrame(next.state);
@@ -76,7 +76,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     } else {
       setAnimating(false);
     }
-  }, [room, animating, soloPresenting, cueFrame]);
+  }, [room, animating, presenting, cueFrame]);
   const receive = useCallback((sync: GameRoomSync) => {
     const previous = confirmed.current;
     if (previous?.code === sync.room.code && previous.version > sync.room.version) return;
@@ -111,7 +111,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
       } else {
         stop();
         if (sameMatch && previous.status === "playing") setMotionEpoch(epoch => epoch + 1);
-        setSoloPresenting(false);
+        setPresenting(false);
         setRoom(latest);
         setAnimating(false);
         logLength.current = standardLogLength(latest.state);
@@ -206,7 +206,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     queue.current.push(...frames);
     if (!timer.current && queue.current.length) { setAnimating(true); advance(); }
   }, [advance, stop, cueFrame]);
-  const clear = useCallback(() => { stop(); confirmed.current = null; setRoom(null); setAnimating(false); setSoloPresenting(false); logLength.current = 0; }, [stop]);
+  const clear = useCallback(() => { stop(); confirmed.current = null; setRoom(null); setAnimating(false); setPresenting(false); logLength.current = 0; }, [stop]);
   useEffect(() => {
     const skip = () => {
       if (document.hidden) {
@@ -218,6 +218,7 @@ export function useGamePlayback(initialRoom: GameRoom | null = null, cue?: () =>
     return () => { stop(); document.removeEventListener("visibilitychange", skip); };
   }, [stop]);
   const catchingUp = room?.game === "solo" && room.version !== soloConfirmedVersion;
-  return { room, receive, confirmed, animating: animating || ((room?.game === "solo" || room?.game === "love-letter") && soloPresenting),
+  return { room, receive, confirmed, animating: animating || ((room?.game === "solo" || room?.game === "love-letter") && presenting),
+    presenting,
     catchingUp, clear, setPresentationBusy, motionEpoch };
 }

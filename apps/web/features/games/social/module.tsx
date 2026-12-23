@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useState, type FormEvent, type ReactNode } from "react";
 import { CircleHelp, CircleX, Disc, Trophy } from "lucide-react";
 import { gameSettingLabels, getGameDefinition, socialSettings, socialViewSchema, type Choice, type SocialView } from "@croebet/shared";
 import { MatchHeader } from "@/components/layout/match-navbar";
@@ -167,6 +167,15 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
 }) {
   const { reveal, finishReveal } = useDixitReveal(state, `${tableMotion?.scope ?? roomCode}:${ownSeat}`,
     !!state.dixit && !replaying && !tableMotion?.scope?.endsWith(":offline"));
+  const [movingDixitCards, setMovingDixitCards] = useState(false);
+  const dixitPresenting = !!reveal || movingDixitCards;
+  const reportDixitPresentation = useEffectEvent((value: boolean) => onAnimating?.(value));
+  const hasDixitTable = !!state.dixit;
+  useLayoutEffect(() => {
+    if (!hasDixitTable || !dixitPresenting) return;
+    reportDixitPresentation(true);
+    return () => reportDixitPresentation(false);
+  }, [hasDixitTable, dixitPresenting]);
   const hasChoices = playing && play && ownSeat !== undefined && state.choices.length > 0;
   const visibleLog = reveal && reveal.elapsed < reveal.plan.awards ? state.log.slice(0, state.phase === "over" ? -2 : -1) : state.log;
   const history = [...visibleLog].reverse().map(message => {
@@ -202,7 +211,7 @@ export function SocialBoard({ state, name, participants, ownSeat, playing = fals
       {header}
       {replayControls && <GameActionBar contained wide>{replayControls}</GameActionBar>}
       <DixitTable key={ownSeat} state={state} table={state.dixit} participants={participants} ownSeat={ownSeat}
-        busy={busy} play={playing ? play : undefined} replaying={replaying} reveal={reveal} finishReveal={finishReveal}
+        busy={busy} play={playing ? play : undefined} replaying={replaying} reveal={reveal} finishReveal={finishReveal} onAnimating={setMovingDixitCards}
         resultControl={resultControl && <GameActionBar contained>{resultControl}</GameActionBar>} />
     </section>
   </GameTableLayout>;

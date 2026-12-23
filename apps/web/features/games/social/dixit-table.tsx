@@ -190,13 +190,14 @@ export function DixitScoreboard({ state, table, participants, playing, reveal }:
   </GamePlayersPanel></div>;
 }
 
-export function DixitTable({ state, table, participants, ownSeat, busy, play, replaying, resultControl, reveal, finishReveal }: BoardProps & {
+export function DixitTable({ state, table, participants, ownSeat, busy, play, replaying, resultControl, reveal, finishReveal, onAnimating }: BoardProps & {
   busy: boolean;
   play?: GameTableProps["play"];
   replaying: boolean;
   resultControl?: ReactNode;
   reveal: DixitReveal | null;
   finishReveal: () => void;
+  onAnimating: (busy: boolean) => void;
 }) {
   const { pinned } = useGameSidebar();
   const [selected, setSelected] = useState<number[]>([]);
@@ -368,7 +369,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   </div>;
 
   return <>
-    <DixitMotionForm aria-label="Ações da partida" onSubmit={submit} scene={motionScene} handSlots={handSlots} motionEnabled={!replaying} className={cn(
+    <DixitMotionForm aria-label="Ações da partida" onSubmit={submit} scene={motionScene} handSlots={handSlots} motionEnabled={!replaying} onAnimating={onAnimating} className={cn(
       "relative flex min-h-[calc(100dvh-var(--header-height)-1.5rem)] min-w-0 flex-col [--dixit-hand-card:clamp(3.75rem,8dvh,5.5rem)]",
       showHandDock && "pb-[calc(1.5*var(--dixit-hand-card)+1.5rem+env(safe-area-inset-bottom))]",
     )}>

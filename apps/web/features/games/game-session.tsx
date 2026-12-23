@@ -138,8 +138,8 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
     await changeLobby(code,"start",randomUUID(),room.version);
     await refresh();
   })}>Jogar novamente</Button> : null;
- const result=simplifiedSpyfall ? rematch : room?.status==="finished" && !presentation.managesLive && !playback.animating
-  ? <MatchResult key={room.code} room={room} result={presentation.result(room)} onReplay={()=>setReplaying(true)}/>
+ const result=simplifiedSpyfall ? rematch : room?.status==="finished" && !presentation.managesLive && !playback.animating && !playback.presenting
+  ? <MatchResult key={room.id} room={room} result={presentation.result(room)} onReplay={()=>setReplaying(true)}/>
   : null;
  const exitControl=exit ?? ((!development || simplifiedSpyfall) ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : null);
  const tableExit=permissions.canManageSite && !presentation.managesLive && room?.status==="playing" ? <>
