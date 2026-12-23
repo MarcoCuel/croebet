@@ -174,6 +174,7 @@ export function Topbar({
           <div className="hidden items-center gap-1 rounded-panel bg-contrast/6 p-1.5 backdrop-blur-2xl md:col-start-2 md:row-start-1 md:flex">
             <Button
               asChild
+              size="sm"
               variant="flat"
               className="min-h-0 min-w-0 shrink p-1 pr-4 font-normal text-foreground"
             >
