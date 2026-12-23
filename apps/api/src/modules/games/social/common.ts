@@ -94,6 +94,7 @@ export interface Rules<S extends Base> {
   canActInactive?: boolean;
   botSeat?: (s: S) => number;
   systemAction?: (s: S) => string | undefined;
+  deferredAutomaticMs?: number | { minimumMs: number; forState: (s: S) => number };
   concurrentAction?: (action: SocialAction) => boolean;
   decisionKey?: (s: S, seat: number) => string | null;
 }

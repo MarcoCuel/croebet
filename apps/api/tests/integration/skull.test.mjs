@@ -127,11 +127,11 @@ test('PostgreSQL Skull: revelação automática da própria pilha, intervalo con
  // Duplicate click / forged auto-reveal during sequence are rejected.
  await assert.rejects(commandMatch(pool,...challenger,lobby.code,{commandId:randomUUID(),expectedVersion:reconnected.room.version,action:{type:'social-choice',game:'skull',seat:starterSeat,key:`reveal:${starterSeat}@${reconnected.room.state.round}:${reconnected.room.state.step}`}}),{code:'NOT_YOUR_TURN'});
  await assert.rejects(commandMatch(pool,...challenger,lobby.code,{commandId:randomUUID(),expectedVersion:reconnected.room.version,action:{type:'social-choice',game:'skull',seat:starterSeat,key:'auto-reveal'}}),{code:'NOT_YOUR_TURN'});
- // Before 1200ms elapses, advanceDeferredMatches does not advance.
+ // Before 600ms elapses, advanceDeferredMatches does not advance.
  await advanceDeferredMatches(pool);
  assert.equal((await read(challenger)).version,reconnected.room.version);
- // After 1200ms elapses, concurrent ticks advance exactly ONE disc (middle skull) and stop immediately.
- await pool.query("update game_matches set updated_at=clock_timestamp()-interval '2 seconds' where id=$1",[lobby.id]);
+ // After 600ms elapses, concurrent ticks advance exactly ONE disc (middle skull) and stop immediately.
+ await pool.query("update game_matches set updated_at=clock_timestamp()-interval '700 milliseconds' where id=$1",[lobby.id]);
  await Promise.all([advanceDeferredMatches(pool),advanceDeferredMatches(pool)]);
  const stopped=await read(challenger);
  assert.equal(stopped.version,reconnected.room.version+1);

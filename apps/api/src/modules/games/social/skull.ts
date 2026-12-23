@@ -34,6 +34,7 @@ export const skullStateSchema = base.extend({
 }, "Snapshot do Skull inconsistente.");
 export type SkullState = z.infer<typeof skullStateSchema>;
 const total = (s: SkullState) => s.stacks.reduce((sum, cards) => sum + cards.length, 0) + s.revealed.reduce((sum, cards) => sum + cards.length, 0);
+const autoRevealDelayMs = 500;
 const stamp = (s: SkullState, key: string) => `${key}@${s.round}:${s.step}`;
 function choices(s: SkullState, seat: number): Choice[] {
   if (s.phase === "over" || seat !== s.turn) return [];
@@ -108,6 +109,10 @@ export const skull: Rules<SkullState> = {
   },
   choices,
   systemAction: s => s.phase === "revealing" && s.autoRevealOwn && s.stacks[s.turn].length > 0 ? "auto-reveal" : undefined,
+  deferredAutomaticMs: {
+    minimumMs: autoRevealDelayMs,
+    forState: s => s.phase === "revealing" && s.autoRevealOwn && s.stacks[s.turn].length > 0 ? autoRevealDelayMs : 1000,
+  },
   move(s, seat, rawKey) {
     const [action, value] = rawKey.split("@")[0].split(":");
     if (action === "place") {

@@ -50,9 +50,13 @@ export function socialDriver<S extends Base>(
       })),
     };
   }
+  const rulesDelay = rules.deferredAutomaticMs;
+  const deferredAutomaticMs = typeof rulesDelay === "object"
+    ? { minimumMs: rulesDelay.minimumMs, forState: (raw: unknown) => rulesDelay.forState(parse(raw)) }
+    : rulesDelay ?? 1000;
   return {
     rulesVersion,
-    deferredAutomaticMs: 1200,
+    deferredAutomaticMs,
     snapshotOnly: true,
     ...(concurrentAction && {
       concurrentActions: (action: GameEngineAction) =>
