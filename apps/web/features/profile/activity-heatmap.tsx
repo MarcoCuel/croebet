@@ -52,7 +52,14 @@ export function ActivityHeatmap({ activity }: { activity: ProfileActivity }) {
   }
 
   return (
-    <Card className="mt-10 w-full min-w-0 text-left">
+    <Card className="grid w-full min-w-0 gap-4 text-left">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-medium">Atividade</h2>
+
+        <span className="text-xs text-muted">
+          {activity.days.filter(day => count(day) > 0).length} dias ativos
+        </span>
+      </div>
       <div ref={scroll} className="overflow-x-auto" tabIndex={0} role="region" aria-label="Calendário de atividades" data-lenis-prevent>
         <div className="flex flex-1 justify-between gap-0.5">
           {weeks.map((week, weekIndex) => {
