@@ -1,25 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useState } from "react";
 import { useSession } from "@/features/auth/session-context";
 import { Button } from "@/components/ui/button";
-import { Heading } from "@/components/shared/heading";
-import { cn } from "@/lib/utils";
+import { Banner } from "@/components/shared/banner";
 import { CroinBanner } from "@/three/scenes/croin-banner";
 import { DecorativeBanner } from "@/three/scenes/decorative-banner";
-
-function Banner({ className, ...props }: ComponentProps<"div">) {
-  return (
-    <div
-      className={cn(
-        "relative isolate flex min-h-74 flex-col items-start justify-between gap-4 overflow-hidden rounded-panel p-6",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
 
 export function HomeBanners() {
   const { username, openRegister, economy, daily, claimDaily, claimingDaily, refreshWallet } = useSession();
@@ -40,15 +27,13 @@ export function HomeBanners() {
       className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]"
       aria-label="Destaques da Croebet"
     >
-      <Banner className="bg-brand inset-shadow-[0_0_4rem_0] inset-shadow-white/30">
-        <CroinBanner className="w-[80%] h-full absolute -right-20 top-0 -z-1" />
-        <Heading asChild variant="banner">
-          <h1 className="text-white">
-            Jogue na
-            <br />
-            Croebet
-          </h1>
-        </Heading>
+      <Banner
+        className="bg-brand"
+        title={<>Jogue na<br />Croebet</>}
+        titleAs="h1"
+        titleClassName="text-white"
+        decoration={<CroinBanner className="w-[80%] h-full absolute -right-20 top-0 -z-1" />}
+      >
         {username ? (
           <div className="flex flex-wrap gap-3">
             <Button asChild className="bg-white/20 text-white">
@@ -61,13 +46,14 @@ export function HomeBanners() {
           </Button>
         )}
       </Banner>
-      <Banner className="bg-radial-[circle_at_center_right] from-quaternary to-surface justify-between inset-shadow-[0_0_4rem_0] inset-shadow-quaternary/50">
-        <div className="pointer-events-none absolute -bottom-16 left-[50%] w-[22rem] h-[25rem] -z-1">
+      <Banner
+        className="bg-radial-[circle_at_center_right] from-quaternary to-surface justify-between inset-shadow-[0_0_4rem_0] inset-shadow-quaternary/50"
+        title={<>Resgate seu <br />bônus diário</>}
+        titleClassName="text-foreground"
+        decoration={<div className="pointer-events-none absolute -bottom-16 left-[50%] w-[22rem] h-[25rem] -z-1">
           <DecorativeBanner kind="crystal" className="h-full w-full" />
-        </div>
-        <Heading variant="banner" className="text-foreground">
-          Resgate seu <br />bônus diário
-        </Heading>
+        </div>}
+      >
 
         {daily && (
           coolingDown ? (

@@ -76,7 +76,11 @@ test("PostgreSQL e Socket.IO: compra de chapéu e chapéus de participantes em s
   const receipts = await Promise.all([request("POST", purchase, host, { price: 8 }), request("POST", purchase, host, { price: 8 })]);
   for (const receipt of receipts) {
     assert.equal(receipt.statusCode, 200, receipt.body);
-    assert.equal(receipt.json().items.find(entry => entry.id === item.id).owned, true);
+    const acquired = receipt.json().items.find(entry => entry.id === item.id);
+    assert.equal(acquired.owned, true);
+    assert.equal(acquired.price, 8);
+    assert.equal(acquired.originalPrice, 10);
+    assert.deepEqual(acquired.promotion, promotion);
   }
   assert.deepEqual((await request("GET", "/me/wallet", host)).json(), { balance: 22 });
   const expenses = (await request("GET", "/me/transactions?direction=expense", host)).json().items;

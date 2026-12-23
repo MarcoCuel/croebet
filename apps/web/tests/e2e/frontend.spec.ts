@@ -256,6 +256,7 @@ test("modal de autenticação alterna modo, fecha por Escape e devolve o foco", 
 test("bônus diário mantém o Croin 3D decorativo fora do conteúdo e do clique", async ({ page }) => {
   await page.goto("/");
   const highlights = page.getByRole("region", { name: "Destaques da Croebet", exact: true });
+  await expect(highlights.locator('[data-slot="banner"]')).toHaveCount(2);
   const croin = highlights.getByTestId("croin-banner");
   await expect(croin).toHaveAttribute("aria-hidden", "true");
   await expect(croin.locator("canvas")).toBeVisible({ timeout: 15000 });

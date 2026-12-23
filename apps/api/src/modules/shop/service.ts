@@ -152,7 +152,7 @@ export async function readShop(db: Pool | PoolClient, userId: string | null) {
   const now = await shopTime(db);
   return shopSchema.parse({
     items: rows.map(row => {
-      const promotion = row.active && !row.owned && row.promotion_enabled ? promotionFor(row) : null;
+      const promotion = row.active && row.promotion_enabled ? promotionFor(row) : null;
       const originalPrice = Number(row.price);
       return { ...publicItem(row), owned: row.owned, originalPrice, promotion,
         price: effectiveShopPrice(originalPrice, promotion, now.getTime()) };

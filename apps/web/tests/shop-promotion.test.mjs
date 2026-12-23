@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { catalogShopPrice, formatShopDiscountPercent } from "../features/shop/promotion.ts";
+import { activeShopOffers, catalogShopPrice, formatShopDiscountPercent } from "../features/shop/promotion.ts";
 
 test("o catálogo não reaplica o desconto ao preço efetivo da API", () => {
   const now = Date.parse("2026-12-23T12:00:00Z");
@@ -20,4 +20,20 @@ test("o catálogo não reaplica o desconto ao preço efetivo da API", () => {
 test("o badge sempre mostra porcentagem, inclusive para preço final não redondo", () => {
   assert.equal(formatShopDiscountPercent(300, 200), "-33,33%");
   assert.equal(formatShopDiscountPercent(101, 71, 30), "-30%");
+});
+
+
+test("destaques só incluem ofertas disponíveis e ordenam por maior desconto", () => {
+  const now = Date.parse("2026-12-23T12:00:00Z");
+  const promotion = { enabled: true, type: "fixed", amount: 20, startsAt: null, endsAt: null };
+  const item = { id: "a", price: 80, originalPrice: 100, promotion, active: true, owned: false };
+  const other = { ...item, id: "b", price: 50, promotion: { ...promotion, amount: 50 } };
+  const owned = { ...other, id: "owned", owned: true };
+  assert.equal(catalogShopPrice(owned, now), 50);
+  const items = [
+    item, owned, { ...other, id: "retired", active: false }, other,
+    { ...other, id: "expired", promotion: { ...other.promotion, endsAt: new Date(now).toISOString() } },
+    { ...other, id: "scheduled", promotion: { ...other.promotion, startsAt: new Date(now + 1000).toISOString() } },
+  ];
+  assert.deepEqual(activeShopOffers(items, now).map(offer => offer.id), ["b", "a"]);
 });

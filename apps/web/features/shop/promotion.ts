@@ -17,3 +17,19 @@ export function formatShopDiscountPercent(originalPrice: number, finalPrice: num
   if (fraction > 0.9999 && fraction < 1) return ">99,99%";
   return `-${percentageFormat.format(fraction)}`;
 }
+
+export function isShopOffer(item: CatalogItem, now: number) {
+  return item.active && !item.owned && catalogShopPrice(item, now) < item.originalPrice;
+}
+
+export function activeShopOffers(items: CatalogItem[], now: number) {
+  return items.filter(item => isShopOffer(item, now)).sort((a, b) =>
+    catalogShopPrice(a, now) / a.originalPrice - catalogShopPrice(b, now) / b.originalPrice);
+}
+
+export function formatShopPromotionRemaining(end: string, now: number) {
+  const seconds = Math.max(0, Math.ceil((Date.parse(end) - now) / 1000));
+  const days = Math.floor(seconds / 86400);
+  const time = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
+  return days ? `${days}d ${time}` : time;
+}

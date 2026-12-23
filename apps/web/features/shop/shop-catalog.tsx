@@ -16,7 +16,7 @@ import { useSession } from "@/features/auth/session-context";
 import { ProfileAvatar } from "@/features/profile/profile-link";
 import { Balance } from "@/features/wallet/balance";
 import { formatBalance } from "@/features/wallet/wallet";
-import { catalogShopPrice, formatShopDiscountPercent } from "./promotion";
+import { catalogShopPrice, formatShopDiscountPercent, formatShopPromotionRemaining, isShopOffer } from "./promotion";
 
 type Item = Shop["items"][number];
 const purchaseButtonClass = "bg-tertiary";
@@ -33,7 +33,7 @@ function matchesFilter(item: Item, filter: ShopFilter, equippedHatId: string | n
   switch (filter) {
     case "all": return true;
     case "available": return item.active && !item.owned;
-    case "promotion": return item.active && !item.owned && catalogShopPrice(item, now) < item.originalPrice;
+    case "promotion": return isShopOffer(item, now);
     case "owned": return item.owned;
     case "equipped": return item.id === equippedHatId;
   }
@@ -45,13 +45,6 @@ export function ShopCatalog() {
   const { userId, sessionReady } = useSession();
   if (!sessionReady) return <p role="status" className="text-sm text-muted">Carregando loja…</p>;
   return <Catalog key={userId ?? "guest"} signedIn={!!userId} />;
-}
-
-function remainingTime(end: string, now: number) {
-  const seconds = Math.max(0, Math.ceil((Date.parse(end) - now) / 1000));
-  const days = Math.floor(seconds / 86400);
-  const time = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
-  return days ? `${days}d ${time}` : time;
 }
 
 function Catalog({ signedIn }: { signedIn: boolean }) {
@@ -93,6 +86,11 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
     window.addEventListener("focus", tick);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", tick); };
   }, [hasTimedPromotion]);
+
+  function requestPurchase(item: Item) {
+    if (!signedIn) openLogin();
+    else setConfirmation({ ...item, price: catalogShopPrice(item, clock.now) });
+  }
 
   async function purchase(item: Item) {
     setPending(item.id);
@@ -155,13 +153,14 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
         {visible.map(item => {
           const equipped = data.equippedHatId === item.id;
           const price = catalogShopPrice(item, clock.now);
-          const discounted = !item.owned && item.active && price < item.originalPrice;
+          const discounted = item.active && price < item.originalPrice;
           return <Card asChild key={item.id} className="grid grid-rows-[auto_1fr_auto]">
             <li>
               <div className="relative">
-                {discounted && item.promotion && <div className="absolute inset-x-0 top-0 flex flex-wrap items-center justify-between gap-2">
+                {item.owned && <Badge variant="secondary" size="sm" className="absolute right-0 top-0">{equipped ? "Equipado" : "Adquirido"}</Badge>}
+                {discounted && item.promotion && <div className={`absolute left-0 top-0 flex flex-wrap items-center gap-2 ${item.owned ? "right-24 justify-start" : "right-0 justify-between"}`}>
                   <Badge className="bg-quaternary text-white">{formatShopDiscountPercent(item.originalPrice, price, item.promotion.type === "percent" ? item.promotion.amount : undefined)}</Badge>
-                  {item.promotion.endsAt && <span role="timer" aria-label="Tempo restante da promoção" className="flex items-center gap-1 text-xs tabular-nums text-muted"><Clock className="size-3.5" aria-hidden="true" />{remainingTime(item.promotion.endsAt, clock.now)}</span>}
+                  {item.promotion.endsAt && <span role="timer" aria-label="Tempo restante da promoção" className="flex items-center gap-1 text-xs tabular-nums text-muted"><Clock className="size-3.5" aria-hidden="true" />{formatShopPromotionRemaining(item.promotion.endsAt, clock.now)}</span>}
                 </div>}
                 <div role="img" aria-label={`Prévia de ${item.name} no avatar`} className="grid h-48 place-items-center">
                   <ProfileAvatar profile={{ ...profile, equippedHatUrl: item.imageUrl }} size="lg" />
@@ -170,11 +169,10 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
               <div className="flex justify-between items-end">
                 <div className="grid gap-2">
                   <h2 className="text-lg font-medium">{item.name}</h2>
-                  {item.owned ? <Badge variant="secondary" size="sm">{equipped ? "Equipado" : "Adquirido"}</Badge>
-                    : <div className="flex flex-wrap items-center gap-x-2">
-                      <span className={discounted ? "text-tertiary" : undefined}><Balance value={price} /></span>
-                      {discounted && <span className="text-sm text-muted line-through" aria-label={`Preço original: ${formatBalance.format(item.originalPrice)} Croins`}>{formatBalance.format(item.originalPrice)}</span>}
-                    </div>}
+                  <div className="flex flex-wrap items-center gap-x-2">
+                    <span className={discounted ? "text-tertiary" : undefined}><Balance value={price} /></span>
+                    {discounted && <span className="text-sm text-muted line-through" aria-label={`Preço original: ${formatBalance.format(item.originalPrice)} Croins`}>{formatBalance.format(item.originalPrice)}</span>}
+                  </div>
                 </div>
                 <Button
                   variant={equipped ? "secondary" : "default"}
@@ -182,9 +180,8 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
                   disabled={!!pending}
                   loading={pending === item.id}
                   onClick={() => {
-                    if (!signedIn) openLogin();
-                    else if (item.owned) void equip(item);
-                    else setConfirmation({ ...item, price });
+                    if (signedIn && item.owned) void equip(item);
+                    else requestPurchase(item);
                   }}
                 >
                   {item.owned ? equipped ? "Desequipar" : "Equipar" : "Comprar"}
