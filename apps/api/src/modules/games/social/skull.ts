@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { skullCardSchema, skullOptionsSchema, type SkullCard, type Choice } from "@croebet/shared";
 import { base, initial, next, opt, log, finish, type Rules, type Seats } from "./common.ts";
+import { chooseSkullBotMove } from "./skull-bot.ts";
 
 export const skullStateSchema = base.extend({
   players: base.shape.players.min(3).max(6),
@@ -158,13 +159,23 @@ export const skull: Rules<SkullState> = {
     else if (action === "next") newRound(s);
   },
   bot(options, s, seat) {
-    if (s.phase === "revealing" || s.phase === "starter" || s.phase === "loss" || s.phase === "resolved") return options[randomInt(options.length)];
-    if (s.phase === "bidding" && randomInt(3)) return options[options.length - 1];
-    const flowers = options.find(o => o.key.startsWith("place:flower"));
-    if (flowers && (s.phase === "opening" || randomInt(2))) return flowers;
-    // Bots use their own cards and public counts only.
-    const safe = s.stacks[seat].includes("skull") ? 1 : Math.max(1, s.stacks[seat].length);
-    return options.find(o => o.key.startsWith(`bid:${Math.max(s.bid + 1, safe)}@`)) ?? options[0];
+    // Bots only receive their own cards and public table state.
+    return chooseSkullBotMove(options, {
+      seat,
+      phase: s.phase,
+      round: s.round,
+      bid: s.bid,
+      challenger: s.challenger,
+      ownCards: s.cards[seat],
+      ownStack: s.stacks[seat],
+      scores: s.players.map(p => p.score),
+      active: s.players.map(p => p.active),
+      stackCounts: s.stacks.map(stack => stack.length),
+      remaining: s.cards.map(cards => cards.length),
+      passed: s.passed,
+      bids: s.bids,
+      revealed: s.revealed,
+    });
   },
   screen(s, viewer) {
     const headings = { opening: "Todos jogam o primeiro disco", placing: "Jogue um disco ou inicie um desafio", bidding: "Aumente o lance ou passe", revealing: "Revele primeiro sua pilha, depois escolha os adversários", loss: "Escolha seu disco perdido em segredo", starter: "Escolha quem inicia a próxima rodada", resolved: "Desafio encerrado", over: "Partida encerrada" };

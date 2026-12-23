@@ -169,3 +169,56 @@ test('Skull: projeção mantém o lance de cada pessoa após passar e limpa na n
  assert.ok(d.project(s).skull.seats.every(p=>p.bid===0&&!p.passed));
  const legacy=structuredClone(s);delete legacy.bids;assert.doesNotThrow(()=>d.parse(legacy));
 });
+
+test('Skull: bots plantam caveira, evitam suicídio e reagem ao match point',()=>{
+ const asBots=s=>({...s,players:s.players.map(p=>({...p,kind:'normal'}))});
+ const base=create(3,true);base.turn=base.starter=0;
+ let openingSkulls=0;
+ for(let i=0;i<200;i++){
+  const action=d.automatic(base);
+  if(action.key.startsWith('place:skull@'))openingSkulls++;
+ }
+ assert.ok(openingSkulls>10&&openingSkulls<120,`aberturas com caveira inesperadas: ${openingSkulls}/200`);
+
+ // Com caveira na própria pilha e flor na mão no placing, nunca inicia desafio suicida.
+ let trap=opening(['skull','flower','flower']);
+ for(let i=0;i<50;i++)assert.equal(d.automatic(asBots(trap)).key.split('@')[0],'place:flower');
+
+ // Com caveira na própria pilha no leilão, sempre passa quando pode.
+ trap=act(trap,'place:flower');trap=act(trap,'place:flower');trap=act(trap,'bid:2');
+ assert.equal(d.automatic(asBots(trap)).key.split('@')[0],'pass');
+
+ // Sem caveira própria, força lance quando mão está vazia; com caveira própria, dá o menor lance.
+ let forced=opening(['skull','flower','flower']);
+ forced.cards[0]=['skull'];forced.hands[0]=[];forced.stacks[0]=['skull'];
+ forced.cards[1]=['flower','flower'];forced.hands[1]=[];forced.stacks[1]=['flower','flower'];
+ forced.cards[2]=['flower'];forced.hands[2]=[];forced.stacks[2]=['flower'];
+ assert.equal(d.automatic(asBots(forced)).key.split('@')[0],'bid:1');
+
+ // Quando desafiante está em match point com lance grátis (2 em pilha de 2), bot seguro contesta.
+ let defend=opening(['flower','flower','flower']);
+ defend.players[0].score=1;
+ defend=act(defend,'place:flower');defend=act(defend,'place:flower');defend=act(defend,'place:flower');
+ defend=act(defend,'bid:2');
+ assert.ok(d.automatic(asBots(defend)).key.startsWith('bid:'),`esperava contestar lance grátis em match point: ${d.automatic(asBots(defend)).key}`);
+
+ // Na escolha de revelação, prefere quem deu lance alto em vez de quem passou sem dar lance.
+ let rev=opening(['flower','skull','flower']);
+ rev=act(rev,'bid:2');rev=act(rev,'pass');rev=act(rev,'pass');
+ rev.phase='revealing';rev.turn=0;rev.challenger=0;rev.bid=2;rev.progress=0;rev.stacks[0]=[];rev.revealed[0]=['flower'];
+ rev.bids=[2,0,2];rev.passed=[false,true,false];
+ for(let i=0;i<30;i++)assert.equal(d.automatic(asBots(rev)).key.split('@')[0],'reveal:2');
+
+ // Na escolha de iniciante após autoeliminação, evita quem está em match point.
+ let pickStarter=opening(['skull','flower','flower']);
+ pickStarter.players[0].active=false;pickStarter.cards[0]=[];pickStarter.hands[0]=[];pickStarter.stacks[0]=[];
+ pickStarter.players[1].score=1;pickStarter.players[2].score=0;
+ pickStarter.phase='starter';pickStarter.turn=0;
+ for(let i=0;i<20;i++)assert.equal(d.automatic(asBots(pickStarter)).key.split('@')[0],'starter:2');
+
+ // Sem trapaça: trocar discos fechados adversários não muda a decisão com base apenas na informação pública.
+ const altRev=structuredClone(rev);
+ altRev.stacks[1]=['flower'];altRev.hands[1]=['flower','flower','skull'];
+ altRev.stacks[2]=['skull'];altRev.hands[2]=['flower','flower','flower'];
+ for(let i=0;i<30;i++)assert.equal(d.automatic(asBots(altRev)).key.split('@')[0],'reveal:2');
+});
