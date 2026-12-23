@@ -133,3 +133,27 @@ test("promoção temporária expira com a compra aberta e exige revisar o preço
   await filters.getByRole("button", { name: "Todos" }).click();
   await expect(card.getByText("Adquirido")).toBeVisible();
 });
+
+test("preço final fixo usa o preço original e mostra a porcentagem de desconto", async ({ context, page, baseURL }) => {
+  await context.addCookies([{ name: "croebet-session", value: "shop-test", url: baseURL! }]);
+  const promotion = { enabled: true, type: "fixed", amount: 200, startsAt: null, endsAt: null };
+  let owned = false;
+  const catalog = () => ({ items: [{ ...item, name: "Gorro", originalPrice: 250, price: owned ? 250 : 50, owned, promotion: owned ? null : promotion }], equippedHatId: null, serverTime: new Date().toISOString() });
+  await page.route("**/api/v1/shop", route => route.fulfill({ json: catalog() }));
+  await page.route("**/api/v1/auth/csrf", route => route.fulfill({ json: { token: "fixture" } }));
+  await page.route(`**/api/v1/shop/items/${item.id}/purchase`, route => {
+    expect(route.request().postDataJSON()).toEqual({ price: 50 });
+    owned = true;
+    return route.fulfill({ json: catalog() });
+  });
+  await page.goto("/loja");
+  const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Gorro", exact: true }) });
+  await expect(card.getByText("-80%", { exact: true })).toBeVisible();
+  await expect(card.getByText("Saldo de 50 Croins", { exact: true })).toBeAttached();
+  await expect(card.getByLabel("Preço original: 250 Croins")).toHaveText("250");
+  await card.getByRole("button", { name: "Comprar" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/debitada em 50 Croins/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Confirmar compra" }).click();
+  await expect(card.getByText("Adquirido")).toBeVisible();
+});

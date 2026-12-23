@@ -22,6 +22,7 @@ import { ImagePicker } from "@/features/media/image-picker";
 import { ProfileAvatar } from "@/features/profile/profile-link";
 import { Balance } from "@/features/wallet/balance";
 import { formatBalance } from "@/features/wallet/wallet";
+import { formatShopDiscountPercent } from "@/features/shop/promotion";
 import { AdminFilterCount, AdminListHeader } from "./admin-list-header";
 import { managementRequest, ManagementRequestError } from "./management-api";
 
@@ -128,13 +129,17 @@ export function ShopItemEditor({ initial, purchaseCount = 0, children }: { initi
   const [promotionConfigured, setPromotionConfigured] = useState(!!initial?.promotion);
   const [promotionEnabled, setPromotionEnabled] = useState(initial?.promotion?.enabled ?? false);
   const [promotionType, setPromotionType] = useState<ShopPromotion["type"]>(initial?.promotion?.type ?? "percent");
-  const [promotionAmount, setPromotionAmount] = useState(String(initial?.promotion?.amount ?? ""));
+  const [promotionValue, setPromotionValue] = useState(() => initial?.promotion
+    ? String(initial.promotion.type === "fixed" ? promotionalPrice(initial.price, initial.promotion) : initial.promotion.amount)
+    : "");
   const [timed, setTimed] = useState(!!(initial?.promotion?.startsAt || initial?.promotion?.endsAt));
   const [startsAt, setStartsAt] = useState(inputDate(initial?.promotion?.startsAt));
   const [endsAt, setEndsAt] = useState(inputDate(initial?.promotion?.endsAt));
   const base = Number(basePrice);
-  const amount = Number(promotionAmount);
-  const validDiscount = Number.isSafeInteger(base) && base > 0 && Number.isSafeInteger(amount) && amount > 0 &&
+  const value = Number(promotionValue);
+  // Preserve the existing persisted fixed-discount amount; the editor deals in final prices.
+  const amount = promotionType === "fixed" ? base - value : value;
+  const validDiscount = Number.isSafeInteger(base) && base > 0 && Number.isSafeInteger(value) && value > 0 && Number.isSafeInteger(amount) && amount > 0 &&
     (promotionType === "percent" ? amount < 100 : amount < base) && promotionalPrice(base, { type: promotionType, amount }) < base;
   const preview = validDiscount ? promotionalPrice(base, { type: promotionType, amount }) : null;
   const [saving, setSaving] = useState(false);
@@ -186,14 +191,18 @@ export function ShopItemEditor({ initial, purchaseCount = 0, children }: { initi
           }} disabled={saving || item?.archived} /></Field>
           {promotionConfigured && <>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field>Tipo de desconto<Select value={promotionType} onChange={event => setPromotionType(event.target.value === "fixed" ? "fixed" : "percent")} disabled={saving}>
-                <option value="percent">Porcentagem (%)</option><option value="fixed">Valor fixo (Croins)</option>
+              <Field>Tipo de desconto<Select value={promotionType} onChange={event => {
+                const next = event.target.value === "fixed" ? "fixed" : "percent";
+                setPromotionType(next);
+                setPromotionValue(next === "fixed" && preview !== null ? String(preview) : "");
+              }} disabled={saving}>
+                <option value="percent">Porcentagem (%)</option><option value="fixed">Preço final (Croins)</option>
               </Select></Field>
-              <Field>{promotionType === "percent" ? "Porcentagem de desconto" : "Desconto em Croins"}<Input type="number" min={1} max={promotionType === "percent" ? 99 : Number.MAX_SAFE_INTEGER} step={1} required value={promotionAmount} onChange={event => setPromotionAmount(event.target.value)} disabled={saving} /></Field>
+              <Field>{promotionType === "percent" ? "Porcentagem de desconto" : "Preço final em Croins"}<Input type="number" min={1} max={promotionType === "percent" ? 99 : Math.max(1, base - 1)} step={1} required value={promotionValue} onChange={event => setPromotionValue(event.target.value)} disabled={saving} /></Field>
             </div>
             <div className="grid gap-1 rounded-xl bg-contrast/4 p-3">
               <p className="text-xs text-muted">Preço promocional</p>
-              {preview !== null ? <div className="flex items-center gap-2"><span className="text-tertiary"><Balance value={preview} showCurrency /></span><span className="text-sm text-muted line-through">{formatBalance.format(base)}</span></div>
+              {preview !== null ? <div className="flex items-center gap-2"><span className="text-tertiary"><Balance value={preview} showCurrency /></span><span className="text-sm text-muted line-through">{formatBalance.format(base)}</span><Badge variant="secondary" size="sm">{formatShopDiscountPercent(base, preview, promotionType === "percent" ? amount : undefined)}</Badge></div>
                 : <p className="text-sm text-muted">Informe um desconto válido.</p>}
             </div>
             <Field className="flex items-center justify-between gap-3">Agendar promoção<Switch checked={timed} onCheckedChange={setTimed} disabled={saving} /></Field>
@@ -202,7 +211,7 @@ export function ShopItemEditor({ initial, purchaseCount = 0, children }: { initi
               <Field>Término (Brasília)<Input type="datetime-local" value={endsAt} onChange={event => setEndsAt(event.target.value)} disabled={saving} /></Field>
               <p className="text-xs text-muted sm:col-span-2">Sem início, vale imediatamente. Sem término, não expira.</p>
             </div>}
-            <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => { setPromotionConfigured(false); setPromotionEnabled(false); setPromotionAmount(""); setTimed(false); setStartsAt(""); setEndsAt(""); }}>Remover desconto</Button>
+            <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => { setPromotionConfigured(false); setPromotionEnabled(false); setPromotionValue(""); setTimed(false); setStartsAt(""); setEndsAt(""); }}>Remover desconto</Button>
           </>}
         </div>
       </Card>

@@ -100,7 +100,7 @@ Valores iniciais aprovados em 19 de novembro de 2026:
 
 As configurações são centralizadas no backend. O cadastro e os resgates movimentam a carteira e registram lançamentos auditáveis na mesma transação. Probabilidades e demais aspectos de balanceamento continuam sujeitos a definição.
 
-A loja aceita Croins em troca de itens cosméticos individuais. Itens podem ter uma promoção individual por porcentagem inteira ou valor fixo, com início e término opcionais; o preço mínimo é 1 Croin. O desconto percentual é arredondado para baixo em Croins inteiros. Promoções não acumulam e não alteram compras anteriores. Chapéus comprados ficam na coleção da conta e podem ser equipados ou desequipados na própria loja. O chapéu equipado aparece como cosmético junto ao avatar da conta nos lobbies, nas partidas, nos perfis, nos rankings e nas demais áreas que mostram o avatar.
+A loja aceita Croins em troca de itens cosméticos individuais. Itens podem ter uma promoção individual por porcentagem inteira ou preço final em Croins informado no admin, com início e término opcionais; o preço mínimo é 1 Croin. O desconto percentual é arredondado para baixo em Croins inteiros. Promoções não acumulam e não alteram compras anteriores. Chapéus comprados ficam na coleção da conta e podem ser equipados ou desequipados na própria loja. O chapéu equipado aparece como cosmético junto ao avatar da conta nos lobbies, nas partidas, nos perfis, nos rankings e nas demais áreas que mostram o avatar.
 
 ### 4.4. Rankings e gamificação
 

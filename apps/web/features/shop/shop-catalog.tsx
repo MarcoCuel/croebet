@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Clock } from "lucide-react";
 import { toast } from "sonner";
-import { effectiveShopPrice, shopSchema, type Shop } from "@croebet/shared";
+import { shopSchema, type Shop } from "@croebet/shared";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ListFilterBar, ListFilterCount } from "@/components/shared/list-filter-bar";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,7 @@ import { useSession } from "@/features/auth/session-context";
 import { ProfileAvatar } from "@/features/profile/profile-link";
 import { Balance } from "@/features/wallet/balance";
 import { formatBalance } from "@/features/wallet/wallet";
+import { catalogShopPrice, formatShopDiscountPercent } from "./promotion";
 
 type Item = Shop["items"][number];
 const purchaseButtonClass = "bg-tertiary";
@@ -32,7 +33,7 @@ function matchesFilter(item: Item, filter: ShopFilter, equippedHatId: string | n
   switch (filter) {
     case "all": return true;
     case "available": return item.active && !item.owned;
-    case "promotion": return item.active && !item.owned && effectiveShopPrice(item.price, item.promotion, now) < item.price;
+    case "promotion": return item.active && !item.owned && catalogShopPrice(item, now) < item.originalPrice;
     case "owned": return item.owned;
     case "equipped": return item.id === equippedHatId;
   }
@@ -136,7 +137,7 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
   const visible = matchingStatus.filter(item => normalizeSearch(item.name).includes(query));
 
   const confirmationItem = confirmation && data.items.find(item => item.id === confirmation.id);
-  const currentPrice = confirmationItem && effectiveShopPrice(confirmationItem.price, confirmationItem.promotion, clock.now);
+  const currentPrice = confirmationItem && catalogShopPrice(confirmationItem, clock.now);
   const priceChanged = confirmation && currentPrice !== confirmation.price;
 
   return (
@@ -153,13 +154,13 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
       {visible.length ? <ul className="grid content-start grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-4">
         {visible.map(item => {
           const equipped = data.equippedHatId === item.id;
-          const price = effectiveShopPrice(item.price, item.promotion, clock.now);
-          const discounted = !item.owned && item.active && price < item.price;
+          const price = catalogShopPrice(item, clock.now);
+          const discounted = !item.owned && item.active && price < item.originalPrice;
           return <Card asChild key={item.id} className="grid grid-rows-[auto_1fr_auto]">
             <li>
               <div className="relative">
                 {discounted && item.promotion && <div className="absolute inset-x-0 top-0 flex flex-wrap items-center justify-between gap-2">
-                  <Badge className="bg-quaternary text-white">{item.promotion.type === "percent" ? `-${item.promotion.amount}%` : `-${formatBalance.format(item.price - price)} Croins`}</Badge>
+                  <Badge className="bg-quaternary text-white">{formatShopDiscountPercent(item.originalPrice, price, item.promotion.type === "percent" ? item.promotion.amount : undefined)}</Badge>
                   {item.promotion.endsAt && <span role="timer" aria-label="Tempo restante da promoção" className="flex items-center gap-1 text-xs tabular-nums text-muted"><Clock className="size-3.5" aria-hidden="true" />{remainingTime(item.promotion.endsAt, clock.now)}</span>}
                 </div>}
                 <div role="img" aria-label={`Prévia de ${item.name} no avatar`} className="grid h-48 place-items-center">
@@ -172,7 +173,7 @@ function Catalog({ signedIn }: { signedIn: boolean }) {
                   {item.owned ? <Badge variant="secondary" size="sm">{equipped ? "Equipado" : "Adquirido"}</Badge>
                     : <div className="flex flex-wrap items-center gap-x-2">
                       <span className={discounted ? "text-tertiary" : undefined}><Balance value={price} /></span>
-                      {discounted && <span className="text-sm text-muted line-through" aria-label={`Preço original: ${formatBalance.format(item.price)} Croins`}>{formatBalance.format(item.price)}</span>}
+                      {discounted && <span className="text-sm text-muted line-through" aria-label={`Preço original: ${formatBalance.format(item.originalPrice)} Croins`}>{formatBalance.format(item.originalPrice)}</span>}
                     </div>}
                 </div>
                 <Button

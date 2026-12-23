@@ -73,8 +73,10 @@ test("abre a interna, edita o item e consulta a compra pelo valor original", asy
 
   await page.getByLabel("Nome", { exact: true }).fill("Coroa nova");
   await page.getByRole("switch", { name: "Desconto", exact: true }).click();
+  await page.getByLabel("Porcentagem de desconto").fill("50");
+  await expect(page.getByText("Saldo de 6 Croins", { exact: true })).toBeAttached();
   await page.getByLabel("Tipo de desconto").selectOption("fixed");
-  await page.getByLabel("Desconto em Croins").fill("4");
+  await page.getByLabel("Preço final em Croins").fill("8");
   await page.getByRole("complementary", { name: "Configurações do item" }).getByRole("button", { name: "Salvar item" }).click();
   await expect(page.locator("header.topbar").getByText("Coroa nova", { exact: true })).toBeVisible();
   await expect(row).toBeVisible();
@@ -89,6 +91,7 @@ test("abre a interna, edita o item e consulta a compra pelo valor original", asy
 
   await page.reload();
   await expect(page.locator("header.topbar").getByText("Coroa nova", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Preço final em Croins")).toHaveValue("8");
   const settings = page.getByRole("complementary", { name: "Configurações do item" });
   const preview = settings.getByRole("img", { name: "Prévia do chapéu no avatar" });
   await expect(preview.locator('[data-slot="avatar-hat"]')).toBeVisible();
