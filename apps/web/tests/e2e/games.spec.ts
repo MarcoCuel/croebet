@@ -6277,9 +6277,10 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  expect(cardBox.width).toBeGreaterThanOrEqual(isMobile?56:90);
  const nextBox=(await cards[1].getByRole("img").boundingBox())!;
  if(Math.abs(cardBox.y-nextBox.y)<2)expect(nextBox.x-cardBox.x).toBeGreaterThanOrEqual(cardBox.width*0.75);
- await expect(table.getByRole("button",{name:"Próxima rodada",exact:true})).toBeInViewport({ratio:1});
+ await expect(table.getByRole("button",{name:"Próxima rodada",exact:true})).toHaveCount(0);
+ await expect(table.getByRole("status")).toHaveText("Desafio encerrado. Próxima rodada em instantes.");
  await page.screenshot({path:testInfo.outputPath("skull-revealed.png")});
- move("next@");loveRoom=room();await page.reload();
+ state=driver.apply(state,driver.automatic(state)!);loveRoom=room();await page.reload();
  await expect(revealed).toHaveCount(0);
  const emptyMats=await table.locator("[data-skull-motion-mat]").evaluateAll(elements=>elements.map(element=>{
   const {x,y,width,height}=element.getBoundingClientRect();return {seat:element.getAttribute("data-skull-motion-mat"),x,y,width,height};
@@ -6407,7 +6408,9 @@ test("Skull: animações de colocar, revelar, pontuar e recolher usam a camada c
  push("reveal:2@");await animated();
  await expect(table.locator('[data-skull-motion-mat="0"]')).toHaveAttribute("data-skull-mat","dark");
  await expect(table.locator('[data-skull-motion-mat="0"]')).toHaveCSS("transform","none");
- push("next@");await animated();
+ state=driver.apply(state,driver.automatic(state)!);version++;
+ loveRoom=room();sockets.emit("room",{room:loveRoom,frames:[],reset:true});
+ await animated();
  await expect(table.getByLabel("Sua mão",{exact:true}).getByRole("img",{name:"Flor",exact:true})).toHaveCount(3);
  await expect(table.getByRole("list",{name:"Discos revelados",exact:true})).toHaveCount(0);
  await page.emulateMedia({reducedMotion:"reduce"});

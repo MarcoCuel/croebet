@@ -12,6 +12,21 @@ function act(s, key, seat=s.turn) {
  assert.equal(d.authorize(s,seat,action),true);
  return d.apply(s,action);
 }
+function advanceRound(s) {
+ assert.equal(s.phase,'resolved');
+ assert.deepEqual(d.projectFor(s,s.turn).choices,[]);
+ assert.equal(d.decision(s),null);
+ assert.equal(d.deferredAutomaticMs.forState(s),3000);
+ const action=d.automatic(s);
+ assert.deepEqual(action,{type:'social-choice',game:'skull',seat:s.turn,key:'next-round'});
+ assert.equal(d.authorize(s,s.turn,action),false);
+ assert.equal(d.authorize(s,s.turn,{...action,key:`next@${s.round}:${s.step}`}),false);
+ const next=d.apply(s,action);
+ assert.equal(next.phase,'opening');
+ assert.equal(next.round,s.round+1);
+ assert.throws(()=>d.apply(next,action),{message:'ILLEGAL_ACTION'});
+ return next;
+}
 function opening(cards=['flower','flower','flower']) {
  let s=create();s.turn=s.starter=0;
  for(const card of cards)s=act(s,`place:${card}`);
@@ -62,28 +77,28 @@ test('Skull: próprios discos primeiro, topo obrigatório, liberdade nas pilhas 
  const publicBefore=d.project(s);s=act(s,'lose:flower');assert.equal(s.cards[0].length,3);assert.equal(s.cards[0].includes('skull'),true);
  assert.deepEqual(d.project(s).skull.seats[0].revealed,publicBefore.skull.seats[0].revealed);
  assert.equal(d.project(s).log.at(-1),'P0 perdeu um disco secreto.');
- s=act(s,'next');assert.equal(s.turn,0);assert.equal(s.hands[0].length,3);assert.equal(s.autoRevealOwn,false);
+ s=advanceRound(s);assert.equal(s.turn,0);assert.equal(s.hands[0].length,3);assert.equal(s.autoRevealOwn,false);
 });
 test('Skull: sucesso, recolhimento e vitória no segundo desafio',()=>{
  let s=challenge(opening(),2);s=act(s,'reveal:0');
  assert.deepEqual(d.projectFor(s,0).choices.map(c=>c.key.split('@')[0]),['reveal:1','reveal:2']);
  s=act(s,'reveal:2');assert.equal(s.players[0].score,1);assert.equal(s.phase,'resolved');
- s=act(s,'next');assert.equal(s.turn,0);assert.ok(s.stacks.every(c=>!c.length));
+ s=advanceRound(s);assert.equal(s.turn,0);assert.ok(s.stacks.every(c=>!c.length));
  for(let i=0;i<3;i++)s=act(s,'place:flower');
- s=challenge(s,1);s=act(s,'reveal:0');assert.deepEqual(s.winners,[0]);assert.equal(s.phase,'over');
+ s=challenge(s,1);s=act(s,'reveal:0');assert.deepEqual(s.winners,[0]);assert.equal(s.phase,'over');assert.equal(d.automatic(s),null);
 });
 test('Skull: perda aleatória adversária elimina e transfere início ao dono da caveira',()=>{
  let s=opening(['flower','skull','flower']);s.cards[0]=['flower'];s.hands[0]=[];
  s=challenge(s,2);s=act(s,'reveal:0');s=act(s,'reveal:1');
  assert.equal(s.players[0].active,false);assert.equal(s.starter,1);assert.equal(s.cards[0].length,0);
- s=act(s,'next');assert.equal(s.turn,1);
+ s=advanceRound(s);assert.equal(s.turn,1);
 });
 test('Skull: autoeliminação permite ao eliminado escolher início; último sobrevivente vence',()=>{
  let s=opening(['skull','flower','flower']);s.cards[0]=['skull'];s.hands[0]=[];
  s=challenge(s,1);s=act(s,'reveal:0');s=act(s,'lose:skull');
- assert.equal(s.phase,'starter');assert.equal(s.players[0].active,false);
+ assert.equal(s.phase,'starter');assert.equal(s.players[0].active,false);assert.equal(d.automatic(s),null);
  assert.equal(d.projectFor(s,0).choices.length,2);
- s=act(s,'starter:2');s=act(s,'next');assert.equal(s.turn,2);
+ s=act(s,'starter:2');s=advanceRound(s);assert.equal(s.turn,2);
  s=opening(['flower','skull','flower']);s.players[2].active=false;s.cards[2]=[];s.hands[2]=[];s.stacks[2]=[];s.cards[0]=['flower'];s.hands[0]=[];
  s=challenge(s,2);s=act(s,'reveal:0');s=act(s,'reveal:1');assert.deepEqual(s.winners,[1]);
 });
@@ -165,7 +180,7 @@ test('Skull: projeção mantém o lance de cada pessoa após passar e limpa na n
  let s=opening();s=act(s,'bid:1');s=act(s,'bid:2');s=act(s,'pass');s=act(s,'pass');
  const seats=d.project(s).skull.seats;
  assert.equal(seats[0].bid,1);assert.equal(seats[1].bid,2);assert.equal(seats[0].passed,true);
- s=act(s,'reveal:1');s=act(s,'reveal:0');s=act(s,'next');
+ s=act(s,'reveal:1');s=act(s,'reveal:0');s=advanceRound(s);
  assert.ok(d.project(s).skull.seats.every(p=>p.bid===0&&!p.passed));
  const legacy=structuredClone(s);delete legacy.bids;assert.doesNotThrow(()=>d.parse(legacy));
 });

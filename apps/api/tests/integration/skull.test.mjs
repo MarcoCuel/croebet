@@ -63,7 +63,7 @@ test('PostgreSQL Skull: lobby nativo, sigilo, recibos, espectador e humanos sem 
  await endTest(pool,...host,bots.code,{commandId:randomUUID(),expectedVersion:spectator.version});
 });
 
-test('PostgreSQL Skull: revelação automática da própria pilha, intervalo constante, bloqueio e reconexão', async t => {
+test('PostgreSQL Skull: revelação e próxima rodada automáticas preservam escolhas e sincronização', async t => {
  assert.ok(process.env.TEST_DATABASE_URL, 'Configure banco exclusivo de test.');
  const {pool}=createDatabase(process.env.TEST_DATABASE_URL);t.after(()=>pool.end());
  assert.equal((await pool.query('select environment from application_environment where id=1')).rows[0]?.environment,'test');
@@ -127,10 +127,10 @@ test('PostgreSQL Skull: revelação automática da própria pilha, intervalo con
  // Duplicate click / forged auto-reveal during sequence are rejected.
  await assert.rejects(commandMatch(pool,...challenger,lobby.code,{commandId:randomUUID(),expectedVersion:reconnected.room.version,action:{type:'social-choice',game:'skull',seat:starterSeat,key:`reveal:${starterSeat}@${reconnected.room.state.round}:${reconnected.room.state.step}`}}),{code:'NOT_YOUR_TURN'});
  await assert.rejects(commandMatch(pool,...challenger,lobby.code,{commandId:randomUUID(),expectedVersion:reconnected.room.version,action:{type:'social-choice',game:'skull',seat:starterSeat,key:'auto-reveal'}}),{code:'NOT_YOUR_TURN'});
- // Before 600ms elapses, advanceDeferredMatches does not advance.
+ // Before 500ms elapses, advanceDeferredMatches does not advance.
  await advanceDeferredMatches(pool);
  assert.equal((await read(challenger)).version,reconnected.room.version);
- // After 600ms elapses, concurrent ticks advance exactly ONE disc (middle skull) and stop immediately.
+ // After 500ms elapses, concurrent ticks advance exactly ONE disc (middle skull) and stop immediately.
  await pool.query("update game_matches set updated_at=clock_timestamp()-interval '700 milliseconds' where id=$1",[lobby.id]);
  await Promise.all([advanceDeferredMatches(pool),advanceDeferredMatches(pool)]);
  const stopped=await read(challenger);
@@ -142,5 +142,23 @@ test('PostgreSQL Skull: revelação automática da própria pilha, intervalo con
  await pool.query("update game_matches set updated_at=clock_timestamp()-interval '2 seconds' where id=$1",[lobby.id]);
  await advanceDeferredMatches(pool);
  assert.equal((await read(challenger)).version,stopped.version);
- await endTest(pool,...host,lobby.code,{commandId:randomUUID(),expectedVersion:stopped.version});
+ await playKey('lose:flower@');
+ const resolved=await read(challenger);
+ assert.equal(resolved.state.phase,'resolved');
+ assert.deepEqual(resolved.state.choices,[]);
+ assert.deepEqual(resolved.state.skull.seats[starterSeat].revealed,['flower','skull']);
+ await assert.rejects(commandMatch(pool,...challenger,lobby.code,{commandId:randomUUID(),expectedVersion:resolved.version,action:{type:'social-choice',game:'skull',seat:starterSeat,key:'next-round'}}),{code:'NOT_YOUR_TURN'});
+ await pool.query("update game_matches set updated_at=clock_timestamp()-interval '1 second' where id=$1",[lobby.id]);
+ await advanceDeferredMatches(pool);
+ assert.equal((await read(challenger)).version,resolved.version);
+ await pool.query("update game_matches set updated_at=clock_timestamp()-interval '4 seconds' where id=$1",[lobby.id]);
+ await Promise.all([advanceDeferredMatches(pool),advanceDeferredMatches(pool)]);
+ const advanced=await read(challenger);
+ assert.equal(advanced.version,resolved.version+1);
+ assert.equal(advanced.state.round,resolved.state.round+1);
+ assert.equal(advanced.state.phase,'opening');
+ assert.equal(advanced.state.turn,starterSeat);
+ assert.equal(advanced.state.skull.ownHand.length,3);
+ assert.deepEqual(advanced.state.skull.seats[starterSeat].revealed,[]);
+ await endTest(pool,...host,lobby.code,{commandId:randomUUID(),expectedVersion:advanced.version});
 });

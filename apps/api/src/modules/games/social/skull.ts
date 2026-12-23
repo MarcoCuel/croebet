@@ -36,9 +36,10 @@ export const skullStateSchema = base.extend({
 export type SkullState = z.infer<typeof skullStateSchema>;
 const total = (s: SkullState) => s.stacks.reduce((sum, cards) => sum + cards.length, 0) + s.revealed.reduce((sum, cards) => sum + cards.length, 0);
 const autoRevealDelayMs = 500;
+const nextRoundDelayMs = 3000;
 const stamp = (s: SkullState, key: string) => `${key}@${s.round}:${s.step}`;
 function choices(s: SkullState, seat: number): Choice[] {
-  if (s.phase === "over" || seat !== s.turn) return [];
+  if (s.phase === "over" || s.phase === "resolved" || seat !== s.turn) return [];
   const option = (key: string, label: string) => opt(stamp(s, key), label);
   const cards = (prefix: string, hand: SkullCard[]) => [...new Set(hand)].map(card => option(`${prefix}:${card}`, `${prefix === "lose" ? "Perder" : "Jogar"} ${card === "flower" ? "flor" : "caveira"}`));
   if (s.phase === "opening") return cards("place", s.hands[seat]);
@@ -53,7 +54,7 @@ function choices(s: SkullState, seat: number): Choice[] {
   }
   if (s.phase === "loss") return cards("lose", s.cards[seat]);
   if (s.phase === "starter") return s.players.flatMap((p, i) => p.active ? [option(`starter:${i}`, `${p.name} começa`)] : []);
-  return [option("next", "Próxima rodada")];
+  return [];
 }
 function winIfLast(s: SkullState) {
   const alive = s.players.flatMap((p, i) => p.active ? [i] : []);
@@ -109,10 +110,16 @@ export const skull: Rules<SkullState> = {
     return { ...initial(people), phase: "opening", bids: people.map(() => 0), cards, hands: cards.map(c => [...c]), stacks: people.map(() => []), revealed: people.map(() => []), passed: people.map(() => false), starter, turn: starter, challenger: null, bid: 0, progress: 0, skullOwner: null, autoRevealOwn: false };
   },
   choices,
-  systemAction: s => s.phase === "revealing" && s.autoRevealOwn && s.stacks[s.turn].length > 0 ? "auto-reveal" : undefined,
+  systemAction(s) {
+    if (s.phase === "resolved") return "next-round";
+    if (s.phase === "revealing" && s.autoRevealOwn) return "auto-reveal";
+  },
   deferredAutomaticMs: {
     minimumMs: autoRevealDelayMs,
-    forState: s => s.phase === "revealing" && s.autoRevealOwn && s.stacks[s.turn].length > 0 ? autoRevealDelayMs : 1000,
+    forState(s) {
+      if (s.phase === "resolved") return nextRoundDelayMs;
+      return s.autoRevealOwn ? autoRevealDelayMs : 1000;
+    },
   },
   move(s, seat, rawKey) {
     const [action, value] = rawKey.split("@")[0].split(":");
@@ -156,7 +163,7 @@ export const skull: Rules<SkullState> = {
       }
     } else if (action === "lose") lose(s, value as SkullCard);
     else if (action === "starter") { s.starter = Number(value); s.phase = "resolved"; }
-    else if (action === "next") newRound(s);
+    else if (action === "next-round") newRound(s);
   },
   bot(options, s, seat) {
     // Bots only receive their own cards and public table state.
@@ -178,7 +185,7 @@ export const skull: Rules<SkullState> = {
     });
   },
   screen(s, viewer) {
-    const headings = { opening: "Todos jogam o primeiro disco", placing: "Jogue um disco ou inicie um desafio", bidding: "Aumente o lance ou passe", revealing: "Revele primeiro sua pilha, depois escolha os adversários", loss: "Escolha seu disco perdido em segredo", starter: "Escolha quem inicia a próxima rodada", resolved: "Desafio encerrado", over: "Partida encerrada" };
+    const headings = { opening: "Todos jogam o primeiro disco", placing: "Jogue um disco ou inicie um desafio", bidding: "Aumente o lance ou passe", revealing: "Revele primeiro sua pilha, depois escolha os adversários", loss: "Escolha seu disco perdido em segredo", starter: "Escolha quem inicia a próxima rodada", resolved: "Desafio encerrado. Próxima rodada em instantes.", over: "Partida encerrada" };
     const heading = s.phase === "revealing" && s.autoRevealOwn ? `Revelando a pilha de ${s.players[s.turn].name}…` : headings[s.phase];
     return { heading, deadline: null,
       skull: { starter: s.starter, bid: s.bid, challenger: s.challenger, progress: s.progress, total: total(s), ownHand: viewer === null ? [] : s.hands[viewer], ownStack: viewer === null ? [] : s.stacks[viewer], seats: s.players.map((_, i) => ({ count: s.stacks[i].length, remaining: s.cards[i].length, passed: s.passed[i], bid: s.bids[i] ?? 0, revealed: s.revealed[i] })) },
