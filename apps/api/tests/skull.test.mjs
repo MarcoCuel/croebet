@@ -140,9 +140,9 @@ test('Skull: sequência automática da própria pilha não vaza discos fechados,
  assert.deepEqual(skullView.skull,flowerView.skull);
  assert.deepEqual(d.automatic(withSkull),{type:'social-choice',game:'skull',seat:0,key:'auto-reveal'});
  assert.deepEqual(d.automatic(allFlowers),{type:'social-choice',game:'skull',seat:0,key:'auto-reveal'});
- assert.equal(d.deferredAutomaticMs.minimumMs,600);
- assert.equal(d.deferredAutomaticMs.forState(withSkull),600);
- assert.equal(d.deferredAutomaticMs.forState(allFlowers),600);
+ assert.equal(d.deferredAutomaticMs.minimumMs,500);
+ assert.equal(d.deferredAutomaticMs.forState(withSkull),500);
+ assert.equal(d.deferredAutomaticMs.forState(allFlowers),500);
  // Stops immediately on the middle skull, leaving the bottom flower unrevealed.
  withSkull=d.apply(withSkull,d.automatic(withSkull));
  assert.equal(withSkull.phase,'loss');assert.equal(withSkull.autoRevealOwn,false);
