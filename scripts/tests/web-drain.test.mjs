@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { delay, health, sourceRoot } from '../runtime.mjs';
 
-test('Next em produção fecha conexões com upgrade e deixa o HTTP terminar na drenagem', { timeout: 90000 }, async t => {
+test('Next fecha upgrades e cabeçalhos incompletos, preservando a resposta HTTP aceita', { timeout: 90000 }, async t => {
   const root = mkdtempSync(join(tmpdir(), 'croebet-web-drain-'));
   const modules = join(sourceRoot, 'apps/web/node_modules');
   const cli = join(modules, 'next/dist/bin/next');
@@ -25,9 +25,10 @@ test('Next em produção fecha conexões com upgrade e deixa o HTTP terminar na 
   });
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
-  let web, socket, http;
+  let web, socket, incomplete, http;
   t.after(async () => {
     socket?.destroy();
+    incomplete?.destroy();
     http?.destroy();
     if (web && web.exitCode === null && web.signalCode === null) {
       const exited = once(web, 'exit');
@@ -61,15 +62,19 @@ test('Next em produção fecha conexões com upgrade e deixa o HTTP terminar na 
   const [handshake] = await once(socket, 'data', { signal: t.signal });
   assert.match(handshake.toString(), /^HTTP\/1\.1 101 /);
 
+  incomplete = createConnection({ host: '127.0.0.1', port });
+  await once(incomplete, 'connect', { signal: t.signal });
+  incomplete.write('GET /api/v1/hold HTTP/1.1\r\nHost:');
   http = request({ host: '127.0.0.1', port, path: '/api/v1/hold' });
   const response = once(http, 'response', { signal: t.signal });
   http.end();
   const accepted = await pendingResponse.promise;
 
   const disconnected = once(socket, 'close', { signal: AbortSignal.timeout(3000) });
+  const incompleteClosed = once(incomplete, 'close', { signal: AbortSignal.timeout(3000) });
   const exited = once(web, 'exit', { signal: t.signal });
   web.kill('SIGTERM');
-  await disconnected;
+  await Promise.all([disconnected, incompleteClosed]);
   assert.equal(web.exitCode, null);
   accepted.end('completed');
   const [result] = await response;

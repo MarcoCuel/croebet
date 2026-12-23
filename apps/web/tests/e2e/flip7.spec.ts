@@ -1091,12 +1091,12 @@ test("resposta perdida permite repetir o mesmo comando sem comprar duas vezes",a
     expect(room.state.players[0].cards).toHaveLength(2);
   }finally{await peer.context.close();}
 });
-test("aviso de manutenção permite jogar e preserva a mesa durante a troca",async({page,browser})=>{
+test("publicação abortada atualiza o aviso e reconecta a mesma mesa",async({page,browser})=>{
   const peer=await start(page,browser);
   try{
     const url=page.url();
     const current=await (await page.request.get('/api/deployment')).json();
-    let phase: "scheduled" | "switching" | null="scheduled",offline=false;
+    let phase: "scheduled" | "aborted" | null="scheduled",offline=false;
     await page.route("**/api/deployment",route=>route.fulfill({status:offline?503:200,json:offline?{error:"Atualização em andamento."}:{release:current.release,notice:phase?{phase,expiresAt:Date.now()+60000}:null}}));
     const check=()=>page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
     await check();
@@ -1114,10 +1114,15 @@ test("aviso de manutenção permite jogar e preserva a mesa durante a troca",asy
     await expect(page).toHaveURL(url);
     await expect(page.getByRole("status").filter({hasText:"Atualizando a Croebet"})).toBeVisible();
     const reconnected=page.waitForEvent("websocket").then(socket=>socket.waitForEvent("framereceived",{predicate:event=>String(event.payload).includes('"invitations"')}));
-    offline=false;phase=null;await check();await reconnected;
+    offline=false;phase="aborted";await check();await reconnected;
     await expect.poll(()=>fixture.watches.length).toBeGreaterThan(watches);
     await expect(page.getByRole("region",{name:"Mesa de Flip7",exact:true})).toBeVisible();
-    await expect(page.locator("[data-deployment-notification]")).toHaveCount(0);
+    const notification=page.locator("[data-deployment-notification]");
+    await expect(notification.getByRole("status")).toContainText("Publicação cancelada");
+    await expect(notification.getByRole("button", {name:"Atualizar página"})).toHaveCount(0);
+    await expect(page).toHaveURL(url);
+    phase=null;await check();
+    await expect(notification).toHaveCount(0);
     expect([...fixture.states.values()][0].room).toEqual(saved);
     expect(fixture.commands).toHaveLength(commands);
   }finally{await peer.context.close();}

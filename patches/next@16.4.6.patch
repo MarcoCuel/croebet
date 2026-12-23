@@ -1,40 +1,105 @@
-diff --git a/dist/server/lib/start-server.js b/dist/server/lib/start-server.js
-index 28d75d0798562b04d8c5fef8a8643988f3129032..61b662ac24a417061d0d8a36b73e17f7cdba27df 100644
 --- a/dist/server/lib/start-server.js
 +++ b/dist/server/lib/start-server.js
-@@ -233,7 +233,17 @@ async function startServer(serverOptions) {
+@@ -201,7 +201,30 @@
+     if (selfSignedCertificate && !isDev) {
+         throw new Error('Using a self signed certificate is only supported with `next dev`.');
+     }
++    const connections = new Map();
++    let closing = false;
++    let connectionId = 0;
++    let requestId = 0;
+     async function requestListener(req, res) {
++        if (closing) {
++            res.writeHead(503, { Connection: 'close' }).end();
++            return;
++        }
++        const connection = connections.get(req.socket);
++        if (connection) {
++            const id = ++requestId;
++            connection.requests.set(id, {
++                id,
++                method: req.method,
++                kind: req.url.startsWith('/api/v1/') ? 'api-proxy' : 'next',
++                started: Date.now(),
++                inputComplete: ()=>req.complete
++            });
++            res.once('finish', ()=>{
++                connection.requests.delete(id);
++                if (closing && !connection.requests.size) req.socket.destroySoon();
++            });
++        }
+         try {
+             if (handlersPromise) {
+                 await handlersPromise;
+@@ -233,7 +256,21 @@
      if (keepAliveTimeout) {
          server.keepAliveTimeout = keepAliveTimeout;
      }
-+    const upgradedSockets = new Set();
-+    let closing = false;
++    if (!isDev) server.on('connection', (socket)=>{
++        if (closing) {
++            socket.destroy();
++            return;
++        }
++        connections.set(socket, { id: ++connectionId, upgraded: false, requests: new Map() });
++        socket.once('close', ()=>connections.delete(socket));
++    });
      server.on('upgrade', async (req, socket, head)=>{
 +        if (closing) {
 +            socket.destroy();
 +            return;
 +        }
-+        if (!isDev) {
-+            upgradedSockets.add(socket);
-+            socket.once('close', ()=>upgradedSockets.delete(socket));
-+        }
++        const connection = connections.get(socket);
++        if (connection) connection.upgraded = true;
          try {
              await upgradeHandler(req, socket, head);
          } catch (err) {
-@@ -312,6 +322,7 @@ async function startServer(serverOptions) {
+@@ -312,6 +349,23 @@
                          return;
                      }
                      cleanupStarted = true;
 +                    closing = true;
++                    let stage = 'http';
++                    const logDrain = ()=>{
++                        if (isDev) return;
++                        const pending = [...connections].filter(([socket])=>!socket.destroyed).map(([, connection])=>connection);
++                        const requests = pending.flatMap(connection=>[...connection.requests.values()].map(({ started, inputComplete, ...request })=>({
++                                ...request, connection: connection.id, inputComplete: inputComplete(), elapsedMs: Date.now() - started
++                            })));
++                        console.info('[drain:web]', JSON.stringify({
++                            pid: process.pid, stage, connections: pending.length,
++                            upgraded: pending.filter(connection=>connection.upgraded).length,
++                            withoutResponse: pending.filter(connection=>!connection.upgraded && !connection.requests.size).length,
++                            requestCount: requests.length, requests: requests.slice(0, 20)
++                        }));
++                    };
++                    logDrain();
++                    const progress = setInterval(logDrain, 5000).unref();
                      (async ()=>{
                          debug('start-server process cleanup');
                          // first, stop accepting new connections and finish pending requests,
-@@ -324,6 +335,9 @@ async function startServer(serverOptions) {
+@@ -324,8 +378,15 @@
                              if (isDev) {
                                  server.closeAllConnections();
                                  closeUpgraded == null ? void 0 : closeUpgraded();
 +                            } else {
-+                                // server.close() does not close upgraded connections.
-+                                for (const socket of upgradedSockets) socket.destroy();
++                                for (const [socket, connection] of connections) {
++                                    // server.close() stops the HTTP timeout checker, leaving partial headers open.
++                                    if (connection.upgraded || !connection.requests.size) socket.destroy();
++                                }
                              }
                          });
++                        stage = 'next-server.close';
++                        logDrain();
                          // now that no new requests can come in, clean up the rest
+                         await Promise.all([
+                             nextServer == null ? void 0 : nextServer.close().catch(console.error),
+@@ -353,6 +414,9 @@
+                             // Ignore telemetry errors during cleanup
+                             }
+                         }
++                        clearInterval(progress);
++                        stage = 'complete';
++                        logDrain();
+                         debug('start-server process cleanup finished');
+                         // Exit with signal-based exit code (128 + signal number) so that
+                         // Node.js treats this as a signal termination, not a normal exit.

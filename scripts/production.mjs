@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, chmodSync, cpSync, 
 import { resolve, join, dirname, relative, isAbsolute } from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { sourceRoot, envFile, baseEnv, delay, running, control, health, freePort, background, logFiles } from './runtime.mjs';
+import { sourceRoot, envFile, baseEnv, delay, running, control, health, freePort, background, logFiles, writeDeploymentNotice } from './runtime.mjs';
 
 const marker = join(sourceRoot, '.production-home');
 const home = resolve(process.env.CROEBET_PRODUCTION_DIR ?? (existsSync(marker) ? readFileSync(marker,'utf8').trim() : join(sourceRoot, '../croebet-production')));
@@ -341,13 +341,12 @@ function activate(release) {
   symlinkSync(release,next);renameSync(next,current);
 }
 async function publish() {
+  const initialSupervisor = await running(shared);
+  if (initialSupervisor?.paused) throw Error('Produção pausada. Conclua a retomada da release ativa antes de publicar.');
   const release=await snapshot();
   let c, stopped=false, migrating=false, swapping=false, swapStarted;
   const notice=join(shared,'deployment.json');
-  const phase = value => {
-    jsonWrite(notice+'.next',{phase:value,expiresAt:Date.now()+300000});
-    renameSync(notice+'.next',notice);
-  };
+  let noticePublished = false, keepNotice = false;
   try {
     const migrations=await import(pathToFileURL(join(release,'apps/api/dist/db/migrations.js')));
     const {readConfig}=await import(pathToFileURL(join(release,'apps/api/dist/config.js')));
@@ -358,16 +357,20 @@ async function publish() {
     await migrations.lockMigrations(c);
     console.log('Preparando backup e ensaio com o site online...');
     const saved=await backup(true);await rehearsal(release,saved,migrations);
-    phase('scheduled');
+    writeDeploymentNotice(shared,'scheduled');
+    noticePublished = true;
     console.log('Jogadores avisados. A troca começa em 20 segundos.');
     await delay(20000);
     swapStarted=Date.now();
-    phase('switching');
+    writeDeploymentNotice(shared,'switching');
     // Drain before lifecycle lock: accepted commands may need it to finish.
     const supervisor=await running(shared);
     swapping=supervisor?.deploymentSwap===true;
     stopped=true;
-    if(swapping) await pauseForDeployment(shared,supervisor,activeRelease(),release);
+    if(swapping) {
+      try { await pauseForDeployment(shared,supervisor,activeRelease(),release); }
+      catch (error) { throw Error(`${error.message} Migrations de produção não foram iniciadas.`, {cause:error}); }
+    }
     else await stopRuntime();
     await lockDeploymentDatabase(c,migrations);
     await validateRelease(c,release);
@@ -388,7 +391,18 @@ async function publish() {
         if(swapping) {
           const state=await running(shared);
           if(state?.paused) {
-            try { await control(shared,{command:'resume',release:previous}); }
+            try {
+              const request = {command:'resume',release:previous,aborted:state.abortResume===true};
+              let result;
+              try { result = await control(shared,request); }
+              catch (resumeError) {
+                // Supervisores antigos podem terminar de drenar no tratamento de erro do primeiro resume.
+                if (state.abortResume || resumeError.message!=='Aplicações ainda não foram drenadas.') throw resumeError;
+                result = await control(shared,request);
+              }
+              keepNotice = request.aborted;
+              console.log(result.pending ? 'Retomada agendada. As operações aceitas continuam drenando.' : 'Release anterior pronta após o abortamento.');
+            }
             catch (resumeError) { console.warn(`Retomada da release anterior: ${resumeError.message}`); }
           }
         }
@@ -396,7 +410,7 @@ async function publish() {
       }
     }
     throw error;
-  }finally{await c?.end();if(existsSync(notice))unlinkSync(notice);}
+  }finally{await c?.end();if(noticePublished && !keepNotice && existsSync(notice))unlinkSync(notice);}
   if(swapping) await control(shared,{command:'resume',release});
   else await background(shared,'production',release);
   console.log(`Troca concluída em ${((Date.now()-swapStarted)/1000).toFixed(1)}s; backup e ensaio ocorreram antes da pausa.`);

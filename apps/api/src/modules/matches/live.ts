@@ -33,7 +33,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
   let onlineDirectory: Promise<OnlineUsers> | undefined;
   let onlineSignature = "";
   const onlineRoom = "online-users";
-  const pendingWork = new Set<Promise<void>>();
+  const pendingWork = new Map<Promise<void>, { kind: string; started: number }>();
 
   function visitorCount() {
     return new Set([...io.sockets.sockets.values()].filter(socket => !socket.data.actor).map(socket => socket.data.visitorId)).size;
@@ -82,14 +82,14 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
     if (!reply.ok) socket.emit("closed", reply.error);
     socket.disconnect(true);
   }
-  function track(task: Promise<void>) {
+  function track(kind: string, task: Promise<void>) {
     const pending = task.finally(() => { pendingWork.delete(pending); });
-    pendingWork.add(pending);
+    pendingWork.set(pending, { kind, started: Date.now() });
     return pending;
   }
-  function enqueue(socket: LiveSocket, action: () => Promise<void>) {
+  function enqueue(socket: LiveSocket, kind: string, action: () => Promise<void>) {
     if (stopping) return;
-    socket.data.tail = track(socket.data.tail.then(async () => {
+    socket.data.tail = track(kind, socket.data.tail.then(async () => {
       if (socket.connected) await action();
     }).catch(error => close(socket, error)));
   }
@@ -180,23 +180,24 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
     for (const key of Object.keys(flags) as (keyof Refresh)[]) if (flags[key]) c.pending[key] = true;
     if (c.refreshQueued || !Object.keys(c.pending).length) return;
     c.refreshQueued = true;
-    enqueue(socket, async () => {
+    enqueue(socket, "refresh", async () => {
       const pending = c.pending;
       c.pending = {}; c.refreshQueued = false;
       await refresh(socket, pending);
     });
   }
   function changed(payload: string | undefined) {
+    if (stopping) return;
     const event = matchNotificationSchema.safeParse((() => { try { return JSON.parse(payload ?? ""); } catch { return null; } })());
     if (!event.success) { app.log.error("Invalid match notification"); return; }
     if (event.data.kind === "equipped-hat" && io.sockets.adapter.rooms.has(onlineRoom)) {
-      void (onlineDirectory ?? Promise.resolve()).then(syncOnlineUsers).catch(error => app.log.error(error));
+      void track("online-directory", (onlineDirectory ?? Promise.resolve()).then(async () => { await syncOnlineUsers(); }).catch(error => app.log.error(error)));
     }
     const notice = event.data.kind === "lobby-closed" ? event.data : null;
     for (const socket of io.sockets.sockets.values()) {
       const live = socket as LiveSocket;
       schedule(live, notificationRefresh(event.data, live.data));
-      if (notice && live.data.actor === notice.userId) enqueue(live, async () => {
+      if (notice && live.data.actor === notice.userId) enqueue(live, "lobby-closed", async () => {
         await authorize(live.data);
         live.emit("lobby-closed", { code: notice.code, reason: notice.reason });
       });
@@ -221,10 +222,11 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
       client.on("error", lost);
       client.on("end", lost);
       client.on("notification", message => {
+        if (stopping) return;
         if (message.channel === "croebet_matches") changed(message.payload);
         if (message.channel === "croebet_chat") for (const raw of io.sockets.sockets.values()) {
           const socket = raw as LiveSocket;
-          if (socket.data.actor) enqueue(socket, async () => { await authorize(socket.data); socket.emit("chat:changed"); });
+          if (socket.data.actor) enqueue(socket, "chat:changed", async () => { await authorize(socket.data); socket.emit("chat:changed"); });
         }
       });
       try { await client.query("LISTEN croebet_matches"); await client.query("LISTEN croebet_chat"); listener = client; }
@@ -232,8 +234,8 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
     })().catch(error => { listening = undefined; throw error; });
   }
   io.use((socket, next) => {
-    void (async () => {
-      if (stopping) throw new Error("Server restarting");
+    if (stopping) return next(new Error("Server restarting"));
+    void track("handshake", (async () => {
       await ensureListener();
       const cookies = app.parseCookie(socket.request.headers.cookie ?? "");
       const token = cookies[options.sessionName];
@@ -245,21 +247,22 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
       const address = clientAddress(socket.handshake.address, socket.request.headers["cf-connecting-ip"], options.environment === "production" && options.trustCloudflareProxy === true);
       const data: Connection = { address, visitorId: z.uuid().safeParse(socket.handshake.auth.visitorId).success ? socket.handshake.auth.visitorId : socket.id, actor: result.rows[0]?.user_id ?? null, displayName: result.rows[0]?.display_name, session: token ? tokenHash(token) : "", version: 0, signature: "", directory: "", invitations: "", matches: "", personal: "", personalCodes: new Set(), watching: false, directoryWatching: false, pending: {}, refreshQueued: false, tail: Promise.resolve(), presence: new Map() };
       await authorize(data);
+      if (stopping) throw new Error("Server restarting");
       if (io.sockets.sockets.size >= (options.maxConnections ?? 200) || [...io.sockets.sockets.values()].filter(s => (data.actor ? s.data.actor === data.actor : !s.data.actor && s.data.address === data.address)).length >= 6)
         throw new MatchError("CONNECTION_LIMIT", 429, "Muitas conexões abertas.");
       socket.data = data; next();
     })().catch(error => {
       const reply = errorReply(error);
       next(Object.assign(new Error(reply.ok ? "Conexão indisponível." : reply.error.message), { data: reply }));
-    });
+    }));
   });
   io.on("connection", raw => {
     const socket = raw as LiveSocket;
     if (socket.data.actor) void socket.join(`user:${socket.data.actor}`);
     schedule(socket, { invitations: true, presence: true, personal: true });
-    enqueue(socket, async () => { await sendOnlineCount(socket); });
+    enqueue(socket, "online-count", async () => { await sendOnlineCount(socket); });
     socket.on("watch-online-users", () => {
-      enqueue(socket, async () => {
+      enqueue(socket, "watch-online-users", async () => {
         if (socket.rooms.has(onlineRoom)) return;
         await authorize(socket.data);
         await socket.join(onlineRoom);
@@ -271,7 +274,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
     });
     socket.on("watch", (value: unknown, ack: (reply: RealtimeReply) => void) => {
       if (typeof ack !== "function") return;
-      enqueue(socket, async () => {
+      enqueue(socket, "watch", async () => {
         try {
           await authorize(socket.data);
           if (!allowWatch(socket.data.actor ?? socket.data.address)) throw new MatchError("RATE_LIMIT", 429, "Muitas alterações de sala. Reconectando em até um minuto.");
@@ -298,7 +301,7 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
     });
     socket.on("request", (value: unknown, ack: (reply: RealtimeReply) => void) => {
       if (typeof ack !== "function") return;
-      enqueue(socket, async () => {
+      enqueue(socket, "request", async () => {
         try {
           await authorize(socket.data);
           if (!socket.data.actor) throw new MatchError("UNAUTHENTICATED", 401, "Entre para jogar.");
@@ -325,9 +328,9 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
       });
     });
     socket.on("disconnect", () => {
-      void sendOnlineCount(socket).catch(error => app.log.error(error));
+      void track("disconnect-online-count", sendOnlineCount(socket).catch(error => app.log.error(error)));
       if (socket.data.code) publishSpectators(socket.data.code);
-      void track(socket.data.tail.finally(async () => {
+      void track("disconnect-presence", socket.data.tail.finally(async () => {
         await pool.query("delete from match_presence where id=any($1::uuid[])", [[...socket.data.presence.values()]]);
       }).catch(error => app.log.error(error)));
     });
@@ -349,12 +352,35 @@ export function matchLive(app: FastifyInstance, pool: Pool, options: Options) {
   timer.unref();
   app.addHook("preClose", async () => {
     stopping = true; clearInterval(timer);
-    // Transport closure triggers normal client reconnection. Namespace
-    // disconnection is reserved for authorization failures and does not retry.
-    for (const socket of io.sockets.sockets.values()) socket.conn.close();
-    await new Promise<void>(resolve => io.close(() => resolve()));
-    // The frontend can close the transport before the API receives SIGTERM.
-    await Promise.allSettled(pendingWork); await maintenance;
-    if (listener) { const client = listener; listener = undefined; await client.query("UNLISTEN *"); client.release(); }
+    let stage = "socket.io.close";
+    const logDrain = () => app.log.info({
+      stage, transports: io.engine.clientsCount, sockets: io.sockets.sockets.size,
+      workCount: pendingWork.size,
+      work: [...pendingWork.values()].slice(0, 20).map(({ kind, started }) => ({kind, elapsedMs: Date.now()-started})),
+      maintenance: !!maintenance, listening: !!listener,
+    }, "Drenagem realtime");
+    logDrain();
+    const progress = setInterval(logDrain, 5000).unref();
+    try {
+      // Transport closure triggers normal client reconnection.
+      for (const socket of io.sockets.sockets.values()) socket.conn.close();
+      await io.close();
+      stage = "accepted-work";
+      logDrain();
+      // Includes disconnected clients and handshakes that are still acquiring LISTEN.
+      await Promise.allSettled(pendingWork.keys());
+      await maintenance;
+      stage = "postgres-unlisten";
+      if (listener) {
+        const client = listener;
+        listener = undefined;
+        let destroy = true;
+        try { await client.query("UNLISTEN *"); destroy = false; }
+        catch { app.log.warn("Falha ao remover o LISTEN durante a drenagem."); }
+        finally { client.release(destroy); }
+      }
+      stage = "complete";
+      logDrain();
+    } finally { clearInterval(progress); }
   });
 }

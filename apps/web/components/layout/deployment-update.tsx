@@ -55,11 +55,13 @@ export function DeploymentUpdate() {
         const next = await release(AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]));
         if (active) {
           setNotice(next.notice);
-          if (next.release && next.release !== initial) setAvailable(true);
+          if (next.release) setAvailable(next.release !== initial);
         }
       } catch {
         // An origin outage after the announcement means the swap may have begun.
-        if (active && !controller.signal.aborted) setNotice(current => current ? { ...current, phase: "switching" } : null);
+        if (active && !controller.signal.aborted) setNotice(current =>
+          current?.phase === "scheduled" || current?.phase === "switching"
+            ? { ...current, phase: "switching" } : current);
       }
       finally { checking = false; }
     }
@@ -77,12 +79,19 @@ export function DeploymentUpdate() {
   const phase = available ? "available" : notice?.phase;
   if (!phase) return null;
 
-  const title = available ? "Nova versão disponível" : phase === "scheduled" ? "Atualização a caminho" : "Atualizando a Croebet";
+  const title = {
+    available: "Nova versão disponível",
+    scheduled: "Atualização a caminho",
+    switching: "Atualizando a Croebet",
+    aborted: "Publicação cancelada",
+  }[phase];
   const description = available
     ? "Atualize a página para continuar de onde parou."
     : phase === "scheduled"
       ? "Você pode continuar jogando normalmente. Haverá uma breve pausa para atualizar."
-      : "Aguarde nesta página. Vamos reconectar sua mesa quando terminar.";
+      : phase === "aborted"
+        ? "A versão anterior voltou. Você pode continuar jogando nesta página."
+        : "Aguarde nesta página. Vamos reconectar sua mesa quando terminar.";
 
   return (
     <Card
@@ -93,7 +102,7 @@ export function DeploymentUpdate() {
         <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-contrast/6" aria-hidden="true">
           <Clock className={cn("col-start-1 row-start-1 size-5 text-muted motion-safe:transition-opacity", phase !== "scheduled" && "opacity-0")} />
           <LoaderCircle className={cn("col-start-1 row-start-1 size-5 text-secondary motion-safe:transition-opacity", phase === "switching" ? "motion-safe:animate-spin" : "opacity-0")} />
-          <CircleCheck className={cn("col-start-1 row-start-1 size-5 text-tertiary motion-safe:transition-opacity", !available && "opacity-0")} />
+          <CircleCheck className={cn("col-start-1 row-start-1 size-5 text-tertiary motion-safe:transition-opacity", !available && phase !== "aborted" && "opacity-0")} />
         </div>
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-semibold">{title}</p>

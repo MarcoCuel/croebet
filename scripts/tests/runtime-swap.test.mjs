@@ -16,7 +16,7 @@ async function until(check) {
   for(let n=0;n<100;n++){const value=await check();if(value)return value;await delay(100);}
   throw Error('Supervisor sintético não respondeu.');
 }
-async function setup(t, {legacy=false}={}) {
+async function setup(t, {legacy=false, drainTimeout=90000}={}) {
   const root=realpathSync(mkdtempSync('/tmp/croebet-swap-')),home=join(root,'shared');
   mkdirSync(home);mkdirSync(join(root,'bin'));
   const write=(file,value)=>{mkdirSync(join(file,'..'),{recursive:true});writeFileSync(file,value);};
@@ -31,15 +31,15 @@ async function setup(t, {legacy=false}={}) {
   for(const [release,id] of [[old,'old'],[next,'next']]){
     write(join(release,'release.json'),JSON.stringify({id}));
     const server=`const http=require('node:http');const s=http.createServer((_,r)=>r.end('ok'));s.listen(PORT,'127.0.0.1');`;
-    const normalDrain="process.on('SIGTERM',()=>setTimeout(()=>s.close(()=>process.exit(0)),300));";
+    const normalDrain="process.on('SIGTERM',()=>setTimeout(()=>s.close(()=>process.exit(0)),DELAY));";
     const legacyRelease=legacy && id==='old';
     const apiDrain=legacyRelease ? `process.on('SIGTERM',()=>setTimeout(()=>s.close(()=>{
       process.kill(Number(require('node:fs').readFileSync(${JSON.stringify(legacyWebPid)},'utf8')),0);
       require('node:fs').writeFileSync(${JSON.stringify(apiDrained)},'done');
       process.exit(0);
-    }),11500));` : normalDrain;
+    }),11500));` : normalDrain.replace('DELAY','40');
     const webDrain=legacyRelease ? `require('node:fs').writeFileSync(${JSON.stringify(legacyWebPid)},String(process.pid));
-      process.on('SIGTERM',()=>s.close());setInterval(()=>{},1000);` : normalDrain;
+      process.on('SIGTERM',()=>s.close());setInterval(()=>{},1000);` : normalDrain.replace('DELAY',drainTimeout===90000?'300':'1000');
     write(join(release,'apps/api/dist/main.js'),server.replace('PORT','Number(process.env.API_PORT)')+apiDrain);
     write(join(release,'apps/web/node_modules/next/dist/bin/next'),server.replace('PORT',String(ports.web))+webDrain);
   }
@@ -47,7 +47,7 @@ async function setup(t, {legacy=false}={}) {
   write(join(broken,'apps/api/dist/main.js'),'process.exit(1)');
   write(join(broken,'apps/web/node_modules/next/dist/bin/next'),'process.exit(1)');
   const launcher=join(root,'launch.mjs');
-  writeFileSync(launcher,`import {supervise} from ${JSON.stringify(new URL('../runtime.mjs',import.meta.url).href)};await supervise('production',${JSON.stringify(home)},${JSON.stringify(old)},false,${JSON.stringify(ports)});`);
+  writeFileSync(launcher,`import {supervise} from ${JSON.stringify(new URL('../runtime.mjs',import.meta.url).href)};await supervise('production',${JSON.stringify(home)},${JSON.stringify(old)},false,${JSON.stringify(ports)},${drainTimeout});`);
   const child=spawn(process.execPath,[launcher],{env:{...process.env,PATH:join(root,'bin')+':'+process.env.PATH},stdio:'ignore'});
   t.after(async()=>{if(child.exitCode===null){const exit=once(child,'exit');await control(home,{command:'stop'}).catch(()=>child.kill());await exit;}rmSync(root,{recursive:true,force:true});});
   await until(async()=> (await running(home))?.ready);
@@ -81,5 +81,21 @@ test('primeira troca no Mac encerra o web antigo só depois que a API drena', {s
   assert.ok(existsSync(apiDrained));
   await control(home,{command:'resume',release:next});
   assert.equal((await running(home)).ready,true);
+  assert.equal(readFileSync(tunnelPid,'utf8'),pid);
+});
+
+test('timeout identifica o processo pendente e a release anterior retoma após sua saída', {timeout:15000}, async t=>{
+  const {home,old,tunnelPid}=await setup(t,{drainTimeout:150});
+  const pid=readFileSync(tunnelPid,'utf8');
+  await assert.rejects(control(home,{command:'pause'}), /Processos pendentes: \[\{"name":"web","pid":\d+\}\]/);
+  assert.equal((await running(home)).ready,false);
+  assert.equal(existsSync(join(home,'deployment.json')),false);
+  assert.deepEqual(await control(home,{command:'resume',release:old,aborted:true}),{pending:true});
+  await until(()=>existsSync(join(home,'deployment.json')));
+  const resumed=await running(home);
+  assert.equal(resumed.ready,true);
+  assert.equal(resumed.paused,false);
+  assert.equal(resumed.release,old);
+  assert.equal(JSON.parse(readFileSync(join(home,'deployment.json'),'utf8')).phase,'aborted');
   assert.equal(readFileSync(tunnelPid,'utf8'),pid);
 });

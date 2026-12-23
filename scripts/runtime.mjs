@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createServer, createConnection } from 'node:net';
-import { existsSync, readFileSync, mkdirSync, chmodSync, openSync, unlinkSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, chmodSync, openSync, unlinkSync, readdirSync, realpathSync, writeFileSync, renameSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
@@ -10,6 +10,12 @@ export const sourceRoot = fileURLToPath(new URL('../', import.meta.url));
 export const envFile = path => existsSync(path) ? parseEnv(readFileSync(path, 'utf8')) : {};
 export const baseEnv = () => Object.fromEntries(['PATH','HOME','TMPDIR','LANG','SHELL','USER'].filter(key => process.env[key]).map(key => [key, process.env[key]]));
 export const delay = ms => new Promise(done => setTimeout(done, ms));
+export function writeDeploymentNotice(home, phase) {
+  const file = join(home, 'deployment.json');
+  writeFileSync(file + '.next', JSON.stringify({phase, expiresAt:Date.now()+300000})+'\n', {mode:0o600});
+  chmodSync(file + '.next', 0o600);
+  renameSync(file + '.next', file);
+}
 export function control(home, message) {
   return new Promise((done, reject) => {
     const socket = createConnection(join(home, 'run', 'control.sock'));
@@ -57,7 +63,7 @@ export async function background(home, mode, release) {
   }
   throw new Error(`Inicialização não ficou pronta. Consulte os logs em ${home}/logs.`);
 }
-export async function supervise(mode, home, release, foreground, ports) {
+export async function supervise(mode, home, release, foreground, ports, drainTimeout = 90000) {
   const production = mode === 'production';
   const webPort = ports?.web ?? (production ? 6767 : 3000), apiPort = ports?.api ?? (production ? 6768 : 3001);
   if (await running(home)) throw new Error('O ambiente já está iniciado.');
@@ -70,7 +76,9 @@ export async function supervise(mode, home, release, foreground, ports) {
   if (api.APP_ENV !== (production ? 'production' : 'development')) throw new Error('Ambiente da API incompatível.');
   const children = new Set();
   let stopping = false, ready = false, tunnelRunning = false, paused = false, changing = false;
-  const applications = new Set();
+  const applications = new Map();
+  let drain;
+  const pending = () => [...applications].map(([child, name]) => ({name, pid:child.pid}));
   const logs = new Set();
   const server = createServer({ allowHalfOpen: true }, socket => {
     let data = '';
@@ -78,29 +86,45 @@ export async function supervise(mode, home, release, foreground, ports) {
     socket.on('end', () => {
       try {
         const request = JSON.parse(data);
-        if (request.command === 'status') socket.end(JSON.stringify({ ready, mode, release, webPort, apiPort, tunnel: tunnelRunning, deploymentSwap: production, paused }));
+        if (request.command === 'status') socket.end(JSON.stringify({ ready, mode, release, webPort, apiPort, tunnel: tunnelRunning, deploymentSwap: production, paused, abortResume: production, draining: paused && drain ? pending() : [] }));
         else if (request.command === 'stop') { socket.end('{"stopping":true}'); void stop(); }
         else if (production && ['pause','resume'].includes(request.command)) {
           if (changing || stopping) { socket.end('{"error":"Troca já em andamento."}'); return; }
           changing=true;
           void (async () => {
+            let starting = false;
+            let deferred = false;
             try {
               if (request.command==='pause') await pauseApplications();
               else {
-                if (!paused || applications.size) throw Error('Aplicações ainda não foram drenadas.');
+                if (!paused || (applications.size && (!request.aborted || !drain))) throw Error('Aplicações ainda não foram drenadas.');
                 const candidate=realpathSync(request.release);
                 if (!candidate.startsWith(join(resolve(home,'../releases'), '/'))) throw Error('Release inválida.');
+                if (request.aborted && candidate!==release) throw Error('A retomada após abortamento exige a release que foi pausada.');
+                if (applications.size) {
+                  deferred = true;
+                  console.warn('Retomada aguardando drenagem:', JSON.stringify(pending()));
+                  socket.end('{"pending":true}');
+                  await drain;
+                }
+                if (stopping) throw Error('Supervisor em encerramento.');
                 release=candidate;
+                starting = true;
                 await startProductionApplications();
                 paused=false;
+                if (request.aborted) {
+                  writeDeploymentNotice(home,'aborted');
+                  console.log(`Release anterior pronta após abortamento: ${release}`);
+                }
               }
-              socket.end('{"ok":true}');
+              if (!deferred) socket.end('{"ok":true}');
             } catch (error) {
-              if(request.command==='resume' && paused) {
+              if(starting && paused && !stopping) {
                 try { await pauseApplications(); }
-                catch(drainError) { socket.end(JSON.stringify({error:drainError.message})); return; }
+                catch(drainError) { console.error(drainError.message); }
               }
-              socket.end(JSON.stringify({error:error.message}));
+              if (deferred) console.error(`Retomada da release anterior: ${error.message}`);
+              else socket.end(JSON.stringify({error:error.message}));
             }
             finally { changing=false; }
           })();
@@ -114,16 +138,28 @@ export async function supervise(mode, home, release, foreground, ports) {
   async function pauseApplications() {
     ready=false; paused=true;
     // Never kill an accepted transaction to meet a deployment deadline.
-    const exits=[...applications].map(child => new Promise(done => {
-      child.once('exit',done);
-      try { process.kill(-child.pid,'SIGTERM'); } catch(error) { if(error.code!=='ESRCH') throw error; }
-    }));
+    const started = Date.now();
+    if (!drain) {
+      console.log('Início da drenagem:', JSON.stringify(pending()));
+      drain = Promise.all([...applications].map(([child, name]) => new Promise(done => {
+        child.once('exit',(code,signal) => {
+          console.log('Aplicação saiu na drenagem:', JSON.stringify({name,pid:child.pid,code,signal,elapsedMs:Date.now()-started}));
+          done();
+        });
+        try { process.kill(-child.pid,'SIGTERM'); } catch(error) { if(error.code!=='ESRCH') throw error; }
+      }))).finally(() => { drain = undefined; });
+    }
     let timer;
+    const progress = setInterval(() => console.warn('Drenagem aguardando:', JSON.stringify({elapsedMs:Date.now()-started, pending:pending()})), 5000);
     try {
-      await Promise.race([Promise.all(exits),new Promise((_,reject)=>{
-        timer=setTimeout(()=>reject(Error('Drenagem excedeu 90 segundos; migrations não foram iniciadas.')),90000);
+      await Promise.race([drain,new Promise((_,reject)=>{
+        timer=setTimeout(()=>{
+          const error = Error(`Drenagem excedeu ${drainTimeout/1000} segundos. Processos pendentes: ${JSON.stringify(pending())}.`);
+          console.error(error.message);
+          reject(error);
+        },drainTimeout);
       })]);
-    } finally { clearTimeout(timer); }
+    } finally { clearTimeout(timer); clearInterval(progress); }
   }
   async function waitReady() {
     for (let attempt=0;attempt<180 && !stopping;attempt++) {
@@ -159,7 +195,7 @@ export async function supervise(mode, home, release, foreground, ports) {
     logs.add(log); log.write(`\n[${new Date().toISOString()}] ${release}\n`);
     const child = spawn(command, args, { cwd, env: { ...baseEnv(), ...env }, detached: true, stdio: ['ignore','pipe','pipe'] });
     children.add(child);
-    if(name!=='tunnel') applications.add(child);
+    if(name!=='tunnel') applications.set(child, name);
     if (name === 'tunnel') child.once('spawn', () => { tunnelRunning = true; });
     for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { log.write(data); if (foreground) process.stdout.write(data); });
     child.once('error', error => { children.delete(child); applications.delete(child); console.error(`Falha ao iniciar ${name}: ${error.message}`); void stop(true); });
