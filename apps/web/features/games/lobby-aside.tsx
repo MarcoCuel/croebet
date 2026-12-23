@@ -132,7 +132,8 @@ export function GameOverview({
         </div>
       </Card>
 
-      {!development && definition?.beta && <p className="text-sm text-muted">Partidas gratuitas, com histórico Beta separado dos rankings oficiais.</p>}
+      {!development && definition?.beta && <Card className="bg-brand/12 text-brand text-xs text-center">Este jogo ainda é beta. As partidas são gratuitas e não contam para os rankings oficiais.</Card>}
+
       {hasGameInfo && (
         <Card
           className="flex flex-1 flex-col gap-4"

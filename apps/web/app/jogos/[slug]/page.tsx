@@ -84,8 +84,8 @@ export default async function Game({ params, searchParams }: Props) {
     return <PageShell>
       <LobbyScreen key={words ? "words" : "rooms"} game={game} initial={initial} development={development}
         navigation={<nav className="flex gap-1" aria-label="Codenames">
-          <Button size="sm" variant={words ? "ghost" : "secondary"} asChild><Link href={base} aria-current={words ? undefined : "page"}>Salas</Link></Button>
-          <Button size="sm" variant={words ? "secondary" : "ghost"} asChild><Link href={`${base}?aba=palavras`} aria-current={words ? "page" : undefined}>Palavras</Link></Button>
+          <Button variant={words ? "ghost" : "secondary"} asChild><Link href={base} aria-current={words ? undefined : "page"}>Salas</Link></Button>
+          <Button variant={words ? "secondary" : "ghost"} asChild><Link href={`${base}?aba=palavras`} aria-current={words ? "page" : undefined}>Palavras</Link></Button>
         </nav>}
         secondaryContent={words ? <CodenamesWords /> : undefined} />
     </PageShell>;

@@ -16,8 +16,7 @@ export function OnlineUsersDialog({ count, loading = false, onNavigate, trigger 
   const [open, setOpen] = useState(false);
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild>
-      {trigger ?? <Button type="button" variant="ghost" size="sm" aria-label={count === null ? "Usuários online" : `Usuários online (${count})`}
-        className="flex min-h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-2 text-sm text-muted hover:bg-contrast/6 hover:text-foreground">
+      {trigger ?? <Button type="button" variant="ghost" aria-label={count === null ? "Usuários online" : `Usuários online (${count})`}>
         {loading ? <Skeleton className="h-4 w-16" /> : <>
           <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-tertiary" />
           <span className="tabular-nums">{count === null ? "Online" : `${count} online`}</span>
