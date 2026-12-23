@@ -1083,6 +1083,19 @@ test("mesa Love Letter seleciona cartas, valida alvo/palpite e recolhe históric
  await page.screenshot({path:testInfo.outputPath("love-letter-table.png"),fullPage:true});
 });
 
+test("Love Letter mantém o ícone da Espiã após a eliminação", async ({ page }) => {
+ prepareLoveTable();
+ const state = loveRoom!.state as LoveView;
+ state.players[0].discard = [0];
+ state.players[5].discard = [0];
+ await page.goto(`/jogos/love-letter?partida=${loveRoom!.code}&teste=1`);
+ const table = page.getByTestId("love-table-scene");
+ const spy = (seat: number) => table.locator(`[data-table-seat="${seat}"]`).getByRole("img", { name: "Espiã no descarte" });
+ await expect(spy(0)).toHaveClass(/text-brand/);
+ await expect(spy(5)).toHaveClass(/text-muted/);
+ await expect(spy(1)).toHaveCount(0);
+});
+
 test("Love Letter exibe a meta e empilha as fichas conquistadas", async ({ page }) => {
  prepareLoveTable();
  const state = loveRoom!.state as LoveView;
@@ -1330,34 +1343,69 @@ for(const mode of ["classic","modern"] as const)for(const other of ["king","prin
  await expect(status).not.toContainText("Você deve jogar a Condessa");
 });
 
-test("Love Letter preserva escolha do Chanceler, Condessa obrigatória e próxima rodada",async({page})=>{
+test("Love Letter anima cada devolução do Chanceler e retoma a segunda após reconexão", async ({ page }) => {
  prepareLoveTable();
- if(!loveRoom || loveRoom.status==="lobby" || !("privateInfo" in loveRoom.state))throw new Error("Fixture Love Letter ausente");
- const state=loveRoom.state;
- state.pending=true;state.players[0].hand=[1,4,9];state.players[0].handCount=3;
- state.legalActions=[{type:"keep",cards:[9,1,4]},{type:"keep",cards:[9,4,1]}];
- const commands=gameCommands;
- await page.goto("/jogos/love-letter?partida=ABCDEF654321");
- const hand = page.getByLabel("Sua mão", { exact: true });
+ const game = createLove([{ name: "Ana", kind: "human" }, { name: "Beto", kind: "human" }], "modern");
+ game.turn = 0; game.players[0].hand = [6, 4]; game.players[1].hand = [2]; game.deck = [1, 2, 4, 9];
+ loveRoom = gameRoomSchema.parse({ ...loveRoom!, capacity: 2, bots: 0, state: projectLove(game, 0) });
+ await page.emulateMedia({ reducedMotion: "no-preference" });
+ await page.goto(`/jogos/love-letter?partida=${loveRoom.code}&teste=1`);
+ const table = page.getByTestId("love-table-scene");
+ const bar = table.locator("[data-game-actions]");
+ const hand = table.getByLabel("Sua mão", { exact: true });
  const cards = hand.locator("[data-table-card]");
- await selectLoveCard(page, "Manter carta 3: 9 · Princesa");
- await expect.poll(() => cards.evaluateAll(([first, , selected]) =>
-  first.querySelector("[data-table-hand-face]")!.getBoundingClientRect().top -
-    selected.querySelector("[data-table-hand-face]")!.getBoundingClientRect().top)).toBeGreaterThan(8);
- await selectLoveCard(page, "Devolver carta 2: 4 · Criado");
- await expect.poll(()=>commands[0]).toEqual({type:"keep",cards:[9,4,1]});
- state.pending=false;state.players[0].hand=[7,8];state.players[0].handCount=2;
- state.legalActions=[{type:"play",card:8}];
+ const movingBack = table.locator('[data-table-collecting]:has(img[src="/games/love-letter/card.webp"])');
+ const sync = (state: typeof game) => {
+  const version = loveRoom!.version + 1;
+  loveRoom = gameRoomSchema.parse({ ...loveRoom!, version, state: projectLove(state, 0) });
+  sockets.emit("room", { room: loveRoom, reset: false, frames: [{ version, action: { type: "step" }, state: projectLove(state, null) }] });
+ };
+
+ await expect.poll(() => roomWatches.some(watch => watch.code === loveRoom!.code)).toBe(true);
+ await expect(hand.getByRole("button", { name: "Jogar 6 · Chanceler", exact: true })).toBeEnabled();
+ await selectLoveCard(page, "Jogar 6 · Chanceler");
+ await expect.poll(() => gameCommands).toEqual([{ type: "play", card: 6 }]);
+ const pending = applyLove(game, { type: "play", card: 6 });
+ sync(pending);
+ await expect(bar).toContainText("Devolva duas cartas ao baralho.");
+ await expect(cards).toHaveCount(3);
+ await expect(bar.getByRole("button", { name: /Cancelar|Confirmar/ })).toHaveCount(0);
+ const held = await cards.nth(1).getAttribute("data-table-card");
+
+ const firstAction = { type: "return", slot: 0 } as const;
+ await hand.getByRole("button", { name: "Devolver carta 1: 4 · Criado", exact: true }).click();
+ await expect.poll(() => gameCommands).toEqual([{ type: "play", card: 6 }, firstAction]);
+ const first = applyLove(pending, firstAction);
+ sync(first);
+ await expect(movingBack).toHaveCount(1);
+ await expect(cards).toHaveCount(2);
+ await expect(cards.first()).toHaveAttribute("data-table-card", held!);
+ await expect(bar).toContainText("Devolva mais uma carta ao baralho.");
+ await expect(table).not.toHaveAttribute("data-table-animating", "");
+
+ const watchCount = roomWatches.length;
  await page.reload();
- await expect(page.getByRole("button",{name:"Jogar 7 · Rei",exact:true})).toHaveCount(0);
- await selectLoveCard(page, "Jogar 8 · Condessa");
- await expect.poll(()=>commands[1]).toEqual({type:"play",card:8});
- state.phase="summary";state.winners=[0];state.legalActions=[{type:"next"}];
- await page.reload();
- await page.getByRole("button",{name:"Distribuir próxima rodada",exact:true}).click();
- await expect.poll(()=>commands[2]).toEqual({type:"next"});
+ await expect.poll(() => roomWatches.length).toBeGreaterThan(watchCount);
+ await expect(bar).toContainText("Devolva mais uma carta ao baralho.");
+ await expect(cards).toHaveCount(2);
+ const secondAction = { type: "return", slot: 1 } as const;
+ await selectLoveCard(page, "Devolver carta 2: 9 · Princesa");
+ await expect.poll(() => gameCommands).toEqual([{ type: "play", card: 6 }, firstAction, secondAction]);
+ sync(applyLove(first, secondAction));
+ await expect(movingBack).toHaveCount(1);
+ await expect(cards).toHaveCount(1);
+ await expect(hand.getByLabel("4 · Criado", { exact: true })).toBeVisible();
+ await expect(bar.getByRole("status")).toContainText(/Vez de .*Beto/);
 });
 
+test("Love Letter permite distribuir a próxima rodada pelo baralho", async ({ page }) => {
+ prepareLoveTable();
+ const state = loveRoom!.state as LoveView;
+ state.phase = "summary"; state.winners = [0]; state.legalActions = [{ type: "next" }];
+ await page.goto(`/jogos/love-letter?partida=${loveRoom!.code}&teste=1`);
+ await page.getByRole("button", { name: "Distribuir próxima rodada", exact: true }).click();
+ await expect.poll(() => gameCommands).toEqual([{ type: "next" }]);
+});
 
 test("Love Letter clássico mantém 7, 8 e 9 nas regras e omite 0 e 6", async ({page}) => {
  prepareLoveTable();

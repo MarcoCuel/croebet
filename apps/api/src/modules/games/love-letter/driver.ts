@@ -31,7 +31,7 @@ export const loveDriver:MatchDriver<GameView,GameEngineAction> = {
     s.players[seat].kind="normal";
     return s;
   },
-  // Chancellor choices include private cards: neither receipts nor events store them.
+  // The chosen return slot stays private; receipts and events use public steps.
   eventAction:()=>({type:"step"}),
   snapshotOnly:false,
   outcome:state=>{

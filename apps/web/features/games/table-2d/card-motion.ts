@@ -56,6 +56,7 @@ export function useCardMotion(board: RefObject<HTMLElement | null>, revision: nu
         if (art) {
           const piece = floatingPiece(table, art.cloneNode(true) as HTMLElement, start, "invisible overflow-hidden rounded-lg");
           if (piece) {
+            piece.dataset.tableCollecting = "";
             timeline.set(piece, { visibility: "visible" }, offset);
             travelCard(timeline, piece, { x: start.left, y: start.top }, { x: deckRect.left, y: deckRect.top, width: deckRect.width, height: deckRect.height, rotation: -6 }, offset);
             timeline.set(piece, { visibility: "hidden" }, offset + tableTiming.travel);

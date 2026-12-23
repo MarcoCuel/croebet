@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { z } from "zod";
 import { loveHistoryEventSchema, loveTokenGoal, loveActionSchema, loveViewSchema, loveInspectionSchema, type LoveAction } from "@croebet/shared";
 const playerSchema=z.object({name:z.string(),kind:z.enum(["human","normal"]),hand:z.array(z.number().int().min(0).max(9)),discard:z.array(z.number().int()),protected:z.boolean(),out:z.boolean(),tokens:z.number().int(),notes:z.array(z.string())});
-const stateSchema=z.object({numbering:z.literal("original").optional(),mode:z.enum(["classic","modern"]),players:z.array(playerSchema).min(2).max(6),deck:z.array(z.number().int()),aside:z.number().int().nullable(),removed:z.array(z.number().int()),round:z.number().int(),turn:z.number().int(),phase:z.enum(["playing","summary","over"]),winners:z.array(z.number().int()),pending:z.boolean(),inspection:loveInspectionSchema.nullable().default(null),log:z.array(z.string()),history:z.array(loveHistoryEventSchema).default([])});
+const stateSchema=z.object({numbering:z.literal("original").optional(),mode:z.enum(["classic","modern"]),players:z.array(playerSchema).min(2).max(6),deck:z.array(z.number().int()),aside:z.number().int().nullable(),removed:z.array(z.number().int()),round:z.number().int(),turn:z.number().int(),phase:z.enum(["playing","summary","over"]),winners:z.array(z.number().int()),pending:z.boolean(),chancellorReturn:z.object({seat:z.number().int().min(0).max(5),slot:z.number().int().min(0).max(2)}).optional(),inspection:loveInspectionSchema.nullable().default(null),log:z.array(z.string()),history:z.array(loveHistoryEventSchema).default([])});
 export type LoveState=z.infer<typeof stateSchema>;
 export const parseLove=(input:unknown)=>{
  const s=stateSchema.parse(input);
@@ -38,7 +38,7 @@ export function legalLove(s:LoveState):LoveAction[]{
  if(s.phase==="over")return [];
  if(s.phase==="summary")return [{type:"next"}];
  const p=s.players[s.turn];
- if(s.pending){const permutations=(xs:number[]):number[][]=>xs.length?xs.flatMap((x,i)=>permutations(xs.filter((_,j)=>j!==i)).map(t=>[x,...t])):[[]];return permutations(p.hand).map(cards=>({type:"keep",cards}));}
+ if(s.pending)return p.hand.map((_,slot)=>({type:"return",slot}));
  const forced=p.hand.includes(value(s,"countess")) && p.hand.some(c=>c===5 || c===value(s,"king"));
  return [...new Set(p.hand)].filter(c=>!forced || c===value(s,"countess")).flatMap((card):LoveAction[]=>{
   if(![1,2,3,5,value(s,"king")].includes(card))return [{type:"play",card}];
@@ -73,6 +73,7 @@ export function applyLove(initial:LoveState,input:LoveAction){
  const action=loveActionSchema.parse(input);
  if(!legalLove(initial).some(a=>JSON.stringify(a)===JSON.stringify(action)))throw Error("ILLEGAL_ACTION");
  const s=structuredClone(initial),p=s.players[s.turn];
+ delete s.chancellorReturn;
  if(action.type==="continue"){
   const inspection=s.inspection!;
   if(inspection.kind==="baron"){
@@ -84,10 +85,17 @@ export function applyLove(initial:LoveState,input:LoveAction){
   s.inspection=null;finishTurn(s);return s;
  }
  if(action.type==="next"){s.turn=s.winners[randomInt(s.winners.length)];s.round++;return startRound(s);}
- if(action.type==="keep"){
+ if(action.type==="return"){
+  // Draws pop from the end; index 0 is the bottom of the deck.
+  s.deck.unshift(...p.hand.splice(action.slot,1));
+  s.chancellorReturn={seat:s.turn,slot:action.slot};
+  s.log.push(`${p.name} devolveu uma carta ao baralho.`);
+  if(p.hand.length>1)return s;
+  s.pending=false;
   const event=[...s.history].reverse().find(e=>e.type==="play" && e.round===s.round && e.actor===s.turn);
   if(event?.type==="play")event.result="returned";
-  p.hand=[action.cards[0]];s.deck.unshift(...action.cards.slice(1));s.pending=false;finishTurn(s);return s;}
+  finishTurn(s);return s;
+ }
  const card=action.card;p.hand.splice(p.hand.indexOf(card),1);p.discard.push(card);s.log.push(`${p.name} jogou ${card}${action.target===undefined?"":` em ${s.players[action.target].name}`}${action.guess===undefined?"":` (palpite: ${action.guess})`}.`);
  const event:Extract<import("@croebet/shared").LoveHistoryEvent,{type:"play"}>={type:"play",round:s.round,actor:s.turn,card,...(action.target===undefined?{}:{target:action.target}),...(action.guess===undefined?{}:{guess:action.guess}),result:"discarded"};
  s.history.push(event);
@@ -113,6 +121,7 @@ export function applyLove(initial:LoveState,input:LoveAction){
 export function projectLove(s:LoveState,seat:number|null){
  return loveViewSchema.parse({mode:s.mode,round:s.round,turn:s.turn,phase:s.phase,deckCount:s.deck.length,removed:s.removed,winners:s.winners,log:s.log,history:s.history,pending:s.pending,
  players:s.players.map((p,i)=>({name:p.name,kind:p.kind,discard:p.discard,protected:p.protected,out:p.out,tokens:p.tokens,hand:seat===i || s.phase!=="playing"?p.hand:null,handCount:p.hand.length})),inspection:s.inspection?{...s.inspection,cards:s.inspection.cards.map(card=>({...card,value:seat===s.inspection!.actor || (s.inspection!.kind==="baron" && seat===s.inspection!.target)?card.value:null}))}:null,
+ ...(s.chancellorReturn?.seat===seat && {returnSlot:s.chancellorReturn.slot}),
  privateInfo:seat===null?[]:s.players[seat].notes,legalActions:seat===loveDecisionSeat(s)?legalLove(s):[]});
 }
 /** Bot receives the same projection as a human; no deck or opponent hand access. */

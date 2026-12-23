@@ -1,3 +1,4 @@
+import { HatGlasses } from "lucide-react";
 import { useRef, useState, type ComponentProps } from "react";
 import { type LoveView, type MatchParticipant } from "@croebet/shared";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +23,6 @@ type Props = Pick<ComponentProps<typeof CardTable>, "header" | "actionBar" | "is
   participants: MatchParticipant[];
   selected: number | null;
   labels: Record<number, string>;
-  chosen: number[];
   onCard: (index: number) => void;
   nextRound?: () => void;
   targeting?: PlayerTargetSelection;
@@ -46,7 +46,7 @@ export function LoveTokenCount({ tokens, goal }: { tokens: number; goal: number 
   </span>;
 }
 
-export function LoveScene({ view, viewer, participants, selected, labels, chosen, onCard, nextRound,
+export function LoveScene({ view, viewer, participants, selected, labels, onCard, nextRound,
   targeting, guesses, onGuess, actionBar, header, onAnimating, version, motion, isReplay, tableOnly, disabled }: Props) {
   const scope = `${motion.scope ?? ""}:${viewer ?? "public"}`;
   const speeches = useLoveSpeech(view, version, scope);
@@ -71,7 +71,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
   const staged = new Set(model.staging.map(card => card.id));
 
   function showCard(item: TableCardSnapshot, options?: {
-    choose?: () => void; label?: string; local?: boolean; selected?: boolean; order?: number;
+    choose?: () => void; label?: string; local?: boolean; selected?: boolean;
   }) {
     const hidden = item.hidden || item.value < 0;
     return <GameCard key={item.id} data-table-card={item.id} data-table-hidden={hidden || undefined}
@@ -80,7 +80,6 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
       label={options?.label ?? item.label ?? (hidden ? "Carta oculta" : `${item.value} · ${names[item.value]}`)}
       inHand={options?.local} stableHitbox={options?.local} onChoose={options?.choose} disabled={disabled} selected={options?.selected}>
       {faces(hidden ? undefined : item.value)}
-      {options?.order !== undefined && <span className="absolute right-1 top-1 rounded bg-background px-1.5 text-xs font-semibold">{options.order}</span>}
     </GameCard>;
   }
 
@@ -91,7 +90,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
     const Row = local ? LocalCardHand : CardHand;
     return <Seat label="Cartas da sua vaga" regionClassName="w-full min-w-0"
       profile={playerProfile(participants, seat, player.name)} seat={seat} current={view.phase === "playing" && seat === view.turn}
-      speech={<SeatSpeech compact={compact}>{speeches.some(line => line.seat === seat) && speeches.filter(line => line.seat === seat).map(line => <span key={line.text} className="block break-words"><span className="sr-only">{player.name}: </span>{line.text}</span>)}</SeatSpeech>}
+      speech={<SeatSpeech compact={compact}>{speeches.some(line => line.seat === seat) && speeches.filter(line => line.seat === seat).map(line => <span key={line.text} className="block"><span className="sr-only">{player.name}: </span>{line.text}</span>)}</SeatSpeech>}
       turnHighlight="seat" inactive={player.out} chosen={targeting?.selected === seat} targetLabel={`Escolher jogador ${player.name}`}
       choose={targeting?.seats.includes(seat) ? () => targeting.choose(seat) : undefined} number
       style={{ minWidth: `min(100%, ${local ? 12 : 10}rem)`, width: `calc(var(--table-card-width) * ${cards.length + (model.exposed[seat].length ? (model.exposed[seat].length + 1) / 2 : 0)} + ${2 + Math.max(0, cards.length - 1) * 0.5 + (model.exposed[seat].length && cards.length ? 1.5 : 0) + (player.tokens ? 2.75 : 0)}rem)` }}
@@ -99,7 +98,11 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
         ? "[--table-card-width:clamp(3.5rem,min(16vw,14dvh),8rem)] sm:[--table-card-width:clamp(5.5rem,min(13vw,14dvh),8rem)]"
         : opponentCardWidth)}
       identityClassName="flex-wrap justify-center [&>div]:max-w-full [&>div]:shrink-0"
-      identityBadge={(player.out || player.protected) && <Badge variant="secondary" size="sm" className={cn("shrink-0 whitespace-nowrap", !player.out && player.protected && "bg-secondary text-secondary-foreground")}>{player.out ? "Eliminado" : "Protegido"}</Badge>}
+      identityBadge={<>
+        {view.mode === "modern" && player.discard.includes(0) &&
+          <HatGlasses role="img" aria-label="Espiã no descarte" className={cn("size-4 ml-2 shrink-0", player.out ? "text-muted" : "text-quaternary")} />}
+        {(player.out || player.protected) && <Badge variant="secondary" size="sm" className={cn("shrink-0 whitespace-nowrap", !player.out && player.protected && "bg-secondary text-secondary-foreground")}>{player.out ? "Eliminado" : "Protegido"}</Badge>}
+      </>}
       >
       <Row data-love-card-row data-lenis-prevent dir="rtl"
         role="group" aria-label={`Cartas na mesa de ${player.name}`} tabIndex={0}
@@ -120,8 +123,7 @@ export function LoveScene({ view, viewer, participants, selected, labels, chosen
               choose: labels[index] && !guesses.length ? () => onCard(index) : undefined,
               label: !guesses.length ? labels[index] : undefined,
               local,
-              selected: selected === index || chosen.includes(index),
-              order: chosen.includes(index) ? chosen.indexOf(index) + 1 : undefined,
+              selected: selected === index,
             } : undefined))}
           </CardHand>
         </div>

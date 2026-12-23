@@ -106,6 +106,35 @@ test('Chanceler devolve as cartas excedentes ao baralho sem perder sua identidad
   }
 });
 
+test('cada devolução anima a carta clicada, inclusive com cartas iguais na mão', () => {
+  const v = { ...view(), pending: true, deckCount: 0 };
+  v.players[0] = { hand: [4, 4, 9], handCount: 3, discard: [6] };
+  const initial = loveTableState(v);
+  v.players[0] = { ...v.players[0], hand: [4, 9], handCount: 2 };
+  v.deckCount = 1; v.returnSlot = 0;
+  const first = loveTableState(v, initial);
+  assert.equal(first.motions[initial.hands[0][0].id].kind, 'collect');
+  assert.deepEqual(first.hands[0].map(card => card.id), initial.hands[0].slice(1).map(card => card.id));
+  v.players[0] = { ...v.players[0], hand: [4], handCount: 1 };
+  v.pending = false; v.turn = 1; v.returnSlot = 1;
+  v.players[1].handCount = 2;
+  const second = loveTableState(v, first);
+  assert.equal(second.motions[first.hands[0][1].id].kind, 'collect');
+  assert.equal(second.hands[0][0].id, first.hands[0][0].id);
+  assert.equal(second.motions[second.hands[1][1].id].kind, 'draw');
+});
+
+test('a devolução pública anima apenas um verso mesmo se a compra seguinte deixar o baralho vazio', () => {
+  const v = { ...view(), pending: true, deckCount: 0 };
+  v.players[0] = { hand: null, handCount: 2, discard: [6] };
+  const initial = loveTableState(v);
+  v.players[0].handCount = 1; v.pending = false; v.turn = 1;
+  v.players[1].handCount = 2;
+  const next = loveTableState(v, initial);
+  assert.equal(next.motions[initial.hands[0][1].id].kind, 'collect');
+  assert.deepEqual(next.hands[0].map(card => card.value), [-1]);
+});
+
 for (const kind of ['priest','baron']) test(`${kind}: revelação temporária retira cartas da mão sem mudar posse e devolve os versos`, () => {
  const v = view();v.players[0].hand=[4];v.players[0].handCount=1;
  const initial=loveTableState(v);

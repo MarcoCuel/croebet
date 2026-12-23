@@ -25,18 +25,40 @@ test('Love Letter: Condessa obrigatória, alvo protegido e Princesa',()=>{
  s.players[0].hand=[1,9];s.players[1].protected=true;assert.ok(legalLove(s).every(a=>a.target!==1));
  const next=applyLove(s,{type:'play',card:9});assert.ok(next.players[0].out);assert.equal(s.players[0].out,false);
 });
-test('Love Letter: Chanceler mantém escolha privada e devolve cartas na ordem escolhida',()=>{
- const s=createLove(setup(3),'modern');s.turn=0;s.players[0].hand=[6,9];s.deck=[1,2,3,4];
- const next=applyLove(s,{type:'play',card:6});assert.ok(next.pending);assert.equal(next.players[0].hand.length,3);assert.deepEqual(projectLove(next,1).legalActions,[]);
- const action=legalLove(next)[0],done=applyLove(next,action);assert.equal(done.pending,false);assert.equal(done.players[0].hand[0],action.cards[0]);assert.deepEqual(done.deck.slice(0,2),action.cards.slice(1));
-});
-test('Love Letter: próxima compra acontece somente após o Chanceler resolver o baralho',()=>{
+test('Love Letter: Chanceler devolve uma carta por vez, da primeira à última posição do fundo',()=>{
  const s=createLove(setup(3),'modern');s.turn=0;s.players[0].hand=[6,9];s.players[1].hand=[4];s.deck=[1,2,3,4];
  const pending=applyLove(s,{type:'play',card:6});
- assert.equal(pending.turn,0);assert.deepEqual(pending.players[1].hand,[4]);
- const done=applyLove(pending,{type:'keep',cards:[9,3,4]});
- assert.equal(done.turn,1);assert.deepEqual(done.players[1].hand,[4,2]);
- assert.deepEqual(done.deck,[3,4,1]);
+ assert.equal(pending.pending,true);assert.deepEqual(pending.players[0].hand,[9,3,4]);
+ assert.deepEqual(legalLove(pending),[{type:'return',slot:0},{type:'return',slot:1},{type:'return',slot:2}]);
+ const first=applyLove(pending,{type:'return',slot:2});
+ assert.equal(first.pending,true);assert.equal(first.turn,0);
+ assert.deepEqual(first.players[0].hand,[9,3]);assert.deepEqual(first.players[1].hand,[4]);assert.deepEqual(first.deck,[4,1,2]);
+ assert.equal(first.history.at(-1).result,'pending');
+ assert.equal(projectLove(first,0).returnSlot,2);
+ for(const seat of [null,1]){
+  const view=projectLove(first,seat);
+  assert.equal(view.players[0].hand,null);assert.equal(view.players[0].handCount,2);
+  assert.equal(view.returnSlot,undefined);assert.deepEqual(view.legalActions,[]);
+ }
+ const restored=loveDriver.parse(JSON.parse(JSON.stringify(first)));
+ assert.deepEqual(legalLove(restored),[{type:'return',slot:0},{type:'return',slot:1}]);
+ assert.throws(()=>applyLove(restored,{type:'return',slot:2}),/ILLEGAL_ACTION/);
+ const done=applyLove(restored,{type:'return',slot:1});
+ assert.equal(done.pending,false);assert.equal(done.history.at(-1).result,'returned');
+ assert.deepEqual(done.players[0].hand,[9]);assert.equal(done.turn,1);
+ assert.deepEqual(done.players[1].hand,[4,2]);assert.deepEqual(done.deck,[3,4,1]);
+ assert.equal(projectLove(done,0).returnSlot,1);assert.equal(projectLove(done,1).returnSlot,undefined);
+});
+test('Love Letter: Chanceler compra e devolve uma carta quando resta uma e não tem efeito com o baralho vazio',()=>{
+ const s=createLove(setup(3),'modern');s.turn=0;s.players[0].hand=[6,9];s.players[1].hand=[4];s.deck=[1];
+ const pending=applyLove(s,{type:'play',card:6});
+ assert.deepEqual(pending.players[0].hand,[9,1]);assert.deepEqual(pending.deck,[]);
+ const done=applyLove(pending,{type:'return',slot:1});
+ assert.equal(done.pending,false);assert.equal(done.turn,1);
+ assert.deepEqual(done.players[0].hand,[9]);assert.deepEqual(done.players[1].hand,[4,1]);
+ s.deck=[];
+ const empty=applyLove(s,{type:'play',card:6});
+ assert.equal(empty.pending,false);assert.deepEqual(empty.players[0].hand,[9]);assert.equal(empty.phase,'summary');
 });
 test('Love Letter: empate do Clássico considera descartes, Moderno divide vitória e premia Espiã sobrevivente',()=>{
  for(const mode of ['classic','modern']){const s=createLove(setup(3),mode);s.turn=0;s.deck=[];s.players[0].hand=[4,5];s.players[1].hand=[5];s.players[2].hand=[2];s.players[1].discard=[0];s.players[0].discard=[3];const next=applyLove(s,{type:'play',card:4});assert.equal(next.phase,'summary');assert.deepEqual(next.winners,mode==='classic'?[0]:[0,1]);assert.equal(next.players[1].tokens,mode==='classic'?0:2);}
@@ -161,7 +183,8 @@ test('Love Letter: histórico não registra carta inspecionada nem escolhas do C
  const inspected=applyLove(s,{type:'play',card:2,target:1});
  assert.equal(inspected.history.at(-1).result,'inspected');assert.equal(JSON.stringify(projectLove(inspected,null).history).includes('8'),false);
  s.players[0].hand=[6,9];const pending=applyLove(s,{type:'play',card:6});
- const done=applyLove(pending,{type:'keep',cards:[9,4,3]});
+ const first=applyLove(pending,{type:'return',slot:2});
+ const done=applyLove(first,{type:'return',slot:1});
  assert.equal(done.history.at(-1).result,'returned');
  assert.equal(JSON.stringify(projectLove(done,null).history).includes('9'),false);
 });

@@ -1428,6 +1428,52 @@ test('PostgreSQL: inspeção do Padre persiste, reconecta, protege valores e con
  for(const {event} of events)if(event.state.inspection)assert.ok(event.state.inspection.cards.every(c=>c.value===null));
 });
 
+test('PostgreSQL: Chanceler persiste cada devolução, retoma a decisão e mantém os slots privados',async t=>{
+ const {pool,actors,sessions,lobby}=await environment(t);
+ await pool.query("update users set role='admin' where id=$1",[actors[0]]);
+ const room=await createMatch(pool,actors[0],sessions[0],{requestId:randomUUID(),game:'love-letter',capacity:2,options:{mode:'modern',brutal:false},development:true,entryAmount:0});
+ const {inviteLobbyPlayer}=await import('../../dist/modules/matches/service.js');
+ await inviteLobbyPlayer(pool,actors[0],sessions[0],room.code,actors[1]);
+ await lobby(room.code,1,'join');
+ await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')",[randomUUID(),room.id,actors[0]]);
+ const ready=await getMatch(pool,actors[0],room.code);
+ const started=await lobby(room.code,0,'start',{expectedVersion:ready.version});
+ const {createLove}=await import('../../dist/modules/games/love-letter/engine.js');
+ const state=createLove([{name:'A',kind:'human'},{name:'B',kind:'human'}],'modern');
+ state.turn=0;state.players[0].hand=[6,9];state.players[1].hand=[4];state.deck=[1,2,3,4];
+ await pool.query('update game_matches set state=$2 where id=$1',[room.id,JSON.stringify(state)]);
+ const command=(actor,input)=>commandMatch(pool,actors[actor],sessions[actor],room.code,input);
+ const readSaved=async()=>(await pool.query('select state from game_matches where id=$1',[room.id])).rows[0].state;
+ const played=await command(0,{commandId:randomUUID(),expectedVersion:started.version,action:{type:'play',card:6}});
+ const input={commandId:randomUUID(),expectedVersion:played.match.version,action:{type:'return',slot:2}};
+ await assert.rejects(command(1,input),{code:'NOT_YOUR_TURN'});
+ const [first,retry]=await Promise.all([command(0,input),command(0,input)]);
+ assert.deepEqual(wire(first),wire(retry));
+ assert.equal(first.match.version,played.match.version+1);
+ assert.equal(first.match.state.returnSlot,undefined);
+ const saved=await readSaved();
+ assert.deepEqual(saved.players[0].hand,[9,3]);assert.deepEqual(saved.deck,[4,1,2]);assert.equal(saved.turn,0);
+ const resumed=(await getRoomSync(pool,actors[0],room.code,0)).room;
+ assert.equal(resumed.version,first.match.version);assert.equal(resumed.state.pending,true);
+ assert.equal(resumed.state.returnSlot,2);
+ assert.deepEqual(resumed.state.players[0].hand,[9,3]);
+ assert.deepEqual(resumed.state.legalActions,[{type:'return',slot:0},{type:'return',slot:1}]);
+ const opponent=await getRoomSync(pool,actors[1],room.code,played.match.version);
+ assert.equal(opponent.room.state.returnSlot,undefined);
+ assert.equal(opponent.room.state.players[0].hand,null);assert.equal(opponent.room.state.players[0].handCount,2);
+ assert.deepEqual(opponent.room.state.legalActions,[]);
+ assert.equal(opponent.frames.length,1);
+ assert.deepEqual(opponent.frames[0].action,{type:'step'});
+ assert.equal(opponent.frames[0].state.returnSlot,undefined);
+ assert.ok(opponent.frames[0].state.players.every(player=>player.hand===null));
+ await assert.rejects(command(0,{...input,commandId:randomUUID()}),{code:'VERSION_CONFLICT'});
+ const second=await command(0,{commandId:randomUUID(),expectedVersion:resumed.version,action:{type:'return',slot:1}});
+ assert.equal(second.match.version,resumed.version+1);assert.equal(second.match.state.pending,false);
+ assert.equal(second.frames.length,1);assert.deepEqual(second.frames[0].action,{type:'step'});
+ const done=await readSaved();
+ assert.deepEqual(done.players[0].hand,[9]);assert.deepEqual(done.players[1].hand,[4,2]);assert.deepEqual(done.deck,[3,4,1]);
+});
+
 async function fundTestPlayers(pool, actors) {
   const { grantInitialBalance } = await import("../../dist/modules/economy/service.js");
   const client = await pool.connect();

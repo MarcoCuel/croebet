@@ -9,7 +9,7 @@ const rules = [
   { name: "Princesa", count: 1, color: "#CE829C", text: "Saia da rodada se jogar ou descartar." },
   { name: "Condessa", count: 1, color: "#FFAE50", text: "Jogue se tiver o Rei ou o Príncipe." },
   { name: "Rei", count: 1, color: "#B85B5B", text: "Troquem as mãos." },
-  { name: "Chanceler", count: 2, color: "#B0A3B6", text: "Compre duas cartas, mantenha uma das três e devolva as demais ao fundo." },
+  { name: "Chanceler", count: 2, color: "#B0A3B6", text: "Compre até duas cartas e devolva a mesma quantidade ao fundo do baralho, uma por vez." },
   { name: "Príncipe", count: 2, color: "#C6895D", text: "Escolha quem descarta a mão e compra outra." },
   { name: "Criado", count: 2, color: "#99AAB4", text: "Imune até seu próximo turno." },
   { name: "Barão", count: 2, color: "#5D7E66", text: "Compare as mãos. (A maior vence)." },

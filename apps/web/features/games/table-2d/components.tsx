@@ -162,7 +162,7 @@ export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", i
           current && turnHighlight === "avatar" && "ring-2 ring-brand", inactive && "opacity-50",
         )} />
         {number && choose && <span className="shrink-0 text-xs text-muted tabular-nums">#{seat + 1}</span>}
-        <p className={cn("text-xs font-semibold sm:text-sm", fullName ? "whitespace-nowrap" : "truncate")} title={profile.name}>{profile.name}</p>
+        <p className={cn("text-sm font-semibold", fullName ? "whitespace-nowrap" : "whitespace-nowrap")} title={profile.name}>{profile.name}</p>
         {identityBadge}
       </div>
       {summary}

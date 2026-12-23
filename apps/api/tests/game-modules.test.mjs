@@ -116,11 +116,12 @@ test('escolha privada do Chanceler nunca entra nos eventos públicos',()=>{
  const driver=gameDriver('love-letter');
  const state=driver.create({setup:[{name:'Ana',kind:'human'},{name:'Beto',kind:'human'}],options:{mode:'modern'}},'Ana');
  state.pending=true;state.players[state.turn].hand=[0,6,9];
- const result=execute(driver,state,1,{type:'keep',cards:[6,9,0]});
+ const result=execute(driver,state,1,{type:'return',slot:2});
  for(const frame of result.frames){
   assert.deepEqual(driver.eventAction(frame.action),{type:'step'});
   if(frame.state.phase==='playing')assert.ok(frame.state.players.every(player=>player.hand===null));
   assert.deepEqual(frame.state.privateInfo,[]);assert.deepEqual(frame.state.legalActions,[]);
+  assert.equal(frame.state.returnSlot,undefined);
  }
  const opponent=1-state.turn;
  const view=driver.projectFor(state,opponent);

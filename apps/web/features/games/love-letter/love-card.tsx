@@ -13,7 +13,7 @@ export const loveRoles: Record<string, { icon: LucideIcon; effect: string }> = {
   Barão: { icon: Swords, effect: "Compare mãos. A menor é eliminada." },
   Criado: { icon: Shield, effect: "Proteja-se até seu próximo turno." },
   Príncipe: { icon: UserRound, effect: "Escolha quem descarta e compra outra carta." },
-  Chanceler: { icon: Feather, effect: "Compre duas cartas e escolha uma para manter." },
+  Chanceler: { icon: Feather, effect: "Compre até duas cartas e devolva a mesma quantidade ao fundo do baralho." },
   Rei: { icon: Crown, effect: "Troque sua mão com outro jogador." },
   Condessa: { icon: Crown, effect: "Descarte se tiver o Rei ou o Príncipe." },
   Princesa: { icon: Heart, effect: "Se descartar esta carta, você é eliminado." },

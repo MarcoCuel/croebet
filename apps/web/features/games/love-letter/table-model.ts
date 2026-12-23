@@ -45,10 +45,15 @@ export function loveTableState(view: LoveView, previous?: LoveTableState): LoveT
     const targets = view.players.flatMap((other, seat) => seat !== source && (view.log ?? []).slice(previous.logLength).includes(`${player.name} jogou ${king} em ${other.name}.`) ? [seat] : []);
     if (targets.length === 1) { swapped.set(source, targets[0]); swapped.set(targets[0], source); }
   }
+  const returnSeat = previous?.pending ? previous.turn : undefined;
+  const oldReturnHand = returnSeat === undefined ? [] : previous!.hands[returnSeat];
+  const returnedCount = returnSeat === undefined ? 0 : oldReturnHand.length - view.players[returnSeat].handCount;
+  const returnedCard = returnedCount === 1 && view.returnSlot !== undefined ? oldReturnHand[view.returnSlot] : undefined;
+  if (returnedCard) used.add(returnedCard.id);
   const hands = view.players.map((player, seat) => {
     const values = player.hand ?? Array.from({ length: player.handCount }, () => -1);
     const oldHand = previous?.hands[seat] ?? [];
-    const appended = !swapped.has(seat) && !previous?.pending &&
+    const appended = !swapped.has(seat) && seat !== returnSeat &&
       player.discard.length === previous?.exposed[seat]?.length && values.length === oldHand.length + 1;
     // Draws append to the hand. Reserve the held prefix before matching the new
     // card, including identical values and a private face replacing a back.
@@ -69,9 +74,10 @@ export function loveTableState(view: LoveView, previous?: LoveTableState): LoveT
       return card;
     });
   });
-  if (previous?.pending && !view.pending) {
-    const returned = (previous.hands[previous.turn] ?? []).filter(card => !used.has(card.id));
-    returned.slice(0, view.deckCount).forEach((card, index) => {
+  if (returnedCount > 0) {
+    // Public frames can animate the disappearing backs without knowing the chosen slots.
+    const returned = returnedCard ? [returnedCard] : oldReturnHand.filter(card => !used.has(card.id));
+    returned.slice(0, returnedCount).forEach((card, index) => {
       motions[card.id] = { kind: "collect", order: index };
     });
   }
