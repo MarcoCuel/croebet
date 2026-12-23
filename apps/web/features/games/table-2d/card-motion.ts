@@ -13,6 +13,7 @@ function cardPositions(board: HTMLElement) {
   return new Map(Array.from(board.querySelectorAll<HTMLElement>("[data-table-card]"), element => [
     element.dataset.tableCard!, {
       rect: relativeRect(element, bounds), hidden: element.hasAttribute("data-table-hidden"),
+      local: element.hasAttribute("data-table-local-card"),
       element,
     },
   ]));
@@ -67,12 +68,12 @@ export function useCardMotion(board: RefObject<HTMLElement | null>, revision: nu
         if (drawing && origin) {
           // A held card can be reclassified during reconciliation; it never
           // leaves the hand for a second deal or draw animation.
-          landCard(timeline, target.element, origin.rect, target.rect, offset, { rotation: 0, duration: tableTiming.reorder, reveal: origin.hidden && !target.hidden });
+          landCard(timeline, target.element, origin.rect, target.rect, offset, { rotation: 0, duration: tableTiming.reorder, reveal: origin.hidden && !target.hidden && !target.local });
           continue;
         }
         const discardDelay = move.afterDiscard ? tableTiming.travel : drawing ? 0.16 : 0;
         const at = offset + (hasDiscard ? discardDelay : 0) + (drawing ? afterShuffle : 0);
-        const reveal = !target.hidden && (origin?.hidden ?? true);
+        const reveal = !target.local && !target.hidden && (origin?.hidden ?? true);
         flyCard(table, timeline, target.element, start, target.rect, at, { reveal, rotation: drawing ? -6 : 0 });
       }
     }
@@ -83,7 +84,7 @@ export function useCardMotion(board: RefObject<HTMLElement | null>, revision: nu
       if (Math.abs(origin.rect.left - target.rect.left) > 1 || Math.abs(origin.rect.top - target.rect.top) > 1) {
         landCard(timeline, target.element, origin.rect, target.rect, 0, { rotation: 0, duration: tableTiming.reorder });
       }
-      if (origin.hidden && !target.hidden) {
+      if (origin.hidden && !target.hidden && !target.local) {
         flipCard(timeline, cardFace(target.element), 180, 0, 0);
       }
     }

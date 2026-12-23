@@ -119,7 +119,9 @@ export function LoveScene({ view, viewer, participants, selected, labels, onCard
           </CardDiscard>}
           <CardHand data-table-anchor={`hand:${seat}`} aria-label={local ? "Sua mão" : `Cartas de ${player.name}`}
             className={cn("gap-1.5 sm:gap-2", model.exposed[seat].length > 0 && cards.some(card => !staged.has(card.id)) && "border-l border-contrast/15 pl-2 sm:pl-3")}>
-            {cards.map((item, index) => staged.has(item.id) ? null : showCard(item, local ? {
+            {cards.map((item, index) => staged.has(item.id) ? null :
+              local && item.hidden ? <span key={item.id} aria-hidden="true" className={cn(shape, "invisible shrink-0")} /> :
+              showCard(item, local ? {
               choose: labels[index] && !guesses.length ? () => onCard(index) : undefined,
               label: !guesses.length ? labels[index] : undefined,
               local,

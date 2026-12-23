@@ -1589,6 +1589,37 @@ test("Love Letter mantém a mão privada visível ao receber frames públicos do
  await expect(page.getByRole("button",{name:"Jogar 1 · Guarda",exact:true})).toBeVisible();
 });
 
+for (const target of [0, 2]) test(`Love Letter não mostra a mão local de costas na troca do Rei com a vaga ${target}`, async ({ page }) => {
+ prepareLoveTable();
+ const engine = createLove([
+  { name: "Ana", kind: "human" }, { name: "Beto", kind: "normal" },
+  { name: "Caio", kind: "normal" }, { name: "Duda", kind: "normal" },
+ ], "modern");
+ engine.turn = 1;
+ engine.players.forEach((player, seat) => { player.hand = [[9], [7, 2], [4], [1]][seat]; });
+ engine.deck = [1, 3, 4, 5];
+ loveRoom = gameRoomSchema.parse({ ...loveRoom!, capacity: 4, bots: 3, state: projectLove(engine, 0) });
+ await page.emulateMedia({ reducedMotion: "no-preference" });
+ await page.goto(`/jogos/love-letter?partida=${loveRoom.code}&teste=1`);
+ await expect.poll(() => roomWatches.some(watch => watch.code === loveRoom!.code)).toBe(true);
+ const hand = page.getByLabel("Sua mão", { exact: true });
+ await expect(hand.getByRole("img", { name: "9 · Princesa" })).toBeVisible();
+
+ const swapped = applyLove(engine, { type: "play", card: 7, target });
+ const final = applyLove(swapped, { type: "play", card: 5, target: 2 });
+ const version = loveRoom.version;
+ loveRoom = gameRoomSchema.parse({ ...loveRoom, version: version + 2, state: projectLove(final, 0) });
+ sockets.emit("room", { room: loveRoom, reset: false, frames: [
+  { version: version + 1, action: { type: "step" }, state: projectLove(swapped, null) },
+  { version: version + 2, action: { type: "step" }, state: projectLove(final, null) },
+ ] });
+
+ await expect(page.locator('[data-table-seat="2"]')).toHaveAttribute("aria-current", "true");
+ await expect(hand.getByRole("img", { name: "Carta oculta" })).toHaveCount(0);
+ if (target === 2) await expect(hand.getByRole("img", { name: "9 · Princesa" })).toBeVisible();
+ await expect(hand.getByRole("img", { name: target === 0 ? "2 · Padre" : "9 · Princesa" })).toBeVisible();
+});
+
 test("Love Letter abre resultado após as jogadas, permite reabrir e voltar ao lobby dev",async({page})=>{
  prepareLoveTable();
  await page.emulateMedia({reducedMotion:"no-preference"});
