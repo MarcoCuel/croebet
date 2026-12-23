@@ -102,10 +102,12 @@ export function GameOverview({
             game.imageUrl && "text-white"
           )}
         >
-          <div className="flex min-h-6 items-start justify-between gap-3">
+          <div className="flex min-h-6 items-start justify-between gap-4">
             <div>
               {development && <Badge>Dev</Badge>}
-              {!development && definition?.beta && <Badge>Beta</Badge>}
+              {!development && definition?.beta && (
+                <Badge className="bg-tertiary">Beta</Badge>
+              )}
               {comingSoon && (
                 <Badge variant="secondary">{definition ? "Dev" : "Em breve"}</Badge>
               )}
