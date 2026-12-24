@@ -8,16 +8,18 @@ export function Toaster(props: ToasterProps) {
     <Sonner
       theme="system"
       position="bottom-left"
+      offset={8}
+      gap={8}
       closeButton
-      icons={{ close: <X aria-hidden className="size-5" /> }}
+      icons={{ close: <X aria-hidden className="size-4" /> }}
       toastOptions={{
         unstyled: true,
         closeButtonAriaLabel: "Fechar notificação",
         classNames: {
           toast:
-            "flex w-full items-center gap-4 rounded-panel border-(length:--border-width-hairline) border-contrast/6 bg-surface p-4 font-sans text-sm text-foreground shadow-lg",
+            "flex w-full items-center gap-4 rounded-panel min-h-16 border-(length:--border-width-hairline) border-contrast/6 bg-surface p-2 font-sans text-sm text-foreground shadow-lg",
           content: "min-w-0 flex-1",
-          icon: "shrink-0 text-brand",
+          icon: "shrink-0 text-brand ml-2",
           title: "font-semibold",
           description: "mt-1 text-muted",
           closeButton:

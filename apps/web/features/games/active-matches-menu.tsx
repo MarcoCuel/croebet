@@ -57,7 +57,7 @@ export function ActiveMatchesMenu() {
                 imageUrl={getTurnAlertCoverUrl(item.game)}
                 name={item.gameName}
                 alt=""
-                className="size-8 shrink-0 rounded-md"
+                className="size-14 shrink-0 rounded-md"
                 iconClassName="size-4"
               />
               Sua vez em {title}

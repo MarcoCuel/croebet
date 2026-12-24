@@ -11,7 +11,7 @@ import {
 } from "react";
 
 import Image from "next/image";
-import { Download } from "lucide-react";
+import { Download, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -47,6 +47,9 @@ type Environment =
   | "unsupported";
 
 const AppInstallContext = createContext<AppInstallState | null>(null);
+
+const APP_INSTALL_DISMISSED_KEY = "croebet:app-install-dismissed";
+const APP_INSTALL_DISMISSED_EVENT = "app-install-dismissed";
 
 const DISPLAY_MODE_QUERY = [
   "(display-mode: standalone)",
@@ -145,6 +148,37 @@ function subscribeEnvironment(callback: () => void) {
   return () => {
     media.removeEventListener("change", callback);
   };
+}
+
+function subscribeDismissed(callback: () => void) {
+  function onStorage(event: StorageEvent) {
+    if (
+      event.key === APP_INSTALL_DISMISSED_KEY ||
+      event.key === null
+    ) {
+      callback();
+    }
+  }
+
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(APP_INSTALL_DISMISSED_EVENT, callback);
+
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(APP_INSTALL_DISMISSED_EVENT, callback);
+  };
+}
+
+function getDismissed() {
+  try {
+    return localStorage.getItem(APP_INSTALL_DISMISSED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function getServerDismissed() {
+  return true;
 }
 
 export function AppInstallProvider({
@@ -274,14 +308,73 @@ export function AppInstallProvider({
 export function AppInstall() {
   const state = useContext(AppInstallContext);
 
-  if (!state?.visible) return null;
+  const dismissed = useSyncExternalStore(
+    subscribeDismissed,
+    getDismissed,
+    getServerDismissed,
+  );
+
+  const [locallyDismissed, setLocallyDismissed] = useState(false);
+  const [closing, setClosing] = useState(false);
+
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
+  }, []);
+
+  function dismiss() {
+    if (closing) return;
+
+    setClosing(true);
+
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+
+    timeoutRef.current = setTimeout(() => {
+      setLocallyDismissed(true);
+
+      try {
+        localStorage.setItem(APP_INSTALL_DISMISSED_KEY, "true");
+        window.dispatchEvent(new Event(APP_INSTALL_DISMISSED_EVENT));
+      } catch {
+        // Mantém o card fechado mesmo sem localStorage.
+      }
+    }, reducedMotion ? 0 : 200);
+  }
+
+  if (!state?.visible || dismissed || locallyDismissed) {
+    return null;
+  }
 
   return (
     <aside
       aria-label="App do Croebet"
-      className="shrink-0 @max-[8rem]/sidebar:hidden"
+      className={[
+        "shrink-0 @max-[8rem]/sidebar:hidden",
+        "transition-[opacity,translate] duration-200 ease-out",
+        "motion-reduce:transition-none",
+        closing
+          ? "opacity-0 -translate-y-2 pointer-events-none"
+          : "opacity-100 translate-y-0",
+      ].join(" ")}
     >
       <Card className="bg-linear-[-160deg] from-surface from-30% to-quaternary to-150% p-4 text-foreground relative z-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="absolute top-2 right-2 size-7 rounded-lg z-10"
+          aria-label="Fechar sugestão de instalação"
+          disabled={closing}
+          onClick={dismiss}
+        >
+          <X className="size-4" aria-hidden="true" />
+        </Button>
+
         <p className="text-lg leading-tight font-extrabold tracking-tight max-w-26">
           Baixe o app se quiser
         </p>
@@ -300,6 +393,7 @@ export function AppInstall() {
           className="mt-4 w-full bg-quaternary"
           size="sm"
           loading={state.installing}
+          disabled={closing}
           onClick={state.install}
         >
           <Download
