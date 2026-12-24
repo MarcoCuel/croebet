@@ -113,7 +113,10 @@ export const dailyStatusSchema = z.object({
   eligible: z.boolean(),
   serverNow: z.iso.datetime(),
 }).strict();
-export const couponRedeemResultSchema = dailyStatusSchema.extend({ emblems: z.array(z.object({ id: z.uuid(), name: z.string() })).optional() });
+export const couponRedeemResultSchema = dailyStatusSchema.extend({
+  emblems: z.array(z.object({ id: z.uuid(), name: z.string() })).optional(),
+  unlockedGame: z.literal("aviador").optional(),
+});
 export type DailyStatus = z.infer<typeof dailyStatusSchema>;
 export const dailyClaimSchema = z.object({ requestId: z.uuid() }).strict();
 export const couponAmountSchema = signedCroinsSchema.refine(value => value !== 0, "O valor do cupom deve ser diferente de zero.");
@@ -188,6 +191,7 @@ export const commandResultSchema = z.object({ ok: z.literal(true) }).strict();
 export const resourceResultSchema = z.object({ id: z.uuid() }).strict();
 
 export * from "./games.js";
+export * from "./aviador.js";
 export * from "./markets.js";
 export * from "./overview.js";
 export * from "./match-history.js";

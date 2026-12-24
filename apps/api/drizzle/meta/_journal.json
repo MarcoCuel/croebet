@@ -533,6 +533,13 @@
       "when": 1797995238770,
       "tag": "0075_shop_promotions",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798151252042,
+      "tag": "0076_aviador",
+      "breakpoints": true
     }
   ]
 }

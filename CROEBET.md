@@ -49,6 +49,8 @@ No Flip 7 normal, salas têm limite de 2 a 12 pessoas e podem iniciar com apenas
 
 No **Codenames** Beta, contas ativas podem criar salas contínuas e entrar, trocar de equipe ou assistir durante um tabuleiro. O host configura as vagas de mestre e o tempo opcional para palpites dentro da sala, onde pode iniciar, reiniciar e abrir novas rodadas. A comunidade sugere palavras e remoções na aba Palavras. Os critérios de aprovação e a moderação ficam em Admin → Jogos → Codenames. A apuração é por equipe. [Salas, permissões e banco de palavras](docs/backend-architecture.md#codenames).
 
+O **Aviador** é um jogo secreto, individual e com aposta em Croins. Ele não aparece no catálogo administrativo nem na Home. A conta que digita o código secreto no resgate de cupom não recebe Croins; ela desbloqueia o jogo de forma permanente na página Jogos. Cada voo aceita uma aposta de 1 a 1.000 Croins, com saque manual ou automático e multiplicador máximo de 100x. O retorno teórico é de 96% antes do arredondamento do prêmio para baixo em Croins inteiros. Os voos ficam fora dos rankings e conquistas. [Sorteio, liquidação e desbloqueio](docs/backend-architecture.md#aviador).
+
 Haverá outros jogos funcionais, com identidade visual e referências próprias da comunidade. Exemplos previstos:
 
 - Caça-níqueis;

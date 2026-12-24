@@ -33,7 +33,11 @@ export function CouponDialog({ onRedeemed }: { onRedeemed: () => void }) {
         flushSync(() => onRedeemed());
         await refreshWallet();
         router.refresh();
-        toast.success("Cupom resgatado.");
+        if (result.unlockedGame) {
+          toast.success("Você não ouviu o conselho. Aviador liberado na aba Jogos.", {
+            action: { label: "Jogar", onClick: () => router.push(`/jogos/${result.unlockedGame}`) },
+          });
+        } else toast.success("Cupom resgatado.");
         for (const emblem of result.emblems ?? []) toast.success(`Emblema recebido: ${emblem.name}`);
       }
       catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível resgatar o cupom."); }

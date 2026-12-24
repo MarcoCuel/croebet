@@ -543,3 +543,27 @@ export const shopEquippedHats = pgTable("shop_equipped_hats", {
 }, table => [
   foreignKey({ columns: [table.accountId, table.itemId], foreignColumns: [shopPurchases.accountId, shopPurchases.itemId], name: "shop_equipped_hat_owned_fk" }),
 ]);
+
+// Aviador: jogo secreto contra a casa. O vínculo é com a carteira para preservar o histórico econômico.
+export const aviadorUnlocks = pgTable("aviador_unlocks", {
+  accountId: uuid("account_id").primaryKey().references(() => walletAccounts.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+export const aviadorRounds = pgTable("aviador_rounds", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  accountId: uuid("account_id").notNull().references(() => walletAccounts.id),
+  requestId: uuid("request_id").notNull(),
+  stake: integer("stake").notNull(),
+  autoTarget: integer("auto_target"),
+  crash: integer("crash").notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  settledAt: timestamp("settled_at", { withTimezone: true }),
+  cashout: integer("cashout"),
+  payout: integer("payout"),
+  betOperationId: uuid("bet_operation_id").notNull().unique().references(() => walletOperations.id),
+  payoutOperationId: uuid("payout_operation_id").unique().references(() => walletOperations.id),
+}, table => [uniqueIndex("aviador_round_request").on(table.accountId, table.requestId),
+  uniqueIndex("aviador_round_active").on(table.accountId).where(sql`${table.settledAt} is null`),
+  index("aviador_round_history").on(table.accountId, table.startedAt),
+  check("aviador_round_values", sql`${table.stake} between 1 and 1000 and ${table.crash} between 100 and 10000 and (${table.autoTarget} is null or ${table.autoTarget} between 101 and 10000)`),
+  check("aviador_round_payout", sql`(${table.cashout} is null and ${table.payout} is null and ${table.payoutOperationId} is null) or (${table.settledAt} is not null and ${table.cashout} is not null and ${table.payout} is not null and ${table.payoutOperationId} is not null and ${table.cashout} between 101 and ${table.crash} and ${table.payout} > 0)`)]);

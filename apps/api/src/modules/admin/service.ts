@@ -1,3 +1,4 @@
+import { aviadorCode } from "../aviador/code.ts";
 import { equippedHat, equippedHatImage } from "../shop/equipped-hat.ts";
 import { hash as hashPassword, argon2id } from "argon2";
 import { createHash } from "node:crypto";
@@ -231,6 +232,7 @@ export async function removeCoupon(pool: Pool, actorId: string, hash: string, id
 }
 
 export async function saveCoupon(pool: Pool, actorId: string, hash: string, id: string | null, input: z.infer<typeof couponWriteSchema>) {
+  if (input.code === aviadorCode) throw new ManagementError(409, "COUPON_RESERVED", "Este código é reservado.");
   return adminTransaction(pool, actorId, hash, null, async client => {
     let before;
     if (id) {

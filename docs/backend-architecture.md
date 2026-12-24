@@ -162,6 +162,14 @@ Regras e valores aprovados estão em [CROEBET.md, seção 4.3](../CROEBET.md#43-
 - Motivo é opcional nas ações administrativas. Ausência de motivo no ajuste usa a descrição padrão; a exigência interna de descrição do livro não cria campo obrigatório na interface.
 - `/me/wallet` e `/me/transactions` são autenticados; extrato paginado e filtrado na API, sem carteira local alternativa.
 
+### Aviador
+
+O módulo `apps/api/src/modules/aviador` não usa salas nem o motor de partidas: cada voo pertence a uma conta. O código secreto fica em `code.ts`, somente na API, e é reservado: Admin → Cupons recusa esse código. O resgate grava `aviador_unlocks` e responde com `unlockedGame`, sem recibo de cupom nem movimentação de Croins. Repetir o código é seguro. Sem o desbloqueio, as rotas `/aviador` respondem 404 e a página `/jogos/aviador` também.
+
+O ponto de queda é sorteado no servidor ao apostar, com chance de `96 / m` de o voo alcançar o multiplicador `m`, entre 1,00x e 100x. Isso mantém 96% de retorno teórico em qualquer alvo de saque. O prêmio é arredondado para baixo, então apostas pequenas com prêmio fracionado retornam um pouco menos. A queda só aparece na resposta depois que o voo termina.
+
+O multiplicador vem do tempo decorrido no relógio do PostgreSQL. A aposta sai da carteira para a emissão e o prêmio faz o caminho inverso, com lançamentos no extrato. Cada conta tem no máximo um voo aberto. Voos são liquidados na próxima leitura, aposta ou saque, então fechar a aba ou reiniciar a API não perde o saque automático. Aplique a migration incremental `0076_aviador.sql` antes da API e do web. Ela só cria `aviador_unlocks` e `aviador_rounds`.
+
 ### Loja
 
 O catálogo de `/shop` publica itens à venda e inclui itens retirados que já pertencem à conta autenticada. Admin → Loja usa `/admin/shop` e edição com versão esperada, mídia da biblioteca e auditoria. O detalhe administrativo em `GET /admin/shop/:id` retorna o item, a auditoria e as compras paginadas, com busca pelo nome ou @usuário. O histórico preserva data, nome e preço da venda e indica contas removidas. A biblioteca bloqueia a exclusão de artes ainda vinculadas a itens da loja.

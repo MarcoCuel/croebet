@@ -162,7 +162,7 @@ export async function readShop(db: Pool | PoolClient, userId: string | null) {
   });
 }
 
-async function withShopAccount<T>(pool: Pool, userId: string, hash: string,
+export async function withShopAccount<T>(pool: Pool, userId: string, hash: string,
   action: (client: PoolClient, accountId: string) => Promise<T>) {
   const client = await pool.connect();
   try {

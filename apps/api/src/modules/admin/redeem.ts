@@ -6,6 +6,8 @@ import { ManagementError, couponAvailability } from "./service.ts";
 import { issuanceAccountId } from "../economy/config.ts";
 import { transferCroinsInTransaction } from "../wallet/service.ts";
 import { readDailyStatus } from "../economy/service.ts";
+import { aviadorCode } from "../aviador/code.ts";
+import { unlockAviador } from "../aviador/service.ts";
 
 export async function redeemCoupon(pool: Pool, userId: string, hash: string, input: z.infer<typeof redeemCouponSchema>) {
   const client = await pool.connect();
@@ -16,6 +18,12 @@ export async function redeemCoupon(pool: Pool, userId: string, hash: string, inp
     if (!user.rows.length) throw new ManagementError(401, "UNAUTHENTICATED", "Entre novamente.");
     const account = (await client.query("select id from wallet_accounts where user_id=$1", [userId])).rows[0];
     if (!account) throw new ManagementError(409, "ACCOUNT_UNAVAILABLE", "Carteira indisponível.");
+    // Código secreto: libera o jogo em vez de movimentar Croins. Repetir é inofensivo.
+    if (input.code === aviadorCode) {
+      await unlockAviador(client, account.id);
+      const status = await readDailyStatus(client, userId);
+      await client.query("commit"); return { ...status, unlockedGame: "aviador" };
+    }
     const replay = (await client.query("select id,code_snapshot from coupon_redemptions where account_id=$1 and request_id=$2", [account.id, input.requestId])).rows[0];
     if (replay) {
       if (replay.code_snapshot !== input.code) throw new ManagementError(409, "IDEMPOTENCY_CONFLICT", "Este pedido já foi usado para outro cupom.");

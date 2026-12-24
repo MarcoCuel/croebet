@@ -35,6 +35,8 @@ import { tokenHash } from "../auth/security.ts";
 import { WalletError } from "../wallet/service.ts";
 import { ManagementError, readAdminUser, readAdminUsers, readAdminTransactions, readAudit, changeUser, adjustBalance, readCoupon, readCoupons, readRedemptions, saveCoupon, removeCoupon } from "./service.ts";
 import { redeemCoupon } from "./redeem.ts";
+import { aviadorBetSchema } from "@croebet/shared";
+import { cashOutAviador, placeAviadorBet, readAviador, waitAviadorRound } from "../aviador/service.ts";
 import { pageSlugSchema, pageWriteSchema, pageDeleteSchema } from "@croebet/shared";
 import { readPageLinks, readPage, readPages, savePage, deletePage, readPageAuthors } from "../pages/service.ts";
 import { menuLocationSchema, menuWriteSchema } from "@croebet/shared";
@@ -306,4 +308,18 @@ export async function managementRoutes(app: FastifyInstance, options: Options) {
   app.post("/api/v1/admin/coupons/:id/archive", (request, reply) => run(request, reply, true, (actor, hash) =>
     removeCoupon(pool, actor.id, hash, id(request), catalogActionSchema.parse(request.body).version, true)));
   app.post("/api/v1/coupons/redeem", (request, reply) => run(request, reply, false, async (actor, hash) => redeemCoupon(pool, actor.id, hash, redeemCouponSchema.parse(request.body))));
+
+  // Voos são curtos: o limite por hora é próprio para não consumir o das demais ações da conta.
+  async function runAviador(request: FastifyRequest, reply: FastifyReply, action: (actor: { id: string }, hash: string) => Promise<unknown>) {
+    const actor = await current(request.cookies[sessionName]);
+    if (actor && !await limit(`aviador:${actor.id}`, 3600)) return reply.code(429).send({ error: { code: "RATE_LIMIT", message: "Calma, piloto. Tente novamente mais tarde." } });
+    return run(request, reply, false, action, { rateLimitChecked: true });
+  }
+  app.get("/api/v1/aviador", (request, reply) => run(request, reply, false, actor => readAviador(pool, actor.id)));
+  app.post("/api/v1/aviador/rounds", (request, reply) => runAviador(request, reply, (actor, hash) =>
+    placeAviadorBet(pool, actor.id, hash, aviadorBetSchema.parse(request.body))));
+  app.post("/api/v1/aviador/rounds/:id/cashout", (request, reply) => runAviador(request, reply, (actor, hash) =>
+    cashOutAviador(pool, actor.id, hash, id(request))));
+  app.get("/api/v1/aviador/rounds/:id", (request, reply) => runAviador(request, reply, actor =>
+    waitAviadorRound(pool, actor.id, id(request))));
 }
