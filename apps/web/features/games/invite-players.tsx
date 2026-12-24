@@ -72,7 +72,7 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange,allowProfiles=tru
         {allowProfiles && <SearchInput aria-label="Encontrar jogadores" placeholder="Buscar por nome ou usuário…" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)}/>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {allowProfiles && !players && !error && <p role="status" className="text-sm text-muted">Buscando jogadores…</p>}
-        {allowProfiles && players && <div aria-busy={loading} className="max-h-[min(20rem,55dvh)] space-y-4 overflow-y-auto" data-lenis-prevent>
+        {allowProfiles && players && <div aria-busy={loading} className="max-h-[min(20rem,55dvh)] space-y-4 overflow-y-auto p-3 -m-3" data-lenis-prevent>
           {[true,false].map(online=>{
             const group=players.items.filter(person=>person.online===online);
             return <details key={String(online)} open>
