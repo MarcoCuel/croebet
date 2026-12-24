@@ -894,7 +894,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
               return <section key={i} aria-label={`Mesa de ${player.name}`} className={cn(
                 "relative min-w-0 rounded-panel bg-surface transition-shadow duration-300 ease-in-out motion-reduce:transition-none",
                 compactTable ? "min-h-24 p-2" : "min-h-48 p-4",
-                visibleGame.phase === "playing" && activeSeat === i && "inset-shadow-[0_0_4rem] shadow-[0_0_0_2px] inset-shadow-brand/30 shadow-brand",
+                visibleGame.phase === "playing" && activeSeat === i && "inset-shadow-[0_0_2.5rem] shadow-[0_0_0_2px] inset-shadow-brand/30 shadow-brand",
                 visiblePlayer.status !== "playing" && "opacity-50",
               )}>
                 <div className={cn("flex items-center justify-between text-sm", compactTable ? "mb-2 gap-1" : "mb-3 gap-2")}>

@@ -20,7 +20,7 @@ export function TableSeatBadge({ name, username, avatarUrl, equippedHatUrl, acti
   const className = cn("flex h-auto w-max min-h-0 items-center justify-start gap-4 rounded-none border-0 bg-transparent p-0 text-left font-normal text-foreground hover:bg-transparent disabled:opacity-100", compact ? "text-xs" : "text-sm", canTarget && "group/seat-target");
   const content = <>
     <ProfileAvatar profile={profile} size={compact ? "md" : "lg"} className={cn( canTarget && "group-hover/seat-target:shadow-[0_0_0_2px_var(--color-secondary)] group-focus-visible/seat-target:shadow-[0_0_0_2px_var(--color-secondary)]",
-      selected && (canTarget ? "shadow-[0_0_0_2px_var(--color-secondary)]" : "shadow-[0_0_0_2px_var(--color-brand)]"))} />
+      selected && (canTarget ? "shadow-[0_0_0_2px_var(--color-secondary)]" : "inset-shadow-[0_0_2.5rem] shadow-[0_0_0_0px] inset-shadow-brand/30 shadow-brand"))} />
     <span className="min-w-0">
       <span className="flex items-baseline gap-2 whitespace-nowrap">{summary?.targetNumber !== undefined && <span className="text-muted tabular-nums">#{summary.targetNumber}</span>}<span className={`max-w-32 truncate font-medium ${active && !summary?.status ? "text-brand" : ""}`}>{name}</span>{summary?.status && <span className={active ? "text-brand" : "text-muted"}>{summary.status}</span>}</span>
       {summary?.score !== undefined && <span className="mt-0.5 flex gap-2 whitespace-nowrap tabular-nums"><span>{summary.score}<span className="sr-only"> pontos</span></span>{summary.liveScore !== undefined && <span className="text-muted">{summary.liveScore} ao vivo</span>}</span>}

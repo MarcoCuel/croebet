@@ -151,7 +151,7 @@ export function PlayerSeat({ profile, seat, current, turnHighlight = "avatar", i
     className={cn(
       "relative grid min-w-0 justify-items-center gap-2 p-2 max-sm:gap-1 max-sm:p-0",
       turnHighlight === "seat" && "rounded-panel transition-shadow duration-300 ease-in-out motion-reduce:transition-none",
-      current && turnHighlight === "seat" && "shadow-[0_0_0_2px_var(--color-brand)]",
+      current && turnHighlight === "seat" && "inset-shadow-[0_0_2.5rem] shadow-[0_0_0_2px] inset-shadow-brand/30 shadow-brand",
       className,
     )}>
     {speech}
