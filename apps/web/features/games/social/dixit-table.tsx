@@ -125,11 +125,11 @@ function roundGain(table: TableView, seat: number, reveal?: DixitReveal | null) 
 
 function RoundPoints({ gain, name, animate }: { gain: TableView["gains"][number]; name: string; animate: boolean }) {
   return <span role="group" aria-label={`Pontos de ${name} nesta rodada`}
-    className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-white">
+    className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums text-white">
     {gain.base > 0 && <span aria-label={`+${gain.base} pontos da rodada`} title={`+${gain.base} pontos da rodada`}
-      className={cn("rounded-full bg-tertiary px-2", animate && badgeEntrance)}>+{gain.base}</span>}
+      className={cn("rounded-full bg-tertiary px-2 py-1", animate && badgeEntrance)}>+{gain.base}</span>}
     {gain.bonus > 0 && <span aria-label={`+${gain.bonus} pontos pelos votos recebidos`} title={`+${gain.bonus} pelos votos recebidos`}
-      className={cn("rounded-full bg-quaternary px-2", animate && badgeEntrance)}>+{gain.bonus}</span>}
+      className={cn("rounded-full bg-quaternary px-2 py-1", animate && badgeEntrance)}>+{gain.bonus}</span>}
     {gain.base + gain.bonus === 0 && <span className="text-muted">0</span>}
   </span>;
 }
@@ -311,7 +311,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
           chosen && "ring-2 ring-quaternary")}>
         {art}
       </Button>
-      {correct && <span aria-hidden="true" className={cn("pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-tertiary",
+      {correct && <span aria-hidden="true" className={cn("pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-tertiary shadow-[0_0_2rem] shadow-tertiary/70",
         reveal && "motion-safe:transition-opacity motion-safe:duration-150 motion-safe:starting:opacity-0")} />}
       {canSelect && <Button type="button" size="icon" variant="secondary" aria-label={`Ampliar ${label.toLowerCase()}`}
         className="absolute right-1 bottom-1 size-8 bg-background/50 text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100"
@@ -321,7 +321,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
         className={cn("pointer-events-none absolute top-2 right-2 min-w-6 rounded-full bg-black/70 px-1.5 py-0.5 text-center text-xs font-semibold text-white tabular-nums",
           reveal && badgeEntrance)}><span aria-hidden="true">{votes.length}</span></span>}
       {votes.length > 0 && <ul aria-label="Votos recebidos"
-        className="pointer-events-none absolute inset-x-0 bottom-0 grid gap-1 rounded-b-[inherit] bg-linear-to-t from-black/85 to-transparent px-2 pt-5 pb-2 text-xs font-semibold text-white"
+        className="pointer-events-none absolute inset-x-0 bottom-0 grid gap-1 rounded-b-[inherit] bg-linear-to-t from-black/85 to-transparent px-2 pt-6 pb-4 text-sm font-semibold text-white"
         style={{ gridTemplateRows: `repeat(${voters.length},1.5rem)` }}>
         {votes.map(seat => <li key={seat} className={cn("flex min-w-0 items-center gap-1.5", reveal && revealEntrance)}>
           <ProfileAvatar profile={profile(seat)} size="xs" className="shrink-0" />
@@ -347,7 +347,7 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
   }
 
   const count = Math.max(1, table.gallery.length);
-  const rowStyle = { "--dixit-cards": count, "--dixit-gaps": `${count + 0.5}rem` } as CSSProperties;
+  const rowStyle = { "--dixit-cards": count, "--dixit-gaps": `${count + 4}rem` } as CSSProperties;
   const firstCardByAuthor = new Map<number, number>();
   for (const [index, card] of table.gallery.entries()) {
     if (card.author !== undefined && !firstCardByAuthor.has(card.author)) firstCardByAuthor.set(card.author, index);
@@ -390,22 +390,22 @@ export function DixitTable({ state, table, participants, ownSeat, busy, play, re
           </span>
           <p className="text-2xl font-semibold sm:text-4xl">está preparando a pista</p>
         </div> : choosingHand ? hand : gallery ? <div className="min-w-0 overflow-x-auto overscroll-x-contain" data-dixit-gallery data-dixit-scroll data-lenis-prevent>
-          <ul aria-label="Galeria da rodada" className="mx-auto flex w-max items-start gap-3 px-3 pt-1 pb-8 sm:gap-4" style={rowStyle}>
+          <ul aria-label="Galeria da rodada" className="mx-auto flex w-max items-start gap-4 p-10" style={rowStyle}>
             {table.gallery.map((card, index) => {
               const author = card.author;
               const authorVisible = revealed && author !== undefined && (!reveal || reveal.elapsed >= reveal.plan.authors[index]);
               const gain = authorVisible && firstCardByAuthor.get(author) === index ? roundGain(table, author, reveal) : undefined;
               return <li key={card.slot}
-                className="relative grid w-[clamp(7rem,calc((100cqi_-_var(--dixit-gaps))_/_var(--dixit-cards)),min(11rem,23dvh))] shrink-0 content-start gap-2">
-                <div className="flex h-6 min-w-0 items-center justify-between gap-1 whitespace-nowrap text-xs">
+                className="relative grid w-[clamp(7rem,calc((100cqi_-_var(--dixit-gaps))_/_var(--dixit-cards)),min(20rem,33dvh))] shrink-0 content-start gap-2">
+                <div className="flex h-8 min-w-0 items-center justify-between gap-1 whitespace-nowrap text-sm">
                   {authorVisible && <span data-dixit-author className={cn("flex min-w-0 items-center gap-1.5", reveal && revealEntrance)}>
-                    <ProfileAvatar profile={profile(author)} size="2xs" className="shrink-0" />
+                    <ProfileAvatar profile={profile(author)} size="sm" className="shrink-0" />
                     <span className="truncate" title={state.players[author].name}>{state.players[author].name}</span>
                   </span>}
                   {authorVisible && gain && <RoundPoints gain={gain} name={state.players[author].name} animate={!!reveal} />}
                 </div>
                 {face(card, index, true)}
-                {clueVisible && author === table.storyteller && <span className={cn("absolute top-full mt-2 text-xs font-medium", reveal && revealEntrance)}>Carta da pista</span>}
+                {clueVisible && author === table.storyteller && <span className={cn("absolute top-full mt-2 text-tertiary font-medium", reveal && revealEntrance)}>Carta da pista</span>}
               </li>;
             })}
           </ul>
