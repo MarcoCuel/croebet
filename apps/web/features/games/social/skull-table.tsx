@@ -90,7 +90,7 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
     const stack = <div role="group" aria-label={`Tabuleiro de ${player.name}: ${player.score} de 2 desafios`}
       data-table-anchor={`stack:${id}`} data-skull-motion-mat={id} aria-current={current || undefined} data-skull-mat={player.score > 0 ? "dark" : "light"}
       className={cn("relative grid size-[calc(var(--skull-card-size)+2.25rem)] place-items-center rounded-lg border-2 p-4 transition-[background-color,box-shadow] motion-reduce:transition-none backdrop-blur-lg", current && "ring-2 ring-brand ring-offset-2 ring-offset-background")}
-      style={{backgroundColor:player.score > 0 ? "#201a25" : `${getSkullPlayerColor(id)}40`,borderColor:getSkullPlayerColor(id)} as CSSProperties}>
+      style={{backgroundColor:`${getSkullPlayerColor(id)}${player.score > 0 ? "A6" : "26"}`,borderColor:getSkullPlayerColor(id)} as CSSProperties}>
       {side !== "top" && speech}
       {!local && pile.count > 0 ? <Tooltip>
         <TooltipTrigger asChild>
