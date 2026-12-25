@@ -22,12 +22,16 @@ import type { TableMotionOptions } from "../table-2d/motion";
 
 const stackStep = 8;
 const colors = ["#c35e84", "#4987c7", "#a481d3", "#d59c41", "#4caa8a", "#d57450"];
+
+export function getSkullPlayerColor(seat: number) {
+  return colors[seat % colors.length];
+}
 /** Artwork is presentation data; hidden faces always use only the common back. */
 export function SkullCard({ card, seat, artwork }: { card: CardType | null; seat: number; artwork?: Partial<Record<CardType | "back", string>> }) {
   const face = (kind: CardType | null) => {
     const Icon = kind === "flower" ? Flower : kind === "skull" ? Skull : Diamond;
     const src = artwork?.[kind ?? "back"];
-    return <span className="absolute inset-0 grid place-items-center overflow-hidden rounded-full border-2 border-white/35" style={{backgroundColor:colors[seat % colors.length]}}>
+    return <span className="absolute inset-0 grid place-items-center overflow-hidden rounded-full border-2 border-white/35" style={{backgroundColor:getSkullPlayerColor(seat)}}>
       {src ? <Image src={src} alt="" fill sizes="104px" draggable={false} className="object-cover" /> : <Icon aria-hidden="true" className="size-3/5 text-white" />}
     </span>;
   };
@@ -84,12 +88,12 @@ export function SkullTable({ state, participants, ownSeat, playing, busy, play, 
         onClick={() => reveal && send(reveal.key)} className="relative grid h-auto min-h-0 min-w-0 rounded-full p-0 disabled:opacity-100 enabled:ring-2 enabled:ring-secondary">
         {pile.count > 0 ? <span className="relative block size-(--skull-card-size)">
           {Array.from({length:pile.count},(_,i)=><span key={i} data-skull-piece={`stack:${id}:${i}`} className="absolute inset-0" style={{transform:`translateY(${-i*stackStep}px)`}}><SkullCard seat={id} card={null}/></span>)}
-        </span> : <span data-skull-empty-pile aria-hidden="true" className="block size-(--skull-card-size) rounded-full border-2 border-dashed opacity-60" style={{borderColor:colors[id % colors.length]}} />}
+        </span> : <span data-skull-empty-pile aria-hidden="true" className="block size-(--skull-card-size) rounded-full border-2 border-dashed opacity-60" style={{borderColor:getSkullPlayerColor(id)}} />}
       </Button>;
     const stack = <div role="group" aria-label={`Tabuleiro de ${player.name}: ${player.score} de 2 desafios`}
       data-table-anchor={`stack:${id}`} data-skull-motion-mat={id} aria-current={current || undefined} data-skull-mat={player.score > 0 ? "dark" : "light"}
       className={cn("relative grid size-[calc(var(--skull-card-size)+2.25rem)] place-items-center rounded-lg border-2 p-4 transition-[background-color,box-shadow] motion-reduce:transition-none backdrop-blur-lg", current && "ring-2 ring-brand ring-offset-2 ring-offset-background")}
-      style={{backgroundColor:player.score > 0 ? "#201a25" : `${colors[id % colors.length]}40`,borderColor:colors[id % colors.length]} as CSSProperties}>
+      style={{backgroundColor:player.score > 0 ? "#201a25" : `${getSkullPlayerColor(id)}40`,borderColor:getSkullPlayerColor(id)} as CSSProperties}>
       {side !== "top" && speech}
       {!local && pile.count > 0 ? <Tooltip>
         <TooltipTrigger asChild>

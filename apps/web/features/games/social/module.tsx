@@ -21,7 +21,7 @@ import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { CoupCoinCount, CoupTable, formatCoupHistory } from "./coup-table";
 import { LoveTokenCount } from "../love-letter/love-scene";
 import { PlayerCounter } from "../player-counter";
-import { SkullTable } from "./skull-table";
+import { SkullTable, getSkullPlayerColor } from "./skull-table";
 import { DixitCard } from "./face";
 import { DixitScoreboard, DixitTable } from "./dixit-table";
 import { useDixitReveal } from "./dixit-reveal";
@@ -95,7 +95,7 @@ function Players({ state, participants, ownSeat, currentSeat, targeting }: {
         detail={<span className="inline-flex items-center gap-1"><LoveTokenCount tokens={player.score} goal={2}/>
           {!player.active ? <span>Eliminado</span> : state.phase === "bidding" && skullSeat.passed && <span>Passou</span>}
         </span>}
-        summary={<PlayerCounter icon={Disc} label="discos" className="gap-1 text-xs font-normal text-muted">{skullSeat.remaining}</PlayerCounter>} />;
+        summary={<PlayerCounter icon={Disc} iconColor={getSkullPlayerColor(seat)} label="discos" className="gap-1 text-xs font-normal text-muted">{skullSeat.remaining}</PlayerCounter>} />;
       const coupSeat = state.coup?.seats[seat];
       return <GamePlayerRow key={seat} seat={seat} profile={playerProfile(participants, seat, player.name)}
         current={currentSeat === seat} inactive={!player.active}
