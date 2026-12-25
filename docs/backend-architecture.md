@@ -168,7 +168,7 @@ O módulo `apps/api/src/modules/aviador` não usa salas nem o motor de partidas:
 
 O ponto de queda é sorteado no servidor ao apostar, com chance de `96 / m` de o voo alcançar o multiplicador `m`, entre 1,00x e 100x. Isso mantém 96% de retorno teórico em qualquer alvo de saque. O prêmio é arredondado para baixo, então apostas pequenas com prêmio fracionado retornam um pouco menos. A queda só aparece na resposta depois que o voo termina.
 
-O multiplicador vem do tempo decorrido no relógio do PostgreSQL. A aposta sai da carteira para a emissão e o prêmio faz o caminho inverso, com lançamentos no extrato. Cada conta tem no máximo um voo aberto. Voos são liquidados na próxima leitura, aposta ou saque, então fechar a aba ou reiniciar a API não perde o saque automático. Aplique a migration incremental `0076_aviador.sql` antes da API e do web. Ela só cria `aviador_unlocks` e `aviador_rounds`.
+O multiplicador vem do tempo decorrido no relógio do PostgreSQL. A aposta sai da carteira para a emissão e o prêmio faz o caminho inverso, com lançamentos no extrato. Cada conta tem no máximo um voo aberto. O botão de saque manual envia `{}` com `Content-Type: application/json` para que o Fastify aceite o POST encaminhado pelo proxy. Voos são liquidados na próxima leitura, aposta ou saque, então fechar a aba ou reiniciar a API não perde o saque automático. Aplique a migration incremental `0076_aviador.sql` antes da API e do web. Ela só cria `aviador_unlocks` e `aviador_rounds`.
 
 ### Loja
 

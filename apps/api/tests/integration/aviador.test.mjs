@@ -69,7 +69,12 @@ test("PostgreSQL: código secreto, apostas em Croins e saque no Aviador", async 
   assert.equal((await bet(player, 5)).json().error.code, "FLIGHT_IN_PROGRESS");
   assert.equal(await balance(player), 20);
   assert.equal((await request("POST", `/aviador/rounds/${flying.id}/cashout`, stranger)).statusCode, 404);
-  const cashouts = await Promise.all([1, 2, 3].map(() => request("POST", `/aviador/rounds/${flying.id}/cashout`, player)));
+  const cashouts = await Promise.all([1, 2, 3].map(() => app.inject({
+    method: "POST",
+    url: `/api/v1/aviador/rounds/${flying.id}/cashout`,
+    headers: { ...player.headers, "content-type": "application/json", "transfer-encoding": "chunked" },
+    payload: "{}",
+  })));
   const cashed = cashouts[0].json();
   assert.equal(cashed.status, "cashed");
   assert.ok(cashed.cashout >= 200 && cashed.cashout < 400, `sacou em ${cashed.cashout}`);

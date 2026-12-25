@@ -114,7 +114,7 @@ export function AviadorGame({ initial }: { initial: AviadorState }) {
   async function cashOut() {
     if (pending || !flying) return;
     setPending(true);
-    try { land(await managementRequest(`/aviador/rounds/${flying.id}/cashout`, aviadorRoundSchema, "POST")); }
+    try { land(await managementRequest(`/aviador/rounds/${flying.id}/cashout`, aviadorRoundSchema, "POST", {})); }
     catch (error) { toast.error(message(error)); }
     finally { setPending(false); }
   }
