@@ -28,7 +28,7 @@ export function getSkullPlayerColor(seat: number) {
 
 function SkullCard({ card, seat }: { card: CardType | null; seat: number }) {
   const face = (kind: CardType | "back") => (
-    <span className="absolute inset-0 overflow-hidden rounded-full border-2 border-white/35" style={{ backgroundColor: getSkullPlayerColor(seat) }}>
+    <span className="absolute inset-0 overflow-hidden rounded-full inset-shadow-[0_0_1rem,0_0_0_2px] inset-shadow-white/30" style={{ backgroundColor: getSkullPlayerColor(seat) }}>
       <Image src={`/games/skull/${kind}.webp`} alt="" fill unoptimized loading="eager" draggable={false} className="object-contain" />
     </span>
   );
