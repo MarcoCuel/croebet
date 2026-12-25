@@ -51,8 +51,8 @@ export function AviadorBoard({ flight, onFrame }: BoardProps) {
   }, [flight, onFrame]);
 
   const round = flight?.round;
-  return <div className="relative isolate h-72 overflow-hidden rounded-panel bg-black text-white sm:h-96 xl:h-[28rem]" data-status={status}>
-    <div className="absolute inset-0 -z-10 bg-linear-to-t from-ranking-gold/25 via-ranking-gold/5 to-transparent" />
+  return <div className="relative isolate h-72 overflow-hidden rounded-panel bg-contrast/3 text-white sm:h-96 xl:h-[28rem]" data-status={status}>
+    <div className="absolute inset-0 -z-10 bg-linear-to-t from-ranking-gold/16 via-ranking-gold/3 to-transparent inset-shadow-[0_0_2rem] inset-shadow-ranking-gold/50" />
     <div ref={clouds} className="absolute inset-y-0 left-0 -z-10 flex w-[200%] blur-xl" aria-hidden="true">
       {[0, 1].map(copy => <div key={copy} className="relative w-1/2">
         <span className="absolute top-[8%] left-[12%] h-6 w-1/4 bg-white/8" /><span className="absolute top-[24%] left-[58%] h-8 w-1/5 bg-white/6" />
