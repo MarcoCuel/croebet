@@ -6220,6 +6220,10 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  await expect(sidebar.locator("svg.lucide-disc")).toHaveCount(count);
  await expect(table.locator("[data-love-token]")).toHaveCount(0);
  const hand=table.getByLabel("Sua mão",{exact:true});
+ for (const [name, file] of [["Flor", "flower"], ["Caveira", "skull"]]) {
+  const image = hand.getByRole("img", { name, exact: true }).first().locator(`img[src="/games/skull/${file}.webp"]`);
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+ }
  await expect(table.getByText(/^(Flores|Caveira|\d+ cartas)$/)).toHaveCount(0);
  await expect(hand).toBeInViewport({ratio:1});
  for(const card of await hand.getByRole("button").all())await expect(card).toBeInViewport({ratio:1});
@@ -6244,6 +6248,12 @@ for (const count of [3, 4, 5, 6]) test(`Skull: mesa de ${count} jogadores separa
  loveRoom=room();gameCommands=[];
  await page.reload();
  await expect(hand).toBeInViewport({ratio:1});
+ const closedDiscs = table.locator("[data-skull-mat] [data-skull-disc] img");
+ await expect(closedDiscs).toHaveCount(count);
+ for (const image of await closedDiscs.all()) {
+  await expect(image).toHaveAttribute("src", "/games/skull/back.webp");
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
+ }
  const actions=table.getByRole("group",{name:"Ações do Skull",exact:true});
  for(const button of await actions.getByRole("button").all())expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
  await expect(table.getByRole("combobox")).toHaveCount(0);

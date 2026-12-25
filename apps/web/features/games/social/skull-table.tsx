@@ -2,7 +2,6 @@
 
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
-import { Diamond, Flower, Skull } from "lucide-react";
 import type { SkullCard as CardType, SocialView } from "@croebet/shared";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -26,18 +25,16 @@ const colors = ["#c35e84", "#4987c7", "#a481d3", "#d59c41", "#4caa8a", "#d57450"
 export function getSkullPlayerColor(seat: number) {
   return colors[seat % colors.length];
 }
-/** Artwork is presentation data; hidden faces always use only the common back. */
-export function SkullCard({ card, seat, artwork }: { card: CardType | null; seat: number; artwork?: Partial<Record<CardType | "back", string>> }) {
-  const face = (kind: CardType | null) => {
-    const Icon = kind === "flower" ? Flower : kind === "skull" ? Skull : Diamond;
-    const src = artwork?.[kind ?? "back"];
-    return <span className="absolute inset-0 grid place-items-center overflow-hidden rounded-full border-2 border-white/35" style={{backgroundColor:getSkullPlayerColor(seat)}}>
-      {src ? <Image src={src} alt="" fill sizes="104px" draggable={false} className="object-cover" /> : <Icon aria-hidden="true" className="size-3/5 text-white" />}
-    </span>;
-  };
+
+function SkullCard({ card, seat }: { card: CardType | null; seat: number }) {
+  const face = (kind: CardType | "back") => (
+    <span className="absolute inset-0 overflow-hidden rounded-full border-2 border-white/35" style={{ backgroundColor: getSkullPlayerColor(seat) }}>
+      <Image src={`/games/skull/${kind}.webp`} alt="" fill unoptimized loading="eager" draggable={false} className="object-contain" />
+    </span>
+  );
   return <span data-skull-disc role="img" aria-label={card === "flower" ? "Flor" : card === "skull" ? "Caveira" : "Disco fechado"}
     className="relative block size-(--skull-card-size) shrink-0 rounded-full shadow-md [perspective:700px]">
-    <CardFaces front={card === null ? undefined : face(card)} back={face(null)}/>
+    <CardFaces front={card === null ? undefined : face(card)} back={face("back")} />
   </span>;
 }
 
