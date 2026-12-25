@@ -6,10 +6,10 @@ import { cn } from "@/lib/utils";
 const headingVariants = cva("font-bold", {
   variants: {
     variant: {
-      display: "text-display leading-tight tracking-display text-balance",
-      section: "text-section leading-tight tracking-tight",
-      banner: "text-banner leading-banner tracking-banner",
-      cover: "text-cover leading-banner tracking-banner text-shadow-cover max-w-[70%]",
+      display: "text-display leading-tight tracking-brand text-balance",
+      section: "text-section leading-tight tracking-brand",
+      banner: "text-banner leading-banner tracking-brand",
+      cover: "text-cover leading-banner tracking-brand text-shadow-cover max-w-[70%]",
     },
   },
   defaultVariants: { variant: "section" },

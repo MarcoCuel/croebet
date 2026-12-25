@@ -66,11 +66,11 @@ export function HomeBanners() {
                 {countdown.split(":").map((value, index) => (
                   <div key={index} className="flex items-center gap-2">
                     <div className="flex min-w-16 flex-col items-center rounded-xl bg-contrast/6 pt-4 px-6 pb-3 backdrop-blur-3xl">
-                      <span className="text-3xl font-semibold leading-none tracking-tight tabular-nums">
+                      <span className="text-3xl font-semibold leading-none tabular-nums">
                         {value}
                       </span>
 
-                      <span className="mt-2 text-xs font-medium uppercase tracking-wider opacity-60">
+                      <span className="mt-2 text-xs font-medium uppercase opacity-60">
                         {["Horas", "Min", "Seg"][index]}
                       </span>
                     </div>

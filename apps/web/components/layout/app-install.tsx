@@ -375,7 +375,7 @@ export function AppInstall() {
           <X className="size-4" aria-hidden="true" />
         </Button>
 
-        <p className="text-lg leading-tight font-extrabold tracking-tight max-w-26">
+        <p className="text-lg leading-tight font-extrabold tracking-brand max-w-26">
           Baixe o app se quiser
         </p>
 

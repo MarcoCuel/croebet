@@ -77,7 +77,7 @@ export function OpenMatches({ initialDirectory, games }: { initialDirectory: Lob
 
   return <section className="mt-4" aria-labelledby="open-matches-title">
     <div className="mb-3 flex items-center justify-between gap-3">
-      <h2 id="open-matches-title" className="text-2xl font-medium tracking-tight">Partidas abertas</h2>
+      <h2 id="open-matches-title" className="text-2xl font-medium">Partidas abertas</h2>
       {rooms.length > 2 && <Button variant="ghost" onClick={() => setExpanded(value => !value)} aria-expanded={expanded}>{expanded ? "Mostrar menos" : "Ver todas"}</Button>}
     </div>
     {error && <p role="alert" className="mb-3 text-sm text-destructive">{error.message}</p>}

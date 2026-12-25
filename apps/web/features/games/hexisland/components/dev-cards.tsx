@@ -15,7 +15,7 @@ export function DevCardsPanel({ view, caps, onPlay }: { view: GameView; caps: Ca
   const rows = ORDER.map((c) => ({ c, ready: count(me?.devCards ?? null, c), fresh: count(me?.devCardsNew ?? null, c) })).filter((r) => r.ready + r.fresh > 0);
   return (
     <div className="rounded-xl border bg-surface p-2.5">
-      <div className="text-muted mb-1.5 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide"><Layers className="size-3.5" />Suas cartas</div>
+      <div className="text-muted mb-1.5 flex items-center gap-1 text-xs font-semibold uppercase"><Layers className="size-3.5" />Suas cartas</div>
       {rows.length === 0 && <p className="text-muted text-sm">Nenhuma carta de desenvolvimento.</p>}
       <ul className="grid gap-2">
         {rows.map(({ c, ready, fresh }) => {

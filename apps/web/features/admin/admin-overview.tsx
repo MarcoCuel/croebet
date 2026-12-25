@@ -35,7 +35,7 @@ export function AdminOverview({ data }: { data: AdminOverviewData }) {
         ].map(([label, value, detail]) => (
           <Card key={label} className="min-w-0 p-5 sm:p-5">
             <dt className="text-sm text-muted">{label}</dt>
-            <dd className="mt-3 break-words text-3xl font-semibold tabular-nums tracking-tight">{formatBalance.format(Number(value))}</dd>
+            <dd className="mt-3 break-words text-3xl font-semibold tabular-nums">{formatBalance.format(Number(value))}</dd>
             <dd className="mt-2 text-xs leading-relaxed text-muted">{detail}</dd>
           </Card>
         ))}

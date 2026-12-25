@@ -75,11 +75,11 @@ export function AviadorBoard({ flight, onFrame }: BoardProps) {
     <div className="absolute inset-0 grid place-content-center justify-items-center gap-3 px-4 text-center">
       {status === "idle" && <>
         <Image src="/games/aviador/logo.webp" alt="Aviador" width={720} height={310} unoptimized priority className="h-auto w-64 sm:w-80" />
-        <p className="text-sm font-semibold tracking-widest text-white/80 uppercase">vai de novo besta?</p>
+        <p className="text-sm font-semibold text-white/80 uppercase">vai de novo besta?</p>
       </>}
       {status === "flying" && <p ref={value} aria-hidden="true" className="text-7xl font-black tabular-nums text-shadow-lg sm:text-9xl">{formatMultiplier(100)}</p>}
       {round?.status === "crashed" && <>
-        <p className="text-5xl font-black tracking-tight text-brand uppercase sm:text-7xl">se fudeu</p>
+        <p className="text-5xl font-black text-brand uppercase sm:text-7xl">se fudeu</p>
         <p className="text-2xl font-bold tabular-nums text-white/80 sm:text-4xl">{formatMultiplier(round.crash)}</p>
       </>}
       {round?.status === "cashed" && <>

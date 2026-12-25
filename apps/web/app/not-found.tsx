@@ -10,7 +10,7 @@ export default function NotFound() {
   return (
     <PageShell className="flex items-center justify-center py-16">
       <section className="w-full max-w-md text-center" aria-labelledby="not-found-title">
-        <h1 className="text-display leading-tight font-bold tracking-display text-brand">
+        <h1 className="text-display leading-tight font-bold tracking-brand text-brand">
           404
         </h1>
         <Heading id="not-found-title" className="mt-4">

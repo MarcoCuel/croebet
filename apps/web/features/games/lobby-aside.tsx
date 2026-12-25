@@ -122,7 +122,7 @@ export function GameOverview({
 
           <Heading
             className={cn(
-              "relative max-w-full text-4xl leading-tight tracking-tight text-balance",
+              "relative max-w-full text-4xl leading-tight tracking-brand text-balance",
               game.imageUrl && "text-white text-shadow-cover"
             )}
             asChild={comingSoon}
