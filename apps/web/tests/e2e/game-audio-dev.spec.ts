@@ -1,3 +1,4 @@
+import { setLobbyCapacity } from "./lobby-controls";
 import { test, expect, type Page } from "@playwright/test";
 import { matchSchema } from "@croebet/shared";
 import { createGame } from "../../../api/src/modules/games/flip7/engine";
@@ -122,7 +123,7 @@ test("novo alerta de convite toca uma vez mesmo com atualizações da sala", asy
     await host.goto("/jogos/flip7");
     await host.getByRole("button", { name: "Criar sala", exact: true }).click();
     const settings = host.getByRole("dialog", { name: "Configurar sala", exact: true });
-    await settings.getByLabel("Número de jogadores").selectOption("6");
+    await setLobbyCapacity(settings, 6);
     await settings.getByRole("button", { name: "Criar sala", exact: true }).click();
     await host.getByRole("button", { name: "Convidar jogadores", exact: true }).click();
     await host.getByRole("button", { name: "Convidar Marco", exact: true }).click();

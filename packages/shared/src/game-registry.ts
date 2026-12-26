@@ -13,6 +13,8 @@ import { codenamesActionSchema, codenamesOptionsSchema, codenamesViewSchema, typ
 export type SettingField = {
   key: string; label: string; ariaLabel?: string; badgeLabel?:string; badgeVariant?:"default"|"secondary";
   type: "select" | "switch";
+  presentation?: "segmented";
+  description?: string;
   choices?: {value:string;label:string;shortLabel?:string}[];
   visibleWhen?: {key:string;value:string};
   reset?: Record<string,boolean>;
@@ -57,8 +59,8 @@ export const gameDefinitions = {
     defaults:{mode:"classic",brutal:false}, casual:{}, developmentOnly:false,croins:true,replay:true,kickDuringPlay:true,media:{card:true,turn:true},
     minPlayers:2,maxPlayers:()=>12,
     settings:[
-      {key:"mode",label:"Modo",ariaLabel:"Modo do Flip7",type:"select",reset:{brutal:false},choices:[{value:"classic",label:"Clássico"},{value:"vengeance",label:"A vingança nunca é plena",shortLabel:"Vingança"}]},
-      {key:"brutal",label:"Modo Brutal",badgeLabel:"Brutal",badgeVariant:"default",type:"switch",visibleWhen:{key:"mode",value:"vengeance"}},
+      {key:"mode",label:"Modo de jogo",ariaLabel:"Modo do Flip7",type:"select",presentation:"segmented",reset:{brutal:false},choices:[{value:"classic",label:"Clássico"},{value:"vengeance",label:"A vingança nunca é plena",shortLabel:"Vingança"}]},
+      {key:"brutal",label:"Modo Brutal",description:"Permite pontos negativos e tirar pontos de adversários.",badgeLabel:"Brutal",badgeVariant:"default",type:"switch",visibleWhen:{key:"mode",value:"vengeance"}},
     ],
   },
   "love-letter": {

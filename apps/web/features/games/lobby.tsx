@@ -57,8 +57,10 @@ import { LobbyCreateDialog } from "./lobby-create";
 import { useGameLinks } from "./game-links";
 import { playerName, playerProfile } from "./player-name";
 import {
+  defaultGamePreferences,
   readGamePreferences,
   saveGamePreferences,
+  type GamePreferences,
 } from "./setup-storage";
 import { GameRanking, type GameRankings } from "./game-ranking";
 
@@ -241,36 +243,28 @@ export function LobbyScreen({
     serverSnapshot
   );
 
-  const preferences = useMemo(
-    () =>
-      hydrated
-        ? readGamePreferences(gameId)
-        : {
-            count: definition.minPlayers,
-            options: gameOptionsSchema.parse(definition.defaults),
-          },
-    [hydrated, gameId, definition]
+  const storedPreferences = useMemo(
+    () => hydrated && userId ? readGamePreferences(gameId, userId) : defaultGamePreferences(definition),
+    [hydrated, gameId, userId, definition]
   );
-
-  const [chosenCapacity, setCapacity] = useState<number>();
-  const capacity = Math.min(chosenCapacity ?? preferences.count, Math.max(definition.minPlayers, dixitLimit ?? Infinity));
+  const [draft, setDraft] = useState<{ userId: string; gameId: string; preferences: GamePreferences }>();
+  const preferences = draft?.userId === userId && draft?.gameId === gameId ? draft.preferences : storedPreferences;
+  const { options, entry: entryAmount } = preferences;
+  const newCasual = !development && preferences.casual;
+  const capacity = Math.min(
+    newCasual ? definition.maxPlayers(options) : preferences.count,
+    Math.max(definition.minPlayers, dixitLimit ?? Infinity)
+  );
 
   const [bots, setBots] = useState(0);
   const [onlyBots, setOnlyBots] = useState(false);
   const configuredBots = Math.min(bots, capacity - (onlyBots ? 0 : 1));
 
-  const [chosenOptions, setOptions] =
-    useState<Lobby["options"]>();
-
-  const options = chosenOptions ?? preferences.options;
-
-  const [entryAmount, setEntryAmount] = useState(0);
   const [busy, setBusy] = useState(false);
   const [setup, setSetup] = useState<"create" | "edit" | null>(null);
   const [editCode, setEditCode] = useState<string | null>(null);
   const [inviteProfiles,setInviteProfiles] = useState(true);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
-  const [newCasual, setNewCasual] = useState(false);
   const [seatEditor, setSeatEditor] = useState<{ code: string; player: MatchParticipant } | null>(null);
   const [closeCode, setCloseCode] = useState<string | null>(null);
   const [error, setError] = useState(initial.error);
@@ -496,33 +490,14 @@ export function LobbyScreen({
     return Number(b.controllerIds.includes(userId)) - Number(a.controllerIds.includes(userId));
   });
 
-  function rememberChoice(
-    choice: Partial<Lobby["options"] & { count: number }>
-  ) {
-    if (!Object.keys(choice).length) return;
-
-    if (choice.count !== undefined) {
-      setCapacity(choice.count);
-    }
-
-    const { count: chosenCount, ...changed } = choice;
-
-    const nextOptions = gameOptionsSchema.parse(
-      definition.options.parse({
-        ...options,
-        ...changed,
-      })
-    );
-
-    setOptions(nextOptions);
-
+  function rememberPreferences(next: GamePreferences) {
+    if (!userId) return;
+    setDraft({ userId, gameId, preferences: next });
     try {
-      saveGamePreferences(
-        gameId,
-        chosenCount ?? capacity,
-        nextOptions
-      );
-    } catch {}
+      saveGamePreferences(gameId, userId, next);
+    } catch {
+      // The current draft remains available when browser storage is blocked.
+    }
   }
 
   async function configure(
@@ -573,7 +548,17 @@ export function LobbyScreen({
 
       if (response.status === "lobby") {
         acceptLobby(response);
-        rememberChoice(choice);
+        if (Object.keys(choice).length || nextEntry !== editRoom.entryAmount) {
+          const { count, ...changed } = choice;
+          const preferred = definition.options.safeParse({ ...options, ...changed });
+          const preferredOptions = preferred.success ? gameOptionsSchema.parse(preferred.data) : nextOptions;
+          rememberPreferences({
+            ...preferences,
+            options: preferredOptions,
+            count: Math.min(editRoom.casual ? preferences.count : count ?? preferences.count, definition.maxPlayers(preferredOptions)),
+            entry: nextEntry !== editRoom.entryAmount ? nextEntry : entryAmount,
+          });
+        }
       }
     } catch (e) {
       setError(
@@ -590,17 +575,14 @@ export function LobbyScreen({
     nextOptions: Lobby["options"],
     nextCapacity: number,
     nextEntry: number,
-    choice: Partial<Lobby["options"] & { count: number }> = {}
   ) {
-    setBots((n) =>
-      Math.min(n, nextCapacity - (onlyBots ? 0 : 1))
-    );
-
-    setOptions(nextOptions);
-    setCapacity(nextCapacity);
-    setEntryAmount(nextEntry);
-
-    rememberChoice(choice);
+    setBots(n => Math.min(n, nextCapacity - (onlyBots ? 0 : 1)));
+    rememberPreferences({
+      ...preferences,
+      options: nextOptions,
+      count: newCasual ? Math.min(preferences.count, definition.maxPlayers(nextOptions)) : nextCapacity,
+      entry: nextEntry,
+    });
   }
 
   async function confirmEntry(lobby: Lobby) {
@@ -805,8 +787,6 @@ export function LobbyScreen({
 
     if (ownedLobby) return;
 
-    setNewCasual(!development && definition.casual?.only === true);
-
     setError("");
     setSetup("create");
   }
@@ -845,7 +825,7 @@ export function LobbyScreen({
       game: gameIdSchema.parse(gameId),
       capacity: continuous ? definition.maxPlayers(options) : capacity,
       options: continuous ? gameOptionsSchema.parse(parsed.data) : options,
-      entryAmount: development || newCasual ? 0 : entryAmount,
+      entryAmount: development || newCasual || definition.beta || !definition.croins ? 0 : entryAmount,
     };
 
     if (
@@ -865,6 +845,7 @@ export function LobbyScreen({
       const lobby = await createServerMatch(pendingCreate.current);
 
       pendingCreate.current = null;
+      if (continuous) rememberPreferences({ ...preferences, options: lobby.options });
 
       setSetup(null);
       acceptLobby(lobby);
@@ -1484,7 +1465,7 @@ export function LobbyScreen({
         }
         onBots={setBots}
         onOnlyBots={setOnlyBots}
-        onCasualChange={setNewCasual}
+        onCasualChange={casual => rememberPreferences({ ...preferences, casual })}
         onReturn={setup === "create" && ownedLobby ? () => returnToLobby(ownedLobby) : undefined}
         onCreate={name => void create(name)}
       />
