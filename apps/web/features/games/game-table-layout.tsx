@@ -68,6 +68,7 @@ export function GameTableLayout({
   children,
   history,
   aside,
+  asideLabel = "Espiar jogadores",
   leftAside,
   leftAsideLabel = "Espiar equipe à esquerda",
   alwaysShowSidebars = false,
@@ -79,6 +80,7 @@ export function GameTableLayout({
   children: ReactNode;
   history?: GameHistoryEntry[];
   aside: ReactNode;
+  asideLabel?: string;
   leftAside?: ReactNode;
   leftAsideLabel?: string;
   alwaysShowSidebars?: boolean;
@@ -104,7 +106,7 @@ export function GameTableLayout({
         toggle: () => setPinned(!pinned),
       }}
     >
-      <div className="@container min-w-0" style={{ "--game-table-center-width": centerWidth, "--game-mobile-aside-height": mobileAsideHeight } as CSSProperties} data-game-table-layout>
+      <div className="@container/game-table min-w-0" style={{ "--game-table-center-width": centerWidth, "--game-mobile-aside-height": mobileAsideHeight } as CSSProperties} data-game-table-layout>
         <div
           className={cn(
             // Estende o recorte até a borda da tela, preservando a largura da mesa.
@@ -156,7 +158,7 @@ export function GameTableLayout({
               fixedAside,
             )}
           >
-            {aside && <SidebarPanel pinned={pinned} label="Espiar jogadores" className="shrink-0">
+            {aside && <SidebarPanel pinned={pinned} label={asideLabel} className="shrink-0">
               <div
                 className={cn(!pinned && "max-h-[calc((100dvh-var(--header-height)-1rem)*0.6)] overflow-y-auto overscroll-contain rounded-panel", !pinned && panelInteraction)}
                 data-lenis-prevent

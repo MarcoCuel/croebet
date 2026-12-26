@@ -13,8 +13,9 @@ import { GameOptionButton } from "../game-option-button";
 import { GamePlayersPanel, GamePlayerRow } from "../game-players-panel";
 import { GameTableLayout } from "../game-table-layout";
 import type { GameTableProps } from "../game-module";
-import { HexislandActionButtons, HexislandDice } from "./components/action-bar";
+import { HexislandActionButtons } from "./components/action-bar";
 import { DevCardsPanel } from "./components/dev-cards";
+import { CompactDice, DicePanel, DockDice } from "./components/dice-panel";
 import { BankTradeDialog, DiscardDialog, PickResourceDialog, StealDialog, TradeDialog } from "./components/dialogs";
 import { BankPanel, HandBar } from "./components/hand-bar";
 import { TradeOffer } from "./components/trade-offer";
@@ -109,6 +110,7 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
       detail={<span className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1" title="Recursos"><Hand className="size-3" />{player.resourceCount}</span>
         <span className="inline-flex items-center gap-1" title="Cartas de desenvolvimento"><Layers className="size-3" />{player.devCardCount}</span>
+        <span className="inline-flex items-center gap-1" title="Cavaleiros jogados"><Swords className="size-3" />{player.knightsPlayed}</span>
         {state.longestRoad.owner === player.id && <span className="inline-flex items-center gap-1" title="Estrada mais longa"><Route className="size-3" />{state.longestRoad.length}</span>}
         {state.largestArmy.owner === player.id && <span className="inline-flex items-center gap-1" title="Maior exército"><Swords className="size-3" />{state.largestArmy.size}</span>}
       </span>}
@@ -124,29 +126,30 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
   </GameControls>;
   const live = room.status === "playing" && !replayControls;
   const ownTurn = active && isMyTurn(view);
+  const onRoll = ownTurn && state.phase.type === "roll" ? () => act({ type: "rollDice" }) : undefined;
   const status = room.status === "abandoned" ? "Partida encerrada" : interaction.hint ?? statusLine(view);
 
   return <GameTableLayout
     history={state.log.toReversed().map(message => ({ message }))}
     leftAside={<div className="space-y-3">
-      <BankPanel view={view} />
-      {active && <>
-        <HandBar view={view} />
-        <DevCardsPanel view={view} caps={caps} onPlay={playDev} />
-      </>}
-    </div>}
-    leftAsideLabel={active ? "Espiar banco e sua mão" : "Espiar banco"}
-    aside={<div className="space-y-3">
+      {live && <DicePanel dice={state.dice} roller={state.players[state.turn]?.name} onRoll={onRoll} canRoll={caps.canRoll} />}
       {players}
+      <BankPanel view={view} />
+    </div>}
+    leftAsideLabel="Espiar jogadores e banco"
+    asideLabel={active ? "Espiar suas cartas e ofertas" : "Espiar ofertas"}
+    aside={<div className="space-y-3">
+      {active && <DevCardsPanel view={view} caps={caps} onPlay={playDev} />}
       <TradeOffer view={view} busy={!interactive} onRespond={accept => act({ type: "respondTrade", accept }, state.trade?.id)}
         onConfirm={withId => act({ type: "confirmTrade", with: withId })} onCancel={() => act({ type: "cancelTrade" })} />
     </div>}>
-    <div ref={tableRef} className={cn("grid gap-3", live && "@container [--hexisland-dock:calc(var(--game-action-height,3rem)+max(1rem,env(safe-area-inset-bottom)))] pb-(--hexisland-dock)")}>
+    <div ref={tableRef} className={cn("grid gap-3", live && "@container [--hexisland-dock:calc(var(--game-action-height,3rem)+max(1rem,env(safe-area-inset-bottom)))] pb-(--hexisland-dock)",
+      active ? "[--hexisland-hand:5rem]" : "[--hexisland-hand:0px]")}>
       <MatchHeader identity={identity} controls={headerControls}>
         <div className="flex flex-wrap items-center gap-2">{identity}{headerControls}</div>
       </MatchHeader>
       <div className={cn("mx-auto w-full", live
-        ? "h-[max(10rem,min(94cqw,calc(100dvh-var(--header-height)-var(--hexisland-dock)-0.75rem)))]"
+        ? "h-[max(10rem,min(94cqw,calc(100dvh-var(--header-height)-var(--hexisland-dock)-var(--hexisland-hand)-0.75rem)))]"
         : "aspect-[1.06] max-w-[min(65dvh,53rem)]")}>
         {show3D ? <Board3DBoundary onUnavailable={returnTo2D}>
           <Suspense fallback={<p role="status" className="grid h-full place-items-center text-sm text-muted">Carregando tabuleiro 3D…</p>}>
@@ -154,15 +157,16 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
           </Suspense>
         </Board3DBoundary> : <SvgBoard view={view} skin={classicSkin} interaction={interaction} onPick={pick} />}
       </div>
+      {active && <HandBar view={view} />}
       {live && <GameActionBar anchor={tableRef} reserveSpace inlineStatus status={status}>
-        <HexislandDice dice={state.dice} />
+        <DockDice dice={state.dice} onRoll={onRoll} canRoll={caps.canRoll} />
         {ownTurn && <HexislandActionButtons phase={state.phase.type} caps={caps}
           mode={mode} setMode={next => setSelection({ version: state.version, mode: next })}
-          onRoll={() => act({ type: "rollDice" })} onBuyDev={() => act({ type: "buyDevCard" })}
+          onBuyDev={() => act({ type: "buyDevCard" })}
           onEnd={() => act({ type: "endTurn" })} onTrade={() => setDialog("trade")} onBank={() => setDialog("bank")} />}
       </GameActionBar>}
       {(resultControl || replayControls) && <GameActionBar contained>
-        {replayControls && <HexislandDice dice={state.dice} />}
+        {replayControls && <CompactDice dice={state.dice} />}
         {resultControl}{replayControls}
       </GameActionBar>}
     </div>

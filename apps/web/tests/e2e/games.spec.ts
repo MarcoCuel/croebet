@@ -5910,18 +5910,23 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await expect(controls.getByRole("button", { name: "Opções da partida" })).toBeVisible();
   await expect(table.locator("[data-game-title]")).toHaveCount(0);
   const leftAside = table.locator("[data-game-table-left-aside]");
+  const rightAside = table.locator("[data-game-table-aside]");
+  const dicePanel = leftAside.getByRole("region", { name: "Dados" });
+  const hand = table.locator("[data-game-table-content]").getByLabel("Sua mão", { exact: true });
   await expect(leftAside.getByLabel("Banco de recursos")).toBeVisible();
-  await expect(leftAside.getByLabel("Sua mão", { exact: true })).toBeVisible();
-  await expect(leftAside.getByText("Suas cartas", { exact: true })).toBeVisible();
-  await expect(table.locator("[data-game-table-aside]").getByLabel("Banco de recursos")).toHaveCount(0);
-  await expect(actionBar.getByLabel("Sua mão", { exact: true })).toHaveCount(0);
+  await expect(leftAside.getByLabel("Jogadores da mesa", { exact: true })).toBeVisible();
+  await expect(hand).toBeVisible();
+  await expect(rightAside.getByRole("region", { name: "Suas cartas" })).toBeVisible();
   await expect(actionBar.getByRole("status")).toContainText("Escolha um vértice livre");
   if (desktop) {
+    await expect(dicePanel.getByText("Aguardando a rolagem")).toBeVisible();
     const board = table.locator("svg[data-board-root]");
     await expect.poll(async () => {
       const surface = await board.boundingBox();
+      const resources = await hand.boundingBox();
       const dock = await actionBar.boundingBox();
-      return surface && dock ? Math.abs(dock.y - surface.y - surface.height - 12) : Infinity;
+      return surface && resources && dock && resources.y >= surface.y + surface.height - 1
+        ? Math.abs(dock.y - resources.y - resources.height - 12) : Infinity;
     }).toBeLessThan(5);
   }
   await expect(actionBar.getByRole("button", { name: "Rolar dados" })).toHaveCount(0);
@@ -5963,12 +5968,38 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await expect(page.getByText(/construiu um povoado/)).toBeVisible();
   await page.reload();
   await expect(page.locator("[data-building]")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Construir estrada aqui", exact: true }).first()).toBeVisible();
+  const firstRoad = page.getByRole("button", { name: "Construir estrada aqui", exact: true }).first();
+  await firstRoad.focus();
+  await expect(firstRoad).toBeFocused();
   const rolling = { ...next, game: { ...next.game, phase: { type: "roll" as const } } };
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 4, state: hexislandDriver.projectFor(rolling, seat) });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
-  await actionBar.getByRole("button", { name: "Rolar dados", exact: true }).click();
+  const roll = page.getByRole("button", { name: "Rolar dados", exact: true });
+  if (desktop) {
+    await expect(dicePanel.getByRole("button", { name: "Rolar dados" })).toBeVisible();
+    await openMatchOptions(page);
+    await page.getByRole("button", { name: "Esconder barra lateral", exact: true }).click();
+    await closeMatchOptions(page);
+    await expect(actionBar.getByRole("button", { name: "Rolar dados" })).toBeVisible();
+    await openMatchOptions(page);
+    await page.getByRole("button", { name: "Mostrar barra lateral", exact: true }).click();
+    await closeMatchOptions(page);
+  } else {
+    await expect(actionBar.getByRole("button", { name: "Rolar dados" })).toBeVisible();
+  }
+  await roll.click();
   await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "hexisland-move", move: { type: "rollDice" } });
+  const rolled = parseHexislandMatch(hexislandDriver.apply(rolling, { type: "hexisland-resolved", seat, move: { type: "rollDice" } }));
+  const [first, second] = rolled.game.dice!;
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 5, state: hexislandDriver.projectFor(rolled, seat) });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  if (desktop) {
+    await expect(dicePanel.getByRole("img", { name: `Dados: ${first} e ${second}` })).toBeVisible();
+    await expect(dicePanel.getByText(String(first + second), { exact: true })).toBeVisible();
+    await expect(dicePanel.getByText(`Rolagem de ${rolled.game.players[seat].name}`)).toBeVisible();
+  } else {
+    await expect(actionBar.getByRole("img", { name: `Dados: ${first} + ${second} = ${first + second}` })).toBeVisible();
+  }
 });
 
 
