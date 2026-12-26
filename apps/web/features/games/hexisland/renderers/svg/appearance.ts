@@ -12,7 +12,7 @@ export const board2D = {
 
   depth: {
     offsetY: 8,
-    color: "#B59B63",
+    color: "#AF9053",
     shadowOffsetY: 20,
     shadowColor: "rgba(0, 0, 0, 0.12)",
   },
@@ -38,10 +38,10 @@ export const board2D = {
     radius: 20,
     edgeWidth: 0,
     lineWidth: 12,
-    fill: "#f7f1df",
+    fill: "#FDEDC7",
     edge: "#5b6b85",
-    line: "#7a4f27",
-    text: "#3a342a",
+    line: "#AF703A",
+    text: "#101010",
     iconSize: 20,
     iconY: -16,
     ratioY: 12,
@@ -67,9 +67,9 @@ export const board2D = {
 
   target: {
     hexInset: 4,
-    roadWidth: 8.4,
-    roadHitWidth: 18,
-    settlementRadius: 10.2,
-    cityRadius: 16.2,
+    roadWidth: 4,
+    roadHitWidth: 24,
+    settlementRadius: 8,
+    cityRadius: 10,
   },
 };
