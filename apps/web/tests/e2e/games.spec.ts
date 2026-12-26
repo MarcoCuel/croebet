@@ -5962,13 +5962,16 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await expect(board.locator('[data-terrain="desert"] path[fill="#efdca4"]')).toHaveCount(1);
   await expect(board.locator('[data-terrain="ore"] image, [data-terrain="desert"] image')).toHaveCount(0);
   const terrainBorders = board.locator('path[stroke="#F4DFA6"]');
-  await expect(terrainBorders).toHaveAttribute("stroke-width", "4");
+  await expect(terrainBorders).toHaveAttribute("stroke-width", "6");
   await expect(terrainBorders).toHaveAttribute("vector-effect", "non-scaling-stroke");
   const bordersPath = (await terrainBorders.getAttribute("d"))!;
   expect(bordersPath.match(/L/g)).toHaveLength(Object.keys(state.game.board.edges).length);
   expect(bordersPath.match(/A8 8/g)).toHaveLength(19 * 6);
   await expect(board.locator("clipPath path")).toHaveAttribute("d", /A8 8/);
   await expect(board.locator("[data-terrain] path[stroke], [data-terrain] polygon[stroke]")).toHaveCount(0);
+  const insetId = await board.locator("defs filter").getAttribute("id");
+  await expect(board.locator(`[data-production-token] circle[filter="url(#${insetId})"]`)).toHaveCount(18);
+  await expect(board.locator("[data-production-token] text[filter]")).toHaveCount(0);
   if (desktop) {
     await expect(dicePanel.getByText("Aguardando a rolagem")).toBeVisible();
     await expect.poll(async () => {
