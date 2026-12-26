@@ -5927,6 +5927,22 @@ test("Spyfall em sala mista protege cartas, restaura descartes privados e redist
   await expect(page).toHaveURL("/jogos/spyfall?teste=1");
 });
 
+test("HEXISLAND reserva a criação de salas ao modo dev", async ({ page }) => {
+  upcoming = { ...game, id: matchId, slug: "hexisland", moduleId: "hexisland", name: "HEXISLAND" };
+  sessionRole = "user";
+  await page.goto("/jogos/hexisland");
+  await expect(page.getByText("Dev", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Criar sala", exact: true })).toHaveCount(0);
+  await page.goto("/jogos/hexisland?teste=1");
+  await expect(page.getByRole("button", { name: "Criar sala", exact: true })).toHaveCount(0);
+
+  sessionRole = "developer";
+  await page.goto("/jogos/hexisland");
+  await page.getByRole("button", { name: "Criar sala", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("Casual", { exact: true })).toHaveCount(0);
+});
+
 test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confirmado", async ({ page }, testInfo) => {
   const desktop = testInfo.project.name === "desktop";
   if (desktop) await page.setViewportSize({ width: 1600, height: 900 });
@@ -5969,7 +5985,7 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await expect(leftAside.getByLabel("Banco de recursos")).toBeVisible();
   await expect(rightAside.getByLabel("Jogadores da mesa", { exact: true })).toBeVisible();
   await expect(hand).toBeVisible();
-  await expect(leftAside.getByRole("region", { name: "Suas cartas" })).toBeVisible();
+  await expect(leftAside.getByRole("heading", { name: "Suas cartas" })).toBeVisible();
   await expect(actionBar.getByRole("status")).toContainText("Escolha um vértice livre");
   await expect(board.locator("[data-terrain]")).toHaveCount(19);
   for (const [terrain, file, count] of [["wood", "forest", 4], ["brick", "hills", 3], ["sheep", "pasture", 4], ["wheat", "fields", 4], ["ore", "mountains", 3], ["desert", "desert", 1]] as const) {

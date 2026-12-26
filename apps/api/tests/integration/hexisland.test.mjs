@@ -5,7 +5,7 @@ import { generateBoard, legalSettlementVertices } from "@croebet/shared/hexislan
 import { createDatabase } from "../../dist/db/client.js";
 import { tokenHash } from "../../dist/modules/auth/security.js";
 import { readMatchReplay, readOwnMatchReplay } from "../../dist/modules/admin/match-history.js";
-import { changeCasualSeat, commandMatch, createMatch, getRoomSync, inviteLobbyPlayer, lobbyAction } from "../../dist/modules/matches/service.js";
+import { commandMatch, createMatch, endTest, getRoomSync, inviteLobbyPlayer, listLobbies, listLobbyPlayers, listMatches, lobbyAction } from "../../dist/modules/matches/service.js";
 
 async function account(pool, role) {
   const name = `Hex_${randomUUID().slice(0, 8)}`;
@@ -26,10 +26,18 @@ test("HEXISLAND uses the native lobby, idempotent commands, rejoin and private p
   t.after(() => pool.end());
   assert.equal((await pool.query("select environment from application_environment where id=1")).rows[0]?.environment, "test");
   const host = await account(pool, "admin");
-  const guest = await account(pool, "user");
+  const guest = await account(pool, "developer");
+  const regular = await account(pool, "user");
   const input = { requestId: randomUUID(), game: "hexisland", capacity: 2, options: { mode: "hexisland" } };
-  await assert.rejects(createMatch(pool, ...host, { ...input, development: false }), { code: "CASUAL_ONLY" });
+  await assert.rejects(createMatch(pool, ...host, { ...input, development: false }), { code: "DEVELOPMENT_ONLY" });
+  await assert.rejects(createMatch(pool, ...regular, { ...input, casual: true }), { code: "DEVELOPMENT_ONLY" });
+  await assert.rejects(createMatch(pool, ...regular, { ...input, development: true }), { code: "GAME_TEST_FORBIDDEN" });
   const lobby = await createMatch(pool, ...host, { ...input, development: true });
+  await assert.rejects(inviteLobbyPlayer(pool, ...host, lobby.code, regular[0]), { code: "GAME_TEST_FORBIDDEN" });
+  await assert.rejects(lobbyAction(pool, ...regular, lobby.code, "join", { commandId: randomUUID() }), { code: "NOT_FOUND" });
+  assert.ok(!(await listLobbyPlayers(pool, host[0], lobby.code, "")).items.some(person => person.userId === regular[0]));
+  const directory = await listLobbies(pool, regular[0]);
+  assert.ok(![...directory.items, ...directory.testLobbies].some(room => room.id === lobby.id));
   await inviteLobbyPlayer(pool, ...host, lobby.code, guest[0]);
   await lobbyAction(pool, ...guest, lobby.code, "join", { commandId: randomUUID() });
   for (const [userId] of [host, guest])
@@ -64,29 +72,11 @@ test("HEXISLAND uses the native lobby, idempotent commands, rejoin and private p
   assert.equal(replay.frames.length, 2);
   assert.deepEqual(replay.frames.at(-1).state.log.at(-1), historyEntry);
   assert.ok(replay.frames.every(frame => frame.state.viewer === null && frame.state.players.every(player => player.resources === null)));
-});
-
-test("HEXISLAND Casual protege a mão local e aplica dificuldade por vaga", async t => {
-  const { pool } = createDatabase(process.env.TEST_DATABASE_URL);
-  t.after(() => pool.end());
-  assert.equal((await pool.query("select environment from application_environment where id=1")).rows[0]?.environment, "test");
-  const host = await account(pool, "user");
-  const lobby = await createMatch(pool, ...host, { requestId: randomUUID(), casual: true, game: "hexisland", capacity: 4, options: { mode: "hexisland" } });
-  let current = lobby;
-  for (const settings of [{ kind: "guest", name: "Lia" }, { kind: "bot", name: "Nina", difficulty: "easy" }, { kind: "bot", name: "Atlas", difficulty: "hard" }])
-    current = await changeCasualSeat(pool, ...host, lobby.code,
-      { commandId: randomUUID(), expectedVersion: current.version, change: { type: "add", settings } });
-  await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')", [randomUUID(), lobby.id, host[0]]);
-  const started = await lobbyAction(pool, ...host, lobby.code, "start", { commandId: randomUUID(), expectedVersion: current.version });
-  const { rows: [{ state }] } = await pool.query("select state from game_matches where id=$1", [lobby.id]);
-  assert.deepEqual(state.difficulties, [null, null, "easy", "hard"]);
-  assert.deepEqual((await getRoomSync(pool, host[0], lobby.code, 0, host[1])).room.controlledSeats, [0, 1]);
-  const publicRoom = (await getRoomSync(pool, null, lobby.code)).room;
-  assert.ok(publicRoom.state.players.every(player => player.resources === null && player.devCards === null));
-  assert.equal((await getRoomSync(pool, host[0], lobby.code)).room.state.players[1].resources, null);
-  await commandMatch(pool, ...host, lobby.code, { commandId: randomUUID(), expectedVersion: started.version }, true);
-  const replay = await readOwnMatchReplay(pool, host[0], lobby.code, 0, 100);
-  assert.equal(replay.match.status, "abandoned");
-  assert.equal(replay.match.casual, true);
-  assert.ok(replay.frames.every(frame => frame.state.viewer === null && frame.state.players.every(player => player.resources === null)));
+  assert.ok(!(await listMatches(pool, regular[0])).items.some(match => match.id === lobby.id));
+  await pool.query("update users set role='user' where id=$1", [guest[0]]);
+  await assert.rejects(read(guest), { code: "NOT_FOUND" });
+  await endTest(pool, ...host, lobby.code, { commandId: randomUUID(), expectedVersion: reconnect.room.version });
+  assert.equal((await readOwnMatchReplay(pool, host[0], lobby.code, 0, 100)).match.development, true);
+  await assert.rejects(readOwnMatchReplay(pool, guest[0], lobby.code, 0, 100), { code: "NOT_FOUND" });
+  assert.equal((await pool.query("select 1 from game_match_archives where id=$1", [lobby.id])).rowCount, 0);
 });

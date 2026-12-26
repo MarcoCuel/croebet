@@ -125,7 +125,9 @@ async function readReplay(pool: Pool, matchId: string, offset: number, limit: nu
     if(!rows.rows[0]) {
       // Admin history is already permission-checked by its route. Personal replay
       // requires participation or the tester who owns the bot-only test.
-      const allowed="gameId" in scope?"m.game_id=$1":`m.status in ('finished','abandoned') and (
+      const allowed="gameId" in scope?"m.game_id=$1":`m.status in ('finished','abandoned')
+        and (not exists(select 1 from games g where g.id=m.game_id and g.module_id='hexisland') or exists(select 1 from users u where u.id=$1::uuid and u.role=any($3::text[]) and u.status='active'))
+        and (
         exists(select 1 from jsonb_array_elements(m.participants) p where p->>'userId'=$1::text) or
         (m.owner_id=$1::uuid and exists(select 1 from users u where u.id=$1::uuid and u.role=any($3::text[]) and u.status='active')))`;
       rows=await client.query<ArchiveRow>(`select * from (${testSelection} and ${allowed} and m.${"gameId" in scope?"id":"code"}=$2) a`,[scopeId, matchId, ...("gameId" in scope ? [] : [gameTestRoles])]);

@@ -112,7 +112,7 @@ export const gameDefinitions = {
   },
   hexisland: {
     options: hexislandOptionsSchema, action: hexislandActionSchema, view: hexislandViewSchema,
-    defaults: { mode: "hexisland" }, casual: { only: true, botDifficulty: true }, developmentOnly: false, croins: false, ranked: false,
+    defaults: { mode: "hexisland" }, developmentOnly: true, croins: false, ranked: false,
     replay: true, kickDuringPlay: false, media: { card: true, turn: true },
     minPlayers: 2, maxPlayers: () => 4, settings: [],
   },

@@ -84,7 +84,7 @@ test("PostgreSQL: várias filas por conta e um lobby entre modalidades e jogos, 
  assert.deepEqual(await createMatch(pool,actors[0],sessions[0],attempts[0].status==="fulfilled"?first:second),room);
  assert.equal((await listLobbies(pool,actors[0])).owned.id,room.id);
  await assert.rejects(createMatch(pool,actors[0],sessions[0],{
-  requestId:randomUUID(),game:"hexisland",casual:true,capacity:4,options:{mode:"hexisland"},
+  requestId:randomUUID(),game:"love-letter",capacity:4,options:{mode:"classic"},
  }),{code:"LOBBY_EXISTS"});
  const other=await createFor(2);
  await lobby(other.code,0,"join");await lobby(room.code,1,"join");
@@ -136,7 +136,7 @@ test("PostgreSQL: criação casual concorrente com transferência competitiva ma
  await lobby(room.code,1,"join");
  await lobby(room.code,2,"join");
  const [created,left]=await Promise.allSettled([
-  createMatch(pool,actors[1],sessions[1],{requestId:randomUUID(),game:"hexisland",casual:true,capacity:4,options:{mode:"hexisland"}}),
+  createMatch(pool,actors[1],sessions[1],{requestId:randomUUID(),game:"flip7",casual:true,capacity:4,options:{mode:"classic",brutal:false}}),
   lobby(room.code,0,"leave"),
  ]);
  assert.equal(left.status,"fulfilled");
