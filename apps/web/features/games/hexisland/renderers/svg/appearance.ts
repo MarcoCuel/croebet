@@ -52,12 +52,12 @@ export const board2D = {
   road: {
     endInset: 6,
     outerWidth: 10,
-    innerWidth: 7,
+    innerWidth: 8,
   },
 
   building: {
     offsetY: -6,
-    scale: 1.5,
+    scale: 1.2,
   },
 
   robber: {
