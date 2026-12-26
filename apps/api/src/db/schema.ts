@@ -189,7 +189,7 @@ export const gameMatches = pgTable("game_matches", {
   continuousRoomId: uuid("continuous_room_id"),
   gameId: uuid("game_id").notNull().references(() => games.id), gameSlug: text("game_slug").notNull(),
   createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "cascade" }),
-  development: boolean("development").notNull().default(false), beta: boolean("beta").notNull().default(false), bots: integer("bots").notNull().default(0), onlyBots: boolean("only_bots").notNull().default(false),
+  development: boolean("development").notNull().default(false), beta: boolean("beta").notNull().default(false), casual: boolean("casual").notNull().default(false), bots: integer("bots").notNull().default(0), onlyBots: boolean("only_bots").notNull().default(false),
   entryAmount: bigint("entry_amount", { mode: "bigint" }).notNull().default(sql`0`),
   capacity: integer("capacity").notNull(), options: jsonb("options").notNull(),
   ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -206,15 +206,15 @@ export const gameMatches = pgTable("game_matches", {
   index("match_continuous_history").on(table.continuousRoomId, table.createdAt).where(sql`${table.continuousRoomId} is not null`),
   uniqueIndex("match_continuous_playing").on(table.continuousRoomId).where(sql`${table.continuousRoomId} is not null and ${table.status} = 'playing'`),
   check("match_continuous_board", sql`${table.continuousRoomId} is null or (${table.id} <> ${table.continuousRoomId} and ${table.status} <> 'lobby' and ${table.entryAmount} = 0 and ${table.bots} = 0 and not ${table.onlyBots})`),
-  check("match_playback_nonnegative",sql`${table.playbackMilliseconds} >= 0`),check("beta_economy",sql`NOT ${table.beta} OR (NOT ${table.development} AND ${table.entryAmount}=0)`),check("test_economy",sql`NOT ${table.development} OR ${table.entryAmount}=0`),check("test_bots",sql`${table.bots} BETWEEN 0 AND 12 AND (${table.development} OR (${table.bots}=0 AND NOT ${table.onlyBots}))`),check("match_entry_range", sql`${table.entryAmount} between 0 and 9007199254740991`), uniqueIndex("match_creation_request").on(table.createdBy, table.creationRequestId), uniqueIndex("match_open_lobby_owner_game").on(table.ownerId, table.gameSlug).where(sql`${table.status} = 'lobby' and not ${table.development}`), index("match_owner_status").on(table.ownerId,table.status), index("match_lobby_listing").on(table.status,table.development,table.createdAt), index("match_playing_listing").on(table.status,table.development,table.updatedAt), check("match_status", sql`${table.status} in ('lobby','playing','finished','abandoned')`), check("match_capacity", sql`${table.capacity} between 2 and 12`), check("match_versions", sql`${table.version}>0 and ${table.rulesVersion}>0`)]);
+  check("match_playback_nonnegative",sql`${table.playbackMilliseconds} >= 0`),check("casual_economy",sql`NOT ${table.casual} OR (NOT ${table.development} AND NOT ${table.beta} AND ${table.entryAmount}=0)`),check("beta_economy",sql`NOT ${table.beta} OR (NOT ${table.development} AND ${table.entryAmount}=0)`),check("test_economy",sql`NOT ${table.development} OR ${table.entryAmount}=0`),check("test_bots",sql`${table.bots} BETWEEN 0 AND 12 AND (${table.development} OR (${table.bots}=0 AND NOT ${table.onlyBots}))`),check("match_entry_range", sql`${table.entryAmount} between 0 and 9007199254740991`), uniqueIndex("match_creation_request").on(table.createdBy, table.creationRequestId), uniqueIndex("match_open_lobby_owner_game").on(table.ownerId, table.gameSlug, table.casual).where(sql`${table.status} = 'lobby' and not ${table.development}`), index("match_owner_status").on(table.ownerId,table.status), index("match_lobby_listing").on(table.status,table.development,table.createdAt), index("match_playing_listing").on(table.status,table.development,table.updatedAt), check("match_status", sql`${table.status} in ('lobby','playing','finished','abandoned')`), check("match_capacity", sql`${table.capacity} between 2 and 12`), check("match_versions", sql`${table.version}>0 and ${table.rulesVersion}>0`)]);
 export const gameMatchPlayers = pgTable("game_match_players", {
   id: uuid("id").primaryKey().defaultRandom(), matchId: uuid("match_id").notNull().references(() => gameMatches.id, { onDelete: "cascade" }),
-  localSessionHash: text("local_session_hash"),
+  localSessionHash: text("local_session_hash"), botDifficulty: text("bot_difficulty"),
   confirmedEntryAmount: bigint("confirmed_entry_amount", { mode: "bigint" }),
   lobbyOfflineSince: timestamp("lobby_offline_since", { withTimezone: true }),
   joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
   seat: integer("seat").notNull(), userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }), controllerId: uuid("controller_id").references(() => users.id, { onDelete: "set null" }), name: text("name").notNull(), kind: text("kind").notNull(),
-}, table => [check("match_confirmation_range", sql`${table.confirmedEntryAmount} is null or ${table.confirmedEntryAmount} between 1 and 9007199254740991`), uniqueIndex("match_seat").on(table.matchId,table.seat), uniqueIndex("match_member").on(table.matchId,table.userId), check("match_seat_valid", sql`${table.seat}>=0`),check("match_player_kind",sql`${table.kind} in ('user','guest','bot')`)]);
+}, table => [check("match_bot_difficulty", sql`${table.botDifficulty} IS NULL OR (${table.kind}='bot' AND ${table.botDifficulty} IN ('easy','medium','hard'))`), check("match_confirmation_range", sql`${table.confirmedEntryAmount} is null or ${table.confirmedEntryAmount} between 1 and 9007199254740991`), uniqueIndex("match_seat").on(table.matchId,table.seat), uniqueIndex("match_member").on(table.matchId,table.userId), check("match_seat_valid", sql`${table.seat}>=0`),check("match_player_kind",sql`${table.kind} in ('user','guest','bot')`)]);
 export const gameMatchCommands = pgTable("game_match_commands", {
   id: uuid("id").primaryKey().defaultRandom(), matchId: uuid("match_id").notNull().references(() => gameMatches.id, { onDelete: "cascade" }), actorId: uuid("actor_id").notNull().references(() => users.id, { onDelete: "cascade" }), commandId: uuid("command_id").notNull(), payloadHash: text("payload_hash").notNull(), response: jsonb("response").notNull(),
 }, table => [uniqueIndex("match_command_once").on(table.matchId,table.actorId,table.commandId)]);
@@ -247,9 +247,9 @@ export const gameMatchArchives = pgTable("game_match_archives", {
   rulesVersion: integer("rules_version").notNull(), status: text("status").notNull(), options: jsonb("options").notNull(),
   participants: jsonb("participants").notNull(), state: jsonb("state").notNull(),
   startedAt: timestamp("started_at", { withTimezone: true }).notNull(), endedAt: timestamp("ended_at", { withTimezone: true }),
-  beta: boolean("beta").notNull().default(false),
+  beta: boolean("beta").notNull().default(false), casual: boolean("casual").notNull().default(false),
   validForStats: boolean("valid_for_stats").notNull().default(true),
-}, table => [check("beta_archive_stats",sql`NOT ${table.beta} OR NOT ${table.validForStats}`), index("archive_game_started").on(table.gameId, table.startedAt, table.id), index("archive_ranking").on(table.status, table.endedAt)]);
+}, table => [check("casual_archive_stats",sql`NOT ${table.casual} OR NOT ${table.validForStats}`),check("beta_archive_stats",sql`NOT ${table.beta} OR NOT ${table.validForStats}`), index("archive_game_started").on(table.gameId, table.startedAt, table.id), index("archive_ranking").on(table.status, table.endedAt)]);
 export const gameMatchArchiveFrames = pgTable("game_match_archive_frames", {
   id: uuid("id").primaryKey().defaultRandom(), matchId: uuid("match_id").notNull().references(() => gameMatchArchives.id),
   version: integer("version").notNull(), event: jsonb("event").notNull(),

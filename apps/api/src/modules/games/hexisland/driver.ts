@@ -9,7 +9,11 @@ import type { GameEvent } from "./events.ts";
 import { parseMatch, type HexislandMatch } from "./state.ts";
 
 function decisionFor(state: HexislandMatch, seat: number) {
-  if (state.kinds[seat] !== "human" || !pendingActors(state.game).includes(String(seat))) return null;
+  if (state.kinds[seat] !== "human") return null;
+  const trade = state.game.trade;
+  if (state.game.phase.type === "main" && trade?.to.includes(String(seat)) && !trade.responses[String(seat)])
+    return { seat, key: `trade:${trade.id}` };
+  if (!pendingActors(state.game).includes(String(seat))) return null;
   const { game, discardWindow } = state;
   const key = game.phase.type === "discard" ? `discard:${discardWindow}`
     : game.phase.type === "setup" ? `setup:${game.phase.index}`
@@ -119,7 +123,8 @@ export const hexislandDriver: MatchDriver<GameView, GameEngineAction> = {
       privateSeed: randomInt(0x100000000),
       players: setup.map((player, seat) => ({ id: slotSchema.parse(String(seat)), name: player.name })),
     });
-    return { game, kinds: setup.map(player => player.kind), discardWindow: 0, botMovesInTurn: 0, log: [] } satisfies HexislandMatch;
+    return { game, kinds: setup.map(player => player.kind),
+      ...(setup.some(player => player.difficulty) ? { difficulties: setup.map(player => player.difficulty ?? null) } : {}), discardWindow: 0, botMovesInTurn: 0, log: [] } satisfies HexislandMatch;
   },
   parse: parseMatch,
   project: state => project(parseMatch(state), null),
@@ -159,10 +164,10 @@ export const hexislandDriver: MatchDriver<GameView, GameEngineAction> = {
     const botView = { ...view, board: game.board, viewer: view.viewer };
     const rng = createRng(game.board.seed ^ game.version ^ seat);
     if (responder !== undefined) {
-      const accept = botTradeResponse(botView, rng);
+      const accept = botTradeResponse(botView, rng, state.difficulties?.[seat] ?? undefined);
       return accept === null ? null : { type: "hexisland-resolved", seat, move: { type: "respondTrade", accept } };
     }
-    const candidate = state.botMovesInTurn >= 45 && game.phase.type === "main" ? null : chooseBotAction(botView, rng);
+    const candidate = state.botMovesInTurn >= 45 && game.phase.type === "main" ? null : chooseBotAction(botView, rng, state.difficulties?.[seat] ?? undefined);
     const parsed = ActionSchema.safeParse(candidate);
     const move: Action | null = parsed.success && applyAction(game, actor, parsed.data).ok
       ? parsed.data : autoAction(game, actor);
@@ -170,6 +175,9 @@ export const hexislandDriver: MatchDriver<GameView, GameEngineAction> = {
   },
   decision(raw) {
     const state = parseMatch(raw);
+    const offer = state.game.phase.type === "main" ? state.game.trade : null;
+    const waiting = offer?.to.find(id => state.kinds[Number(id)] === "human" && !offer.responses[id]);
+    if (waiting !== undefined) return decisionFor(state, Number(waiting));
     for (const id of pendingActors(state.game)) {
       const decision = decisionFor(state, Number(id));
       if (decision) return decision;

@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { spyfallLocalPlayerSchema, spyfallLocalSeatSchema, wordBankQuerySchema, wordSuggestionInputSchema, wordVoteSchema, continuousStartSchema, continuousTeamSchema, continuousMasterSchema, continuousMasterSlotsSchema, cancellationVoteSchema, gameCommandSchema, confirmEntrySchema, invitePlayerSchema, lobbyPlayersQuerySchema, createMatchSchema, proposeRematchSchema, matchHistoryQuerySchema, matchAbandonSchema, matchCodeSchema, lobbyCommandSchema, updateLobbySchema, kickMatchSchema, pushSubscriptionSchema, pushUnsubscribeSchema } from "@croebet/shared";
+import { casualSeatCommandSchema, spyfallLocalPlayerSchema, spyfallLocalSeatSchema, wordBankQuerySchema, wordSuggestionInputSchema, wordVoteSchema, continuousStartSchema, continuousTeamSchema, continuousMasterSchema, continuousMasterSlotsSchema, cancellationVoteSchema, gameCommandSchema, confirmEntrySchema, invitePlayerSchema, lobbyPlayersQuerySchema, createMatchSchema, proposeRematchSchema, matchHistoryQuerySchema, matchAbandonSchema, matchCodeSchema, lobbyCommandSchema, updateLobbySchema, kickMatchSchema, pushSubscriptionSchema, pushUnsubscribeSchema } from "@croebet/shared";
 import { matchLive } from "./live.ts";
 import { tokenHash } from "../auth/security.ts";
 import { PushError, type PushService } from "../push/service.ts";
-import { addLocalSpyfallPlayer, readSpyfallCard, trackTestPlayback, abandonLove, collectiveCancellation, endTest, stepTest, commandLove, declineInvitation, refreshPresence, listLobbyPlayers, inviteLobbyPlayer, MatchError, listMatches, getMatch, getFinishedMatchReplay, createMatch, proposeRematch, commandMatch, listLobbies, lobbyAction, kickMatch } from "./service.ts";
+import { changeCasualSeat, addLocalSpyfallPlayer, readSpyfallCard, trackTestPlayback, abandonLove, collectiveCancellation, endTest, stepTest, commandLove, declineInvitation, refreshPresence, listLobbyPlayers, inviteLobbyPlayer, MatchError, listMatches, getMatch, getFinishedMatchReplay, createMatch, proposeRematch, commandMatch, listLobbies, lobbyAction, kickMatch } from "./service.ts";
 
 import { readWordBank, submitWordSuggestion, voteOnWord } from "../games/codenames/word-bank.ts";
 import { ManagementError } from "../admin/service.ts";
@@ -63,6 +63,8 @@ export async function matchRoutes(app: FastifyInstance, options: Options) {
   app.post<{Params:{code:string}}>("/api/v1/matches/:code/love-command",(req,reply)=>run(req,reply,(id,hash)=>commandLove(pool,id,hash,matchCodeSchema.parse(req.params.code),gameCommandSchema.parse(req.body))));
   app.post("/api/v1/matches/presence",(req,reply)=>run(req,reply,(id,hash)=>refreshPresence(pool,id,hash)));
   app.get<{Params:{code:string}}>("/api/v1/matches/:code/players",(req,reply)=>run(req,reply,id=>listLobbyPlayers(pool,id,matchCodeSchema.parse(req.params.code),lobbyPlayersQuerySchema.parse(req.query).q)));
+  app.post<{Params:{code:string}}>("/api/v1/matches/:code/casual-seat",(req,reply)=>
+    run(req,reply,(id,hash)=>changeCasualSeat(pool,id,hash,matchCodeSchema.parse(req.params.code),casualSeatCommandSchema.parse(req.body))));
   app.post<{Params:{code:string}}>("/api/v1/matches/:code/local-player",(req,reply)=>
     run(req,reply,(id,hash)=>addLocalSpyfallPlayer(pool,id,hash,matchCodeSchema.parse(req.params.code),spyfallLocalPlayerSchema.parse(req.body))));
   app.post<{Params:{code:string}}>("/api/v1/matches/:code/local-identity",(req,reply)=>{

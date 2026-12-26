@@ -1,3 +1,4 @@
+import { botDifficultySchema } from "@croebet/shared";
 import { z } from "zod";
 import {
   armyAwardSchema, countSchema, devCardSchema, diceSchema, hexislandHistorySchema, kindSchema, phaseSchema, ResourcesSchema,
@@ -58,10 +59,12 @@ const stateSchema = z.strictObject({
 const matchSchema = z.strictObject({
   game: stateSchema,
   kinds: z.array(kindSchema).min(2).max(4),
+  difficulties: z.array(botDifficultySchema.nullable()).min(2).max(4).optional(),
   discardWindow: countSchema,
   botMovesInTurn: countSchema,
   log: hexislandHistorySchema,
-}).refine(({ game, kinds }) =>
+}).refine(({ game, kinds, difficulties }) =>
+  (!difficulties || difficulties.length === kinds.length) &&
   kinds.length === game.players.length && game.turn < kinds.length &&
   game.turnOrder.length === kinds.length && new Set(game.turnOrder).size === kinds.length &&
   game.turnOrder.every(seat => seat < kinds.length) && game.players.every((player, index) => player.id === String(index)));

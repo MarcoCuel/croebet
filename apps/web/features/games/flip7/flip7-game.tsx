@@ -368,11 +368,13 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
     if (action.type === "step" || action.type === "next" || action.type === "start" || action.type === "replace") return;
     const current = gameRef.current;
     const seat = current?.bonusChoice ?? current?.pending?.source ?? current?.turn ?? -1;
-    if (!current || current.phase !== "playing" || match.participants.find(person => person.userId === userId)?.seat !== seat) return;
+    if (!current || current.phase !== "playing") return;
+    const allowed = match.casual ? match.controlledSeats?.includes(seat) : match.participants.find(person => person.userId === userId)?.seat === seat;
+    if (!allowed) return;
     if (pendingCommand.current && JSON.stringify(pendingCommand.current.action) !== JSON.stringify(action)) {
       toast.error("Confirme a ação pendente ou recarregue a partida."); return;
     }
-    pendingCommand.current ??= { commandId: randomUUID(), expectedVersion: match.version, action };
+    pendingCommand.current ??= { commandId: randomUUID(), expectedVersion: match.version, ...(match.casual ? { seat } : {}), action };
     locked.current = true; setBusy(true); setCommandError("");
     try {
       await sendMatchCommand(match.code, pendingCommand.current);
@@ -597,7 +599,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
 
   const displayGame = useMemo(() => game ? gameWithPlayerNames(game, tableParticipants) : null, [game, tableParticipants]);
   const turnPlayer = game?.players[game.turn];
-  const human = !replay && connected && turnSeat !== undefined && ownSeat === turnSeat
+  const human = !replay && connected && turnSeat !== undefined && (matchInfo?.casual ? matchInfo.controlledSeats?.includes(turnSeat) : ownSeat === turnSeat)
     && game?.players[turnSeat]?.kind === "human" && !busy && !frames.length && !commandError;
   const automaticZero = game?.mode === "vengeance" && turnPlayer?.cards.some(card => card.type === "zero");
   const playable = !resolvingCardFinished && !automaticZero && !flight && !movingCards
@@ -677,7 +679,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
     : game.pending ? <>{actor} · {actionLabel}: {game.pending.resolving ? "escolha " + (game.pending.card.type === "swap" ? "duas cartas" : "uma carta") : "escolha alguém"}</>
     : !current.hasDrawn ? <>Vez de {turnLabel} · Distribuindo a primeira carta</>
     : automaticZero ? <>{turnLabel} · Zero: compra automática</>
-    : human ? "Sua vez" : <>Vez de {turnLabel}</>;
+    : human ? ownSeat === actorSeat ? "Sua vez" : `Vez de ${current.name}` : <>Vez de {turnLabel}</>;
   const waitingActions = [game.pending, ...game.queue].filter(action => action !== null);
   const activeSeat = visibleGame.bonusChoice ?? visibleGame.forced?.target ?? visibleGame.pending?.source ?? visibleGame.turn;
 
@@ -736,6 +738,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
             <Badge variant="secondary">{modeLabel(game)}</Badge>
             {!!matchInfo?.entryAmount && <Badge className="gap-2 tabular-nums">Pote  ―  {matchInfo.potTotal.toLocaleString("pt-BR")} <CroinIcon /></Badge>}
             {initial.match?.development && <Badge>Dev</Badge>}
+            {matchInfo?.casual && <Badge>Casual</Badge>}
             {replay?.active && <><Badge variant="outline">Replay</Badge><Button size="sm" variant="ghost" className="ml-auto" onClick={() => router.push(gameUrl(gameSlug))}>Sair da reprodução</Button></>}
             {spectator && <Badge variant="outline">Espectador</Badge>}
             </>, controls: <GameControls sidebarDisabled={!!flight || !!movingCards} audio={audio} developmentControls={testControls} exit={<>
@@ -785,7 +788,7 @@ function Flip7Table({ initial, gameId, replay, testControls, exitControl, onRequ
                   <Bot className="size-4" aria-hidden="true" />
                 </span>
               )}
-              {!replay && matchInfo?.hostId === userId && i !== ownSeat && !isBot && game.phase === "playing" && (
+              {!replay && matchInfo?.hostId === userId && i !== ownSeat && !isBot && !(matchInfo.casual && matchInfo.participants.find(person => person.seat === i)?.localControllerId) && game.phase === "playing" && (
                 <span
                   className="pointer-events-none absolute -top-1 -right-1 opacity-0 transition-opacity group-hover/avatar:pointer-events-auto group-hover/avatar:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 motion-reduce:transition-none [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100"
                   onClick={event => event.stopPropagation()}

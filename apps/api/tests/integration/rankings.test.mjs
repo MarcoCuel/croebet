@@ -21,7 +21,7 @@ test('PostgreSQL: rankings agregam empates, bots, saldo e derrotas sem depender 
       create temporary table daily_claims (account_id uuid,claimed_at timestamptz) on commit drop;
       create temporary table coupon_redemptions (account_id uuid,created_at timestamptz) on commit drop;
       create temporary table games (id uuid,slug text,module_id text) on commit drop;
-      create temporary table game_match_archives (id uuid default gen_random_uuid(),game_id uuid,status text,ended_at timestamptz,participants jsonb,state jsonb,beta boolean not null default false,valid_for_stats boolean not null default true) on commit drop;
+      create temporary table game_match_archives (id uuid default gen_random_uuid(),game_id uuid,status text,ended_at timestamptz,participants jsonb,state jsonb,beta boolean not null default false,casual boolean not null default false,valid_for_stats boolean not null default true) on commit drop;
       create temporary table game_test_archives (like game_match_archives including defaults) on commit drop;
       create temporary table game_match_archive_frames (match_id uuid,version int,event jsonb) on commit drop;
       create temporary table game_match_stakes (entry_amount bigint,payouts jsonb,contributions jsonb,status text,settled_at timestamptz) on commit drop;`);
@@ -39,6 +39,8 @@ test('PostgreSQL: rankings agregam empates, bots, saldo e derrotas sem depender 
     const replaced = await archive(flip7Game,[{kind:'normal',total:250},{kind:'human',total:200},{kind:'human',total:100}]);
     const abandoned = await archive(flip7Game,tied,'abandoned');
     const older = await archive(flip7Game,tied,'finished',true);
+    const casual = await archive(flip7Game,tied);
+    await client.query("update game_match_archives set casual=true,valid_for_stats=false where id=$1", [casual]);
     let result = await readRanking(client,{category:'wins',period:'month',page:1},ids[2]);
     assert.deepEqual(result.items.map(x=>[x.userId,x.value,x.position]),[[ids[0],1,1],[ids[1],1,1]]);
     assert.equal(result.own,null);
@@ -130,6 +132,7 @@ test('PostgreSQL: rankings agregam empates, bots, saldo e derrotas sem depender 
     const before = await rankings();
     const archiveBefore = await originalMatch();
     await assert.rejects(setMatchValidity(transactionPool, actor, hash, flip7Game, abandoned, false), {code:'NOT_FOUND'});
+    await assert.rejects(setMatchValidity(transactionPool, actor, hash, flip7Game, casual, true), {code:'NOT_FOUND'});
     await assert.rejects(setMatchValidity(transactionPool, actor, hash, loveGame, finished, false), {code:'NOT_FOUND'});
     assert.deepEqual(await setMatchValidity(transactionPool, actor, hash, flip7Game, finished, false), {validForStats:false});
     await setMatchValidity(transactionPool, actor, hash, flip7Game, finished, false);

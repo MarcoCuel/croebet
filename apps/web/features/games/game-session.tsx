@@ -90,13 +90,13 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
   const timer=window.setTimeout(stepOnTimer,1000);
   return()=>window.clearTimeout(timer);
  },[running,busy,waitForPresentation,room?.code,room?.status,room?.onlyBots]);
- async function play(action:GameAction){
+ async function play(action:GameAction, seat?:number){
   if(!room)return;
   // Card indices and target choices refer to the snapshot that rendered the controls.
   const expectedVersion=room.game==="coup" || room.game==="solo" || room.game==="spyfall" || room.game==="hexisland" || room.game==="love-letter"?room.version:playback.confirmed.current!.version;
   if (room.game==="solo" && expectedVersion!==playback.confirmed.current?.version) return;
   await run(async()=>{
-   const result=await sendGameCommand(code,{commandId:randomUUID(),expectedVersion,action});
+   const result=await sendGameCommand(code,{commandId:randomUUID(),expectedVersion,...(seat === undefined ? {} : { seat }),action});
    // The Solo socket delivers the authorized projection before the command receipt.
    if(room.game==="solo")return;
    const next=await managementRequest(`/matches/${code}`,gameRoomSchema);

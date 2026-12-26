@@ -23,6 +23,7 @@ export function LobbyCreateDialog({
   bots,
   onlyBots,
   development,
+  casual,
   economy,
   busy,
   connected,
@@ -43,6 +44,7 @@ export function LobbyCreateDialog({
   bots: number;
   onlyBots: boolean;
   development: boolean;
+  casual: boolean;
   economy: Economy | null;
   busy: boolean;
   connected: boolean;
@@ -57,7 +59,7 @@ export function LobbyCreateDialog({
   const canCreate = limit >= definition.minPlayers && capacity <= limit;
   return <Dialog open={open} onOpenChange={next => { if (!busy) onOpenChange(next); }}>
     <DialogContent aria-describedby={undefined} className="w-[min(30rem,calc(100%-2rem))]">
-      <DialogTitle>{editing ? "Editar partida" : "Configurar sala"}</DialogTitle>
+      <DialogTitle>{editing ? "Editar partida" : casual ? "Configurar sala casual" : "Configurar sala"}</DialogTitle>
       <form className="mt-5 grid gap-4" onSubmit={event => { event.preventDefault(); if (editing) onOpenChange(false); else if (canCreate) {
         const name = new FormData(event.currentTarget).get("name");
         onCreate(typeof name === "string" ? name : undefined);
@@ -81,7 +83,7 @@ export function LobbyCreateDialog({
             const options = gameOptionsForPlayers(definition, settings, count);
             onChange(options, count, entry, { ...options, count });
           }}>{capacity > limit && <option value={capacity} disabled>{capacity}</option>}{Array.from({ length: limit - definition.minPlayers + 1 }, (_, index) => index + definition.minPlayers).map(count => <option key={count} value={count}>{count}</option>)}</Select></Field>}
-          {!development && definition.croins && <div className="min-w-0 space-y-4 rounded-xl bg-contrast/6 p-4" role="group" aria-label="Aposta da partida">
+          {!development && !casual && definition.croins && <div className="min-w-0 space-y-4 rounded-xl bg-contrast/6 p-4" role="group" aria-label="Aposta da partida">
             <Field className="grid-cols-[1fr_auto] items-center gap-3">Jogar apostando<Switch aria-label="Jogar apostando" checked={entry > 0} disabled={!economy && !entry} onCheckedChange={enabled => { if (!enabled || economy) onChange(settings, capacity, enabled ? economy!.defaultBet : 0, {}); }} /></Field>
             {entry > 0 && <BetInput label="Entrada por jogador" value={entry} presets={economy?.suggestedBets ?? []} disabled={busy} onValueChange={amount => onChange(settings, capacity, amount, {})} />}
           </div>}

@@ -26,6 +26,7 @@ export type GameMedia = {
   reason?: string;
 };
 export type GameDefinition = {
+  casual?: { only?: boolean; botDifficulty?: boolean };
   options: z.ZodType; action: z.ZodType; view: z.ZodType;
   defaults: Record<string,string|boolean>;
   developmentOnly: boolean; beta?: boolean; croins: boolean; replay: boolean; kickDuringPlay:boolean; media:GameMedia;
@@ -53,7 +54,7 @@ function socialDefinition(id: SocialId): GameDefinition {
 export const gameDefinitions = {
   flip7: {
     options:flip7OptionsSchema, action:flip7ActionSchema, view:flip7ViewSchema,
-    defaults:{mode:"classic",brutal:false}, developmentOnly:false,croins:true,replay:true,kickDuringPlay:true,media:{card:true,turn:true},
+    defaults:{mode:"classic",brutal:false}, casual:{}, developmentOnly:false,croins:true,replay:true,kickDuringPlay:true,media:{card:true,turn:true},
     minPlayers:2,maxPlayers:()=>12,
     settings:[
       {key:"mode",label:"Modo",ariaLabel:"Modo do Flip7",type:"select",reset:{brutal:false},choices:[{value:"classic",label:"Clássico"},{value:"vengeance",label:"A vingança nunca é plena",shortLabel:"Vingança"}]},
@@ -109,7 +110,7 @@ export const gameDefinitions = {
   },
   hexisland: {
     options: hexislandOptionsSchema, action: hexislandActionSchema, view: hexislandViewSchema,
-    defaults: { mode: "hexisland" }, developmentOnly: true, croins: false, ranked: false,
+    defaults: { mode: "hexisland" }, casual: { only: true, botDifficulty: true }, developmentOnly: false, croins: false, ranked: false,
     replay: true, kickDuringPlay: false, media: { card: true, turn: true },
     minPlayers: 2, maxPlayers: () => 4, settings: [],
   },

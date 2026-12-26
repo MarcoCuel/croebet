@@ -5,8 +5,8 @@ import { codenamesGuessSecondsSchema, codenamesMasterSlotsSchema, codenamesTeamS
 
 const integer = z.number().int().safe();
 const seat = integer.min(0).max(11);
-// Bots remain available to engine tests, never to public room creation.
-export const createMatchSchema = z.object({ requestId: z.uuid(), game: gameIdSchema, capacity: integer.min(2).max(12), options: gameOptionsSchema, entryAmount: integer.min(0).default(0), development:z.boolean().default(false), bots:integer.min(0).max(12).default(0), onlyBots:z.boolean().default(false) }).strict().superRefine((input,ctx)=>{
+// Development retains the legacy engine-test settings. Casual rosters are edited after creation.
+export const createMatchSchema = z.object({ requestId: z.uuid(), game: gameIdSchema, capacity: integer.min(2).max(12), options: gameOptionsSchema, entryAmount: integer.min(0).default(0), development:z.boolean().default(false), casual:z.literal(true).optional(), bots:integer.min(0).max(12).default(0), onlyBots:z.boolean().default(false) }).strict().superRefine((input,ctx)=>{
   const definition=gameDefinitions[input.game];
   const options=definition.options.safeParse(input.options);
   if(!options.success){ctx.addIssue({code:"custom",path:["options"],message:"Configuração inválida para este jogo."});return;}
@@ -33,15 +33,30 @@ export const kickMatchSchema = z.object({ commandId: z.uuid(), expectedVersion: 
 export type KickMatch = z.infer<typeof kickMatchSchema>;
 export const matchAbandonSchema = z.object({ commandId: z.uuid(), expectedVersion: integer.positive() }).strict();
 export const matchCodeSchema = z.string().regex(/^[A-F0-9]{12}$/);
-export const matchParticipantSchema = z.object({ localControllerId: z.uuid().optional(), userId: z.uuid(), username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(), equippedHatUrl: z.string().optional(), seat: integer.min(0) }).strict();
+export const botDifficultySchema = z.enum(["easy", "medium", "hard"]);
+export type BotDifficulty = z.infer<typeof botDifficultySchema>;
+export const botDifficultyLabels: Record<BotDifficulty, string> = { easy: "Fácil", medium: "Médio", hard: "Difícil" };
+const casualSeatSettings = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("guest"), name: z.string().trim().min(1).max(40) }),
+  z.strictObject({ kind: z.literal("bot"), name: z.string().trim().min(1).max(40), difficulty: botDifficultySchema.optional() }),
+]);
+export const casualSeatCommandSchema = matchAbandonSchema.extend({
+  change: z.discriminatedUnion("type", [
+    z.strictObject({ type: z.literal("add"), settings: casualSeatSettings }),
+    z.strictObject({ type: z.literal("edit"), participantId: z.uuid(), settings: casualSeatSettings }),
+    z.strictObject({ type: z.literal("remove"), participantId: z.uuid() }),
+  ]),
+});
+export type CasualSeatCommand = z.infer<typeof casualSeatCommandSchema>;
+export const matchParticipantSchema = z.object({ localControllerId: z.uuid().optional(), bot: z.literal(true).optional(), difficulty: botDifficultySchema.optional(), userId: z.uuid(), username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable(), equippedHatUrl: z.string().optional(), seat: integer.min(0) }).strict();
 const fixedMatchParticipantSchema = matchParticipantSchema.extend({ seat });
 export const cancellationDurationSeconds = 60;
 export const cancellationProposalSchema=z.object({id:z.uuid(),proposedBy:z.uuid(),eligibleUserIds:z.array(z.uuid()).min(1).max(12),acceptedUserIds:z.array(z.uuid()).min(1).max(12),createdAt:z.iso.datetime()}).strict();
 export const cancellationVoteSchema=matchAbandonSchema.extend({proposalId:z.uuid(),accept:z.boolean()}).strict();
-export const matchRoomFields = { cancellation:cancellationProposalSchema.nullable().optional(), development:z.boolean().default(false), bots:integer.min(0).max(12).default(0), onlyBots:z.boolean().default(false), beta:z.boolean().optional(), ...matchEconomyFields, id: z.uuid(), code: matchCodeSchema, game: gameIdSchema, rulesVersion: integer.positive(), version: integer.positive(), capacity: integer.min(2).max(12), options: gameOptionsSchema, hostId: z.uuid(), participants: z.array(fixedMatchParticipantSchema).max(12) };
+export const matchRoomFields = { cancellation:cancellationProposalSchema.nullable().optional(), development:z.boolean().default(false), casual:z.literal(true).optional(), bots:integer.min(0).max(12).default(0), onlyBots:z.boolean().default(false), beta:z.boolean().optional(), ...matchEconomyFields, id: z.uuid(), code: matchCodeSchema, game: gameIdSchema, rulesVersion: integer.positive(), version: integer.positive(), capacity: integer.min(2).max(12), options: gameOptionsSchema, hostId: z.uuid(), participants: z.array(fixedMatchParticipantSchema).max(12) };
 export const lobbySchema = z.object({ ...matchRoomFields, status: z.literal("lobby"), state: z.null(), lobbyExpiresAt:z.iso.datetime().nullable().optional(), pendingInvitations: z.array(z.object({userId:z.uuid(),username:z.string(),displayName:z.string().optional(),avatarUrl:z.string().nullable(),equippedHatUrl:z.string().optional()}).strict()).default([]), onlineUserIds:z.array(z.uuid()).default([]), confirmedUserIds:z.array(z.uuid()).default([]) }).strict();
 export type LobbyList = z.infer<typeof lobbyListSchema>;
-export const gameMatchSchema=z.object({...matchRoomFields,status:z.enum(["playing","finished","abandoned"]),participants:z.array(matchParticipantSchema),state:gameViewSchema,activeDurationSeconds: z.number().int().min(0).nullable().default(null), durationSeconds:integer.min(0).nullable().default(null)}).strict().superRefine((room,ctx)=>{
+export const gameMatchSchema=z.object({...matchRoomFields,status:z.enum(["playing","finished","abandoned"]),participants:z.array(matchParticipantSchema),state:gameViewSchema,controlledSeats: z.array(seat).max(12).optional(), activeDurationSeconds: z.number().int().min(0).nullable().default(null), durationSeconds:integer.min(0).nullable().default(null)}).strict().superRefine((room,ctx)=>{
   const definition=getGameDefinition(room.game)!;
   if (!definition.continuous && (room.participants.length > 12 || room.participants.some(person => person.seat > 11)))
     ctx.addIssue({code:"custom",path:["participants"],message:"Vagas inválidas para este jogo."});
@@ -85,7 +100,7 @@ export type LobbyInvitations = z.infer<typeof lobbyInvitationsSchema>;
 export const gameRoomSchema=z.union([lobbySchema,gameMatchSchema]);
 export const gameFrameSchema=z.object({version:integer.positive(),action:gameEventActionSchema,state:gameViewSchema}).strict();
 export const gameRoomSyncSchema=z.object({room:gameRoomSchema,board:gameMatchSchema.nullable().optional(),frames:z.array(gameFrameSchema),reset:z.boolean()});
-export const gameCommandSchema=z.object({commandId:z.uuid(),expectedVersion:integer.positive(),action:gameActionSchema}).strict();
+export const gameCommandSchema=z.object({commandId:z.uuid(),expectedVersion:integer.positive(),seat:seat.optional(),action:gameActionSchema}).strict();
 
 // Private to the authenticated account; contains navigation data only.
 export const personalMatchesSchema = z.object({ items: z.array(z.object({

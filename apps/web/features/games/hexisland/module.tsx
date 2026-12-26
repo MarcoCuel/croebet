@@ -5,6 +5,7 @@ import { Box, Crown, Hand, Layers, Route, Swords } from "lucide-react";
 import { generateBoard, hexislandActionSchema, hexislandViewSchema, type ActionInput, type DevCard, type GameView } from "@croebet/shared/hexisland";
 import { toast } from "sonner";
 import { MatchHeader } from "@/components/layout/match-navbar";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { GameActionBar } from "../game-action-bar";
@@ -44,9 +45,22 @@ function statusLine(view: GameView) {
   }
 }
 
-export default function HexislandTable({ game, room, controls, exit, busy, play, audio, replayControls, resultControl }: GameTableProps) {
-  const tableRef = useRef<HTMLDivElement>(null);
+export default function HexislandTable(props: GameTableProps) {
+  const { room, replayControls } = props;
   const state = hexislandViewSchema.parse(room.state);
+  const shared = !replayControls && room.casual && room.controlledSeats && room.controlledSeats.length > 1;
+  return <HexislandTableView key={shared ? state.viewer ?? "public" : "table"} {...props} shared={!!shared} />;
+}
+
+function HexislandTableView({ game, room, controls, exit, busy, play, audio, replayControls, resultControl, shared }: GameTableProps & { shared: boolean }) {
+  const tableRef = useRef<HTMLDivElement>(null);
+  const projected = hexislandViewSchema.parse(room.state);
+  const [handRevealed, setHandRevealed] = useState(false);
+  const handoff = shared && projected.viewer !== null && !handRevealed;
+  const playerName = projected.players.find(player => player.id === projected.viewer)?.name;
+  const state = handoff ? { ...projected, viewer: null, decision: null, players: projected.players.map(player => ({
+    ...player, resources: null, devCards: null, devCardsNew: null,
+  })) } : projected;
   const board = useMemo(() => generateBoard(state.boardSeed), [state.boardSeed]);
   const view = { ...state, board };
   const [selection, setSelection] = useState<{ version: number; mode: BuildMode }>();
@@ -82,7 +96,7 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
   const discard = active && state.viewer !== null && state.phase.type === "discard" ? state.phase.pending[state.viewer] : undefined;
   const act = (move: ActionInput, window?: number) => {
     if (!interactive) return;
-    void play(hexislandActionSchema.parse({ type: "hexisland-move", move, window }));
+    void play(hexislandActionSchema.parse({ type: "hexisland-move", move, window }), room.casual && state.viewer !== null ? Number(state.viewer) : undefined);
   };
   const submit = (move: ActionInput) => {
     act(move);
@@ -118,7 +132,7 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
       summary={<span className="inline-flex items-center gap-1 text-sm tabular-nums" title="Pontos de vitória"><Crown className="size-3.5" />{player.publicPoints}</span>} />;
   })}</GamePlayersPanel>;
   const identity = <><span data-game-title className="text-sm font-medium">{game.name}</span>
-    {room.development && <Badge>Dev</Badge>}</>;
+    {room.development && <Badge>Dev</Badge>}{room.casual && <Badge>Casual</Badge>}</>;
   const headerControls = <GameControls audio={audio} developmentControls={controls} exit={exit}>
     <GameOptionButton aria-pressed={show3D} onClick={toggleBoardRenderer}>
       <Box aria-hidden="true" />
@@ -128,7 +142,7 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
   const live = room.status === "playing" && !replayControls;
   const ownTurn = active && isMyTurn(view);
   const onRoll = ownTurn && state.phase.type === "roll" ? () => act({ type: "rollDice" }) : undefined;
-  const status = room.status === "abandoned" ? "Partida encerrada" : interaction.hint ?? statusLine(view);
+  const status = room.status === "abandoned" ? "Partida encerrada" : handoff ? `Passe o aparelho para ${playerName}` : shared && playerName ? `${playerName} · ${interaction.hint ?? statusLine(view)}` : interaction.hint ?? statusLine(view);
 
   return <GameTableLayout
     history={hexislandHistory(state, room.participants)}
@@ -160,6 +174,7 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
       </div>
       {active && <HandBar view={view} />}
       {live && <GameActionBar anchor={tableRef} reserveSpace inlineStatus status={status}>
+        {handoff && <Button onClick={() => setHandRevealed(true)}>Mostrar mão de {playerName}</Button>}
         <DockDice dice={state.dice} onRoll={onRoll} canRoll={caps.canRoll} />
         {ownTurn && <HexislandActionButtons phase={state.phase.type} caps={caps}
           mode={mode} setMode={next => setSelection({ version: state.version, mode: next })}

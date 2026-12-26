@@ -1,3 +1,4 @@
+import type { BotDifficulty } from "@croebet/shared";
 import {
   COSTS, PIECE_LIMITS, RESOURCES, canAfford, emptyResources, legalCityVertices, legalRoadEdges,
   legalSetupRoadEdges, legalSettlementVertices, type ActionInput, type PlayerView, type Resource,
@@ -26,9 +27,21 @@ interface BotProfile {
   endgame: boolean;
 }
 
-const profile: BotProfile = {
+const legacyProfile: BotProfile = {
   noise: 0, blunder: 0, setup: 2, planRoads: true, bankTrade: true, usePorts: true,
   devCards: "smart", robber: "smart", discard: "smart", tradeResponse: "smart", racePursuit: true, endgame: true,
+};
+
+const profiles: Record<BotDifficulty, BotProfile> = {
+  easy: {
+    noise: 12, blunder: 0.16, setup: 0, planRoads: false, bankTrade: true, usePorts: false,
+    devCards: "random", robber: "random", discard: "random", tradeResponse: "random", racePursuit: false, endgame: false,
+  },
+  medium: {
+    noise: 3, blunder: 0.03, setup: 1, planRoads: true, bankTrade: true, usePorts: true,
+    devCards: "basic", robber: "basic", discard: "smart", tradeResponse: "basic", racePursuit: false, endgame: false,
+  },
+  hard: legacyProfile,
 };
 
 /* ───────────── contexto ───────────── */
@@ -222,11 +235,11 @@ function handValue(c: Ctx, res: Resources): number {
 }
 
 /** Responde a uma oferta de troca feita a este bot (null se não há oferta pendente para ele). */
-export function botTradeResponse(v: BotView, rng: Rng): boolean | null {
+export function botTradeResponse(v: BotView, rng: Rng, difficulty?: BotDifficulty): boolean | null {
   const t = v.trade;
   const id = v.viewer;
   if (!t || t.from === id || !t.to.includes(id) || t.responses[id] !== undefined) return null;
-  const c = makeCtx(v, profile, rng);
+  const c = makeCtx(v, difficulty ? profiles[difficulty] : legacyProfile, rng);
   const can = RESOURCES.every((r) => c.res[r] >= t.want[r]);
   if (!can) return false;
   if (c.p.tradeResponse === "random") return rng.next() < 0.4;
@@ -421,8 +434,8 @@ function mainCandidates(c: Ctx): Cand[] {
  * A jogada de um bot. Usa só a visão do jogador (`BotView`): não enxerga a mão dos outros nem o baralho.
  * Devolve null quando não é a vez dele (e não há descarte pendente).
  */
-export function chooseBotAction(v: BotView, rng: Rng): ActionInput | null {
-  const p = profile;
+export function chooseBotAction(v: BotView, rng: Rng, difficulty?: BotDifficulty): ActionInput | null {
+  const p = difficulty ? profiles[difficulty] : legacyProfile;
   const c = makeCtx(v, p, rng);
   const ph = v.phase;
   const myTurn = v.players[v.turn]?.id === v.viewer;

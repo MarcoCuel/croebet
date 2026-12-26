@@ -1194,12 +1194,15 @@ test("atualização disponível recarrega a mesma mesa sem abandonar, repetir jo
     expect(fixture.commands).toHaveLength(commands+1);
   }finally{await peer.context.close();}
 });
-test("não oferece bots nem jogadores locais e mantém Croins opcionais",async({page})=>{
+test("sala oficial oferece apenas convites online e mantém Croins opcionais",async({page})=>{
   await page.goto("/jogos/flip7");
-  await expect(page.getByRole("button",{name:/Adicionar jogador/})).toHaveCount(0);
-  await page.getByRole("button",{name:"Jogar",exact:true}).click();
-  await expect(page.getByRole("dialog").getByRole("switch",{name:"Jogar apostando"})).not.toBeChecked();
-  expect(fixture.states.size).toBe(0);
+  await page.getByRole("button",{name:"Criar sala",exact:true}).click();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog.getByRole("switch",{name:"Jogar apostando"})).not.toBeChecked();
+  await dialog.getByRole("button",{name:"Criar sala",exact:true}).click();
+  await page.getByRole("button",{name:"Convidar jogadores",exact:true}).click();
+  await expect(dialog.getByRole("button",{name:"Copiar link de convite"})).toBeVisible();
+  await expect(dialog.getByRole("button",{name:/Adicionar (jogador local|bot)/})).toHaveCount(0);
 });
 
 
@@ -2203,4 +2206,40 @@ test("histórico acompanha a mesa 2D mesmo com uma preferência 3D antiga", asyn
   await expect(users).toBeInViewport();
   await page.getByRole("button", { name: "Mostrar barra lateral", exact: true }).click();
   await verify();
+});
+
+test("sala casual gerencia vagas pelo + e libera a vez do convidado no mesmo aparelho", async ({ page }) => {
+  await page.goto("/jogos/flip7");
+  await page.getByRole("button", { name: "Criar sala casual" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Configurar sala casual" })).toBeVisible();
+  await expect(dialog.getByLabel("Jogar apostando")).toHaveCount(0);
+  await dialog.getByLabel("Número de jogadores").selectOption("3");
+  await dialog.getByRole("button", { name: "Criar sala", exact: true }).click();
+  const add = page.getByRole("button", { name: "Adicionar participante", exact: true });
+  await add.click();
+  await expect(dialog.getByRole("button", { name: "Convidar online" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Adicionar bot" }).click();
+  await dialog.getByLabel("Nome do bot").fill("Atlas");
+  await dialog.getByRole("button", { name: "Adicionar à sala" }).click();
+  await page.getByRole("button", { name: "Editar Atlas" }).click();
+  await dialog.getByLabel("Nome do bot").fill("Nina");
+  await dialog.getByRole("button", { name: "Salvar vaga" }).click();
+  await page.getByRole("button", { name: "Editar Nina" }).click();
+  await dialog.getByRole("button", { name: "Remover vaga" }).click();
+  await expect(page.getByRole("button", { name: "Editar Nina" })).toHaveCount(0);
+  await add.click();
+  await dialog.getByRole("button", { name: "Adicionar jogador local" }).click();
+  await dialog.getByLabel("Nome do jogador local").fill("Lia");
+  await dialog.getByRole("button", { name: "Adicionar à sala" }).click();
+  await add.click();
+  await dialog.getByRole("button", { name: "Adicionar bot" }).click();
+  await dialog.getByRole("button", { name: "Adicionar à sala" }).click();
+  await page.getByRole("button", { name: "Iniciar", exact: true }).click();
+  const stop = page.getByRole("button", { name: "Parar", exact: true });
+  await stop.click();
+  await expect(page.getByRole("status").filter({ hasText: /Vez de\s+Lia/ })).toBeVisible({ timeout: 10_000 });
+  await expect(stop).toBeEnabled();
+  await stop.click();
+  await expect.poll(() => fixture.commands).toEqual(expect.arrayContaining([expect.objectContaining({ seat: 1, action: { type: "stay" } })]));
 });

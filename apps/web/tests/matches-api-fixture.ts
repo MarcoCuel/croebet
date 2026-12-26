@@ -2,7 +2,7 @@ import { lobbyInvitationDurationMs, matchSummarySchema, flip7OptionsSchema } fro
 import type { IncomingMessage, ServerResponse, Server as HttpServer } from "node:http";
 import { Server, type Socket } from "socket.io";
 import { randomUUID } from "node:crypto";
-import { realtimeRequestSchema, createMatchSchema, updateLobbySchema, matchCommandSchema, matchResultSchema, type Room, type MatchFrame, type MatchParticipant } from "@croebet/shared";
+import { casualSeatCommandSchema, realtimeRequestSchema, createMatchSchema, updateLobbySchema, matchCommandSchema, matchResultSchema, type Room, type MatchFrame, type MatchParticipant } from "@croebet/shared";
 import { flip7Driver } from "../../api/src/modules/games/flip7/driver";
 import { createGame, replaceWithBot, type Game } from "../../api/src/modules/games/flip7/engine";
 import { execute } from "../../api/src/modules/matches/execution";
@@ -18,20 +18,26 @@ export function matchesFixture() {
   let failAfterCommit=false;
   let createdCount=0;
   let csrfCount=0;
+  const roomFor = (room: Room, actor: string): Room => room.status === "playing" && room.casual ? {
+    ...room, controlledSeats: room.participants.filter(player => player.userId === actor || player.localControllerId === actor)
+      .filter(player => room.state.players[player.seat]?.kind === "human").map(player => player.seat),
+  } : room;
   const directory=(actor:string)=>{
     for(const {room} of states.values())if(room.status==="lobby"){
       room.confirmedUserIds=room.entryAmount>0?[...new Set([room.hostId,...room.confirmedUserIds.filter(id=>room.participants.some(p=>p.userId===id))])]:[];
       room.onlineUserIds=[...new Set([...streams].filter(s=>s.active && room.participants.some(p=>p.userId===s.actor)).map(s=>s.actor))];
+      room.onlineUserIds.push(...room.participants.filter(p => p.localControllerId && room.onlineUserIds.includes(p.localControllerId)).map(p => p.userId));
       room.pendingInvitations=[...invitations.values()].filter(i=>i.code===room.code && !room.participants.some(p=>p.userId===i.target)).map(i=>({userId:i.target,username:matchUsers.find(u=>u.id===i.target)?.username ?? "Ana",avatarUrl:null}));
     }
     const items=[...states.values()].map(s=>s.room).filter(room=>room.status==="lobby");
     const joined=items.filter(room=>room.participants.some(person=>person.userId===actor));
-    const owned=joined.find(room=>!room.development && room.hostId===actor) ?? null;
+    const ownedLobbies=joined.filter(room=>!room.development && room.hostId===actor);
+    const owned=ownedLobbies[0] ?? null;
     const active=[...states.values()].map(s=>s.room).find(room=>room.status==="playing" && room.participants.some(p=>p.userId===actor && room.state.players[p.seat].kind==="human")) ?? null;
     const testRooms=[...states.values()].map(s=>s.room).filter(r=>r.development && (r.hostId===actor || r.participants.some(p=>p.userId===actor)));
     const testLobbies=testRooms.filter(r=>r.status==="lobby");
     const testMatches=testRooms.filter(r=>r.status==="playing").map(r=>{if(r.status==="lobby")throw Error("Partida não iniciada");const {state,durationSeconds,activeDurationSeconds,...summary}=r;void durationSeconds;void activeDurationSeconds;return matchSummarySchema.parse({...summary,round:state.round,controllerIds:[]});});
-    return {items:items.filter(r=>!r.development),joined:joined.filter(r=>!r.development),owned:owned?.development?null:owned,active:active?.development?null:active,testLobbies,testMatches};
+    return {items:items.filter(r=>!r.development),joined:joined.filter(r=>!r.development),ownedLobbies,owned:owned?.development?null:owned,active:active?.development?null:active,testLobbies,testMatches};
   };
   function replace(saved:{room:Room;privateState?:Game;frames:MatchFrame[]},seat:number){
     if(!saved.privateState)throw Error("Partida não iniciada");
@@ -58,7 +64,7 @@ export function matchesFixture() {
     if(saved.room.version<=stream.version && saved.room.status!=="lobby")continue;
     const frames=saved.frames.filter(f=>f.version>stream.version);
     const reset=!frames.length || frames[0].version!==stream.version+1;
-    stream.socket.emit("room",{room:saved.room,frames:reset?[]:frames,reset});stream.version=saved.room.version;
+    stream.socket.emit("room",{room:roomFor(saved.room,stream.actor),frames:reset?[]:frames,reset});stream.version=saved.room.version;
   }}
   let rejectedWatches=0;
   const watches: {code?:string;active?:boolean}[]=[];
@@ -118,7 +124,7 @@ export function matchesFixture() {
 
     if(request.method==="GET" && path==="/api/v1/matches")return send({items:matchSummaries()});
     const code=path.split("/")[4];
-    if(request.method==="GET")return states.has(code)?send(states.get(code)!.room):send({error:{message:"Sala não encontrada."}},404);
+    if(request.method==="GET")return states.has(code)?send(roomFor(states.get(code)!.room,actor.id)):send({error:{message:"Sala não encontrada."}},404);
     if(actor.id==="visitor")return send({error:{message:"Entre para jogar."}},401);
     let raw="";for await(const chunk of request)raw+=String(chunk);const body=raw?JSON.parse(raw):{};
     if(path.endsWith("/decline")){invitations.delete(`${code}:${actor.id}`);const saved=states.get(code);if(saved)saved.room.version++;notify();return send({ok:true});}
@@ -131,10 +137,10 @@ export function matchesFixture() {
       const source=rematch ? states.get(code)?.room : undefined;
       if(rematch && (source?.status!=="finished" || !source.participants.some(player=>player.userId===actor.id)))
         return send({error:{message:"Revanche indisponível."}},409);
-      if(directory(actor.id).owned)return send({error:{message:"Você já tem um lobby criado."}},409);
       const input=source ?? createMatchSchema.parse(body);
+      if(directory(actor.id).ownedLobbies.some(lobby => !!lobby.casual === !!input.casual))return send({error:{message:"Você já tem um lobby criado."}},409);
       const nextCode=(++createdCount).toString(16).padStart(12,"0").toUpperCase();
-      const room:Room={development:input.development,bots:input.bots,onlyBots:input.onlyBots,entryAmount:input.entryAmount,potTotal:0,payouts:[],settlement:null,confirmedUserIds:input.entryAmount>0?[actor.id]:[],id:randomUUID(),code:nextCode,game:"flip7",rulesVersion:1,version:1,status:"lobby",state:null,pendingInvitations:[],onlineUserIds:[],capacity:input.capacity,options:input.options,hostId:actor.id,participants:[person(0)]};
+      const room:Room={...(input.casual ? { casual: true } : {}),development:input.development,bots:input.bots,onlyBots:input.onlyBots,entryAmount:input.entryAmount,potTotal:0,payouts:[],settlement:null,confirmedUserIds:input.entryAmount>0?[actor.id]:[],id:randomUUID(),code:nextCode,game:"flip7",rulesVersion:1,version:1,status:"lobby",state:null,pendingInvitations:[],onlineUserIds:[],capacity:input.capacity,options:input.options,hostId:actor.id,participants:[person(0)]};
       for(const player of source?.participants ?? []){
         if(player.userId===actor.id)continue;
         invitations.set(`${nextCode}:${player.userId}`,{code:nextCode,sender:actor.id,target:player.userId,expiresAt:new Date(Date.now()+lobbyInvitationDurationMs).toISOString()});
@@ -142,6 +148,23 @@ export function matchesFixture() {
       states.set(nextCode,{room,frames:[]});receipts.set(key,room);notify();return send(room);
     }
     const saved=states.get(code);if(!saved)return send({error:{message:"Sala não encontrada."}},404);
+    if(path.endsWith("/casual-seat")){
+      const { change, expectedVersion } = casualSeatCommandSchema.parse(body);
+      const { room } = saved;
+      if (room.status !== "lobby" || !room.casual || room.hostId !== actor.id || room.version !== expectedVersion)
+        return send({ error: { message: "Vaga indisponível." } }, 409);
+      if (change.type === "add") {
+        const { settings } = change;
+        const seat = Array.from({ length: room.capacity }, (_, index) => index).find(index => !room.participants.some(p => p.seat === index));
+        if (seat === undefined) return send({ error: { message: "Não há vagas." } }, 409);
+        room.participants.push({ userId: randomUUID(), username: "", displayName: settings.name, avatarUrl: null, seat,
+          ...(settings.kind === "bot" ? { bot: true } : { localControllerId: actor.id }) });
+      } else if (change.type === "edit") {
+        room.participants = room.participants.map(p => p.userId === change.participantId ? { ...p, displayName: change.settings.name } : p);
+      } else room.participants = room.participants.filter(p => p.userId !== change.participantId);
+      saved.room = { ...room, version: room.version + 1 };
+      receipts.set(key, saved.room); notify(); return send(saved.room);
+    }
     if(path.endsWith("/kick")){
       const target=saved.room.participants.find(p=>p.userId===body.targetUserId);
       if(saved.room.hostId!==actor.id || !target || target.userId===actor.id || body.expectedVersion!==saved.room.version)return send({error:{message:"Expulsão indisponível."}},409);
@@ -184,8 +207,8 @@ export function matchesFixture() {
     }
     if(path.endsWith("/start")){
       if(saved.room.status==="lobby" && saved.room.entryAmount>0 && saved.room.confirmedUserIds.length!==saved.room.participants.length)return send({error:{message:"Todos precisam confirmar a entrada."}},409);
-      if(saved.room.hostId!==actor.id || saved.room.participants.length<2 || (saved.room.status==="lobby" && (saved.room.pendingInvitations.length>0 || saved.room.participants.some(p=>![...streams].some(s=>s.active && s.actor===p.userId)))))return send({error:{message:"Aguarde mais jogadores."}},409);
-      const game=createGame(saved.room.participants.map(p=>({name:p.username,kind:"human" as const})),42,flip7OptionsSchema.parse(saved.room.options));
+      if(saved.room.hostId!==actor.id || saved.room.participants.length<2 || (saved.room.status==="lobby" && (saved.room.pendingInvitations.length>0 || saved.room.participants.some(p=>!p.bot && ![...streams].some(s=>s.active && s.actor===(p.localControllerId ?? p.userId))))))return send({error:{message:"Aguarde mais jogadores."}},409);
+      const game=createGame(saved.room.participants.map(p=>({name:p.displayName,kind:p.bot ? "normal" as const : "human" as const})),42,flip7OptionsSchema.parse(saved.room.options));
       for(const value of [11,10]){const index=game.deck.findIndex(c=>c.type==="number" && c.value===value);game.deck.push(...game.deck.splice(index,1));}
       const version=saved.room.version+1,result=execute(flip7Driver,game,version);
       saved.privateState=result.state;saved.frames.push({action:{type:"start"},state:result.before,version},...result.frames);
@@ -198,7 +221,7 @@ export function matchesFixture() {
     commands.push(body);
     if(body.expectedVersion!==saved.room.version)return send({error:{message:"A partida mudou."}},409);
     const seat=saved.privateState.bonusChoice ?? saved.privateState.pending?.source ?? saved.privateState.turn;
-    if(!path.endsWith("/abandon") && saved.room.participants.find(p=>p.userId===actor.id)?.seat!==seat)return send({error:{message:"Aguarde sua vez."}},403);
+    if(!path.endsWith("/abandon") && !saved.room.participants.some(p => p.seat === seat && (p.userId === actor.id || (saved.room.casual && body.seat === seat && p.localControllerId === actor.id))))return send({error:{message:"Aguarde sua vez."}},403);
     if(path.endsWith("/abandon")){
       const member=saved.room.participants.find(p=>p.userId===actor.id)!;
       const reply=matchResultSchema.parse(replace(saved,member.seat));receipts.set(key,reply);notify();return send(reply);

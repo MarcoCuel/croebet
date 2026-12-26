@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createDatabase } from "../../dist/db/client.js";
-import { createMatch, proposeRematch, commandMatch, getMatch, getFinishedMatchReplay, getRoomSync, listMatches, listLobbies, lobbyAction, kickMatch, listPersonalMatches } from "../../dist/modules/matches/service.js";
+import { changeCasualSeat, createMatch, proposeRematch, commandMatch, getMatch, getFinishedMatchReplay, getRoomSync, inviteLobbyPlayer, listMatches, listLobbies, lobbyAction, kickMatch, listPersonalMatches } from "../../dist/modules/matches/service.js";
+import { readAccountHistory } from "../../dist/modules/auth/account-history.js";
+import { readGameHistory, readOwnMatchReplay } from "../../dist/modules/admin/match-history.js";
 import { createApp } from "../../dist/app.js";
 import { authRoutes } from "../../dist/modules/auth/routes.js";
 import { csrfToken, tokenHash, newToken } from "../../dist/modules/auth/security.js";
@@ -1616,4 +1618,75 @@ for (const mode of ['classic','modern']) test(`PostgreSQL Love Letter ${mode}: e
  const before=await balances();
  assert.deepEqual(await commandMatch(pool,actors[last.seat],sessions[last.seat],room.code,last.command),last.reply);
  assert.deepEqual(await balances(),before);
+});
+
+test("Flip 7 Casual: vagas individuais, sessão local e resultado fora das estatísticas", async t => {
+  const { pool, actors, sessions, create, lobby } = await environment(t);
+  const official = await create(4);
+  const input = { requestId: randomUUID(), game: "flip7", casual: true, capacity: 4, options: { mode: "classic", brutal: false } };
+  await assert.rejects(createMatch(pool, actors[0], sessions[0], { ...input, entryAmount: 1 }), { code: "CASUAL_CONFIGURATION" });
+  const casual = await createMatch(pool, actors[0], sessions[0], input);
+  assert.equal(casual.casual, true);
+  assert.equal(casual.development, false);
+  assert.equal(casual.entryAmount, 0);
+  await assert.rejects(pool.query("update game_matches set casual=false where id=$1", [casual.id]), /mode is immutable/);
+  await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')", [randomUUID(), casual.id, actors[0]]);
+  const add = (name, kind, expectedVersion) => ({ commandId: randomUUID(), expectedVersion, change: { type: "add", settings: { kind, name } } });
+  const edit = (command, actor = 0, code = casual.code) => changeCasualSeat(pool, actors[actor], sessions[actor], code, command);
+  await assert.rejects(edit(add("Nina", "bot", 1), 0, official.code), { code: "CASUAL_ONLY" });
+  await assert.rejects(edit(add("Nina", "bot", 1), 1), { code: "HOST_ONLY" });
+  const request = add("Nina", "bot", 1);
+  const withBot = await edit(request);
+  assert.deepEqual(await edit(request), withBot);
+  const bot = withBot.participants.find(person => person.bot);
+  const withGuest = await edit(add("Bia", "guest", withBot.version));
+  const added = await edit({ commandId: randomUUID(), expectedVersion: withGuest.version,
+    change: { type: "edit", participantId: bot.userId, settings: { kind: "bot", name: "Atlas" } } });
+  const extra = await edit(add("Lua", "bot", added.version));
+  await assert.rejects(edit(add("Ivo", "guest", extra.version)), { code: "LOBBY_FULL" });
+  const freed = await edit({ commandId: randomUUID(), expectedVersion: extra.version,
+    change: { type: "remove", participantId: extra.participants.find(person => person.displayName === "Lua").userId } });
+  assert.equal(freed.participants.length, 3);
+  await inviteLobbyPlayer(pool, actors[0], sessions[0], casual.code, actors[1]);
+  const finalLobby = await lobby(casual.code, 1, "join");
+  await assert.rejects(lobby(casual.code, 0, "update", { expectedVersion: finalLobby.version, capacity: 4, options: input.options, entryAmount: 1 }),
+    { code: "ECONOMY_UNAVAILABLE" });
+  const alternateSession = tokenHash(newToken());
+  await pool.query("insert into sessions(token_hash,user_id,expires_at,idle_expires_at) values($1,$2,now()+interval '1 day',now()+interval '1 day')", [alternateSession, actors[0]]);
+  await assert.rejects(lobbyAction(pool, actors[0], alternateSession, casual.code, "start",
+    { commandId: randomUUID(), expectedVersion: finalLobby.version }), { code: "LOCAL_SESSION_REQUIRED" });
+  let room = await lobby(casual.code, 0, "start", { expectedVersion: finalLobby.version });
+  await assert.rejects(edit(add("Lua", "bot", room.version)), { code: "LOBBY_CLOSED" });
+  const guest = room.participants.find(person => person.displayName === "Bia");
+  assert.equal(room.state.players.find(person => person.name === "Atlas").kind, "normal");
+  assert.deepEqual((await getRoomSync(pool, actors[0], room.code, 0, sessions[0])).room.controlledSeats, [0, guest.seat]);
+  assert.deepEqual((await getRoomSync(pool, actors[0], room.code, 0, alternateSession)).room.controlledSeats, [0]);
+  assert.equal((await getRoomSync(pool, actors[2], room.code, 0, sessions[2])).room.controlledSeats, undefined);
+  const onlineSeat = room.participants.find(person => person.userId === actors[1]).seat;
+  assert.deepEqual((await getRoomSync(pool, actors[1], room.code, 0, sessions[1])).room.controlledSeats, [onlineSeat]);
+  await assert.rejects(commandMatch(pool, actors[0], alternateSession, room.code,
+    { commandId: randomUUID(), expectedVersion: room.version, seat: guest.seat, action: { type: "stay" } }), { code: "NOT_FOUND" });
+  let guestMoves = 0;
+  for (let step = 0; room.status === "playing" && step < 500; step++) {
+    const { rows: [{ state }] } = await pool.query("select state from game_matches where id=$1", [room.id]);
+    const seat = state.bonusChoice ?? state.pending?.source ?? state.turn;
+    if (seat === guest.seat) guestMoves++;
+    const actor = seat === onlineSeat ? 1 : 0;
+    const result = await commandMatch(pool, actors[actor], sessions[actor], room.code,
+      { commandId: randomUUID(), expectedVersion: room.version, seat, action: botAction(state) });
+    room = result.match;
+  }
+  assert.ok(guestMoves > 0);
+  assert.equal(room.status, "finished");
+  const { rows: [archive] } = await pool.query("select game_id,casual,valid_for_stats from game_match_archives where id=$1", [room.id]);
+  assert.equal(archive.casual, true);
+  assert.equal(archive.valid_for_stats, false);
+  assert.equal((await pool.query("select 1 from game_match_stakes where match_id=$1", [room.id])).rowCount, 0);
+  assert.ok((await readAccountHistory(pool, actors[0], 20, 0)).items.some(item => item.matchCode === room.code && item.description.includes("Casual")));
+  assert.equal((await readGameHistory(pool, archive.game_id, { source: "official", status: "all", q: room.code, limit: 10, offset: 0 })).items.length, 0);
+  const replay = await readOwnMatchReplay(pool, actors[0], room.code, 0, 100);
+  assert.equal(replay.match.casual, true);
+  assert.ok(replay.match.players.some(person => person.name === "Atlas" && person.bot));
+  assert.ok(replay.frames.length > 0);
+  assert.equal((await getFinishedMatchReplay(pool, null, room.code, 0, 100)).match.casual, true);
 });

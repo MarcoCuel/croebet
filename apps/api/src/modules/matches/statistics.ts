@@ -1,4 +1,4 @@
-// The archive constraint permanently marks Beta results invalid for statistics.
+// Archive constraints keep Beta and Casual results outside official statistics.
 export const finishedMatchForStats = `a.status='finished' and a.valid_for_stats
   and a.state->>'phase'='over' and a.ended_at<=now()`;
 

@@ -25,15 +25,16 @@ export function DicePanel({ dice, roller, onRoll, canRoll }: RollProps & { rolle
   if (!pinned) return null;
 
   return <Card role="region" aria-label="Dados" className="hidden justify-items-center gap-2 p-3 @3xl/game-table:grid">
-    <div className="flex gap-2" role="img" aria-label={dice ? `Dados: ${dice[0]} e ${dice[1]}` : "Dados ainda não rolados"}>
+    <div className="flex items-center gap-2" role="img" aria-label={dice ? `Dados: ${dice[0]} e ${dice[1]}` : "Dados ainda não rolados"}>
       {(dice ?? [null, null]).map((value, index) => (
         <div key={index} aria-hidden="true" className="grid size-16 place-items-center rounded-2xl bg-contrast/5 text-2xl font-semibold text-muted">
           {value === null ? "?" : <Die value={value} size={64} />}
         </div>
       ))}
+
+      <strong className="block text-3xl tabular-nums ml-2">{dice ? dice[0] + dice[1] : "–"}</strong>
     </div>
     <div aria-live="polite" className="text-center leading-tight">
-      <strong className="block text-3xl tabular-nums">{dice ? dice[0] + dice[1] : "–"}</strong>
       <span className="text-xs text-muted">
         {dice ? roller ? `Rolagem de ${roller}` : "Resultado da rolagem" : "Aguardando a rolagem"}
       </span>

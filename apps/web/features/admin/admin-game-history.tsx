@@ -38,7 +38,7 @@ export function AdminGameHistory({ gameId, beta = false }: { gameId: string; bet
       <h2 className="font-semibold">Partidas</h2>
       <div className="ml-auto flex w-full flex-wrap items-center justify-end gap-2 lg:w-auto">
         <div className="min-w-0 flex-1 sm:w-64"><SearchInput aria-label="Buscar partidas por código ou participante" placeholder="Buscar partida ou participante" maxLength={80} value={query} onChange={event => { reset(); setQuery(event.target.value); }} /></div>
-        <Select aria-label="Origem das partidas" value={source} onChange={event=>{reset();setSource(event.target.value);}}><option value="official">Oficiais</option><option value="beta">Beta</option><option value="development">Desenvolvimento</option></Select>
+        <Select aria-label="Origem das partidas" value={source} onChange={event=>{reset();setSource(event.target.value);}}><option value="official">Oficiais</option><option value="casual">Casuais</option><option value="beta">Beta</option><option value="development">Desenvolvimento</option></Select>
         <Select aria-label="Status das partidas" value={status} onChange={event => { reset(); setStatus(event.target.value); }}>
           <option value="all">Todas</option><option value="playing">Em andamento</option><option value="finished">Concluídas</option><option value="abandoned">Encerradas</option>
         </Select>

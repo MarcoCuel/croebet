@@ -14,7 +14,7 @@ export function usesTable2D(game: GameRoom["game"] | undefined) {
 export type GameTableProps = {
   game:GameRecord; room:Exclude<GameRoom,{status:"lobby"}>;
   viewerId:string|null; busy:boolean; controls:ReactNode; exit:ReactNode;
-  play:(action:GameAction)=>Promise<void>;
+  play:(action:GameAction, seat?:number)=>Promise<void>;
   resultControl?:ReactNode;
   replayControls?:ReactNode;
   replayDelay?:number;

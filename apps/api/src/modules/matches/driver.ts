@@ -1,3 +1,4 @@
+import type { BotDifficulty } from "@croebet/shared";
 import type { PoolClient } from "pg";
 
 /** The executor owns persistence; the driver owns rules and public projections. */
@@ -14,7 +15,7 @@ export type GameDriver<State, View, Setup, Action> = {
 };
 
 export type GameSetup = {
-  setup: {name:string;kind:"human"|"normal"}[];
+  setup: {name:string;kind:"human"|"normal";difficulty?:BotDifficulty}[];
   options: unknown;
   onlyBots?: boolean;
   content?: unknown;

@@ -50,7 +50,7 @@ test("listagem consulta somente resumo e controles, sem projetar estado privado"
     release(){},
     async query(sql){
       queries.push(sql);
-      if(sql.includes("array(select p.controller_id"))return {rows:[{
+      if(sql.includes("as controller_ids"))return {rows:[{
         id,code:"ABCDEF123456",game_slug:"flip7",owner_id:actor,rules_version:1,version:5,
         entry_amount:"0",capacity:6,options:{mode:"classic",brutal:false},round:2,controller_ids:[actor],
       }]};

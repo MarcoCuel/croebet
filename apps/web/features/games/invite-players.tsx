@@ -4,7 +4,8 @@ import { gameUrl } from "./game-url";
 import { useEffect, useState } from "react";
 import { Check, Copy, UserPlus } from "lucide-react";
 import { toast } from "sonner";
-import { commandResultSchema, lobbyPlayersSchema, type LobbyPlayers } from "@croebet/shared";
+import { commandResultSchema, lobbyPlayersSchema, type Lobby, type LobbyPlayers } from "@croebet/shared";
+import { CasualSeatForm } from "./casual-seat-dialog";
 import { realtimeRequest } from "./realtime";
 import { managementRequest } from "@/features/admin/management-api";
 import { ProfileAvatar, ProfileLink } from "@/features/profile/profile-link";
@@ -14,7 +15,8 @@ import { Field } from "@/components/ui/field";
 import { SearchInput } from "@/components/ui/search-input";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
-export function InvitePlayers({gameSlug,code,open,onOpenChange,allowProfiles=true,allowLocalPlayers=false}:{allowProfiles?:boolean;allowLocalPlayers?:boolean;gameSlug:string;code:string;open:boolean;onOpenChange:(open:boolean)=>void}) {
+export function InvitePlayers({gameSlug,code,open,onOpenChange,allowProfiles=true,allowLocalPlayers=false,casualLobby,difficulty,onLobbyChange}:{allowProfiles?:boolean;allowLocalPlayers?:boolean;casualLobby?:Lobby;difficulty?:boolean;onLobbyChange?:(lobby:Lobby)=>void;gameSlug:string;code:string;open:boolean;onOpenChange:(open:boolean)=>void}) {
+  const [kind, setKind] = useState<"online" | "guest" | "bot">("online");
   const [localName,setLocalName]=useState("");
   const [query,setQuery]=useState("");
   const [players,setPlayers]=useState<LobbyPlayers|null>(null);
@@ -22,7 +24,7 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange,allowProfiles=tru
   const [loading,setLoading]=useState(false);
   const [sending,setSending]=useState<string|null>(null);
   useEffect(()=>{
-    if(!open || !allowProfiles)return;
+    if(!open || !allowProfiles || kind!=="online")return;
     let active=true;
     async function load(){
       setLoading(true);
@@ -35,7 +37,7 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange,allowProfiles=tru
     const debounce=window.setTimeout(()=>void load(),200);
     const refresh=window.setInterval(()=>void load(),15000);
     return()=>{active=false;window.clearTimeout(debounce);window.clearInterval(refresh);};
-  },[code,open,query,allowProfiles]);
+  },[code,open,query,allowProfiles,kind]);
   async function invite(userId:string){
     if(sending)return;
     setSending(userId);
@@ -48,8 +50,15 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange,allowProfiles=tru
   }
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent aria-describedby={undefined} className="overflow-visible">
-      <DialogTitle>Convidar jogadores</DialogTitle>
+      <DialogTitle>{casualLobby ? "Adicionar participante" : "Convidar jogadores"}</DialogTitle>
       <div className="mt-5 space-y-4">
+        {casualLobby && <div className="flex flex-wrap gap-2" role="group" aria-label="Tipo de participante">
+          <Button type="button" variant={kind === "online" ? "secondary" : "ghost"} aria-pressed={kind === "online"} onClick={() => setKind("online")}>Convidar online</Button>
+          <Button type="button" variant={kind === "guest" ? "secondary" : "ghost"} aria-pressed={kind === "guest"} onClick={() => setKind("guest")}>Adicionar jogador local</Button>
+          <Button type="button" variant={kind === "bot" ? "secondary" : "ghost"} aria-pressed={kind === "bot"} onClick={() => setKind("bot")}>Adicionar bot</Button>
+        </div>}
+        {casualLobby && kind !== "online" ? <CasualSeatForm key={kind} lobby={casualLobby} kind={kind} difficulty={difficulty}
+          onSave={lobby => { onLobbyChange?.(lobby); onOpenChange(false); }} /> : <>
         {allowLocalPlayers && <form className="grid gap-2" onSubmit={async event => {
           event.preventDefault();
           if (sending || !localName.trim()) return;
@@ -91,6 +100,7 @@ export function InvitePlayers({gameSlug,code,open,onOpenChange,allowProfiles=tru
           })}
           {players.hasMore && <p className="text-xs text-muted">Use a busca para encontrar mais jogadores.</p>}
         </div>}
+        </>}
       </div>
     </DialogContent>
   </Dialog>;

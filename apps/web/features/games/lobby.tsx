@@ -13,9 +13,10 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { Clock3, Edit, Eye, Play, Plus, UserRound, UsersRound } from "lucide-react";
+import { Bot, Clock3, Edit, Eye, Play, Plus, UserRound, UsersRound } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  botDifficultyLabels,
   getGameDefinition,
   gameIdSchema,
   gameOptionsSchema,
@@ -28,6 +29,7 @@ import type {
   CreateMatch,
   Lobby,
   LobbyList,
+  MatchParticipant,
   GameRoomSync,
   UpdateLobby,
 } from "@croebet/shared";
@@ -47,6 +49,7 @@ import {
   confirmServerEntry,
 } from "./match-api";
 import { useRoomLive } from "./use-room-live";
+import { CasualSeatDialog } from "./casual-seat-dialog";
 import { InvitePlayers } from "./invite-players";
 import { KickPlayer } from "./kick-player";
 import { LobbyAside } from "./lobby-aside";
@@ -264,6 +267,8 @@ export function LobbyScreen({
   const [editCode, setEditCode] = useState<string | null>(null);
   const [inviteProfiles,setInviteProfiles] = useState(true);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [newCasual, setNewCasual] = useState(false);
+  const [seatEditor, setSeatEditor] = useState<{ code: string; player: MatchParticipant } | null>(null);
   const [closeCode, setCloseCode] = useState<string | null>(null);
   const [error, setError] = useState(initial.error);
 
@@ -430,7 +435,7 @@ export function LobbyScreen({
     ? [...continuousRooms.values()].map(item => item.room)
     : development
     ? [...(directory.testLobbies ?? [])]
-    : [...directory.items, ...directory.joined, ...(directory.owned ? [directory.owned] : [])];
+    : [...directory.items, ...directory.joined, ...(directory.ownedLobbies ?? (directory.owned ? [directory.owned] : []))];
 
   if (room?.status === "lobby") lobbyCandidates.push(room);
 
@@ -455,7 +460,10 @@ export function LobbyScreen({
     ? openRooms.find((lobby) => lobby.hostId === userId && lobby.development === development) ?? null
     : null;
 
-  const creationBlocked = !development && !!editableRoom;
+  const canCreateCasual = !development && !!definition.casual;
+  const hasLobby = (casual: boolean) => !development && openRooms.some(lobby => lobby.hostId === userId && !!lobby.casual === casual);
+  const inviteLobby = inviteCode ? lobbiesByCode.get(inviteCode) : undefined;
+  const editingSeatLobby = seatEditor ? lobbiesByCode.get(seatEditor.code) : undefined;
   const closingRoom = closeCode ? lobbiesByCode.get(closeCode) : undefined;
 
   const testMatches = development
@@ -766,7 +774,7 @@ export function LobbyScreen({
     }
   }
 
-  function openCreate() {
+  function openCreate(casual = false) {
     if (busy || !connected || dixitLimit === 0) return;
 
     if (!userId) {
@@ -774,7 +782,9 @@ export function LobbyScreen({
       return;
     }
 
-    if (creationBlocked) return;
+    if (hasLobby(casual)) return;
+
+    setNewCasual(casual);
 
     setError("");
     setSetup("create");
@@ -789,7 +799,7 @@ export function LobbyScreen({
   }
 
   async function create(name?: string) {
-    if (busy || !connected || creationBlocked || dixitLimit === 0) return;
+    if (busy || !connected || hasLobby(newCasual) || dixitLimit === 0) return;
 
     if (!userId) {
       openLogin();
@@ -808,12 +818,13 @@ export function LobbyScreen({
 
     const payload = {
       development,
-      bots: configuredBots,
-      onlyBots,
+      ...(newCasual ? { casual: true as const } : {}),
+      bots: development ? configuredBots : 0,
+      onlyBots: development && onlyBots,
       game: gameIdSchema.parse(gameId),
       capacity: continuous ? definition.maxPlayers(options) : capacity,
       options: continuous ? gameOptionsSchema.parse(parsed.data) : options,
-      entryAmount: development ? 0 : entryAmount,
+      entryAmount: development || newCasual ? 0 : entryAmount,
     };
 
     if (
@@ -885,8 +896,9 @@ export function LobbyScreen({
       {continuous && sessionReady && !userId && <Button onClick={openLogin}>Entrar na Croebet</Button>}
 
       <ul className="grid min-w-0 auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,100%),1fr))] gap-4">
-        {!creationBlocked && (!development || permissions.canTestGames) && (
-          <li key="create-room" className="min-w-0">
+        {(canCreateCasual ? definition.casual?.only ? [true] : [false, true] : [false])
+          .filter(casual => !hasLobby(casual) && (!development || permissions.canTestGames)).map(casual => (
+          <li key={casual ? "create-casual" : "create-room"} className="min-w-0">
             <Button
               variant="flat"
               className={cn(
@@ -895,16 +907,16 @@ export function LobbyScreen({
                 "disabled:cursor-not-allowed disabled:opacity-50"
               )}
               disabled={busy || !connected || dixitLimit === 0}
-              onClick={openCreate}
+              onClick={() => openCreate(casual)}
             >
               <span className="flex size-14 items-center justify-center rounded-full bg-contrast/6 group-hover:bg-tertiary transition-all">
                 <Plus className="size-6" aria-hidden="true" />
               </span>
-              <span className="text-base font-semibold">Criar sala</span>
+              <span className="text-base font-semibold">{casual ? "Criar sala casual" : "Criar sala"}</span>
               {dixitLimit === 0 && <span className="text-sm font-normal">O Dixit precisa de um baralho publicado com pelo menos {dixitMinimumCards(definition.minPlayers)} cartas.</span>}
             </Button>
           </li>
-        )}
+        ))}
 
         {cards.map((card) => {
           if (card.kind === "lobby") {
@@ -924,6 +936,7 @@ export function LobbyScreen({
                 displayName: `Bot ${i + 1}`,
                 avatarUrl: null,
                 seat: lobby.participants.length + i,
+                bot: true as const,
               })
             ),
           ];
@@ -968,7 +981,7 @@ export function LobbyScreen({
           const allOnline =
             lobby.game === "spyfall" || (pending.length === 0 &&
             lobby.participants.every((p) =>
-              onlineIds.includes(p.userId)
+              p.bot || onlineIds.includes(p.userId)
             ));
 
           const enoughPlayers =
@@ -1031,14 +1044,14 @@ export function LobbyScreen({
                     <Edit className="size-4" aria-hidden="true" />
                   </Button>
                 )}
-                settings={gameSettingBadges(
+                settings={<>{lobby.casual && <Badge variant="secondary">Casual</Badge>}{gameSettingBadges(
                   getGameDefinition(gameId)!,
                   lobby.options
                 ).map((badge) => (
                   <Badge key={badge.label} variant={badge.variant}>
                     {badge.label}
                   </Badge>
-                ))}
+                ))}</>}
                 entryAmount={lobby.entryAmount}
                 seatsLabel={active ? "Jogadores da partida" : "Vagas do lobby"}
                 count={active ? (
@@ -1051,6 +1064,10 @@ export function LobbyScreen({
                 description={description}
                 seats={Array.from({ length: active ? filled : displayedCapacity }).map((_, i) => {
                     const person = people[i];
+                    const rosterPlayer = person && lobby.participants.find(player => player.userId === person.userId);
+                    const seatKind = rosterPlayer?.bot || person?.userId.startsWith("bot-")
+                      ? "Bot" : rosterPlayer?.localControllerId ? "Local" : undefined;
+                    const customSeat = lobby.casual && rosterPlayer && seatKind;
 
                     const pending =
                       !!person &&
@@ -1072,7 +1089,7 @@ export function LobbyScreen({
 
                     const dim =
                       !!person &&
-                      !person.userId.startsWith("bot-") &&
+                      seatKind !== "Bot" &&
                       (pending || offline);
 
                     const entryPending =
@@ -1086,14 +1103,14 @@ export function LobbyScreen({
                       : undefined;
 
                     const seatLabel = person
-                      ? `${playerName(person)}, vaga ${i + 1}${entryPending ? ", aposta pendente" : ""}`
+                      ? `${playerName(person)}, vaga ${i + 1}${seatKind ? `, ${seatKind}` : ""}${entryPending ? ", aposta pendente" : ""}`
                       : `Disponível, vaga ${i + 1}`;
 
                     return (
                       <li
                         key={person?.userId ?? i}
                         aria-label={seatLabel}
-                        title={person ? playerName(person) : "Disponível"}
+                        title={person ? [playerName(person), seatKind, rosterPlayer?.difficulty && botDifficultyLabels[rosterPlayer.difficulty]].filter(Boolean).join(" · ") : "Disponível"}
                         className="relative shrink-0"
                       >
                         {person ? (
@@ -1117,7 +1134,18 @@ export function LobbyScreen({
                             )}
 
 
+                            {customSeat && <span aria-hidden="true" className="absolute -bottom-1 -left-1 grid size-5 place-items-center rounded-full border border-surface bg-surface">
+                              {rosterPlayer.bot ? <Bot className="size-3" /> : <UserRound className="size-3" />}
+                            </span>}
+                            {customSeat && cardHost && !active && <Button
+                              variant="secondary" size="icon" className="absolute -right-1 -top-1 size-6 rounded-full"
+                              aria-label={`Editar ${playerName(person)}`}
+                              disabled={busy || !connected}
+                              onClick={() => setSeatEditor({ code: lobby.code, player: rosterPlayer })}>
+                              <Edit className="size-3" aria-hidden="true" />
+                            </Button>}
                             {!continuous && cardHost &&
+                              !customSeat &&
                               member &&
                               !active &&
                               person.userId !== userId &&
@@ -1146,8 +1174,8 @@ export function LobbyScreen({
                             variant="ghost"
                             size="icon"
                             className="relative size-14 rounded-full! border-0 p-0"
-                            aria-label="Convidar jogadores"
-                            title="Convidar jogadores"
+                            aria-label={lobby.casual ? "Adicionar participante" : "Convidar jogadores"}
+                            title={lobby.casual ? "Adicionar participante" : "Convidar jogadores"}
                             disabled={busy || !connected}
                             onClick={() => {setInviteProfiles(cardHost);setInviteCode(lobby.code);}}
                           >
@@ -1320,12 +1348,12 @@ export function LobbyScreen({
                 title={<>Sala de <ProfileLink profile={playerProfile(match.participants, host?.seat ?? -1, playerName(host))}>{playerName(host)}</ProfileLink></>}
                 titleText={`Sala de ${playerName(host)}`}
                 status="active"
-                settings={gameSettingBadges(
+                settings={<>{match.casual && <Badge variant="secondary">Casual</Badge>}{gameSettingBadges(
                   getGameDefinition(gameId)!,
                   match.options
                 ).map((badge) => (
                   <Badge key={badge.label} variant={badge.variant}>{badge.label}</Badge>
-                ))}
+                ))}</>}
                 entryAmount={match.entryAmount}
                 seatsLabel="Jogadores da partida"
                 count={<><span className="sr-only">Jogadores: </span>{match.participants.length}</>}
@@ -1421,6 +1449,7 @@ export function LobbyScreen({
         bots={configuredBots}
         onlyBots={onlyBots}
         development={development}
+        casual={setupEditing ? !!editRoom?.casual : newCasual}
         economy={economy}
         busy={busy}
         connected={connected}
@@ -1443,6 +1472,9 @@ export function LobbyScreen({
           key={inviteCode}
           allowProfiles={inviteProfiles}
           allowLocalPlayers={gameId === "spyfall"}
+          casualLobby={inviteLobby?.casual ? inviteLobby : undefined}
+          difficulty={definition.casual?.botDifficulty}
+          onLobbyChange={acceptLobby}
           gameSlug={game.slug}
           code={inviteCode}
           open
@@ -1451,6 +1483,15 @@ export function LobbyScreen({
           }}
         />
       )}
+
+      {seatEditor && editingSeatLobby && <CasualSeatDialog
+        key={seatEditor.player.userId}
+        lobby={editingSeatLobby}
+        player={seatEditor.player}
+        difficulty={definition.casual?.botDifficulty}
+        onSave={lobby => { acceptLobby(lobby); setSeatEditor(null); }}
+        onClose={() => setSeatEditor(null)}
+      />}
 
       <Dialog open={!!closingRoom && closingRoom.hostId === userId} onOpenChange={(open) => {
         if (!open && !busy) {

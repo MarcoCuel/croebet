@@ -9,11 +9,11 @@ export async function readAccountHistory(pool: Pick<Pool, "query">, userId: stri
       from wallet_entries e join wallet_accounts w on w.id=e.account_id
       join wallet_operations o on o.id=e.operation_id where w.user_id=$1
       union all`}
-      select 'game:' || a.id as id, 'game' as kind, g.name || case when a.beta then ' · Beta' else '' end || ' · ' ||
+      select 'game:' || a.id as id, 'game' as kind, g.name || case when a.casual then ' · Casual' when a.beta then ' · Beta' else '' end || ' · ' ||
         case when a.status='finished' then 'Partida concluída' else 'Partida encerrada' end as description,
         a.ended_at as created_at, null::bigint as amount, a.id as match_id, a.code as match_code, g.module_id as game_slug, g.name as game_name, g.image_url as game_image_url
       from game_match_archives a join games g on g.id=a.game_id
-      where ${gamesOnly ? 'not a.beta and' : ''} a.status in ('finished','abandoned') and a.ended_at is not null
+      where ${gamesOnly ? 'not a.beta and not a.casual and' : ''} a.status in ('finished','abandoned') and a.ended_at is not null
         and exists (select 1 from jsonb_array_elements(a.participants) p where p->>'userId'=$1::text)
     ) history order by created_at desc, id desc limit $2 offset $3
   `, [userId, limit + 1, offset]);

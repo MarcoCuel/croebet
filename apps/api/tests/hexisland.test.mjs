@@ -146,3 +146,36 @@ test("HEXISLAND records a card purchase without identifying the card", () => {
   assert.equal(next.game.players[seat].devCardsNew.length, 1);
   assert.deepEqual(driver.project(next).log, ["Partida iniciada.", { type: "card", player: seat, card: null }]);
 });
+
+test("HEXISLAND difficulty changes bot placement and negotiation in the driver", () => {
+  const initial = fixture();
+  const seat = initial.game.turn;
+  initial.kinds[seat] = "normal";
+  const withLevel = (state, level, at = seat) => ({ ...state, difficulties: state.kinds.map((_, index) => index === at ? level : null) });
+  const hard = driver.automatic(withLevel(initial, "hard"));
+  assert.equal(hard.move.type, "buildSettlement");
+  const easyPlacements = Array.from({ length: 20 }, (_, version) => {
+    const state = { ...initial, game: { ...initial.game, version } };
+    return driver.automatic(withLevel(state, "easy")).move.vertex;
+  });
+  assert.ok(easyPlacements.some(vertex => vertex !== hard.move.vertex));
+
+  const negotiation = fixture();
+  negotiation.kinds[1] = "normal";
+  negotiation.game.turn = 0;
+  negotiation.game.phase = { type: "main" };
+  negotiation.game.players[0].devCards = Array(8).fill("victoryPoint");
+  negotiation.game.players[1].resources.brick = 2;
+  negotiation.game.trade = {
+    id: 1, from: "0", to: ["1"], give: { ...emptyResources(), wheat: 2 },
+    want: { ...emptyResources(), brick: 1 }, responses: {},
+  };
+  // Give the leader public points through settlements, so the hard bot refuses the deal.
+  for (const vertex of Object.keys(negotiation.game.board.vertices).slice(0, 4))
+    negotiation.game.buildings[vertex] = { owner: "0", kind: "city" };
+  assert.deepEqual(driver.automatic(withLevel(negotiation, "hard", 1)).move, { type: "respondTrade", accept: false });
+  assert.ok(Array.from({ length: 20 }, (_, version) => {
+    const state = { ...negotiation, game: { ...negotiation.game, version } };
+    return driver.automatic(withLevel(state, "easy", 1)).move.accept;
+  }).some(Boolean));
+});

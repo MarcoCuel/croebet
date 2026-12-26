@@ -4,7 +4,7 @@ import { reconcileOnlineAchievements } from "../achievements/service.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Pool, PoolClient } from "pg";
-import { codenamesOptionsSchema, codenamesTeamSchema, type CodenamesTeam, lobbyPlayersSchema, lobbyInvitationDurationMs, lobbyInvitationsSchema, rematchCapacity, lobbySchema, lobbyListSchema, lobbyActionResultSchema, updateLobbySchema, gameExecutionResultSchema, matchListSchema,  type CreateMatch, type GameCommand, type GameView, type GameEngineAction, type GameId, type GameRoom, type MatchParticipant, type Room, type UpdateLobby, type KickMatch } from "@croebet/shared";
+import { codenamesOptionsSchema, codenamesTeamSchema, type CodenamesTeam, lobbyPlayersSchema, lobbyInvitationDurationMs, lobbyInvitationsSchema, rematchCapacity, lobbySchema, lobbyListSchema, lobbyActionResultSchema, updateLobbySchema, gameExecutionResultSchema, matchListSchema,  type BotDifficulty, type CasualSeatCommand, type CreateMatch, type GameCommand, type GameView, type GameEngineAction, type GameId, type GameRoom, type MatchParticipant, type Room, type UpdateLobby, type KickMatch } from "@croebet/shared";
 import { gameDriver, gameDriverForVersion, gameDriverVersions } from "../games/registry.ts";
 import { publishedDixitPlayerLimit } from "../games/dixit-deck.ts";
 import { isSpyfallGuessing } from "../games/spyfall/table.ts";
@@ -32,9 +32,9 @@ async function checkLobbyCapacity(client: PoolClient, game: GameId, capacity: nu
     : `O Dixit precisa de um baralho publicado com pelo menos ${dixitMinimumCards(3)} cartas para abrir uma sala.`);
 }
 
-type Row = { continuous_room_id?: string | null; lobby_expires_at: Date; development:boolean; beta:boolean; bots:number; only_bots:boolean; entry_amount: string; created_by: string; id: string; code: string; game_id: string; game_slug: GameId; owner_id: string; capacity: number; options: unknown; rules_version: number; version: number; status: Room["status"]; state: unknown };
+type Row = { continuous_room_id?: string | null; lobby_expires_at: Date; development:boolean; beta:boolean; casual:boolean; bots:number; only_bots:boolean; entry_amount: string; created_by: string; id: string; code: string; game_id: string; game_slug: GameId; owner_id: string; capacity: number; options: unknown; rules_version: number; version: number; status: Room["status"]; state: unknown };
 type RoomAccess = Pick<Row, "id" | "game_slug" | "owner_id" | "status" | "development" | "beta" | "continuous_room_id">;
-type ParticipantRow = { local_controller_id?: string; match_id: string; user_id: string; username: string; display_name: string; avatar_key: string | null; hat_image_id?: string | null; seat: number };
+type ParticipantRow = { bot: boolean; bot_difficulty: BotDifficulty | null; local_controller_id?: string; match_id: string; user_id: string; username: string; display_name: string; avatar_key: string | null; hat_image_id?: string | null; seat: number };
 type Client = Pool | PoolClient;
 type Frame = {version:number;state:GameView;action:GameEngineAction|{type:"start"}|{type:"replace";seat:number}};
 function isSpyfallTable(row: Row) {
@@ -66,17 +66,17 @@ function readLobbyReceipt(response: Record<string, unknown>) {
 async function participants(client: Client, ids: string[]) {
   const result = new Map<string,MatchParticipant[]>();
   if (!ids.length) return result;
-  const rows = await client.query<ParticipantRow>(`select p.match_id,coalesce(p.user_id,p.id) as user_id,p.seat,coalesce(u.username,'') as username,coalesce(u.display_name,p.name) as display_name,u.avatar_key,${equippedHatImage} as hat_image_id,case when p.kind='guest' then p.controller_id end as local_controller_id from game_match_players p left join users u on u.id=p.user_id where p.match_id=any($1::uuid[]) order by p.match_id,p.joined_at,p.seat`,[ids]);
+  const rows = await client.query<ParticipantRow>(`select p.match_id,coalesce(p.user_id,p.id) as user_id,p.seat,(p.kind='bot' and p.user_id is null) as bot,p.bot_difficulty,coalesce(u.username,'') as username,coalesce(u.display_name,p.name) as display_name,u.avatar_key,${equippedHatImage} as hat_image_id,case when p.kind='guest' then p.controller_id end as local_controller_id from game_match_players p left join users u on u.id=p.user_id where p.match_id=any($1::uuid[]) order by p.match_id,p.joined_at,p.seat`,[ids]);
   for (const row of rows.rows) {
     const list=result.get(row.match_id) ?? [];
-    list.push({ ...(row.local_controller_id ? { localControllerId: row.local_controller_id } : {}), userId:row.user_id,username:row.username,displayName:row.display_name,avatarUrl:avatarUrl(row.avatar_key), ...equippedHat(row.hat_image_id),seat:row.seat });
+    list.push({ ...(row.bot ? { bot: true } : {}), ...(row.bot_difficulty ? { difficulty: row.bot_difficulty } : {}), ...(row.local_controller_id ? { localControllerId: row.local_controller_id } : {}), userId:row.user_id,username:row.username,displayName:row.display_name,avatarUrl:avatarUrl(row.avatar_key), ...equippedHat(row.hat_image_id),seat:row.seat });
     result.set(row.match_id,list);
   }
   return result;
 }
 function view(row: Row, members: MatchParticipant[], seat:number|null=null): GameRoom {
   const driver=resolveDriver(row);
-  const common={ development:row.development,...(row.beta ? { beta: true } : {}),bots:row.bots,onlyBots:row.only_bots, entryAmount:Number(row.entry_amount ?? 0), id:row.id,code:row.code,game:row.game_slug,rulesVersion:row.rules_version,version:row.version,hostId:row.owner_id,capacity:row.capacity,options:gameDefinitions[row.game_slug].options.parse(row.options),participants:members };
+  const common={ development:row.development,...(row.beta ? { beta: true } : {}),...(row.casual ? { casual: true } : {}),bots:row.bots,onlyBots:row.only_bots, entryAmount:Number(row.entry_amount ?? 0), id:row.id,code:row.code,game:row.game_slug,rulesVersion:row.rules_version,version:row.version,hostId:row.owner_id,capacity:row.capacity,options:gameDefinitions[row.game_slug].options.parse(row.options),participants:members };
   return row.status==="lobby" ? lobbySchema.parse({ ...common,status:"lobby",state:null,lobbyExpiresAt:row.development || getGameDefinition(row.game_slug)?.continuous ? null :row.lobby_expires_at?.toISOString() }) : gameRoomSchema.parse({ ...common,status:row.status,state:driver.projectFor(driver.parse(row.state),seat) });
 }
 async function reservations(client: Client, id: string) {
@@ -259,14 +259,15 @@ export async function listMatches(pool: Pool, _actor: string | null) {
   // Public listing is independent of the caller's participation.
   void _actor;
   return read(pool,async client=>{
-    const rows=await client.query<Omit<Row, "state"> & { round: number; controller_ids: string[] }>(`select m.id,m.code,m.game_slug,m.owner_id,m.rules_version,m.version,m.capacity,m.options,m.entry_amount,
-      (m.state->>'round')::int as round,
-      array(select p.controller_id from game_match_players p where p.match_id=m.id and p.controller_id is not null order by p.seat) as controller_ids
+    const rows=await client.query<Omit<Row, "state"> & { round: number; controller_ids: string[] }>(`select m.id,m.code,m.game_slug,m.owner_id,m.rules_version,m.version,m.capacity,m.options,m.entry_amount,m.casual,
+      case when m.game_slug='hexisland' then 1 + (m.state->'game'->>'turnNumber')::int / jsonb_array_length(m.state->'game'->'players')
+        else (m.state->>'round')::int end as round,
+      array(select distinct p.controller_id from game_match_players p where p.match_id=m.id and p.controller_id is not null) as controller_ids
       from game_matches m where m.status='playing' and not m.development and not (m.game_slug=any($1::text[])) order by m.updated_at desc,m.id limit 100`,[continuousMatchGames]);
     const people=await participants(client,rows.rows.map(row=>row.id));
     return matchListSchema.parse({ items:rows.rows.map(row=>({
       id:row.id,code:row.code,game:row.game_slug,hostId:row.owner_id,rulesVersion:row.rules_version,
-      entryAmount:Number(row.entry_amount),version:row.version,capacity:row.capacity,options:row.options,status:"playing",round:row.round,
+      ...(row.casual ? { casual: true } : {}),entryAmount:Number(row.entry_amount),version:row.version,capacity:row.capacity,options:row.options,status:"playing",round:row.round,
       controllerIds:row.controller_ids,participants:people.get(row.id) ?? [],
     })) });
   });
@@ -295,7 +296,7 @@ export async function listPersonalMatches(pool: Pool, actor: string) {
             displayName:member?.displayName || player.name, avatarUrl:member?.avatarUrl ?? null, ...(member?.equippedHatUrl ? { equippedHatUrl: member.equippedHatUrl } : {}), bot:player.bot };
         })
         : [...members.map(person => ({ userId:person.userId, seat:person.seat, username:person.username,
-            displayName:person.displayName || person.username, avatarUrl:person.avatarUrl, ...(person.equippedHatUrl ? { equippedHatUrl: person.equippedHatUrl } : {}), bot:false })),
+            displayName:person.displayName || person.username, avatarUrl:person.avatarUrl, ...(person.equippedHatUrl ? { equippedHatUrl: person.equippedHatUrl } : {}), bot:person.bot ?? false })),
           ...emptySeats.slice(0, row.bots ?? 0).map((seat, index) => ({ userId:null, seat, username:`Bot ${index+1}`,
             displayName:`Bot ${index+1}`, avatarUrl:null, bot:true }))].sort((a, b) => a.seat - b.seat);
       let yourTurn = false;
@@ -329,10 +330,19 @@ export async function getRoomSync(pool: Pool, actor: string | null, code: string
     }
     const member=people.find(p=>p.userId===actor);
     const seat=member && row.state!==null && row.status!=="abandoned" && driver.human(row.state,member.seat)?member.seat:null;
-    const localSeats = isSpyfallTable(row) && row.status === "playing" && actor && sessionHash
+    const localSeats = (row.casual || isSpyfallTable(row)) && row.status === "playing" && actor && sessionHash
       ? (await client.query<{ seat: number }>("select seat from game_match_players where match_id=$1 and controller_id=$2 and local_session_hash=$3 and kind='guest' order by seat",
         [row.id, actor, sessionHash])).rows.map(person => person.seat) : [];
-    const room=await roomView(client,row,people,localSeats.length ? null : seat);
+    const controlledSeats = [...(seat === null ? [] : [seat]), ...localSeats];
+    let projectedSeat = localSeats.length ? null : seat;
+    if (row.casual && localSeats.length) {
+      const firstDecision = driver.decision(row.state)?.seat;
+      projectedSeat = firstDecision !== undefined && controlledSeats.includes(firstDecision)
+        ? firstDecision
+        : controlledSeats.find(candidate => driver.decisionFor?.(row.state, candidate)?.seat === candidate) ?? null;
+    }
+    const room=await roomView(client,row,people,projectedSeat);
+    if (row.casual && room.status === "playing" && controlledSeats.length) room.controlledSeats = controlledSeats;
     if (localSeats.length && room.status === "playing" && "clock" in room.state) {
       room.state.localSeats = localSeats;
       room.state.localVoted = people.filter(person => person.userId === actor || localSeats.includes(person.seat))
@@ -385,7 +395,7 @@ function createLobby(pool: Pool, actor: string, sessionHash: string, request: Cr
       const lobby = lobbySchema.parse(readLobbyReceipt(previous.rows[0].creation_response));
       if (lobby.development) await requireGameTester(client,actor);
       const hat = await readEquippedHat(client, actor);
-      return { ...lobby, participants: lobby.participants.map(person => ({ ...person, ...hat })) };
+      return { ...lobby, participants: lobby.participants.map(person => person.userId === actor ? { ...person, ...hat } : person) };
     }
 
     let input: CreateMatch;
@@ -407,13 +417,17 @@ function createLobby(pool: Pool, actor: string, sessionHash: string, request: Cr
         throw new MatchError("PLAYER_ONLY", 403, "A mesa jogou com o máximo de jogadores. Somente quem participou pode propor a revanche.");
       input = createMatchSchema.parse({
         requestId: request.requestId, game: source.game_slug, capacity, options: source.options,
-        entryAmount: Number(source.entry_amount), development: source.development, bots: source.bots,
+        entryAmount: Number(source.entry_amount), development: source.development, ...(source.casual ? { casual: true } : {}), bots: source.bots,
       });
     } else input = request;
 
     if(input.development)await requireGameTester(client,actor);
     const definition=getGameDefinition(input.game)!,driver=gameDriver(input.game);
-    const beta=!input.development && definition.beta === true;
+    const beta=!input.development && !input.casual && definition.beta === true;
+    if (input.casual && (!definition.casual || input.development || input.entryAmount || input.bots || input.onlyBots))
+      throw new MatchError("CASUAL_CONFIGURATION",400,"Configure os participantes pelo lobby. Salas casuais são gratuitas.");
+    if (definition.casual?.only && !input.casual && !input.development)
+      throw new MatchError("CASUAL_ONLY",400,"Este jogo está disponível no modo Casual.");
     if(definition.developmentOnly && !input.development)throw new MatchError("DEVELOPMENT_ONLY",403,"Este jogo está disponível apenas para testes.");
     if("bots" in definition && definition.bots === false && (input.bots || input.onlyBots))throw new MatchError("INVALID_INPUT",400,"Este jogo exige pessoas reais.");
     if(!input.development && (input.bots || input.onlyBots))throw new MatchError("INVALID_INPUT",400,"Bots de teste exigem uma partida de teste.");
@@ -423,7 +437,7 @@ function createLobby(pool: Pool, actor: string, sessionHash: string, request: Cr
     definition.options.parse(input.options);
     if(input.entryAmount && (beta || !definition.croins))throw new MatchError("ECONOMY_UNAVAILABLE",400,"Este jogo não aceita Croins.");
     if(!input.development) {
-      const owned=await client.query("select 1 from game_matches where owner_id=$1 and game_slug=$2 and status='lobby' and not development",[actor,input.game]);
+      const owned=await client.query("select 1 from game_matches where owner_id=$1 and game_slug=$2 and status='lobby' and not development and casual=$3",[actor,input.game,!!input.casual]);
       if(owned.rows.length)throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala aberta deste jogo.");
     }
     const catalog=await client.query("select id from games where module_id=$1 and enabled=true and deleted_at is null for share",[input.game]);
@@ -432,8 +446,8 @@ function createLobby(pool: Pool, actor: string, sessionHash: string, request: Cr
     const id=randomUUID(),code=randomBytes(6).toString("hex").toUpperCase();
     const account=await client.query("select display_name,avatar_key from users where id=$1",[actor]);
     const host={ userId:actor,username,displayName:account.rows[0].display_name,avatarUrl:avatarUrl(account.rows[0].avatar_key),seat:0 };
-    const response=lobbySchema.parse({ development:input.development,...(beta ? { beta: true } : {}),bots:input.bots,onlyBots:input.onlyBots, confirmedUserIds:input.entryAmount>0?[actor]:[],entryAmount:input.entryAmount ?? 0,id,code,game:input.game,rulesVersion:driver.rulesVersion,version:1,status:"lobby",state:null,hostId:actor,capacity:input.capacity,options:input.options,participants:input.onlyBots?[]:[host] });
-    await client.query(`insert into game_matches(id,code,game_id,game_slug,owner_id,created_by,rules_version,version,status,state,capacity,options,creation_request_id,creation_hash,creation_response,entry_amount,development,bots,only_bots,beta) values($1,$2,$3,$4,$5,$5,$6,1,'lobby',null,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,[id,code,catalog.rows[0].id,input.game,actor,driver.rulesVersion,input.capacity,JSON.stringify(input.options),input.requestId,payloadHash,JSON.stringify(response),input.entryAmount ?? 0,input.development,input.bots,input.onlyBots,beta]);
+    const response=lobbySchema.parse({ development:input.development,...(beta ? { beta: true } : {}),...(input.casual ? { casual: true } : {}),bots:input.bots,onlyBots:input.onlyBots, confirmedUserIds:input.entryAmount>0?[actor]:[],entryAmount:input.entryAmount ?? 0,id,code,game:input.game,rulesVersion:driver.rulesVersion,version:1,status:"lobby",state:null,hostId:actor,capacity:input.capacity,options:input.options,participants:input.onlyBots?[]:[host] });
+    await client.query(`insert into game_matches(id,code,game_id,game_slug,owner_id,created_by,rules_version,version,status,state,capacity,options,creation_request_id,creation_hash,creation_response,entry_amount,development,bots,only_bots,beta,casual) values($1,$2,$3,$4,$5,$5,$6,1,'lobby',null,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,[id,code,catalog.rows[0].id,input.game,actor,driver.rulesVersion,input.capacity,JSON.stringify(input.options),input.requestId,payloadHash,JSON.stringify(response),input.entryAmount ?? 0,input.development,input.bots,input.onlyBots,beta,!!input.casual]);
     if(input.onlyBots)await client.query("select pg_notify('croebet_matches',$1)",[JSON.stringify({kind:"account",userId:actor})]);
     if(!input.onlyBots)await client.query("insert into game_match_players(match_id,seat,user_id,controller_id,name,kind) values($1,0,$2,$2,$3,'user')",[id,actor,username]);
     if (source && !input.onlyBots) {
@@ -441,11 +455,19 @@ function createLobby(pool: Pool, actor: string, sessionHash: string, request: Cr
         select distinct $1::uuid,$2::uuid,p.user_id,statement_timestamp()+($4 * interval '1 millisecond')
         from game_match_players p join users u on u.id=p.user_id
         where p.match_id=$3 and p.user_id<>$2 and u.status='active'`, [id,actor,source.id,lobbyInvitationDurationMs]);
+      if (input.casual) {
+        await client.query(`insert into game_match_players(match_id,seat,controller_id,name,kind,local_session_hash,bot_difficulty)
+          select $1, row_number() over(order by seat), controller_id,name,kind,local_session_hash,bot_difficulty
+          from game_match_players where match_id=$2 and (
+            (kind='bot' and user_id is null) or (kind='guest' and controller_id=$3 and local_session_hash=$4)
+          )`, [id,source.id,actor,sessionHash]);
+        response.participants = (await participants(client,[id])).get(id) ?? [];
+      }
       response.pendingInvitations = await reservations(client,id);
       await client.query("update game_matches set creation_response=$2 where id=$1", [id,JSON.stringify(response)]);
     }
     const hat = await readEquippedHat(client, actor);
-    return { ...response, participants: response.participants.map(person => ({ ...person, ...hat })) };
+    return { ...response, participants: response.participants.map(person => person.userId === actor ? { ...person, ...hat } : person) };
   }, true);
 }
 async function recordFrames(client: PoolClient, id: string, frames: Frame[]) {
@@ -455,15 +477,23 @@ async function replaceParticipant(client: PoolClient, row: Row, people: MatchPar
   if(isSpyfallTable(row))throw new MatchError("HUMANS_REQUIRED",409,"Pause a mesa para aguardar a reconexão ou solicite o encerramento. Spyfall não substitui pessoas por bots.");
   const driver=resolveDriver(row);
   const before=driver.project(driver.parse(row.state));
-  const state=driver.replace(driver.parse(row.state),seat);
-  const version=row.version+1;
-  const replacement: Frame={action:{type:"replace",seat},state:driver.project(state),version};
-  await client.query("update game_match_players set controller_id=null,kind='bot' where match_id=$1 and seat=$2",[row.id,seat]);
+  let state=driver.parse(row.state);
+  let version=row.version;
+  const target=people.find(person=>person.seat===seat);
+  const removed = row.casual && target
+    ? [seat, ...people.filter(person=>person.localControllerId===target.userId).map(person=>person.seat)]
+    : [seat];
+  const replacements: Frame[] = [];
+  for (const removedSeat of removed) {
+    state=driver.replace(state,removedSeat);
+    replacements.push({ action: { type:"replace", seat:removedSeat }, state:driver.project(state), version:++version });
+  }
+  await client.query("update game_match_players set controller_id=null,kind='bot',local_session_hash=null where match_id=$1 and seat=any($2::int[])",[row.id,removed]);
   const humans=people.filter(person=>driver.human(state,person.seat));
-  if(!humans.some(person=>person.userId===row.owner_id) && humans.length)row.owner_id=humans[0].userId;
+  if(!humans.some(person=>person.userId===row.owner_id) && humans.length)row.owner_id=(row.casual ? humans.find(person=>!person.localControllerId) ?? humans[0] : humans[0]).userId;
   // Development bots finish automatically even after the last human leaves.
   const result=humans.length || row.development ? execute(driver,state,version) : {state,version,frames:[],status:"abandoned" as const};
-  return {...result,before,frames:[replacement,...result.frames.map(frame=>({...frame,action:driver.eventAction(frame.action)}))]};
+  return {...result,before,frames:[...replacements,...result.frames.map(frame=>({...frame,action:driver.eventAction(frame.action)}))]};
 }
 export async function kickMatch(pool: Pool, actor: string, sessionHash: string, code: string, input: KickMatch) {
   return matchTransaction(pool,actor,sessionHash,async client=>{
@@ -480,7 +510,7 @@ export async function kickMatch(pool: Pool, actor: string, sessionHash: string, 
     const people=(await participants(client,[row.id])).get(row.id) ?? [];
     const target=people.find(person=>person.userId===input.targetUserId);
     const reserved=!target && row.status==="lobby" && (await reservations(client,row.id)).some(p=>p.userId===input.targetUserId);
-    if((!target && !reserved) || input.targetUserId===actor)throw new MatchError("INVALID_TARGET",409,"Escolha outro participante da sala.");
+    if((!target && !reserved) || input.targetUserId===actor || (row.casual && (target?.bot || target?.localControllerId)))throw new MatchError("INVALID_TARGET",409,"Escolha outro participante da sala.");
     await checkCancellationDeadline(client,row);
     let currentPeople=people;
     if(row.status==="lobby"){
@@ -525,7 +555,7 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
       return response;
     }
 
-    if(kind!=="close")await client.query("delete from game_match_players where match_id=$1 and user_id is null and (kind<>'guest' or controller_id is null)",[row.id]);
+    if(kind!=="close" && !row.casual)await client.query("delete from game_match_players where match_id=$1 and user_id is null and (kind<>'guest' or controller_id is null)",[row.id]);
     const people=(await participants(client,[row.id])).get(row.id) ?? [];
     const member=people.find(person=>person.userId===actor);
     if(row.development && ["start","update"].includes(kind))await requireGameTester(client,actor);
@@ -564,8 +594,8 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
           join users u on u.id=p.user_id and u.status='active'
           where p.match_id=$1 and p.kind='user' and p.controller_id=p.user_id
           and (not $3::boolean or u.role=any($4::text[]))
-          and ($3::boolean or not exists(select 1 from game_matches owned where owned.owner_id=p.user_id and owned.game_slug=$2 and owned.status='lobby' and not owned.development))
-          order by p.joined_at,p.seat limit 1`,[row.id,row.game_slug,row.development,gameTestRoles]);
+          and ($3::boolean or not exists(select 1 from game_matches owned where owned.owner_id=p.user_id and owned.game_slug=$2 and owned.status='lobby' and not owned.development and owned.casual=$5))
+          order by p.joined_at,p.seat limit 1`,[row.id,row.game_slug,row.development,gameTestRoles,row.casual]);
         if(next.rows[0])row.owner_id=next.rows[0].user_id;
         else closedReason="no-eligible-host";
       }
@@ -579,13 +609,15 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
       const settings=updateLobbySchema.parse(input);
       if(row.version!==settings.expectedVersion) throw new MatchError("VERSION_CONFLICT",409,"A sala mudou. Confira os participantes e tente novamente.");
       if(Number(row.entry_amount)!==settings.entryAmount)await client.query("update game_match_players set confirmed_entry_amount=$2 where match_id=$1",[row.id,settings.entryAmount>0 && settings.entryAmount<Number(row.entry_amount)?settings.entryAmount:null]);
-      if(row.beta && settings.entryAmount)throw new MatchError("ECONOMY_UNAVAILABLE",400,"Salas Beta são gratuitas.");
+      if((row.beta || row.casual) && settings.entryAmount)throw new MatchError("ECONOMY_UNAVAILABLE",400,"Esta sala é gratuita.");
       if(row.development && settings.entryAmount)throw new MatchError("TEST_ECONOMY",400,"Partidas de teste não movimentam Croins.");
       definition.options.parse(settings.options);
       if(settings.capacity<definition.minPlayers || settings.capacity>definition.maxPlayers(settings.options))throw new MatchError("INVALID_INPUT",400,"Quantidade inválida para este modo.");
       await checkLobbyCapacity(client,row.game_slug,settings.capacity);
       if(settings.entryAmount && !definition.croins)throw new MatchError("ECONOMY_UNAVAILABLE",400,"Este jogo não aceita Croins.");
       const invited=await reservations(client,row.id);
+      if (row.casual && settings.capacity < people.length + invited.length)
+        throw new MatchError("LOBBY_FULL",409,"Libere as vagas ocupadas antes de reduzir a capacidade.");
       // Match the lobby's order (people, invitations, bots), always retaining
       // the host even if ownership changed after the original host left.
       const retained=[...people.filter(person=>person.userId===row.owner_id),...people.filter(person=>person.userId!==row.owner_id)].slice(0,settings.capacity);
@@ -611,22 +643,31 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
       if (!isSpyfallTable(row)) {
         if ((await reservations(client,row.id)).length)
           throw new MatchError("INVITATIONS_PENDING",409,"Aguarde todos os convidados entrarem ou remova suas vagas.");
-        const online=await client.query("select count(distinct user_id)::int total from match_presence where match_id=$1 and expires_at>clock_timestamp() and user_id=any($2::uuid[])",[row.id,people.map(p=>p.userId)]);
-        if (online.rows[0].total!==people.length)
+        const onlineIds = people.filter(person => !person.bot && !person.localControllerId).map(person => person.userId);
+        const online=await client.query("select count(distinct user_id)::int total from match_presence where match_id=$1 and expires_at>clock_timestamp() and user_id=any($2::uuid[])",[row.id,onlineIds]);
+        if (online.rows[0].total!==onlineIds.length)
           throw new MatchError("PLAYERS_OFFLINE",409,"Todos os participantes precisam estar online na sala para iniciar.");
       }
       const ready=await client.query("select count(*)::int as total from game_match_players p join users u on u.id=p.controller_id and u.status='active' where p.match_id=$1",[row.id]);
-      if(ready.rows[0].total!==people.length) throw new MatchError("PLAYER_UNAVAILABLE",409,"Há um participante indisponível nesta sala.");
+      if(ready.rows[0].total!==people.filter(person=>!person.bot).length) throw new MatchError("PLAYER_UNAVAILABLE",409,"Há um participante indisponível nesta sala.");
       const enabled=await client.query("select 1 from games where id=$1 and enabled=true for share",[row.game_id]);
       if(!enabled.rows[0]) throw new MatchError("NOT_FOUND",404,"Jogo indisponível.");
       if(Number(row.entry_amount)>0){
         const confirmed=await client.query("select count(*)::int total from game_match_players where match_id=$1 and (confirmed_entry_amount=$2 or user_id=$3)",[row.id,row.entry_amount,row.owner_id]);
         if(confirmed.rows[0].total!==people.length)throw new MatchError("ENTRY_NOT_CONFIRMED",409,"Todos os participantes precisam confirmar o valor da entrada.");
       }
+      if (row.casual && (await client.query(
+        "select 1 from game_match_players where match_id=$1 and kind='guest' and local_session_hash<>$2",
+        [row.id,sessionHash])).rows.length)
+        throw new MatchError("LOCAL_SESSION_REQUIRED",409,"Inicie pelo aparelho que adicionou os jogadores locais ou remova essas vagas.");
       let setup: GameSetup = {
         onlyBots: row.only_bots,
         setup: [
-          ...people.map(person => ({ name: person.displayName || person.username, kind: "human" as const })),
+          ...people.map(person => ({
+            name: person.displayName || person.username,
+            kind: person.bot ? "normal" as const : "human" as const,
+            ...(person.difficulty ? { difficulty: person.difficulty } : {}),
+          })),
           ...Array.from({ length: row.bots ?? 0 }, (_, index) => ({ name: `Bot ${index + 1}`, kind: "normal" as const })),
         ],
         options: row.options,
@@ -639,7 +680,7 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
       }
       await client.query("update game_match_players set seat=seat+100 where match_id=$1",[row.id]);
       for(const [index,person] of people.entries()) { await client.query("update game_match_players set seat=$3 where match_id=$1 and coalesce(user_id,id)=$2",[row.id,person.userId,index]); person.seat=index; }
-      if(!row.development && !row.beta)await fundMatch(client,row.id,row.code,Number(row.entry_amount),people);
+      if(!row.development && !row.beta && !row.casual)await fundMatch(client,row.id,row.code,Number(row.entry_amount),people);
       const initial = driver.create(setup, people[0]?.displayName || people[0]?.username || "Observador");
       const result=row.only_bots?{state:initial,before:driver.project(initial),version:row.version+1,status:"playing" as const,frames:[]}:execute(driver,initial,row.version+1);
       row.state=result.state; row.version=result.version; row.status=result.status;
@@ -885,13 +926,13 @@ export async function commandMatch(pool: Pool, actor: string, sessionHash: strin
     const move = "action" in input ? input.action : undefined;
     const hostAction = move?.type === "spyfall-control" || move?.type === "spyfall-transfer";
     const people=(await participants(client,[row.id])).get(row.id) ?? [];
-    const requestedSeat = move && "seat" in move ? move.seat : undefined;
+    const requestedSeat = row.casual && "seat" in input ? input.seat : move && "seat" in move ? move.seat : undefined;
     const accountSeat = people.find(person => person.userId === actor);
-    const localSeat = requestedSeat === undefined || !isSpyfallTable(row) ? undefined
+    const localSeat = requestedSeat === undefined || (!row.casual && !isSpyfallTable(row)) ? undefined
       : people.find(person => person.seat === requestedSeat && person.localControllerId === actor);
-    const member = localSeat ?? accountSeat;
+    const member = row.casual && requestedSeat !== undefined && requestedSeat !== accountSeat?.seat ? localSeat : localSeat ?? accountSeat;
     if(!member) throw new MatchError("NOT_FOUND",404,"Partida não encontrada.");
-    if (isSpyfallTable(row) && member.localControllerId && !(await client.query(
+    if (member.localControllerId && !(await client.query(
       "select 1 from game_match_players where match_id=$1 and seat=$2 and local_session_hash=$3",
       [row.id, member.seat, sessionHash])).rows.length)
       throw new MatchError("NOT_FOUND", 404, "Jogador indisponível neste aparelho.");
@@ -1213,6 +1254,60 @@ export async function advanceDeferredMatches(pool:Pool){
    }catch(error){await client.query("rollback");throw error;}finally{client.release();}
   }
  }
+}
+
+export async function changeCasualSeat(pool: Pool, actor: string, sessionHash: string, code: string, input: CasualSeatCommand) {
+  return matchTransaction(pool, actor, sessionHash, async client => {
+    const { rows: [row] } = await client.query<Row>("select * from game_matches where code=$1 for update", [code]);
+    const casual = row && getGameDefinition(row.game_slug)?.casual;
+    if (!row?.casual || !casual) throw new MatchError("CASUAL_ONLY", 404, "Esta sala não oferece vagas casuais.");
+    if (row.owner_id !== actor) throw new MatchError("HOST_ONLY", 403, "Somente o host pode editar as vagas.");
+    const digest = hash({ kind: "casual-seat", input });
+    const receipt = await client.query("select payload_hash,response from game_match_commands where match_id=$1 and actor_id=$2 and command_id=$3",
+      [row.id, actor, input.commandId]);
+    if (receipt.rows[0]) {
+      if (receipt.rows[0].payload_hash !== digest) throw new MatchError("IDEMPOTENCY_CONFLICT", 409, "Comando já utilizado.");
+      return lobbySchema.parse(readLobbyReceipt(receipt.rows[0].response));
+    }
+    if (row.status !== "lobby" || row.lobby_expires_at.getTime() <= Date.now())
+      throw new MatchError("LOBBY_CLOSED", 409, "Esta sala não está mais aberta.");
+    if (input.expectedVersion !== row.version)
+      throw new MatchError("VERSION_CONFLICT", 409, "A sala mudou. Confira as vagas e tente novamente.");
+    const change = input.change;
+    const people = (await participants(client, [row.id])).get(row.id) ?? [];
+    const target = change.type === "add" ? undefined : people.find(person => person.userId === change.participantId);
+    if (change.type !== "add" && !(target?.bot || target?.localControllerId))
+      throw new MatchError("INVALID_TARGET", 409, "Escolha um bot ou jogador local.");
+    if (change.type === "remove") {
+      await client.query("delete from game_match_players where match_id=$1 and id=$2", [row.id, change.participantId]);
+    } else {
+      const { settings } = change;
+      const difficulty = settings.kind === "bot" ? settings.difficulty : undefined;
+      if (difficulty && !casual.botDifficulty)
+        throw new MatchError("INVALID_INPUT", 400, "Este jogo usa um único nível de bot.");
+      if (people.some(person => person.userId !== target?.userId && person.displayName.toLocaleLowerCase() === settings.name.toLocaleLowerCase()))
+        throw new MatchError("INVALID_INPUT", 400, "Use um nome diferente dos demais jogadores.");
+      const level = settings.kind === "bot" && casual.botDifficulty ? difficulty ?? "medium" : null;
+      if (change.type === "edit") {
+        if (settings.kind !== (target?.bot ? "bot" : "guest"))
+          throw new MatchError("INVALID_INPUT", 400, "O tipo da vaga não pode mudar.");
+        await client.query("update game_match_players set name=$3,bot_difficulty=$4 where match_id=$1 and id=$2",
+          [row.id, change.participantId, settings.name, level]);
+      } else {
+        if (people.length + (await reservations(client, row.id)).length >= row.capacity)
+          throw new MatchError("LOBBY_FULL", 409, "Não há vagas na sala.");
+        const seat = Array.from({ length: row.capacity }, (_, index) => index).find(index => !people.some(person => person.seat === index));
+        await client.query("insert into game_match_players(match_id,seat,controller_id,name,kind,local_session_hash,bot_difficulty) values($1,$2,$3,$4,$5,$6,$7)",
+          [row.id, seat, settings.kind === "guest" ? actor : null, settings.name, settings.kind, settings.kind === "guest" ? sessionHash : null, level]);
+      }
+    }
+    row.version++;
+    await client.query("update game_matches set version=$2,updated_at=clock_timestamp() where id=$1", [row.id, row.version]);
+    const response = lobbySchema.parse(await roomView(client, row, (await participants(client, [row.id])).get(row.id) ?? []));
+    await client.query("insert into game_match_commands(match_id,actor_id,command_id,payload_hash,response) values($1,$2,$3,$4,$5)",
+      [row.id, actor, input.commandId, digest, JSON.stringify(response)]);
+    return response;
+  });
 }
 
 export async function addLocalSpyfallPlayer(pool: Pool, actor: string, sessionHash: string, code: string, input: { commandId: string; name: string }) {

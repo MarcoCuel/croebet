@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, Building2, Home, Landmark, Layers, Route, SkipForward } from "lucide-react";
+import { ArrowLeftRight, Building2, Home, Landmark, Layers, Route } from "lucide-react";
 import { COSTS, RESOURCES, type GameView, type Resources } from "@croebet/shared/hexisland";
 import { Button } from "@/components/ui/button";
 import { useSkin } from "../skins/svg";

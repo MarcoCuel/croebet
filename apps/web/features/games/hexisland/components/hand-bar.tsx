@@ -22,17 +22,17 @@ export function HandBar({ view }: { view: GameView }) {
 export function BankPanel({ view }: { view: GameView }) {
   const skin = useSkin();
   return (
-    <Card aria-label="Banco de recursos" className="grid gap-2 p-3">
-      <h2 className="text-xs font-medium text-muted">Banco</h2>
-      <ul data-bank-target className="grid grid-cols-3 gap-1.5">
+    <Card aria-label="Banco de recursos" className="grid gap-2">
+      <h2 className="text-sm font-medium">Banco</h2>
+      <ul data-bank-target className="grid grid-cols-3 gap-1">
         {RESOURCES.map(resource => (
-          <li key={resource} className="flex items-center justify-center gap-1 rounded-md bg-contrast/5 px-1.5 py-1 text-sm tabular-nums">
-            <ResourceIcon resource={resource} size={16} />
+          <li key={resource} className="flex items-center justify-center gap-2 rounded-md bg-contrast/6 p-2 text-sm font-semibold tabular-nums">
+            <ResourceIcon resource={resource} size={20} />
             <span className="sr-only">{skin.resources[resource].label}: </span>{view.bank[resource]}
           </li>
         ))}
       </ul>
-      <p data-deck-target className="flex items-baseline justify-between gap-2 text-xs text-muted">
+      <p data-deck-target className="flex items-baseline justify-between gap-2 text-sm text-muted">
         No baralho <strong className="text-sm font-semibold tabular-nums text-foreground">{view.devDeckCount}</strong>
       </p>
     </Card>

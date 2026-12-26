@@ -11,9 +11,10 @@ export function MatchPlayerAvatar({ player, size = "sm" }: { player: Pick<Histor
   return <ProfileAvatar profile={player} size={size} />;
 }
 
-export function MatchBadges({ match }: { match: Pick<MatchHistoryItem, "status" | "options" | "game" | "validForStats"> }) {
+export function MatchBadges({ match }: { match: Pick<MatchHistoryItem, "status" | "options" | "game" | "validForStats" | "casual"> }) {
   return <div className="flex flex-wrap items-center gap-2">
     <Badge variant="secondary" className={match.status === "playing" ? "bg-prediction-yes/10 text-prediction-yes" : undefined}>{matchStatusLabels[match.status]}</Badge>
+    {match.casual && <Badge variant="secondary">Casual</Badge>}
     {match.validForStats === false && <Badge variant="secondary" className="bg-prediction-no/10 text-prediction-no">Inválida</Badge>}
     {gameSettingBadges(getGameDefinition(match.game ?? legacyGameIdentity.id)!,match.options).map(badge=><Badge key={badge.label} variant={badge.variant}>{badge.label}</Badge>)}
   </div>;
