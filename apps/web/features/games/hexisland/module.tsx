@@ -133,13 +133,13 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
     history={state.log.toReversed().map(message => ({ message }))}
     leftAside={<div className="space-y-3">
       {live && <DicePanel dice={state.dice} roller={state.players[state.turn]?.name} onRoll={onRoll} canRoll={caps.canRoll} />}
-      {players}
+      {active && <DevCardsPanel view={view} caps={caps} onPlay={playDev} />}
       <BankPanel view={view} />
     </div>}
-    leftAsideLabel="Espiar jogadores e banco"
-    asideLabel={active ? "Espiar suas cartas e ofertas" : "Espiar ofertas"}
+    leftAsideLabel={active ? "Espiar suas cartas e banco" : "Espiar banco"}
+    asideLabel="Espiar jogadores e ofertas"
     aside={<div className="space-y-3">
-      {active && <DevCardsPanel view={view} caps={caps} onPlay={playDev} />}
+      {players}
       <TradeOffer view={view} busy={!interactive} onRespond={accept => act({ type: "respondTrade", accept }, state.trade?.id)}
         onConfirm={withId => act({ type: "confirmTrade", with: withId })} onCancel={() => act({ type: "cancelTrade" })} />
     </div>}>

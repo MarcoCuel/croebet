@@ -5948,9 +5948,9 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   const dicePanel = leftAside.getByRole("region", { name: "Dados" });
   const hand = table.locator("[data-game-table-content]").getByLabel("Sua mão", { exact: true });
   await expect(leftAside.getByLabel("Banco de recursos")).toBeVisible();
-  await expect(leftAside.getByLabel("Jogadores da mesa", { exact: true })).toBeVisible();
+  await expect(rightAside.getByLabel("Jogadores da mesa", { exact: true })).toBeVisible();
   await expect(hand).toBeVisible();
-  await expect(rightAside.getByRole("region", { name: "Suas cartas" })).toBeVisible();
+  await expect(leftAside.getByRole("region", { name: "Suas cartas" })).toBeVisible();
   await expect(actionBar.getByRole("status")).toContainText("Escolha um vértice livre");
   await expect(board.locator("[data-terrain]")).toHaveCount(19);
   for (const [terrain, file, count] of [["wood", "forest", 4], ["brick", "hills", 3], ["sheep", "pasture", 4], ["wheat", "fields", 4]] as const) {

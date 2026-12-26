@@ -8,9 +8,9 @@ export function HandBar({ view }: { view: GameView }) {
   const skin = useSkin();
   const me = meOf(view);
   return (
-    <div data-hand-target={view.viewer} className="flex justify-center items-center gap-1" aria-label="Sua mão">
+    <div data-hand-target={view.viewer} className="flex justify-center items-center gap-2" aria-label="Sua mão">
       {RESOURCES.map((r) => (
-        <div key={r} className="flex items-center gap-4 justify-center rounded-xl border border-contrast/10 bg-surface py-2 px-4" style={{ borderBottomColor: skin.resources[r].color, borderBottomWidth: 4 }}>
+        <div key={r} className="flex items-center gap-4 justify-center rounded-2xl bg-surface py-2 px-4" style={{ borderBottomColor: skin.resources[r].color, borderBottomWidth: 4 }}>
           <ResourceIcon resource={r} size={40} />
           <span className="text-xl font-bold tabular-nums" data-testid={`hand-${r}`}>{me?.resources?.[r] ?? 0}</span>
         </div>
