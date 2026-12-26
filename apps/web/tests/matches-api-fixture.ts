@@ -68,7 +68,7 @@ export function matchesFixture() {
   }}
   let rejectedWatches=0;
   const watches: {code?:string;active?:boolean}[]=[];
-  return {commands,states,watches,rejectNextWatch(){rejectedWatches++;},disconnectUser(userId:string){for(const stream of streams)if(stream.actor===userId)stream.socket.conn.close();},attach(server:HttpServer){
+  return {commands,states,watches,notify,rejectNextWatch(){rejectedWatches++;},disconnectUser(userId:string){for(const stream of streams)if(stream.actor===userId)stream.socket.conn.close();},attach(server:HttpServer){
     const io=new Server(server,{path:"/api/v1/realtime",addTrailingSlash:false,transports:["websocket"]});
     io.use((socket,next)=>{
       const csrf=socket.request.headers.cookie?.match(/(?:^|; )fixture-csrf=([^;]+)/)?.[1];
@@ -138,7 +138,7 @@ export function matchesFixture() {
       if(rematch && (source?.status!=="finished" || !source.participants.some(player=>player.userId===actor.id)))
         return send({error:{message:"Revanche indisponível."}},409);
       const input=source ?? createMatchSchema.parse(body);
-      if(directory(actor.id).ownedLobbies.some(lobby => !!lobby.casual === !!input.casual))return send({error:{message:"Você já tem um lobby criado."}},409);
+      if(!input.development && directory(actor.id).ownedLobbies.length)return send({error:{message:"Você já tem uma sala aberta."}},409);
       const nextCode=(++createdCount).toString(16).padStart(12,"0").toUpperCase();
       const room:Room={...(input.casual ? { casual: true } : {}),development:input.development,bots:input.bots,onlyBots:input.onlyBots,entryAmount:input.entryAmount,potTotal:0,payouts:[],settlement:null,confirmedUserIds:input.entryAmount>0?[actor.id]:[],id:randomUUID(),code:nextCode,game:"flip7",rulesVersion:1,version:1,status:"lobby",state:null,pendingInvitations:[],onlineUserIds:[],capacity:input.capacity,options:input.options,hostId:actor.id,participants:[person(0)]};
       for(const player of source?.participants ?? []){
@@ -196,7 +196,7 @@ export function matchesFixture() {
       const isHost=saved.room.hostId===actor.id;
       if(closing && (!isHost || saved.room.version!==body.expectedVersion))return send({error:{message:"Não foi possível encerrar a sala."}},409);
       const people=saved.room.participants.filter(p=>p.userId!==actor.id);
-      const nextHost=isHost ? people.find(person=>![...states.values()].some(({room})=>room.status==="lobby" && room.game===saved.room.game && room.hostId===person.userId))?.userId : saved.room.hostId;
+      const nextHost=isHost ? people.find(person=>![...states.values()].some(({room})=>room.status==="lobby" && !room.development && room.hostId===person.userId))?.userId : saved.room.hostId;
       if(closing || !nextHost){
         const reason=closing ? "host-closed" : "no-eligible-host";
         for(const stream of streams)if(saved.room.participants.some(person=>person.userId===stream.actor))stream.socket.emit("lobby-closed",{code,reason});

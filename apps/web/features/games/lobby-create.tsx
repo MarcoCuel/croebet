@@ -32,6 +32,8 @@ export function LobbyCreateDialog({
   onChange,
   onBots,
   onOnlyBots,
+  onCasualChange,
+  onReturn,
   onCreate,
 }: {
   open: boolean;
@@ -53,18 +55,27 @@ export function LobbyCreateDialog({
   onChange: (settings: Lobby["options"], capacity: number, entry: number, choice: Choice) => void;
   onBots: Dispatch<SetStateAction<number>>;
   onOnlyBots: Dispatch<SetStateAction<boolean>>;
+  onCasualChange: (casual: boolean) => void;
+  onReturn?: () => void;
   onCreate: (name?: string) => void;
 }) {
   const limit = Math.min(maxGamePlayers(definition, settings), playerLimit ?? Infinity);
   const canCreate = limit >= definition.minPlayers && capacity <= limit;
   return <Dialog open={open} onOpenChange={next => { if (!busy) onOpenChange(next); }}>
     <DialogContent aria-describedby={undefined} className="w-[min(30rem,calc(100%-2rem))]">
-      <DialogTitle>{editing ? "Editar partida" : casual ? "Configurar sala casual" : "Configurar sala"}</DialogTitle>
-      <form className="mt-5 grid gap-4" onSubmit={event => { event.preventDefault(); if (editing) onOpenChange(false); else if (canCreate) {
+      <DialogTitle>{editing ? "Editar partida" : "Configurar sala"}</DialogTitle>
+      <form className="mt-5 grid gap-4" onSubmit={event => { event.preventDefault(); if (editing) onOpenChange(false); else if (canCreate && !onReturn) {
         const name = new FormData(event.currentTarget).get("name");
         onCreate(typeof name === "string" ? name : undefined);
       } }}>
-        <fieldset disabled={busy} className="grid min-w-0 gap-4">
+        <fieldset disabled={busy || !!onReturn} className="grid min-w-0 gap-4">
+          {!editing && !development && definition.casual && <Field className="grid-cols-[1fr_auto] items-center gap-4">
+            Modalidade
+            <Select value={casual ? "casual" : "competitive"} onChange={event => onCasualChange(event.target.value === "casual")}>
+              {!definition.casual.only && <option value="competitive">Competitivo</option>}
+              <option value="casual">Casual</option>
+            </Select>
+          </Field>}
           {visibleSettings(definition, settings).map(field => {
             const value = settingValue(settings, field.key);
             const change = (next: string | boolean) => {
@@ -98,6 +109,7 @@ export function LobbyCreateDialog({
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {editing
           ? <Button type="button" className="w-full bg-tertiary text-white" disabled={busy} onClick={() => onOpenChange(false)}>Concluir</Button>
+          : onReturn ? <Button type="button" className="w-full bg-tertiary text-white" disabled={busy} onClick={onReturn}>Voltar à sala</Button>
           : <Button type="submit" className="w-full bg-tertiary text-white" loading={busy} disabled={busy || !connected || !canCreate}>Criar sala</Button>}
       </form>
     </DialogContent>

@@ -361,8 +361,8 @@ function SpyfallDesk({ state, game, room, viewerId, busy, controls, exit, play, 
           <DialogTrigger asChild><Button variant="secondary">Ver resultado</Button></DialogTrigger>
           {resultControl}
         </GameActionBar>
-        <DialogContent className="w-[min(28rem,calc(100%-2rem))] [&>[data-slot=dialog-footer]>button]:w-full"
-          footer={resultControl}>
+        <DialogContent className="w-[min(28rem,calc(100%-2rem))]"
+          footer={(exit || resultControl) && <div className="flex flex-wrap gap-2 [&>button]:flex-1">{exit}{resultControl}</div>}>
           <ResultDetails state={state} reveal={state.reveal} participants={participants} />
         </DialogContent>
       </Dialog>}

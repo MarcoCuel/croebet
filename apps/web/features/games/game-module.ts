@@ -16,6 +16,7 @@ export type GameTableProps = {
   viewerId:string|null; busy:boolean; controls:ReactNode; exit:ReactNode;
   play:(action:GameAction, seat?:number)=>Promise<void>;
   resultControl?:ReactNode;
+  onAbandoned?:(room:Exclude<GameRoom,{status:"lobby"}>)=>void;
   replayControls?:ReactNode;
   replayDelay?:number;
   tableMotion?:TableMotionOptions;

@@ -204,7 +204,7 @@ export async function matchTransaction<T>(pool: Pool, actor: string, sessionHash
     await client.query("commit"); return result;
   } catch(error) {
     await client.query("rollback");
-    if(error instanceof Error && "constraint" in error && error.constraint==="match_open_lobby_owner_game")throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala aberta deste jogo.");
+    if(error instanceof Error && "constraint" in error && error.constraint==="match_open_lobby_owner_game")throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala aberta.");
     if(error instanceof Error && error.message==="ILLEGAL_ACTION") throw new MatchError("ILLEGAL_ACTION",409,"Esta ação não está disponível agora.");
     if(error instanceof MatchEconomyError)throw new MatchError(error.code,409,error.message);
     if(error instanceof WalletError)throw new MatchError(error.code,409,"Não foi possível movimentar os Croins. Confira o saldo e tente novamente.");
@@ -219,12 +219,15 @@ async function read<T>(pool: Pool, action: (client: PoolClient) => Promise<T>) {
 export async function listLobbies(pool: Pool, actor: string | null) {
   return read(pool,async client => {
     const result=await client.query<Row>(`select m.* from game_matches m join games g on g.id=m.game_id where m.status='lobby' and not m.development and not (m.game_slug=any($1::text[])) and g.enabled=true order by m.created_at desc,m.id limit 100`,[continuousMatchGames]);
-    const joined=await client.query<Row>(`select m.* from game_matches m where m.status='lobby' and not m.development and not (m.game_slug=any($2::text[])) and (m.owner_id=$1 or exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)) order by m.created_at desc,m.id`,[actor,continuousMatchGames]);
+    const personal=await client.query<Row>(`select m.* from game_matches m where m.status='lobby' and not m.development
+      and (m.owner_id=$1 or (not (m.game_slug=any($2::text[])) and exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)))
+      order by m.created_at desc,m.id`,[actor,continuousMatchGames]);
     const active=await client.query<Row>(`select m.* from game_matches m where m.status='playing' and not m.development and not (m.game_slug=any($2::text[])) and exists(select 1 from game_match_players p where p.match_id=m.id and p.controller_id=$1) order by m.created_at,m.id limit 1`,[actor,continuousMatchGames]);
-    const all=[...result.rows,...joined.rows,...active.rows];
+    const all=[...result.rows,...personal.rows,...active.rows];
     const people=await participants(client,all.map(row=>row.id));
     const rooms=await listRoomViews(client,all,people);
-    const ownedLobbies=joined.rows.filter(row=>row.owner_id===actor);
+    const ownedLobbies=personal.rows.filter(row=>row.owner_id===actor);
+    const joined=personal.rows.filter(row=>!continuousMatchGames.includes(row.game_slug));
     const continuousRows = (await client.query<Row & { board_status: "playing" | "finished" | "abandoned" | null }>(`
       select m.*, board.status as board_status from game_matches m join games g on g.id=m.game_id
       left join lateral (select status from game_matches where continuous_room_id=m.id order by created_at desc,id desc limit 1) board on true
@@ -252,7 +255,7 @@ export async function listLobbies(pool: Pool, actor: string | null) {
         and (m.owner_id=$1 or exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1))
       order by m.created_at desc limit 100`,[actor,spyfallTableRulesVersion])).rows:[];
     const dixitPlayerLimit = await publishedDixitPlayerLimit(client);
-    return lobbyListSchema.parse({ continuousRooms, dixitPlayerLimit, ownedLobbies:ownedLobbies.map(row=>rooms.get(row.id)),testMatches,testLobbies,tests,items:result.rows.map(row=>rooms.get(row.id)), joined:joined.rows.map(row=>rooms.get(row.id)), owned:ownedLobbies[0]?rooms.get(ownedLobbies[0].id):null, active:active.rows[0]?rooms.get(active.rows[0].id):null });
+    return lobbyListSchema.parse({ continuousRooms, dixitPlayerLimit, ownedLobbies:ownedLobbies.map(row=>rooms.get(row.id)),testMatches,testLobbies,tests,items:result.rows.map(row=>rooms.get(row.id)), joined:joined.map(row=>rooms.get(row.id)), owned:ownedLobbies[0]?rooms.get(ownedLobbies[0].id):null, active:active.rows[0]?rooms.get(active.rows[0].id):null });
   });
 }
 export async function listMatches(pool: Pool, _actor: string | null) {
@@ -437,8 +440,8 @@ function createLobby(pool: Pool, actor: string, sessionHash: string, request: Cr
     definition.options.parse(input.options);
     if(input.entryAmount && (beta || !definition.croins))throw new MatchError("ECONOMY_UNAVAILABLE",400,"Este jogo não aceita Croins.");
     if(!input.development) {
-      const owned=await client.query("select 1 from game_matches where owner_id=$1 and game_slug=$2 and status='lobby' and not development and casual=$3",[actor,input.game,!!input.casual]);
-      if(owned.rows.length)throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala aberta deste jogo.");
+      const owned=await client.query("select 1 from game_matches where owner_id=$1 and status='lobby' and not development limit 1",[actor]);
+      if(owned.rowCount)throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala aberta.");
     }
     const catalog=await client.query("select id from games where module_id=$1 and enabled=true and deleted_at is null for share",[input.game]);
     if(!catalog.rows[0]) throw new MatchError("NOT_FOUND",404,"Jogo indisponível.");
@@ -593,9 +596,9 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
         const next=await client.query<{user_id:string}>(`select p.user_id from game_match_players p
           join users u on u.id=p.user_id and u.status='active'
           where p.match_id=$1 and p.kind='user' and p.controller_id=p.user_id
-          and (not $3::boolean or u.role=any($4::text[]))
-          and ($3::boolean or not exists(select 1 from game_matches owned where owned.owner_id=p.user_id and owned.game_slug=$2 and owned.status='lobby' and not owned.development and owned.casual=$5))
-          order by p.joined_at,p.seat limit 1`,[row.id,row.game_slug,row.development,gameTestRoles,row.casual]);
+          and (not $2::boolean or u.role=any($3::text[]))
+          and ($2::boolean or not exists(select 1 from game_matches owned where owned.owner_id=p.user_id and owned.status='lobby' and not owned.development))
+          order by p.joined_at,p.seat limit 1`,[row.id,row.development,gameTestRoles]);
         if(next.rows[0])row.owner_id=next.rows[0].user_id;
         else closedReason="no-eligible-host";
       }

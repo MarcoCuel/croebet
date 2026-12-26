@@ -1815,17 +1815,27 @@ for (const mode of ["classic", "modern"] as const) for (const count of (mode ===
  });
 }
 
-test("Love Letter não abre resultado em resumo de rodada ou partida abandonada",async({page})=>{
+test("Love Letter separa o resumo de rodada do encerramento recebido ao vivo",async({page})=>{
  prepareLoveTable();
  if(!loveRoom || loveRoom.status==="lobby" || !("privateInfo" in loveRoom.state))throw Error("Fixture ausente");
  loveRoom.state.phase="summary";loveRoom.state.winners=[0];
- await page.goto("/jogos/love-letter?partida=ABCDEF654321");
+ await page.goto("/jogos/love-letter?partida=ABCDEF654321&teste=1");
  await expect(page.locator("[data-game-actions]").getByRole("status")).toContainText("Rodada encerrada");
  await expect(page.getByRole("dialog",{name:"Resultado da partida"})).toHaveCount(0);
+ await expect.poll(()=>roomWatches.some(watch=>watch.code===loveRoom!.code)).toBe(true);
  loveRoom=gameRoomSchema.parse({...loveRoom,version:3,status:"abandoned"});
  sockets.emit("room",{room:loveRoom,frames:[],reset:true});
- await expect(page.getByText("Teste encerrado.",{exact:true})).toBeVisible();
+ const cancelled=page.getByRole("dialog",{name:"Partida cancelada"});
+ await expect(cancelled).toBeVisible();
+ await expect(cancelled).toContainText("O teste foi encerrado sem vencedor.");
  await expect(page.getByRole("button",{name:"Ver resultado",exact:true})).toHaveCount(0);
+ await expect(cancelled.getByRole("list",{name:"Classificação final"})).toHaveCount(0);
+ await expect(cancelled.getByRole("button",{name:"Rever partida"})).toHaveCount(0);
+ await expect(page.getByText("Teste encerrado.",{exact:true})).toHaveCount(0);
+ await cancelled.getByRole("button",{name:"Fechar",exact:true}).click();
+ await page.getByRole("button",{name:"Ver encerramento",exact:true}).click();
+ await cancelled.getByRole("button",{name:"Voltar ao lobby",exact:true}).click();
+ await expect(page).toHaveURL("/jogos/love-letter?teste=1");
 });
 
 test("catálogo Love Letter reutiliza cartas, miniaturas e versos das duas edições",async({page})=>{
@@ -2059,11 +2069,11 @@ test("resultado de teste Love Letter mostra tempo ativo e reproduz na barra comp
  const result=page.getByRole("dialog",{name:"Resultado da partida"});
  await expect(result).toContainText("Em reprodução: 1 min 30 s");
  await result.getByRole("button",{name:"Rever partida",exact:true}).click();
- await expect(page.getByText("Primeira jogada do teste.",{exact:true})).toBeVisible();
  const table=page.getByLabel("Mesa do Love Letter",{exact:true});
  const bar=table.locator("[data-game-actions]");
  const controls=bar.getByLabel("Controles de reprodução",{exact:true});
  await expect(controls).toBeVisible();
+ await expect(controls).toContainText("Jogada 1 de 2");
  await expect(page.getByLabel("Controles de reprodução",{exact:true})).toHaveCount(1);
  await expect(bar.getByRole("heading")).toHaveCount(0);
  const panel=bar.locator(":scope > div");
@@ -2074,12 +2084,12 @@ test("resultado de teste Love Letter mostra tempo ativo e reproduz na barra comp
  await controls.getByLabel("Velocidade da reprodução").selectOption("500");
  await expect(controls.getByLabel("Velocidade da reprodução")).toHaveValue("500");
  await controls.getByRole("button",{name:"Próxima jogada",exact:true}).click();
- await expect(page.getByText("Última jogada do teste.",{exact:true})).toBeVisible();
+ await expect(controls).toContainText("Jogada 2 de 2");
  await expect(controls.getByRole("button",{name:"Reproduzir",exact:true})).toBeDisabled();
  await controls.getByRole("button",{name:"Início",exact:true}).click();
- await expect(page.getByText("Primeira jogada do teste.",{exact:true})).toBeVisible();
+ await expect(controls).toContainText("Jogada 1 de 2");
  await controls.getByRole("button",{name:"Reproduzir",exact:true}).click();
- await expect(page.getByText("Última jogada do teste.",{exact:true})).toBeVisible();
+ await expect(controls).toContainText("Jogada 2 de 2");
  await expect(controls.getByRole("button",{name:"Pausar",exact:true})).toHaveCount(0);
  expect(gameCommands).toEqual([]);
  await page.getByRole("button",{name:"Voltar ao resultado"}).click();
@@ -5888,11 +5898,12 @@ test("Spyfall em sala mista protege cartas, restaura descartes privados e redist
     const { expectedVersion } = route.request().postDataJSON();
     expect(expectedVersion).toBe(loveRoom?.version);
     canceled++;
+    loveRoom = null;
     return route.fulfill({ json: { ok: true } });
   });
   const exit = page.getByRole("button", { name: "Encerrar teste", exact: true });
   const leave = page.getByRole("dialog", { name: "Encerrar partida de teste?" });
-  await expect(page.getByRole("button", { name: "Cancelar partida", exact: true })).toHaveCount(0);
+  await expect(leave).toHaveCount(0);
   await exit.click();
   await expect(leave).toBeVisible();
   await expect(leave.getByRole("button", { name: "Abandonar sozinho" })).toHaveCount(0);
@@ -5901,15 +5912,20 @@ test("Spyfall em sala mista protege cartas, restaura descartes privados e redist
   await expect(exit).toBeFocused();
   await exit.click();
   await leave.getByRole("button", { name: "Voltar ao lobby" }).click();
-  await expect(page).toHaveURL(/\/jogos\/spyfall$/);
+  await expect(page).toHaveURL("/jogos/spyfall?teste=1");
   expect(canceled).toBe(0);
 
   await page.goto(`/jogos/spyfall?partida=${code}`);
   await exit.click();
   await leave.getByRole("button", { name: "Cancelar partida", exact: true }).click();
   await expect.poll(() => canceled).toBe(1);
-  await expect(page).toHaveURL(/\/jogos\/spyfall(?:\?teste=1)?$/);
+  const cancelled = page.getByRole("dialog", { name: "Partida cancelada" });
+  await expect(cancelled).toBeVisible();
+  await expect(page).toHaveURL(`/jogos/spyfall?partida=${code}`);
   await expect(leave).toHaveCount(0);
+  await expect(cancelled.getByRole("button", { name: "Jogar novamente" })).toHaveCount(0);
+  await cancelled.getByRole("button", { name: "Voltar ao lobby" }).click();
+  await expect(page).toHaveURL("/jogos/spyfall?teste=1");
 });
 
 test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confirmado", async ({ page }, testInfo) => {

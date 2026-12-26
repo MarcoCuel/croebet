@@ -142,7 +142,7 @@ function HexislandTableView({ game, room, controls, exit, busy, play, audio, rep
   const live = room.status === "playing" && !replayControls;
   const ownTurn = active && isMyTurn(view);
   const onRoll = ownTurn && state.phase.type === "roll" ? () => act({ type: "rollDice" }) : undefined;
-  const status = room.status === "abandoned" ? "Partida encerrada" : handoff ? `Passe o aparelho para ${playerName}` : shared && playerName ? `${playerName} · ${interaction.hint ?? statusLine(view)}` : interaction.hint ?? statusLine(view);
+  const status = handoff ? `Passe o aparelho para ${playerName}` : shared && playerName ? `${playerName} · ${interaction.hint ?? statusLine(view)}` : interaction.hint ?? statusLine(view);
 
   return <GameTableLayout
     history={hexislandHistory(state, room.participants)}

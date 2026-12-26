@@ -54,6 +54,7 @@ import { InvitePlayers } from "./invite-players";
 import { KickPlayer } from "./kick-player";
 import { LobbyAside } from "./lobby-aside";
 import { LobbyCreateDialog } from "./lobby-create";
+import { useGameLinks } from "./game-links";
 import { playerName, playerProfile } from "./player-name";
 import {
   readGamePreferences,
@@ -208,19 +209,21 @@ export function LobbyScreen({
   } = useSession();
 
   const gameId = game.moduleId ?? game.slug;
+  const games = useGameLinks();
   const continuous = getGameDefinition(gameId)?.continuous === true;
 
-  const scopeDirectory = (next: LobbyList): LobbyList => ({
-    ...next,
-    owned:
-      (next.ownedLobbies ?? (next.owned ? [next.owned] : [])).find(
-        (lobby) => lobby.game === gameId
-      ) ?? null,
-    active: next.active?.game === gameId ? next.active : null,
-  });
+  const scopeDirectory = (next: LobbyList): LobbyList => {
+    const ownedLobbies = next.ownedLobbies ?? (next.owned ? [next.owned] : []);
+    return {
+      ...next,
+      ownedLobbies,
+      owned: continuous ? null : ownedLobbies.find(lobby => lobby.game === gameId) ?? null,
+      active: next.active?.game === gameId ? next.active : null,
+    };
+  };
 
   const [room, setRoom] = useState<Lobby | null>(
-    initial.lobby?.game === gameId ? initial.lobby : null
+    !continuous && initial.lobby?.game === gameId ? initial.lobby : null
   );
 
   const [directory, setDirectory] = useState<LobbyList>(() =>
@@ -435,7 +438,7 @@ export function LobbyScreen({
     ? [...continuousRooms.values()].map(item => item.room)
     : development
     ? [...(directory.testLobbies ?? [])]
-    : [...directory.items, ...directory.joined, ...(directory.ownedLobbies ?? (directory.owned ? [directory.owned] : []))];
+    : [...directory.items, ...directory.joined, ...(directory.ownedLobbies ?? [])];
 
   if (room?.status === "lobby") lobbyCandidates.push(room);
 
@@ -460,8 +463,11 @@ export function LobbyScreen({
     ? openRooms.find((lobby) => lobby.hostId === userId && lobby.development === development) ?? null
     : null;
 
-  const canCreateCasual = !development && !!definition.casual;
-  const hasLobby = (casual: boolean) => !development && openRooms.some(lobby => lobby.hostId === userId && !!lobby.casual === casual);
+  const ownedLobby = !development && userId
+    ? editableRoom ?? directory.ownedLobbies?.find(
+      lobby => lobby.hostId === userId && lobby.game !== gameId
+    )
+    : undefined;
   const inviteLobby = inviteCode ? lobbiesByCode.get(inviteCode) : undefined;
   const editingSeatLobby = seatEditor ? lobbiesByCode.get(seatEditor.code) : undefined;
   const closingRoom = closeCode ? lobbiesByCode.get(closeCode) : undefined;
@@ -774,7 +780,22 @@ export function LobbyScreen({
     }
   }
 
-  function openCreate(casual = false) {
+  function returnToLobby(lobby: Lobby) {
+    setSetup(null);
+    if (lobby.game !== gameId) {
+      const slug = games.find(item => (item.moduleId ?? item.slug) === lobby.game)?.slug ?? lobby.game;
+      router.push(gameUrl(slug, { code: lobby.code }));
+    } else if (continuous) {
+      openMatch(lobby.code);
+    } else {
+      leaving.current = false;
+      acceptLobby(lobby);
+      visit(lobby.code);
+      document.getElementById(`lobby-${lobby.code}`)?.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  function openCreate() {
     if (busy || !connected || dixitLimit === 0) return;
 
     if (!userId) {
@@ -782,9 +803,9 @@ export function LobbyScreen({
       return;
     }
 
-    if (hasLobby(casual)) return;
+    if (ownedLobby) return;
 
-    setNewCasual(casual);
+    setNewCasual(!development && definition.casual?.only === true);
 
     setError("");
     setSetup("create");
@@ -799,7 +820,7 @@ export function LobbyScreen({
   }
 
   async function create(name?: string) {
-    if (busy || !connected || hasLobby(newCasual) || dixitLimit === 0) return;
+    if (busy || !connected || ownedLobby || dixitLimit === 0) return;
 
     if (!userId) {
       openLogin();
@@ -896,9 +917,8 @@ export function LobbyScreen({
       {continuous && sessionReady && !userId && <Button onClick={openLogin}>Entrar na Croebet</Button>}
 
       <ul className="grid min-w-0 auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,100%),1fr))] gap-4">
-        {(canCreateCasual ? definition.casual?.only ? [true] : [false, true] : [false])
-          .filter(casual => !hasLobby(casual) && (!development || permissions.canTestGames)).map(casual => (
-          <li key={casual ? "create-casual" : "create-room"} className="min-w-0">
+        {(!development || permissions.canTestGames) && (
+          <li className="min-w-0">
             <Button
               variant="flat"
               className={cn(
@@ -906,17 +926,17 @@ export function LobbyScreen({
                 "hover:bg-contrast/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
                 "disabled:cursor-not-allowed disabled:opacity-50"
               )}
-              disabled={busy || !connected || dixitLimit === 0}
-              onClick={() => openCreate(casual)}
+              disabled={busy || (!ownedLobby && (!connected || dixitLimit === 0))}
+              onClick={() => ownedLobby ? returnToLobby(ownedLobby) : openCreate()}
             >
               <span className="flex size-14 items-center justify-center rounded-full bg-contrast/6 group-hover:bg-tertiary transition-all">
-                <Plus className="size-6" aria-hidden="true" />
+                {ownedLobby ? <Play className="size-6" aria-hidden="true" /> : <Plus className="size-6" aria-hidden="true" />}
               </span>
-              <span className="text-base font-semibold">{casual ? "Criar sala casual" : "Criar sala"}</span>
-              {dixitLimit === 0 && <span className="text-sm font-normal">O Dixit precisa de um baralho publicado com pelo menos {dixitMinimumCards(definition.minPlayers)} cartas.</span>}
+              <span className="text-base font-semibold">{ownedLobby ? "Voltar à sala" : "Criar sala"}</span>
+              {!ownedLobby && dixitLimit === 0 && <span className="text-sm font-normal">O Dixit precisa de um baralho publicado com pelo menos {dixitMinimumCards(definition.minPlayers)} cartas.</span>}
             </Button>
           </li>
-        ))}
+        )}
 
         {cards.map((card) => {
           if (card.kind === "lobby") {
@@ -1028,7 +1048,7 @@ export function LobbyScreen({
                 : undefined;
 
           return (
-            <li key={lobby.code} className="min-w-0">
+            <li key={lobby.code} id={`lobby-${lobby.code}`} className="min-w-0">
               <RoomCard
                 title={title ?? <>Sala de <ProfileLink profile={hostProfile}>{hostName}</ProfileLink></>}
                 titleText={title ?? `Sala de ${hostName}`}
@@ -1464,6 +1484,8 @@ export function LobbyScreen({
         }
         onBots={setBots}
         onOnlyBots={setOnlyBots}
+        onCasualChange={setNewCasual}
+        onReturn={setup === "create" && ownedLobby ? () => returnToLobby(ownedLobby) : undefined}
         onCreate={name => void create(name)}
       />
 

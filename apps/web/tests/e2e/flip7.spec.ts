@@ -2051,20 +2051,36 @@ test("admin espectador cancela uma partida oficial pela mesa do Flip 7", async (
   expect(fixture.states.has(code)).toBe(false);
 });
 
-test("porta do teste com bots pede confirmação e não encerra ao abrir ou desistir do modal",async({page})=>{
+test("teste de Flip 7 com bots pede confirmação, mostra cancelamento e volta ao lobby dev",async({page})=>{
  await close?.();close=await startPublicApi(req=>{const user=fixtureUser(req);return user?{...user,role:'admin'}:null;},fixture.handler,fixture.attach);
  const code='ABCDEF445566';
  const state=flip7Driver.project(flip7Driver.create({setup:[{name:'Bot 1',kind:'normal'},{name:'Bot 2',kind:'normal'}],options:{mode:'classic',brutal:false},onlyBots:true},'Marco'));
  const room=matchSchema.parse({id:'93089d02-0b34-4b78-9d3e-f2679c190b5e',code,development:true,onlyBots:true,bots:2,game:'flip7',rulesVersion:1,version:1,status:'playing',state,hostId:matchUsers[0].id,capacity:2,options:{mode:'classic',brutal:false},participants:[]});
  fixture.states.set(code,{room,frames:[]});let ended=0;
- await page.route(`**/api/v1/matches/${code}/end-test`,async route=>{ended++;fixture.states.delete(code);await route.fulfill({json:{ok:true}});});
+ const result=page.getByRole("dialog",{name:"Partida cancelada"});
+ await page.route(`**/api/v1/matches/${code}/end-test`,async route=>{
+  expect(route.request().postDataJSON()).toMatchObject({expectedVersion:room.version,commandId:expect.any(String)});
+  fixture.states.set(code,{room:{...room,status:"abandoned",version:room.version+1},frames:[]});
+  fixture.notify();
+  await expect(result).toBeVisible();
+  ended++;
+  fixture.states.delete(code);
+  await route.fulfill({json:{ok:true}});
+ });
  await page.goto(`/jogos/flip7?teste=1&partida=${code}`);
+ await expect.poll(()=>fixture.watches.some(watch=>watch.code===code)).toBe(true);
  await openMatchOptions(page);
  await page.getByRole('button',{name:'Encerrar teste',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Encerrar partida de teste?'});await expect(dialog).toBeVisible();expect(ended).toBe(0);
  await dialog.getByRole('button',{name:'Continuar',exact:true}).click();expect(ended).toBe(0);
  await openMatchOptions(page);
  await page.getByRole('button',{name:'Encerrar teste',exact:true}).click();await dialog.getByRole('button',{name:'Cancelar partida',exact:true}).click();await expect.poll(()=>ended).toBe(1);
+ await expect(result).toBeVisible();
+ await expect(page).toHaveURL(`/jogos/flip7?teste=1&partida=${code}`);
+ await expect(result.getByRole("button",{name:"Rever partida"})).toHaveCount(0);
+ await result.getByRole("button",{name:"Voltar ao lobby"}).click();
+ await expect(page).toHaveURL("/jogos/flip7?teste=1");
+ await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).toBeChecked();
 });
 
 
@@ -2210,12 +2226,30 @@ test("histórico acompanha a mesa 2D mesmo com uma preferência 3D antiga", asyn
 
 test("sala casual gerencia vagas pelo + e libera a vez do convidado no mesmo aparelho", async ({ page }) => {
   await page.goto("/jogos/flip7");
-  await page.getByRole("button", { name: "Criar sala casual" }).click();
+  const create = page.getByRole("button", { name: "Criar sala", exact: true });
+  await expect(create).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Criar sala casual" })).toHaveCount(0);
+  await create.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Configurar sala casual" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Configurar sala", exact: true })).toBeVisible();
+  const modality = dialog.getByLabel("Modalidade");
+  await expect(modality).toHaveValue("competitive");
+  await expect(dialog.getByLabel("Jogar apostando")).toBeVisible();
+  await modality.selectOption("casual");
   await expect(dialog.getByLabel("Jogar apostando")).toHaveCount(0);
+  const otherTab = await page.context().newPage();
+  await otherTab.goto("/jogos/flip7");
+  await otherTab.getByRole("button", { name: "Criar sala", exact: true }).click();
+  const otherDialog = otherTab.getByRole("dialog");
   await dialog.getByLabel("Número de jogadores").selectOption("3");
   await dialog.getByRole("button", { name: "Criar sala", exact: true }).click();
+  await expect(page).toHaveURL(/partida=/);
+  await expect(page.getByRole("button", { name: "Voltar à sala", exact: true })).toBeVisible();
+  await otherDialog.getByRole("button", { name: "Voltar à sala", exact: true }).click();
+  await expect(otherTab).toHaveURL(page.url());
+  await expect(otherTab.getByRole("dialog")).toHaveCount(0);
+  expect(fixture.states.size).toBe(1);
+  await otherTab.close();
   const add = page.getByRole("button", { name: "Adicionar participante", exact: true });
   await add.click();
   await expect(dialog.getByRole("button", { name: "Convidar online" })).toBeVisible();

@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useEffectEvent,useRef,useState} from "react";
+import {useCallback,useEffect,useEffectEvent,useMemo,useRef,useState} from "react";
 import {useRouter,useSearchParams} from "next/navigation";
 import {gameRoomSchema,gameIdSchema,commandResultSchema,type GameRecord,type GameAction} from "@croebet/shared";
 import type {GameRankings} from "./game-ranking";
@@ -21,6 +21,7 @@ import {useGamePlayback} from "./use-game-playback";
 import {sendGameCommand,abandonGame,changeLobby} from "./match-api";
 import {GameReplay} from "./game-replay";
 import {MatchResult} from "./match-result";
+import {GameActionBar} from "./game-action-bar";
 import {useGameAudio} from "./use-game-audio";
 import {notifyTurn} from "./game-notifications";
 import {standardDecision} from "./standard-decision";
@@ -35,7 +36,12 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  const {receive,clear}=playback;
  const loadedRoom=playback.room;
  const setRoom=useCallback((next:Room|null)=>{if(next)receive({room:next,frames:[],reset:true});else clear();},[receive,clear]);
- const room=loadedRoom?.code===code && loadedRoom.game===(game.moduleId ?? game.slug)?loadedRoom:null;
+ const [endedTestId,setEndedTestId]=useState<string|null>(null);
+ const currentRoom=loadedRoom?.code===code && loadedRoom.game===(game.moduleId ?? game.slug)?loadedRoom:null;
+ // The end-test receipt confirms closure even if the live update has not arrived.
+ const room=useMemo(()=>currentRoom?.status==="playing" && currentRoom.id===endedTestId
+  ? {...currentRoom,status:"abandoned" as const}
+  : currentRoom,[currentRoom,endedTestId]);
  const timingQueue=useRef(Promise.resolve());
  const [replaying,setReplaying]=useState(false);
  const [running,setRunning]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -109,7 +115,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  });
  const spyfallGuessing=room?.status==="playing" && "clock" in room.state && room.state.guessingSeat!==undefined;
  const canEnd=room?.status==="playing" && room.development && canTest && room.hostId===userId && !spyfallGuessing;
- const backToLobby=()=>router.push(gameUrl(game.slug),{scroll:false});
+ const backToLobby=()=>router.push(gameUrl(game.slug,{development:room?.development && canTest}),{scroll:false});
  const canPropose=!!room && !room.development && !spyfallGuessing && (canAbandon || (simplifiedSpyfall && ownSeat!==undefined));
  const exit=room?.status==="playing" && (canAbandon || canEnd || simplifiedSpyfall)
   ? <MatchExitControl
@@ -125,12 +131,15 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
      await managementRequest(`/matches/${code}/end-test`,commandResultSchema,"POST",{
       commandId:randomUUID(),expectedVersion:playback.confirmed.current!.version,
      });
-     setRoom(null);
-     window.history.replaceState(null,"",gameUrl(game.slug,{development:canTest}));
+     setRunning(false);
+     setEndedTestId(room.id);
     } : undefined}
    /> : null;
  const controls=room?.development && canTest && room.hostId===userId && room.status==="playing" && room.onlyBots?<div role="group" aria-label="Controles de desenvolvimento" className="flex items-center gap-1"><Button size="icon" variant="ghost" disabled={busy || waitForPresentation} aria-label={running?"Pausar teste":"Reproduzir teste"} title={running?"Pausar teste":"Reproduzir teste"} aria-pressed={running} onClick={()=>setRunning(!running)}>{running?<Pause className="size-4"/>:<Play className="size-4"/>}</Button><Button size="icon" variant="ghost" disabled={busy || running || waitForPresentation} aria-label="Avançar jogada" title="Avançar jogada" onClick={()=>void step()}><StepForward className="size-4"/></Button></div>:null;
  if(code && !room)return error?<div role="alert" className="space-y-4"><p>{error}</p><Button variant="secondary" onClick={()=>{setError("");void refresh().catch(e=>setError(e instanceof Error?e.message:"Não foi possível abrir a partida."));}}>Tentar novamente</Button></div>:<Skeleton className="min-h-96 w-full" aria-label="Carregando partida"/>;
+ if(room?.status==="abandoned")return <GameActionBar contained>
+  <MatchResult key={room.id} room={room} onBackToLobby={backToLobby}/>
+ </GameActionBar>;
  if(replaying && room && room.status==="finished")return <GameReplay game={game} code={room.code} room={room} endpoint={`/matches/${room.code}/replay`} onClose={()=>setReplaying(false)}/>;
  const disconnected=room?.status==="playing" && connectionEpoch>=0 && !connected;
  const rematch=simplifiedSpyfall && room?.status==="finished" && room.hostId===userId
@@ -139,7 +148,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
     await refresh();
   })}>Jogar novamente</Button> : null;
  const result=simplifiedSpyfall ? rematch : room?.status==="finished" && !presentation.managesLive && !playback.animating && !playback.presenting
-  ? <MatchResult key={room.id} room={room} result={presentation.result(room)} onReplay={()=>setReplaying(true)}/>
+  ? <MatchResult key={room.id} room={room} result={presentation.result(room)} onReplay={()=>setReplaying(true)} onBackToLobby={backToLobby}/>
   : null;
  const exitControl=exit ?? ((!development || simplifiedSpyfall) ? <Button variant="secondary" size="sm" onClick={backToLobby}>Voltar ao lobby</Button> : null);
  const tableExit=permissions.canManageSite && !presentation.managesLive && room?.status==="playing" ? <>
@@ -151,9 +160,8 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  </> : exitControl;
  return <div className="space-y-4">
  {development && (!room || room.status==="lobby") && <LobbyScreen key={room?.id ?? "new"} development game={game} rankings={rankings} initial={{revision:code,match:null,lobby:room?.status==="lobby"?room:null,directory:{items:[],joined:[],owned:null,active:null},items:[],error:"",unavailable:false}} onTestOpen={setRoom} onTestStarted={openTest}/>}
- {room?.status==="abandoned" && <p role="status">{development?"Teste encerrado.":"Partida encerrada."}</p>}
  {room?.status==="playing" && !room.development && <CancellationNotice match={room}/>}
- {room && room.status!=="lobby" && <MatchSpectatorsContext value={spectators}><Table game={game} room={room} viewerId={userId} busy={busy || (room.game==="solo" ? playback.catchingUp : playback.animating) || (!presentation.managesLive && !connected)} controls={controls} exit={tableExit} play={play} onAnimating={playback.setPresentationBusy} tableMotion={tracksMotion?{scope:`${room.code}:${Math.max(0,connectionEpoch)}:${playback.motionEpoch}:${disconnected?"offline":"online"}`}:undefined} audio={audio} resultControl={result}/></MatchSpectatorsContext>}
+ {room && room.status!=="lobby" && <MatchSpectatorsContext value={spectators}><Table game={game} room={room} viewerId={userId} busy={busy || (room.game==="solo" ? playback.catchingUp : playback.animating) || (!presentation.managesLive && !connected)} controls={controls} exit={tableExit} play={play} onAbandoned={room.development ? setRoom : undefined} onAnimating={playback.setPresentationBusy} tableMotion={tracksMotion?{scope:`${room.code}:${Math.max(0,connectionEpoch)}:${playback.motionEpoch}:${disconnected?"offline":"online"}`}:undefined} audio={audio} resultControl={result}/></MatchSpectatorsContext>}
  {error && <p role="alert" className="text-sm text-danger">{error}</p>}
  </div>;
 }

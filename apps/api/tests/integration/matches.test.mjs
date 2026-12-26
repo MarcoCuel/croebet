@@ -73,16 +73,19 @@ test("PostgreSQL: lobby, mínimo/capacidade, host, contas individuais e recupera
  await pool.query("delete from game_match_events where match_id=$1 and version=$2",[room.id,catchup.frames[0].version]);
  assert.equal((await getRoomSync(pool,actors[actor],room.code,started.version)).reset,true);
 });
-test("PostgreSQL: várias filas por conta, um lobby por jogo e concorrência entre abas",async t=>{
+test("PostgreSQL: várias filas por conta e um lobby entre modalidades e jogos, inclusive com criação concorrente",async t=>{
  const {pool,actors,sessions,lobby,createFor}=await environment(t);
  const input=()=>({requestId:randomUUID(),game:"flip7",capacity:6,options:{mode:"classic",brutal:false}});
- const first=input(),second=input();
+ const first=input(),second={...input(),casual:true};
  const attempts=await Promise.allSettled([first,second].map(data=>createMatch(pool,actors[0],sessions[0],data)));
  assert.equal(attempts.filter(result=>result.status==="fulfilled").length,1);
  assert.equal(attempts.find(result=>result.status==="rejected").reason.code,"LOBBY_EXISTS");
  const room=attempts.find(result=>result.status==="fulfilled").value;
  assert.deepEqual(await createMatch(pool,actors[0],sessions[0],attempts[0].status==="fulfilled"?first:second),room);
  assert.equal((await listLobbies(pool,actors[0])).owned.id,room.id);
+ await assert.rejects(createMatch(pool,actors[0],sessions[0],{
+  requestId:randomUUID(),game:"hexisland",casual:true,capacity:4,options:{mode:"hexisland"},
+ }),{code:"LOBBY_EXISTS"});
  const other=await createFor(2);
  await lobby(other.code,0,"join");await lobby(room.code,1,"join");
  const own=await createFor(1);
@@ -91,7 +94,7 @@ test("PostgreSQL: várias filas por conta, um lobby por jogo e concorrência ent
  assert.equal((await listLobbies(pool,actors[1])).joined.length,2);
  const race=await Promise.allSettled([createFor(3),lobby(other.code,3,"join")]);
  assert.ok(race.every(result=>result.status==="fulfilled"));
- await assert.rejects(pool.query("update game_matches set owner_id=$2 where id=$1",[room.id,actors[1]]),{code:"23505",constraint:"match_open_lobby_owner_game"});
+ await assert.rejects(pool.query("update game_matches set owner_id=$2 where id=$1",[other.id,actors[1]]),{code:"23505",constraint:"match_open_lobby_owner_game"});
  await lobby(room.code,2,"join");await lobby(room.code,3,"join");
  await lobby(room.code,2,"leave");
  assert.equal((await getMatch(pool,actors[1],room.code)).hostId,actors[0]);
@@ -127,19 +130,22 @@ test("PostgreSQL: host pula quem já hospeda, transfere por entrada e pode encer
  assert.equal((await createFor(2)).status,"lobby");
 });
 
-test("PostgreSQL: criação concorrente com transferência mantém um lobby para o candidato", async t => {
- const {pool,actors,createFor,lobby}=await environment(t);
+test("PostgreSQL: criação casual concorrente com transferência competitiva mantém um lobby para o candidato", async t => {
+ const {pool,actors,sessions,createFor,lobby}=await environment(t);
  const room=await createFor(0);
  await lobby(room.code,1,"join");
  await lobby(room.code,2,"join");
- const [created,left]=await Promise.allSettled([createFor(1),lobby(room.code,0,"leave")]);
+ const [created,left]=await Promise.allSettled([
+  createMatch(pool,actors[1],sessions[1],{requestId:randomUUID(),game:"hexisland",casual:true,capacity:4,options:{mode:"hexisland"}}),
+  lobby(room.code,0,"leave"),
+ ]);
  assert.equal(left.status,"fulfilled");
  if(created.status==="fulfilled")assert.equal(left.value.hostId,actors[2]);
  else{
   assert.equal(created.reason.code,"LOBBY_EXISTS");
   assert.equal(left.value.hostId,actors[1]);
  }
- assert.equal((await pool.query("select count(*)::int n from game_matches where owner_id=$1 and game_slug='flip7' and status='lobby'",[actors[1]])).rows[0].n,1);
+ assert.equal((await pool.query("select count(*)::int n from game_matches where owner_id=$1 and status='lobby' and not development",[actors[1]])).rows[0].n,1);
 });
 
 test("PostgreSQL: bots e convites pendentes não recebem propriedade do lobby", async t => {
@@ -1625,15 +1631,19 @@ test("Flip 7 Casual: vagas individuais, sessão local e resultado fora das estat
   const official = await create(4);
   const input = { requestId: randomUUID(), game: "flip7", casual: true, capacity: 4, options: { mode: "classic", brutal: false } };
   await assert.rejects(createMatch(pool, actors[0], sessions[0], { ...input, entryAmount: 1 }), { code: "CASUAL_CONFIGURATION" });
+  const add = (name, kind, expectedVersion) => ({ commandId: randomUUID(), expectedVersion, change: { type: "add", settings: { kind, name } } });
+  for (const kind of ["bot", "guest"]) {
+    await assert.rejects(changeCasualSeat(pool, actors[0], sessions[0], official.code, add("Nina", kind, 1)), { code: "CASUAL_ONLY" });
+  }
+  await assert.rejects(createMatch(pool, actors[0], sessions[0], input), { code: "LOBBY_EXISTS" });
+  await lobby(official.code, 0, "close", { expectedVersion: official.version });
   const casual = await createMatch(pool, actors[0], sessions[0], input);
   assert.equal(casual.casual, true);
   assert.equal(casual.development, false);
   assert.equal(casual.entryAmount, 0);
   await assert.rejects(pool.query("update game_matches set casual=false where id=$1", [casual.id]), /mode is immutable/);
   await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')", [randomUUID(), casual.id, actors[0]]);
-  const add = (name, kind, expectedVersion) => ({ commandId: randomUUID(), expectedVersion, change: { type: "add", settings: { kind, name } } });
   const edit = (command, actor = 0, code = casual.code) => changeCasualSeat(pool, actors[actor], sessions[actor], code, command);
-  await assert.rejects(edit(add("Nina", "bot", 1), 0, official.code), { code: "CASUAL_ONLY" });
   await assert.rejects(edit(add("Nina", "bot", 1), 1), { code: "HOST_ONLY" });
   const request = add("Nina", "bot", 1);
   const withBot = await edit(request);
