@@ -36,7 +36,11 @@ test('PostgreSQL Skull: lobby nativo, sigilo, recibos, espectador e humanos sem 
  const actor=accounts.find(a=>room.participants.find(p=>p.seat===seat).userId===a[0]);
  const other=accounts.find(a=>a!==actor);
  const own=await read(actor);
- await assert.rejects(read(accounts[3]),{code:"NOT_FOUND"});
+ const watching=await read(accounts[3]);
+ assert.deepEqual(watching.state.skull.ownHand,[]);
+ assert.deepEqual(watching.state.skull.ownStack,[]);
+ assert.deepEqual(watching.state.choices,[]);
+ await assert.rejects(getRoomSync(pool,null,lobby.code),{code:"NOT_FOUND"});
  assert.equal(own.state.skull.ownHand.length,4);
 
  const command={commandId:randomUUID(),expectedVersion:own.version,action:{type:'social-choice',game:'skull',seat,key:own.state.choices[0].key}};

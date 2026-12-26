@@ -233,11 +233,12 @@ export async function listLobbies(pool: Pool, actor: string | null) {
     const continuousPeople = await participants(client, continuousRows.map(row => row.id));
     const continuousViews = await listRoomViews(client, continuousRows, continuousPeople);
     const continuousRooms = continuousRows.map(row => ({ room: continuousViews.get(row.id), boardStatus: row.board_status }));
-    const testRows=actor?(await client.query<Row>("select m.* from game_matches m where m.development and m.status='lobby' and (m.owner_id=$1 or exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)) order by (m.owner_id=$1) desc,m.created_at desc limit 100",[actor])).rows:[];
+    const canDiscoverTests=actor ? await isGameTester(client,actor) : false;
+    const testRows=actor?(await client.query<Row>("select m.* from game_matches m where m.development and m.status='lobby' and ($2 or m.owner_id=$1 or exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)) order by (m.owner_id=$1) desc,m.created_at desc,m.id limit 100",[actor,canDiscoverTests])).rows:[];
     const testPeople=await participants(client,testRows.map(r=>r.id));
     const testRoomViews=await listRoomViews(client,testRows,testPeople);
     const testLobbies=testRows.map(row=>testRoomViews.get(row.id)).filter((room): room is GameRoom=>!!room);
-    const running=actor?(await client.query<Row>("select m.*,coalesce(room.code,m.code) as code from game_matches m left join game_matches room on room.id=m.continuous_room_id where m.development and (m.continuous_room_id is null or (m.game_slug='spyfall' and m.rules_version=$2)) and m.status='playing' and (m.owner_id=$1 or exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)) order by m.created_at desc limit 100",[actor,spyfallTableRulesVersion])).rows:[];
+    const running=actor?(await client.query<Row>("select m.*,coalesce(room.code,m.code) as code from game_matches m left join game_matches room on room.id=m.continuous_room_id where m.development and (m.continuous_room_id is null or (m.game_slug='spyfall' and m.rules_version=$2)) and m.status='playing' and ($3 or m.owner_id=$1 or exists(select 1 from game_match_players p where p.match_id=m.id and p.user_id=$1)) order by (m.owner_id=$1) desc,m.created_at desc,m.id limit 100",[actor,spyfallTableRulesVersion,canDiscoverTests])).rows:[];
     const runningPeople=await participants(client,running.map(r=>r.id));
     const testMatches=running.map(row=>{
       // Hexisland stores a turn counter; its driver derives the round for the public view.
@@ -421,8 +422,10 @@ function createLobby(pool: Pool, actor: string, sessionHash: string, request: Cr
     if(input.capacity>max || input.bots+(input.onlyBots?0:1)>input.capacity)throw new MatchError("INVALID_INPUT",400,"Confira a quantidade de jogadores e bots.");
     definition.options.parse(input.options);
     if(input.entryAmount && (beta || !definition.croins))throw new MatchError("ECONOMY_UNAVAILABLE",400,"Este jogo não aceita Croins.");
-    const owned=await client.query("select 1 from game_matches where owner_id=$1 and game_slug=$2 and status='lobby'",[actor,input.game]);
-    if(owned.rows.length)throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala aberta deste jogo.");
+    if(!input.development) {
+      const owned=await client.query("select 1 from game_matches where owner_id=$1 and game_slug=$2 and status='lobby' and not development",[actor,input.game]);
+      if(owned.rows.length)throw new MatchError("LOBBY_EXISTS",409,"Você já tem uma sala aberta deste jogo.");
+    }
     const catalog=await client.query("select id from games where module_id=$1 and enabled=true and deleted_at is null for share",[input.game]);
     if(!catalog.rows[0]) throw new MatchError("NOT_FOUND",404,"Jogo indisponível.");
     await checkLobbyCapacity(client,input.game,input.capacity);
@@ -561,7 +564,7 @@ export async function lobbyAction(pool: Pool, actor: string, sessionHash: string
           join users u on u.id=p.user_id and u.status='active'
           where p.match_id=$1 and p.kind='user' and p.controller_id=p.user_id
           and (not $3::boolean or u.role=any($4::text[]))
-          and not exists(select 1 from game_matches owned where owned.owner_id=p.user_id and owned.game_slug=$2 and owned.status='lobby')
+          and ($3::boolean or not exists(select 1 from game_matches owned where owned.owner_id=p.user_id and owned.game_slug=$2 and owned.status='lobby' and not owned.development))
           order by p.joined_at,p.seat limit 1`,[row.id,row.game_slug,row.development,gameTestRoles]);
         if(next.rows[0])row.owner_id=next.rows[0].user_id;
         else closedReason="no-eligible-host";
@@ -1043,9 +1046,12 @@ export async function declineInvitation(pool: Pool, actor: string, sessionHash: 
   }, true);
 }
 
-async function requireGameTester(client:Client,actor:string){
+async function isGameTester(client:Client,actor:string){
  const user=await client.query("select 1 from users where id=$1 and role=any($2::text[]) and status='active'",[actor,gameTestRoles]);
- if(!user.rows.length)throw new MatchError("GAME_TEST_FORBIDDEN",403,"Esta ação exige permissão para testar jogos.");
+ return user.rows.length>0;
+}
+async function requireGameTester(client:Client,actor:string){
+ if(!await isGameTester(client,actor))throw new MatchError("GAME_TEST_FORBIDDEN",403,"Esta ação exige permissão para testar jogos.");
 }
 async function authorizeRoomAccess(client:Client,row:RoomAccess,actor:string|null){
  const continuous = getGameDefinition(row.game_slug)?.continuous;
@@ -1059,6 +1065,7 @@ async function authorizeRoomAccess(client:Client,row:RoomAccess,actor:string|nul
      (await client.query("select 1 from game_match_players where match_id=$1 and user_id=$2", [row.continuous_room_id, actor])).rows.length)) return;
    throw new MatchError("NOT_FOUND",404,"Sala não encontrada.");
  }
+ if(row.development && (row.status==="lobby" || row.status==="playing") && actor && await isGameTester(client,actor))return;
  const allowed=await client.query(`select 1 where $1::uuid=$2::uuid or exists(select 1 from game_match_players where match_id=$3 and user_id=$1) or exists(select 1 from game_match_invitations where match_id=$3 and recipient_id=$1 and expires_at>clock_timestamp())`,[actor,row.owner_id,row.id]);
  if(!allowed.rows.length)throw new MatchError("NOT_FOUND",404,"Sala não encontrada.");
 }

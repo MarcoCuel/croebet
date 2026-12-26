@@ -969,18 +969,36 @@ test("PostgreSQL: desenvolvedor hospeda testes e convida usuários sem acesso ad
 });
 
 
-test("PostgreSQL: criação normal e de teste compartilham o limite por jogo e preservam resumos privados",async t=>{
+test("PostgreSQL: limite por jogo só no modo público e acesso às mesas de teste por papel",async t=>{
  const {pool,actors,sessions,createFor,lobby}=await environment(t);
  await pool.query("update users set role='admin' where id=$1",[actors[0]]);
- const testInput={requestId:randomUUID(),game:'flip7',capacity:2,options:{mode:'classic',brutal:false},development:true,bots:1};
+ await pool.query("update users set role='developer' where id=$1",[actors[2]]);
+ const testInput={requestId:randomUUID(),game:'flip7',capacity:3,options:{mode:'classic',brutal:false},development:true,bots:1};
  const normal=await createFor(0);
+ const firstTest=await createMatch(pool,actors[0],sessions[0],testInput);
+ const secondTest=await createMatch(pool,actors[0],sessions[0],{...testInput,requestId:randomUUID()});
+ assert.notEqual(firstTest.id,secondTest.id);
+ assert.deepEqual(await createMatch(pool,actors[0],sessions[0],testInput),firstTest);
  await assert.rejects(createFor(0),{code:'LOBBY_EXISTS'});
- await assert.rejects(createMatch(pool,actors[0],sessions[0],testInput),{code:'LOBBY_EXISTS'});
+ const ownTest=await createMatch(pool,actors[2],sessions[2],{...testInput,requestId:randomUUID()});
+ const otherPublic=await createFor(2);
+ const developerDirectory=await listLobbies(pool,actors[2]);
+ for(const testRoom of [firstTest,secondTest,ownTest]) {
+  assert.ok(developerDirectory.testLobbies.some(r=>r.id===testRoom.id));
+ }
+ assert.equal(developerDirectory.items.some(r=>r.id===firstTest.id),false);
+ for(const viewer of [null,actors[3]]) {
+  assert.equal((await listLobbies(pool,viewer)).testLobbies.length,0);
+  await assert.rejects(getRoomSync(pool,viewer,firstTest.code),{code:'NOT_FOUND'});
+ }
+ await lobby(firstTest.code,2,'join');
+ const transferred=await lobby(firstTest.code,0,'leave');
+ assert.equal(transferred.hostId,actors[2]);
+ assert.equal((await getMatch(pool,actors[2],otherPublic.code)).hostId,actors[2]);
+
  const loveInput=()=>({requestId:randomUUID(),game:'love-letter',capacity:2,options:{mode:'classic',brutal:false},development:true,bots:0,entryAmount:0});
- const attempts=await Promise.allSettled([loveInput(),loveInput()].map(input=>createMatch(pool,actors[0],sessions[0],input)));
- assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
- assert.equal(attempts.find(r=>r.status==='rejected').reason.code,'LOBBY_EXISTS');
- const love=attempts.find(r=>r.status==='fulfilled').value;
+ const [love,parallelLove]=await Promise.all([loveInput(),loveInput()].map(input=>createMatch(pool,actors[0],sessions[0],input)));
+ assert.notEqual(love.id,parallelLove.id);
  const {inviteLobbyPlayer}=await import('../../dist/modules/matches/service.js');
  await inviteLobbyPlayer(pool,actors[0],sessions[0],love.code,actors[1]);
  const loveJoined=await lobby(love.code,1,'join');
@@ -992,20 +1010,28 @@ test("PostgreSQL: criação normal e de teste compartilham o limite por jogo e p
  assert.deepEqual(new Set(summaries.items.map(r=>r.game)),new Set(['flip7','love-letter']));
  assert.equal(JSON.stringify(summaries).includes('"state"'),false);
  assert.equal(JSON.stringify(summaries).includes('"hand"'),false);
- assert.equal((await listPersonalMatches(pool,actors[2])).items.length,0);
+ assert.equal((await listPersonalMatches(pool,actors[3])).items.length,0);
  await pool.query("insert into match_presence(id,match_id,user_id,expires_at) values($1,$2,$3,now()+interval '1 hour')",[randomUUID(),love.id,actors[0]]);
  await lobbyAction(pool,actors[0],sessions[0],love.code,'start',{commandId:randomUUID(),expectedVersion:loveJoined.version});
  const another=await createMatch(pool,actors[0],sessions[0],loveInput());
  assert.equal(another.status,'lobby');
  assert.notEqual(another.id,love.id);
+ const spectatorDirectory=await listLobbies(pool,actors[2]);
+ assert.ok(spectatorDirectory.testMatches.some(r=>r.id===love.id));
+ assert.equal((await listLobbies(pool,actors[3])).testMatches.some(r=>r.id===love.id),false);
+ const watched=(await getRoomSync(pool,actors[2],love.code)).room;
+ assert.equal(watched.status,'playing');
+ assert.equal((await listPersonalMatches(pool,actors[2])).items.some(r=>r.code===love.code),false);
+ assert.deepEqual(watched.state.legalActions,[]);
+ assert.ok(watched.state.players.every(player=>player.hand===null));
  const active=await listPersonalMatches(pool,actors[0]);
  assert.equal(active.items.filter(r=>r.status==='playing').length,2);
  const loveState=(await getRoomSync(pool,actors[0],love.code)).room.state;
  const loveSummary=active.items.find(r=>r.game==='love-letter');
  assert.equal(loveSummary.yourTurn,loveState.turn===0);
  assert.equal(loveSummary.turnKey,loveState.turn===0?`${loveState.round}:0`:null);
- const firstTest=await createMatch(pool,actors[0],sessions[0],testInput);
- assert.deepEqual(await createMatch(pool,actors[0],sessions[0],testInput),firstTest);
+ const nextPublic=await createFor(0);
+ assert.equal(nextPublic.development,false);
  await assert.rejects(createFor(0),{code:'LOBBY_EXISTS'});
 });
 

@@ -82,6 +82,7 @@ let personalMatches: PersonalMatches = {items:[]};
 let gameCommands:unknown[]=[];
 let createRequest:((input:Record<string,unknown>)=>unknown)|undefined;
 let dixitPlayerLimit: number | undefined;
+let testLobbies: ReturnType<typeof lobbySchema.parse>[] = [];
 let dixitDraft: ReturnType<typeof dixitDeckEditorSchema.parse> | null = null;
 let spyfallLocations: SpyfallLocationEditor | null = null;
 const spyfallMatchLocations: SpyfallLocationEditor = Array.from({ length: 30 }, (_, index) => {
@@ -369,6 +370,9 @@ test.beforeAll(async () => {
         socket.emit("lobbies", { items: [], joined: [], owned: null, active: null, dixitPlayerLimit });
       }
       ack?.({ok:true,data:{}});
+      if (request.active !== false && request.directory && testLobbies.length) {
+        socket.emit("lobbies", { items: [], joined: [], owned: null, active: null, testLobbies });
+      }
       if (upcoming?.moduleId === "codenames" && request.active !== false && request.directory) socket.emit("lobbies", {
         items: [], joined: [], owned: null, active: null, continuousRooms: wordRoom ? [{ room: wordRoom, boardStatus: wordBoard?.status ?? null }] : [],
       });
@@ -411,6 +415,7 @@ test.beforeEach(async ({ page, context }) => {
   dixitDraft = null;
   spyfallLocations = null;
   dixitPlayerLimit = undefined;
+  testLobbies = [];
   dixitMedia = [];
   archivedReplay = null;
   wordRoom = null; wordBoard = null; wordState = null;
@@ -720,6 +725,32 @@ test("Love Letter no modo dev reutiliza sidebar, configurações no modal e list
  await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).not.toBeChecked();
  await expect(page.getByRole("switch",{name:"Modo dev",exact:true})).toBeEnabled();
  await expect(page.getByRole("button",{name:/^(Criar sala|Jogar)$/})).toBeVisible();
+});
+
+test("modo dev mostra salas de outros hosts e permite criar com uma sala própria aberta", async ({ page }) => {
+ const otherHost = "93089d02-0b34-4b78-9d3e-f2679c190b5d";
+ const ownRoom = lobbySchema.parse({
+  id: matchId, code: "ABCDEF123456", game: "flip7", rulesVersion: 1, version: 1,
+  status: "lobby", state: null, capacity: 2, options: { mode: "classic", brutal: false },
+  development: true, hostId: id, participants: [{ userId: id, username: "Admin", displayName: "Admin", avatarUrl: null, seat: 0 }],
+ });
+ const otherRoom = lobbySchema.parse({
+  ...ownRoom, id: otherHost, code: "654321FEDCBA", hostId: otherHost,
+  participants: [{ userId: otherHost, username: "Beto", displayName: "Beto", avatarUrl: null, seat: 0 }],
+ });
+ testLobbies = [ownRoom, otherRoom];
+ await page.goto("/jogos/flip7?teste=1");
+ const rooms = page.getByRole("region", { name: "Salas e partidas" });
+ await expect(rooms.getByText("Beto", { exact: true })).toBeVisible();
+ await expect(rooms.getByRole("button", { name: "Editar sala", exact: true })).toBeVisible();
+ const create = rooms.getByRole("button", { name: "Criar sala", exact: true });
+ await create.click();
+ await expect(page.getByRole("dialog")).toBeVisible();
+ await page.goto("/jogos/flip7");
+ await expect(create).toBeEnabled();
+ await expect(rooms.getByText("Beto", { exact: true })).toHaveCount(0);
+ await create.click();
+ await expect(page.getByRole("dialog")).toBeVisible();
 });
 
 test("lobby adapta modo e bots ao escolher a quantidade de jogadores",async({page})=>{

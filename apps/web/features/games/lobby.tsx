@@ -452,15 +452,10 @@ export function LobbyScreen({
 
   const openRooms = [...lobbiesByCode.values()];
   const editableRoom = userId
-    ? openRooms.find((lobby) => lobby.hostId === userId) ?? null
+    ? openRooms.find((lobby) => lobby.hostId === userId && lobby.development === development) ?? null
     : null;
 
-  const hasLobby = !!editableRoom;
-  const ownsLobbyInOtherMode = continuous
-    ? !!directory.continuousRooms?.some(({ room }) => room.game === gameId && room.development !== development && room.hostId === userId)
-    : development ? !!directory.owned
-    : !!directory.testLobbies?.some((lobby) => lobby.game === gameId && lobby.hostId === userId);
-  const creationBlocked = hasLobby || ownsLobbyInOtherMode;
+  const creationBlocked = !development && !!editableRoom;
   const closingRoom = closeCode ? lobbiesByCode.get(closeCode) : undefined;
 
   const testMatches = development
@@ -890,7 +885,7 @@ export function LobbyScreen({
       {continuous && sessionReady && !userId && <Button onClick={openLogin}>Entrar na Croebet</Button>}
 
       <ul className="grid min-w-0 auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,100%),1fr))] gap-4">
-        {!hasLobby && (!development || permissions.canTestGames) && (
+        {!creationBlocked && (!development || permissions.canTestGames) && (
           <li key="create-room" className="min-w-0">
             <Button
               variant="flat"
@@ -899,14 +894,13 @@ export function LobbyScreen({
                 "hover:bg-contrast/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
                 "disabled:cursor-not-allowed disabled:opacity-50"
               )}
-              disabled={busy || !connected || creationBlocked || dixitLimit === 0}
+              disabled={busy || !connected || dixitLimit === 0}
               onClick={openCreate}
             >
               <span className="flex size-14 items-center justify-center rounded-full bg-contrast/6 group-hover:bg-tertiary transition-all">
                 <Plus className="size-6" aria-hidden="true" />
               </span>
               <span className="text-base font-semibold">Criar sala</span>
-              {ownsLobbyInOtherMode && <span className="text-sm font-normal">Você já tem uma sala aberta neste jogo.</span>}
               {dixitLimit === 0 && <span className="text-sm font-normal">O Dixit precisa de um baralho publicado com pelo menos {dixitMinimumCards(definition.minPlayers)} cartas.</span>}
             </Button>
           </li>
@@ -985,6 +979,7 @@ export function LobbyScreen({
           const displayedCapacity = Math.max(filled, seatLimit);
 
           const nextSeat = filled;
+          const canJoin = !active && !lobby.onlyBots;
           const join = lobby.status === "lobby" ? () => void act(lobby, "join") : undefined;
 
           const status: RoomCardStatus = active || continuousPlaying
@@ -1159,7 +1154,7 @@ export function LobbyScreen({
                             <SeatOutline />
                             <Plus className="size-4" aria-hidden="true" />
                           </Button>
-                        ) : !active && !joined ? (
+                        ) : canJoin && !joined ? (
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1224,7 +1219,7 @@ export function LobbyScreen({
                       />
                     )}
 
-                    {!active && !joined && reserved && (
+                    {canJoin && !joined && reserved && (
                       <Button
                         variant="secondary"
                         disabled={
@@ -1238,7 +1233,7 @@ export function LobbyScreen({
                       </Button>
                     )}
 
-                    {!active && !joined && !reserved && (
+                    {canJoin && !joined && !reserved && (
                       <Button
                         className="min-w-24 bg-tertiary text-white"
                         disabled={

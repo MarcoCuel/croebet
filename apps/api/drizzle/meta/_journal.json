@@ -540,6 +540,13 @@
       "when": 1798151252042,
       "tag": "0076_aviador",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798245356307,
+      "tag": "0077_public_lobby_ownership",
+      "breakpoints": true
     }
   ]
 }

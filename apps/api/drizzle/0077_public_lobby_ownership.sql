@@ -1,0 +1,2 @@
+DROP INDEX "match_open_lobby_owner_game";--> statement-breakpoint
+CREATE UNIQUE INDEX "match_open_lobby_owner_game" ON "game_matches" USING btree ("owner_id","game_slug") WHERE "game_matches"."status" = 'lobby' and not "game_matches"."development";
