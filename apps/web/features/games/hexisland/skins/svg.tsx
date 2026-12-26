@@ -1,10 +1,18 @@
 "use client";
 import { type CSSProperties } from "react";
-import type { Resource } from "@croebet/shared/hexisland";
+import { Coins, Gift, Layers, Route, Swords, Trophy } from "lucide-react";
+import type { DevCard, Resource } from "@croebet/shared/hexisland";
 import { classicSkin } from "./classic";
 import type { Skin } from "./types";
 
 export const useSkin = () => classicSkin;
+
+const devCardIcons = { knight: Swords, victoryPoint: Trophy, roadBuilding: Route, yearOfPlenty: Gift, monopoly: Coins };
+
+export function DevCardIcon({ card, className }: { card: DevCard | null; className?: string }) {
+  const Icon = card ? devCardIcons[card] : Layers;
+  return <Icon className={className} aria-hidden="true" />;
+}
 
 export function ResourceIcon({ resource, size = 20, className }: { resource: Resource; size?: number; className?: string }) {
   const skin = useSkin();

@@ -82,7 +82,7 @@ test("HEXISLAND records public production by player and insufficient bank stock"
   initial.game.phase = { type: "roll" };
   const command = { type: "hexisland-resolved", seat: initial.game.turn, move: { type: "rollDice" } };
   const empty = driver.apply(initial, command);
-  assert.equal(driver.project(empty).log.at(-1), "Produção — ninguém recebeu recursos.");
+  assert.deepEqual(driver.project(empty).log.at(-1), { type: "production", gains: [], blocked: [] });
 
   const sheep = Object.values(initial.game.board.vertices).filter(vertex => vertex.hexes.includes("-2,1"));
   const brick = Object.values(initial.game.board.vertices).filter(vertex => vertex.hexes.includes("-1,-1"));
@@ -95,7 +95,11 @@ test("HEXISLAND records public production by player and insufficient bank stock"
   initial.game.players[2].resources.brick = 18;
 
   const produced = driver.project(driver.apply(initial, command));
-  assert.equal(produced.log.at(-1), "Produção — Ana recebeu 3 de lã · Beto recebeu 1 de lã · estoque insuficiente no banco para tijolo.");
+  assert.deepEqual(produced.log.at(-1), {
+    type: "production",
+    gains: [{ player: 0, resources: { ...emptyResources(), sheep: 3 } }, { player: 1, resources: { ...emptyResources(), sheep: 1 } }],
+    blocked: ["brick"],
+  });
   assert.ok(produced.players.every(player => player.resources === null));
 });
 
@@ -115,7 +119,10 @@ test("HEXISLAND validates concurrent reactions against their discard or trade wi
   assert.equal(driver.authorize(afterA, 1, a), false);
   const afterB = driver.apply(afterA, await driver.prepareCommand(null, "", afterA, 2, b));
   assert.equal(afterB.game.phase.type, "moveRobber");
-  assert.doesNotMatch(driver.project(afterB).log.join(" "), /madeira|tijolo/i);
+  assert.deepEqual(driver.project(afterB).log.slice(-2), [
+    { type: "notice", player: 1, text: "fez o descarte" },
+    { type: "notice", player: 2, text: "fez o descarte" },
+  ]);
 
   const trade = fixture();
   trade.game.phase = { type: "main" };
@@ -127,4 +134,15 @@ test("HEXISLAND validates concurrent reactions against their discard or trade wi
   assert.ok(driver.authorize(answered, 2, response));
   assert.equal(driver.authorize(answered, 1, response), false);
   assert.equal(gameCommandSchema.shape.action.safeParse({ type: "hexisland-resolved", seat: 0, move: response.move }).success, false);
+});
+
+test("HEXISLAND records a card purchase without identifying the card", () => {
+  const initial = fixture();
+  initial.log = ["Partida iniciada."];
+  initial.game.phase = { type: "main" };
+  const seat = initial.game.turn;
+  initial.game.players[seat].resources = { ...emptyResources(), sheep: 1, wheat: 1, ore: 1 };
+  const next = driver.apply(initial, { type: "hexisland-resolved", seat, move: { type: "buyDevCard" } });
+  assert.equal(next.game.players[seat].devCardsNew.length, 1);
+  assert.deepEqual(driver.project(next).log, ["Partida iniciada.", { type: "card", player: seat, card: null }]);
 });

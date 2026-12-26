@@ -54,11 +54,14 @@ test("HEXISLAND uses the native lobby, idempotent commands, rejoin and private p
   assert.equal(reconnect.reset, true);
   assert.deepEqual(reconnect.frames, []);
   assert.equal(reconnect.room.state.buildings[vertex].owner, String(room.state.turn));
+  const historyEntry = { type: "piece", player: room.state.turn, piece: "settlement" };
+  assert.deepEqual(reconnect.room.state.log.at(-1), historyEntry);
   assert.ok(reconnect.room.state.players[room.state.turn].resources);
   assert.equal((await read(other)).room.state.players[room.state.turn].resources, null);
   await assert.rejects(getRoomSync(pool, null, lobby.code), { code: "NOT_FOUND" });
   const { rows: [{ game_id: gameId }] } = await pool.query("select game_id from game_matches where id=$1", [lobby.id]);
   const replay = await readMatchReplay(pool, gameId, lobby.id, 0, 100);
   assert.equal(replay.frames.length, 2);
+  assert.deepEqual(replay.frames.at(-1).state.log.at(-1), historyEntry);
   assert.ok(replay.frames.every(frame => frame.state.viewer === null && frame.state.players.every(player => player.resources === null)));
 });

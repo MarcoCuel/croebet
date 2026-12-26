@@ -5921,6 +5921,7 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
     options, setup: [{ name: "Ana", kind: "human" }, { name: "Beto", kind: "human" }],
   }, "Ana"));
   const seat = state.game.turn;
+  state.log = ["Partida iniciada.", { type: "card", player: seat, card: null }];
   loveRoom = gameRoomSchema.parse({
     id: matchId, code: "ABCDEF654321", game: "hexisland", rulesVersion: 1, version: 2, capacity: 2, options,
     hostId: id, participants: [{ userId: id, username: "Admin", displayName: state.game.players[seat].name, avatarUrl: null, seat }],
@@ -5945,6 +5946,9 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await expect(table.locator("[data-game-title]")).toHaveCount(0);
   const leftAside = table.locator("[data-game-table-left-aside]");
   const rightAside = table.locator("[data-game-table-aside]");
+  const history = rightAside.getByRole("complementary", { name: "Histórico da partida" });
+  await expect(history.getByText("Partida iniciada.", { exact: true })).toBeVisible();
+  await expect(history.getByRole("img", { name: "Carta de desenvolvimento" })).toBeVisible();
   const dicePanel = leftAside.getByRole("region", { name: "Dados" });
   const hand = table.locator("[data-game-table-content]").getByLabel("Sua mão", { exact: true });
   await expect(leftAside.getByLabel("Banco de recursos")).toBeVisible();
@@ -6017,7 +6021,10 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 3, state: hexislandDriver.projectFor(next, seat) });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
   await expect(page.locator("[data-building]")).toHaveCount(1);
-  await expect(page.getByText(/construiu um povoado/)).toBeVisible();
+  const built = history.getByRole("listitem").filter({ has: page.getByRole("img", { name: "Povoado", exact: true }) });
+  await expect(built.getByText("construiu", { exact: true })).toBeVisible();
+  await expect(built.getByText(state.game.players[seat].name, { exact: true })).toHaveAttribute("style", /color-mix/);
+  await expect(built.locator('[data-slot="avatar"]')).toBeVisible();
   await page.reload();
   await expect(page.locator("[data-building]")).toHaveCount(1);
   const firstRoad = page.getByRole("button", { name: "Construir estrada aqui", exact: true }).first();
@@ -6027,10 +6034,18 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await firstRoad.press("Space");
   await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "hexisland-move", move: { type: "buildRoad", edge } });
   const withRoad = parseHexislandMatch(hexislandDriver.apply(next, { type: "hexisland-resolved", seat, move: { type: "buildRoad", edge } }));
-  const rolling = { ...withRoad, game: { ...withRoad.game, privateSeed: 321, turn: seat, phase: { type: "roll" as const } } };
+  const hexProducing = Object.values(withRoad.game.board.hexes).find(tile => tile.token === 5)!;
+  const producingVertex = Object.values(withRoad.game.board.vertices).find(candidate => candidate.hexes.includes(hexProducing.id))!;
+  const rolling = {
+    ...withRoad, game: {
+      ...withRoad.game, privateSeed: 321, turn: seat, phase: { type: "roll" as const },
+      buildings: { ...withRoad.game.buildings, [producingVertex.id]: { owner: String(seat), kind: "city" as const } },
+    },
+  };
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 4, state: hexislandDriver.projectFor(rolling, seat) });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
   await expect(board.locator('[data-board-motion="road"]')).toHaveCount(1);
+  await expect(history.getByRole("img", { name: "Estrada" })).toBeVisible();
   const roll = page.getByRole("button", { name: "Rolar dados", exact: true });
   if (desktop) {
     await expect(dicePanel.getByRole("button", { name: "Rolar dados" })).toBeVisible();
@@ -6057,8 +6072,11 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   } else {
     await expect(actionBar.getByRole("img", { name: `Dados: ${first} + ${second} = ${first + second}` })).toBeVisible();
   }
-  const history = rightAside.getByRole("complementary", { name: "Histórico da partida" });
-  await expect(history.getByText(/^Produção — /)).toBeVisible();
+  const rollEntry = history.getByRole("listitem").filter({ hasText: "rolou" });
+  await expect(rollEntry.getByRole("img", { name: `dado ${first}`, exact: true })).toBeVisible();
+  await expect(rollEntry.getByRole("img", { name: `dado ${second}`, exact: true })).toBeVisible();
+  const production = history.getByRole("listitem").filter({ hasText: "recebeu" });
+  await expect(production.getByRole("img", { name: /: [2-9]$/ }).first()).toBeVisible();
 
   const resources = { wood: 5, brick: 2, sheep: 0, wheat: 0, ore: 1 };
   const discarding = parseHexislandMatch({
@@ -6107,6 +6125,7 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await expect(replayBoard.locator('[data-terrain="wood"] path[fill="#375114"]')).toHaveCount(4);
   await expect(replayBoard.locator("[data-pick]")).toHaveCount(0);
   await expect(replayBoard.locator('[data-board-motion="robber"]')).toHaveAttribute("data-hex-id", hex);
+  await expect(page.getByRole("img", { name: "Ladrão", exact: true })).toBeVisible();
 });
 
 

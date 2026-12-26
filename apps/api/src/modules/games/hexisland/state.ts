@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  armyAwardSchema, countSchema, devCardSchema, diceSchema, kindSchema, phaseSchema, ResourcesSchema,
+  armyAwardSchema, countSchema, devCardSchema, diceSchema, hexislandHistorySchema, kindSchema, phaseSchema, ResourcesSchema,
   ResourceSchema, roadAwardSchema, seatSchema, seedSchema, slotSchema, type Board, type DevCard,
 } from "@croebet/shared/hexisland";
 
@@ -60,7 +60,7 @@ const matchSchema = z.strictObject({
   kinds: z.array(kindSchema).min(2).max(4),
   discardWindow: countSchema,
   botMovesInTurn: countSchema,
-  log: z.array(z.string().max(400)).max(30),
+  log: hexislandHistorySchema,
 }).refine(({ game, kinds }) =>
   kinds.length === game.players.length && game.turn < kinds.length &&
   game.turnOrder.length === kinds.length && new Set(game.turnOrder).size === kinds.length &&

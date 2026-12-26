@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import type { GameEngineAction, GameView } from "@croebet/shared";
-import { ActionSchema, createRng, emptyResources, hexislandOptionsSchema, hexislandViewSchema, RESOURCE_LABELS, RESOURCES, slotSchema, type Action, type Resources } from "@croebet/shared/hexisland";
+import { ActionSchema, createRng, emptyResources, hexislandOptionsSchema, hexislandViewSchema, slotSchema, type Action, type HexislandHistoryEvent, type Resources } from "@croebet/shared/hexisland";
 import type { MatchDriver } from "../../matches/driver.ts";
 import { botTradeResponse, chooseBotAction } from "./bot.ts";
 import { autoAction, pendingActors } from "./autopilot.ts";
@@ -58,50 +58,41 @@ function project(state: HexislandMatch, seat: number | null, forBot = false) {
 }
 
 // Only public information enters the archived history and replay.
-function describe(event: GameEvent, players: HexislandMatch["game"]["players"]): string {
-  const name = (id: string) => players[Number(id)]?.name ?? "Jogador";
+function historyEvent(event: GameEvent, game: HexislandMatch["game"]): HexislandHistoryEvent | string {
+  const notice = (player: string, text: string): HexislandHistoryEvent => ({ type: "notice", player: Number(player), text });
   switch (event.type) {
-    case "diceRolled": return `${name(event.player)} rolou ${event.dice[0]} + ${event.dice[1]}.`;
+    case "diceRolled": return { type: "dice", player: Number(event.player), dice: event.dice };
     case "resourcesProduced": {
-      const gainsByPlayer = new Map<string, Resources>();
+      const gains = new Map<number, Resources>();
       for (const { player, resource, amount } of event.gains) {
-        const gains = gainsByPlayer.get(player) ?? emptyResources();
-        gains[resource] += amount;
-        gainsByPlayer.set(player, gains);
+        const seat = Number(player);
+        const resources = gains.get(seat) ?? emptyResources();
+        resources[resource] += amount;
+        gains.set(seat, resources);
       }
-      const parts = Array.from(gainsByPlayer, ([player, gains]) => {
-        const resources = RESOURCES.filter(resource => gains[resource] > 0)
-          .map(resource => `${gains[resource]} de ${RESOURCE_LABELS[resource].toLowerCase()}`);
-        return `${name(player)} recebeu ${resources.join(", ")}`;
-      });
-      if (!parts.length) parts.push("ninguém recebeu recursos");
-      if (event.blocked.length) {
-        const labels = event.blocked.map(resource => RESOURCE_LABELS[resource].toLowerCase());
-        parts.push(`estoque insuficiente no banco para ${labels.join(" e ")}`);
-      }
-      return `Produção — ${parts.join(" · ")}.`;
+      return { type: "production", gains: Array.from(gains, ([player, resources]) => ({ player, resources })), blocked: event.blocked };
     }
-    case "discardRequired": return "Começou o descarte obrigatório.";
-    case "discarded": return `${name(event.player)} fez o descarte obrigatório.`;
-    case "robberMoved": return `${name(event.player)} moveu o ladrão.`;
-    case "stolen": return `${name(event.to)} roubou uma carta de ${name(event.from)}.`;
-    case "settlementBuilt": return `${name(event.player)} construiu um povoado.`;
-    case "cityBuilt": return `${name(event.player)} construiu uma cidade.`;
-    case "roadBuilt": return `${name(event.player)} construiu uma estrada.`;
-    case "bankTrade": return `${name(event.player)} fez uma troca com o banco.`;
-    case "longestRoadChanged": return event.to === null ? "A estrada mais longa ficou sem dono." : `${name(event.to)} tem a estrada mais longa.`;
-    case "turnEnded": return `Vez de ${name(event.to)}.`;
-    case "devCardBought": return `${name(event.player)} comprou uma carta de desenvolvimento.`;
-    case "knightPlayed": return `${name(event.player)} jogou Cavaleiro.`;
-    case "roadBuildingPlayed": return `${name(event.player)} jogou Construção de Estradas.`;
-    case "yearOfPlentyPlayed": return `${name(event.player)} jogou Invenção.`;
-    case "monopolyPlayed": return `${name(event.player)} jogou Monopólio.`;
-    case "largestArmyChanged": return event.to === null ? "O maior exército ficou sem dono." : `${name(event.to)} tem o maior exército.`;
-    case "tradeOffered": return `${name(event.trade.from)} propôs uma troca.`;
-    case "tradeResponded": return `${name(event.player)} ${event.accept ? "aceitou" : "recusou"} a troca.`;
-    case "tradeCancelled": return "A proposta de troca foi cancelada.";
-    case "tradeCompleted": return `${name(event.from)} e ${name(event.to)} fecharam uma troca.`;
-    case "gameWon": return `${name(event.player)} venceu com ${event.points} pontos.`;
+    case "discardRequired": return "Descarte obrigatório.";
+    case "discarded": return notice(event.player, "fez o descarte");
+    case "robberMoved": return { type: "piece", player: Number(event.player), piece: "robber" };
+    case "stolen": return notice(event.to, `roubou uma carta de ${game.players[Number(event.from)]?.name ?? "um jogador"}`);
+    case "settlementBuilt": return { type: "piece", player: Number(event.player), piece: "settlement" };
+    case "cityBuilt": return { type: "piece", player: Number(event.player), piece: "city" };
+    case "roadBuilt": return { type: "piece", player: Number(event.player), piece: "road" };
+    case "bankTrade": return { type: "bankTrade", player: Number(event.player), give: event.give, giveCount: event.giveCount, receive: event.receive };
+    case "longestRoadChanged": return event.to === null ? "A estrada mais longa ficou sem dono." : notice(event.to, "tem a estrada mais longa");
+    case "turnEnded": return { type: "turn", player: Number(event.to), number: game.turnNumber + 1 };
+    case "devCardBought": return { type: "card", player: Number(event.player), card: null };
+    case "knightPlayed": return { type: "card", player: Number(event.player), card: "knight" };
+    case "roadBuildingPlayed": return { type: "card", player: Number(event.player), card: "roadBuilding" };
+    case "yearOfPlentyPlayed": return { type: "card", player: Number(event.player), card: "yearOfPlenty" };
+    case "monopolyPlayed": return { type: "card", player: Number(event.player), card: "monopoly" };
+    case "largestArmyChanged": return event.to === null ? "O maior exército ficou sem dono." : notice(event.to, "tem o maior exército");
+    case "tradeOffered": return notice(event.trade.from, "propôs uma troca");
+    case "tradeResponded": return notice(event.player, event.accept ? "aceitou a troca" : "recusou a troca");
+    case "tradeCancelled": return "Troca cancelada.";
+    case "tradeCompleted": return notice(event.from, `trocou com ${game.players[Number(event.to)]?.name ?? "outro jogador"}`);
+    case "gameWon": return notice(event.player, `venceu com ${event.points} pontos`);
   }
 }
 
@@ -152,7 +143,7 @@ export const hexislandDriver: MatchDriver<GameView, GameEngineAction> = {
       botMovesInTurn: state.game.turnNumber !== result.state.turnNumber ? 0
         : state.botMovesInTurn + Number(state.kinds[action.seat] === "normal" && state.game.phase.type === "main"),
       discardWindow: enteringDiscard ? result.state.version : state.discardWindow,
-      log: [...state.log, ...result.events.map(event => describe(event, result.state.players))].slice(-30),
+      log: [...state.log, ...result.events.map(event => historyEvent(event, result.state))].slice(-30),
     };
   },
   automatic(raw) {

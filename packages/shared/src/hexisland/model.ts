@@ -64,6 +64,21 @@ const playerViewSchema = z.strictObject({
   resources: ResourcesSchema.nullable(), resourceCount: countSchema, devCards: z.array(devCardSchema).nullable(),
   devCardsNew: z.array(devCardSchema).nullable(), devCardCount: countSchema, knightsPlayed: countSchema, publicPoints: countSchema,
 });
+const historyEventSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("dice"), player: seatSchema, dice: diceSchema }),
+  z.strictObject({ type: z.literal("production"),
+    gains: z.array(z.strictObject({ player: seatSchema, resources: ResourcesSchema })).max(4),
+    blocked: z.array(ResourceSchema).max(5),
+  }),
+  z.strictObject({ type: z.literal("piece"), player: seatSchema, piece: z.enum(["road", "settlement", "city", "robber"]) }),
+  z.strictObject({ type: z.literal("card"), player: seatSchema, card: devCardSchema.nullable() }),
+  z.strictObject({ type: z.literal("bankTrade"), player: seatSchema, give: ResourceSchema, giveCount: countSchema, receive: ResourceSchema }),
+  z.strictObject({ type: z.literal("turn"), player: seatSchema, number: countSchema.positive() }),
+  z.strictObject({ type: z.literal("notice"), player: seatSchema, text: z.string().max(400) }),
+]);
+export type HexislandHistoryEvent = z.infer<typeof historyEventSchema>;
+export const hexislandHistorySchema = z.array(z.union([z.string().max(400), historyEventSchema])).max(30);
+
 export const hexislandViewSchema = z.strictObject({
   game: z.literal("hexisland"),
   boardSeed: seedSchema,
@@ -74,7 +89,7 @@ export const hexislandViewSchema = z.strictObject({
   longestRoad: roadAwardSchema, largestArmy: armyAwardSchema, devCardPlayed: z.boolean(),
   trade: tradeSchema.nullable(), discardWindow: countSchema, version: countSchema,
   viewer: slotSchema.nullable(), decision: decisionSchema.nullable(),
-  winners: z.array(seatSchema).max(1), log: z.array(z.string().max(400)).max(30),
+  winners: z.array(seatSchema).max(1), log: hexislandHistorySchema,
 });
 export type HexislandProjection = z.infer<typeof hexislandViewSchema>;
 export type GameView = HexislandProjection & { board: Board };

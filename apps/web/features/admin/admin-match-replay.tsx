@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { gameReplaySchema, gameSchema, matchValiditySchema, socialSettings } from "@croebet/shared";
 import { GameReplay } from "@/features/games/game-replay";
+import { GameHistory } from "@/features/games/game-history";
+import { hexislandHistory } from "@/features/games/hexisland/history";
 import { SoloTable } from "@/features/games/solo/solo-table";
 import { LoveTable } from "@/features/games/love-letter/love-table";
 import { SocialBoard } from "@/features/games/social/module";
@@ -124,7 +126,11 @@ export function AdminMatchReplay({ initial }: { initial: Replay }) {
               </div>;
             })}</div>
           </Card> : null}
-          {"log" in frame.state && <Card><h2 className="font-semibold">Histórico da jogada</h2><ul className="mt-3 divide-y divide-contrast/6 text-sm text-muted">{frame.state.log.slice(0, 8).map((entry, index) => <li className="py-2 first:pt-0 last:pb-0" key={index}>{typeof entry === "string" ? entry : entry.message}</li>)}</ul></Card>}
+          {"game" in frame.state && frame.state.game === "hexisland" ?
+            <Card><h2 className="font-semibold">Histórico da jogada</h2><div className="mt-3 text-sm text-muted">
+              <GameHistory entries={hexislandHistory(frame.state, participants).slice(0, 8)} />
+            </div></Card> :
+            "log" in frame.state && <Card><h2 className="font-semibold">Histórico da jogada</h2><ul className="mt-3 divide-y divide-contrast/6 text-sm text-muted">{frame.state.log.slice(0, 8).map((entry, index) => <li className="py-2 first:pt-0 last:pb-0" key={index}>{typeof entry === "string" ? entry : entry.message}</li>)}</ul></Card>}
         </>}
       </div>
       <aside className="grid min-w-0 gap-4 xl:sticky xl:top-[var(--header-height)]" aria-label="Resumo da partida">

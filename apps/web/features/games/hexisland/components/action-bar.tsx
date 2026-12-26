@@ -48,7 +48,7 @@ export function HexislandActionButtons({ phase, caps, mode, setMode, onBuyDev, o
       <Landmark aria-hidden="true" />Banco
     </Button>
     <Button disabled={!caps.canEnd} onClick={onEnd}>
-      <SkipForward aria-hidden="true" />Encerrar turno
+      Encerrar
     </Button>
   </>;
 }

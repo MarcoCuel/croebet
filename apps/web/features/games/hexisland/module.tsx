@@ -19,6 +19,7 @@ import { CompactDice, DicePanel, DockDice } from "./components/dice-panel";
 import { BankTradeDialog, DiscardDialog, PickResourceDialog, StealDialog, TradeDialog } from "./components/dialogs";
 import { BankPanel, HandBar } from "./components/hand-bar";
 import { TradeOffer } from "./components/trade-offer";
+import { hexislandHistory } from "./history";
 import { Board3DBoundary } from "./renderers/board-3d-boundary";
 import { SvgBoard } from "./renderers/svg/svg-board";
 import { classicSkin } from "./skins/classic";
@@ -130,7 +131,7 @@ export default function HexislandTable({ game, room, controls, exit, busy, play,
   const status = room.status === "abandoned" ? "Partida encerrada" : interaction.hint ?? statusLine(view);
 
   return <GameTableLayout
-    history={state.log.toReversed().map(message => ({ message }))}
+    history={hexislandHistory(state, room.participants)}
     leftAside={<div className="space-y-3">
       {live && <DicePanel dice={state.dice} roller={state.players[state.turn]?.name} onRoll={onRoll} canRoll={caps.canRoll} />}
       {active && <DevCardsPanel view={view} caps={caps} onPlay={playDev} />}
