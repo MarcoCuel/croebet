@@ -5934,8 +5934,11 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
       },
     });
   });
+  const terrainImage = page.waitForResponse(response => response.url().endsWith("/games/hexisland/forest.webp"));
   await page.goto("/jogos/hexisland?partida=ABCDEF654321&teste=1");
+  expect((await terrainImage).ok()).toBe(true);
   const table = page.locator("[data-game-table-layout]");
+  const board = table.locator("svg[data-board-root]");
   const actionBar = table.locator("[data-game-actions]");
   const controls = page.locator("[data-match-controls]");
   await expect(controls.getByRole("button", { name: "Opções da partida" })).toBeVisible();
@@ -5949,9 +5952,25 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await expect(hand).toBeVisible();
   await expect(rightAside.getByRole("region", { name: "Suas cartas" })).toBeVisible();
   await expect(actionBar.getByRole("status")).toContainText("Escolha um vértice livre");
+  await expect(board.locator("[data-terrain]")).toHaveCount(19);
+  for (const [terrain, file, count] of [["wood", "forest", 4], ["brick", "hills", 3], ["sheep", "pasture", 4], ["wheat", "fields", 4]] as const) {
+    await expect(board.locator(`[data-terrain="${terrain}"] image[href="/games/hexisland/${file}.webp"]`)).toHaveCount(count);
+  }
+  const clipId = await board.locator("clipPath").getAttribute("id");
+  await expect(board.locator(`image[clip-path="url(#${clipId})"]`)).toHaveCount(15);
+  await expect(board.locator('[data-terrain="ore"] path[fill="#b3b9c3"]')).toHaveCount(3);
+  await expect(board.locator('[data-terrain="desert"] path[fill="#efdca4"]')).toHaveCount(1);
+  await expect(board.locator('[data-terrain="ore"] image, [data-terrain="desert"] image')).toHaveCount(0);
+  const terrainBorders = board.locator('path[stroke="#F4DFA6"]');
+  await expect(terrainBorders).toHaveAttribute("stroke-width", "4");
+  await expect(terrainBorders).toHaveAttribute("vector-effect", "non-scaling-stroke");
+  const bordersPath = (await terrainBorders.getAttribute("d"))!;
+  expect(bordersPath.match(/L/g)).toHaveLength(Object.keys(state.game.board.edges).length);
+  expect(bordersPath.match(/A8 8/g)).toHaveLength(19 * 6);
+  await expect(board.locator("clipPath path")).toHaveAttribute("d", /A8 8/);
+  await expect(board.locator("[data-terrain] path[stroke], [data-terrain] polygon[stroke]")).toHaveCount(0);
   if (desktop) {
     await expect(dicePanel.getByText("Aguardando a rolagem")).toBeVisible();
-    const board = table.locator("svg[data-board-root]");
     await expect.poll(async () => {
       const surface = await board.boundingBox();
       const resources = await hand.boundingBox();
@@ -5988,9 +6007,12 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   const firstVertex = page.getByRole("button", { name: "Construir povoado aqui", exact: true }).first();
   await expect(firstVertex).toBeVisible();
   const vertex = await firstVertex.getAttribute("data-pick");
-  // Keyboard input also reaches the common match command path.
-  await firstVertex.focus();
-  await firstVertex.press("Enter");
+  if (desktop) {
+    await firstVertex.focus();
+    await firstVertex.press("Enter");
+  } else {
+    await firstVertex.tap();
+  }
   await expect.poll(() => gameCommands).toEqual([{ type: "hexisland-move", move: { type: "buildSettlement", vertex } }]);
   const next = parseHexislandMatch(hexislandDriver.apply(state, { type: "hexisland-resolved", seat, move: { type: "buildSettlement", vertex: vertex! } }));
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 3, state: hexislandDriver.projectFor(next, seat) });
@@ -6002,9 +6024,14 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   const firstRoad = page.getByRole("button", { name: "Construir estrada aqui", exact: true }).first();
   await firstRoad.focus();
   await expect(firstRoad).toBeFocused();
-  const rolling = { ...next, game: { ...next.game, phase: { type: "roll" as const } } };
+  const edge = (await firstRoad.getAttribute("data-pick"))!;
+  await firstRoad.press("Space");
+  await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "hexisland-move", move: { type: "buildRoad", edge } });
+  const withRoad = parseHexislandMatch(hexislandDriver.apply(next, { type: "hexisland-resolved", seat, move: { type: "buildRoad", edge } }));
+  const rolling = { ...withRoad, game: { ...withRoad.game, turn: seat, phase: { type: "roll" as const } } };
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 4, state: hexislandDriver.projectFor(rolling, seat) });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  await expect(board.locator('[data-board-motion="road"]')).toHaveCount(1);
   const roll = page.getByRole("button", { name: "Rolar dados", exact: true });
   if (desktop) {
     await expect(dicePanel.getByRole("button", { name: "Rolar dados" })).toBeVisible();
@@ -6031,6 +6058,29 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   } else {
     await expect(actionBar.getByRole("img", { name: `Dados: ${first} + ${second} = ${first + second}` })).toBeVisible();
   }
+  const robberTurn = { ...rolled, game: { ...rolled.game, phase: { type: "moveRobber" as const, then: "main" as const } } };
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 6, state: hexislandDriver.projectFor(robberTurn, seat) });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  const robberTarget = board.getByRole("button", { name: /^Mover o ladrão para/ }).first();
+  const hex = (await robberTarget.getAttribute("data-pick"))!;
+  await robberTarget.click();
+  await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "hexisland-move", move: { type: "moveRobber", hex } });
+  const moved = hexislandDriver.apply(robberTurn, { type: "hexisland-resolved", seat, move: { type: "moveRobber", hex } });
+  const publicView = hexislandDriver.project(moved);
+  archivedReplay = gameReplaySchema.parse({
+    match: { ...historyMatch, game: "hexisland", gameId: upcoming.id, code: loveRoom.code, options, development: true, frameCount: 1 },
+    finalState: null,
+    frames: [{ version: 7, action: { type: "step" }, state: publicView }],
+    offset: 0, hasMore: false,
+  });
+  await page.route("**/games/hexisland/forest.webp", route => route.fulfill({ status: 404 }));
+  const missingImage = page.waitForResponse(response => response.url().endsWith("/games/hexisland/forest.webp") && response.status() === 404);
+  await page.goto(`/admin/jogos/${upcoming.id}/partidas/${matchId}`);
+  await missingImage;
+  const replayBoard = page.locator("svg[data-board-root]");
+  await expect(replayBoard.locator('[data-terrain="wood"] path[fill="#5a9a4a"]')).toHaveCount(4);
+  await expect(replayBoard.locator("[data-pick]")).toHaveCount(0);
+  await expect(replayBoard.locator('[data-board-motion="robber"]')).toHaveAttribute("data-hex-id", hex);
 });
 
 

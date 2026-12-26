@@ -1,63 +1,5 @@
 import type { Skin } from "./types";
 
-/* ───── arte do terreno (coordenadas -50..50) ───── */
-const g = (x: number, y: number, s: number, body: string, flip = 1) =>
-  `<g transform="translate(${x} ${y}) scale(${s * flip} ${s})">${body}</g>`;
-
-const PINE =
-  `<rect x="-2" y="9" width="4" height="7" fill="#6b4423"/>` +
-  `<polygon points="0,-9 -14,12 14,12" fill="#2d6a3a"/>` +
-  `<polygon points="0,-19 -11,3 11,3" fill="#3f8a45"/>`;
-
-const BRICKS =
-  `<g stroke="#6f2d14" stroke-width="1"><rect x="-16" y="2" width="15" height="8" rx="1" fill="#b9552e"/>` +
-  `<rect x="0" y="2" width="15" height="8" rx="1" fill="#c4603a"/>` +
-  `<rect x="-8" y="-6" width="15" height="8" rx="1" fill="#cf6d46"/></g>`;
-
-const SHEEP =
-  `<rect x="-6" y="5" width="2.4" height="6" rx="1" fill="#33302c"/><rect x="4" y="5" width="2.4" height="6" rx="1" fill="#33302c"/>` +
-  `<ellipse cx="0" cy="0" rx="11" ry="8" fill="#f4f1e8" stroke="#bdb8a6"/>` +
-  `<circle cx="-4" cy="-4.5" r="4" fill="#f4f1e8"/><circle cx="4" cy="-4.5" r="4.5" fill="#f4f1e8"/>` +
-  `<ellipse cx="-12" cy="-1.5" rx="4" ry="4.4" fill="#33302c"/>`;
-
-const WHEAT = (() => {
-  const stalks = [-7, 0, 7]
-    .map((x) => {
-      const grains = [-9, -3, 3]
-        .map(
-          (y) =>
-            `<ellipse cx="${x - 2.6}" cy="${y}" rx="1.7" ry="3" transform="rotate(-28 ${x - 2.6} ${y})"/>` +
-            `<ellipse cx="${x + 2.6}" cy="${y}" rx="1.7" ry="3" transform="rotate(28 ${x + 2.6} ${y})"/>`,
-        )
-        .join("");
-      return `<path d="M${x} 17V-12" stroke="#9a7714" stroke-width="1.4" stroke-linecap="round"/>` +
-        `<g fill="#e8b92f" stroke="#9a7714" stroke-width=".7"><ellipse cx="${x}" cy="-13" rx="1.8" ry="3"/>${grains}</g>`;
-    })
-    .join("");
-  return stalks;
-})();
-
-const PEAK =
-  `<polygon points="-16,14 0,-16 16,14" fill="#8b919b" stroke="#565c66" stroke-linejoin="round"/>` +
-  `<polygon points="0,-16 16,14 6,14 2,2" fill="#6f7580" opacity=".55"/>` +
-  `<polygon points="0,-16 -6,-5 -2,-8 1,-4 5,-8" fill="#f4f6f8"/>`;
-
-const CACTUS =
-  `<rect x="-2.6" y="-14" width="5.2" height="30" rx="2.6" fill="#5a8f4a" stroke="#3d6b33"/>` +
-  `<path d="M0 6H-8V-5M0 0H8V-9" stroke="#5a8f4a" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
-
-const art = {
-  wood: g(-27, -4, 0.85, PINE) + g(27, -8, 0.8, PINE) + g(-4, -31, 0.68, PINE) + g(24, 25, 0.75, PINE) + g(-20, 26, 0.7, PINE),
-  brick: g(-27, 6, 0.9, BRICKS) + g(26, -12, 0.82, BRICKS) + g(-4, -32, 0.62, BRICKS) + g(22, 26, 0.7, BRICKS),
-  sheep: g(-26, 8, 0.82, SHEEP) + g(25, -14, 0.78, SHEEP, -1) + g(10, 29, 0.66, SHEEP) + g(-12, -30, 0.6, SHEEP),
-  wheat: g(-29, -2, 0.78, WHEAT) + g(29, -6, 0.78, WHEAT) + g(-2, 29, 0.7, WHEAT) + g(10, -32, 0.55, WHEAT),
-  ore: g(-27, 10, 0.82, PEAK) + g(27, -4, 0.88, PEAK) + g(2, -29, 0.6, PEAK) + g(20, 29, 0.55, PEAK),
-  desert:
-    `<path d="M-60 16Q-34 2 -8 18T44 14T70 20V70H-60Z" fill="#e6cb7e"/>` +
-    `<path d="M-60 34Q-26 20 8 36T70 30V70H-60Z" fill="#d8b85f"/>` +
-    g(-25, -10, 0.8, CACTUS) + g(28, 22, 0.55, CACTUS),
-};
-
 /* ───── ícones de recurso (0..24) ───── */
 const icon = {
   wood:
@@ -84,12 +26,12 @@ export const classicSkin: Skin = {
   name: "Clássica",
   ocean: { top: "#3d93c9", bottom: "#1f5f94", frame: "#174b78" },
   terrain: {
-    wood: { label: "Floresta", base: "#5a9a4a", shade: "#3f7a3a", art: art.wood },
-    brick: { label: "Colina", base: "#d2704a", shade: "#b4532f", art: art.brick },
-    sheep: { label: "Pasto", base: "#a6d56f", shade: "#7fb84e", art: art.sheep },
-    wheat: { label: "Campo", base: "#f2d160", shade: "#dcb63a", art: art.wheat },
-    ore: { label: "Montanha", base: "#b3b9c3", shade: "#868c98", art: art.ore },
-    desert: { label: "Deserto", base: "#efdca4", shade: "#dcc283", art: art.desert },
+    wood: { label: "Floresta", base: "#5a9a4a", shade: "#3f7a3a", image: "/games/hexisland/forest.webp" },
+    brick: { label: "Colina", base: "#d2704a", shade: "#b4532f", image: "/games/hexisland/hills.webp" },
+    sheep: { label: "Pasto", base: "#a6d56f", shade: "#7fb84e", image: "/games/hexisland/pasture.webp" },
+    wheat: { label: "Campo", base: "#f2d160", shade: "#dcb63a", image: "/games/hexisland/fields.webp" },
+    ore: { label: "Montanha", base: "#b3b9c3", shade: "#868c98" },
+    desert: { label: "Deserto", base: "#efdca4", shade: "#dcc283" },
   },
   resources: {
     wood: { label: "Madeira", color: "#3f7a3a", icon: icon.wood },
