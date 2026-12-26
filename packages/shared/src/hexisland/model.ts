@@ -4,6 +4,13 @@ import type { Board } from "./board.js";
 
 export type Resources = z.infer<typeof ResourcesSchema>;
 export const RESOURCES = ResourceSchema.options;
+export const RESOURCE_LABELS: Record<keyof Resources, string> = {
+  wood: "Madeira",
+  brick: "Tijolo",
+  sheep: "Lã",
+  wheat: "Trigo",
+  ore: "Minério",
+};
 export const emptyResources = (): Resources => ({ wood: 0, brick: 0, sheep: 0, wheat: 0, ore: 0 });
 
 export const COSTS = {

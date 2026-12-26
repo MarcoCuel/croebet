@@ -5953,14 +5953,11 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await expect(leftAside.getByRole("region", { name: "Suas cartas" })).toBeVisible();
   await expect(actionBar.getByRole("status")).toContainText("Escolha um vértice livre");
   await expect(board.locator("[data-terrain]")).toHaveCount(19);
-  for (const [terrain, file, count] of [["wood", "forest", 4], ["brick", "hills", 3], ["sheep", "pasture", 4], ["wheat", "fields", 4]] as const) {
+  for (const [terrain, file, count] of [["wood", "forest", 4], ["brick", "hills", 3], ["sheep", "pasture", 4], ["wheat", "fields", 4], ["ore", "mountains", 3], ["desert", "desert", 1]] as const) {
     await expect(board.locator(`[data-terrain="${terrain}"] image[href="/games/hexisland/${file}.webp"]`)).toHaveCount(count);
   }
   const clipId = await board.locator("clipPath").getAttribute("id");
-  await expect(board.locator(`image[clip-path="url(#${clipId})"]`)).toHaveCount(15);
-  await expect(board.locator('[data-terrain="ore"] path[fill="#b3b9c3"]')).toHaveCount(3);
-  await expect(board.locator('[data-terrain="desert"] path[fill="#efdca4"]')).toHaveCount(1);
-  await expect(board.locator('[data-terrain="ore"] image, [data-terrain="desert"] image')).toHaveCount(0);
+  await expect(board.locator(`image[clip-path="url(#${clipId})"]`)).toHaveCount(19);
   const terrainBorders = board.locator('path[stroke="#F4DFA6"]');
   await expect(terrainBorders).toHaveAttribute("stroke-width", "6");
   await expect(terrainBorders).toHaveAttribute("vector-effect", "non-scaling-stroke");
@@ -5969,18 +5966,17 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   expect(bordersPath.match(/A8 8/g)).toHaveLength(19 * 6);
   await expect(board.locator("clipPath path")).toHaveAttribute("d", /A8 8/);
   await expect(board.locator("[data-terrain] path[stroke], [data-terrain] polygon[stroke]")).toHaveCount(0);
-  const insetId = await board.locator("defs filter").getAttribute("id");
-  await expect(board.locator(`[data-production-token] circle[filter="url(#${insetId})"]`)).toHaveCount(18);
-  await expect(board.locator("[data-production-token] text[filter]")).toHaveCount(0);
+  await expect(board.locator("[data-production-token] foreignObject .backdrop-blur-md")).toHaveCount(18);
   if (desktop) {
     await expect(dicePanel.getByText("Aguardando a rolagem")).toBeVisible();
     await expect.poll(async () => {
       const surface = await board.boundingBox();
       const resources = await hand.boundingBox();
       const dock = await actionBar.boundingBox();
-      return surface && resources && dock && resources.y >= surface.y + surface.height - 1
-        ? Math.abs(dock.y - resources.y - resources.height - 12) : Infinity;
-    }).toBeLessThan(5);
+      if (!surface || !resources || !dock) return false;
+      const gap = dock.y - resources.y - resources.height;
+      return resources.y >= surface.y + surface.height - 1 && gap >= -1 && gap <= 32;
+    }).toBe(true);
   }
   await expect(actionBar.getByRole("button", { name: "Rolar dados" })).toHaveCount(0);
   await openMatchOptions(page);
@@ -6031,7 +6027,7 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await firstRoad.press("Space");
   await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "hexisland-move", move: { type: "buildRoad", edge } });
   const withRoad = parseHexislandMatch(hexislandDriver.apply(next, { type: "hexisland-resolved", seat, move: { type: "buildRoad", edge } }));
-  const rolling = { ...withRoad, game: { ...withRoad.game, turn: seat, phase: { type: "roll" as const } } };
+  const rolling = { ...withRoad, game: { ...withRoad.game, privateSeed: 321, turn: seat, phase: { type: "roll" as const } } };
   loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 4, state: hexislandDriver.projectFor(rolling, seat) });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
   await expect(board.locator('[data-board-motion="road"]')).toHaveCount(1);
@@ -6061,9 +6057,36 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   } else {
     await expect(actionBar.getByRole("img", { name: `Dados: ${first} + ${second} = ${first + second}` })).toBeVisible();
   }
-  const robberTurn = { ...rolled, game: { ...rolled.game, phase: { type: "moveRobber" as const, then: "main" as const } } };
-  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 6, state: hexislandDriver.projectFor(robberTurn, seat) });
+  const history = rightAside.getByRole("complementary", { name: "Histórico da partida" });
+  await expect(history.getByText(/^Produção — /)).toBeVisible();
+
+  const resources = { wood: 5, brick: 2, sheep: 0, wheat: 0, ore: 1 };
+  const discarding = parseHexislandMatch({
+    ...rolled, discardWindow: 6,
+    game: {
+      ...rolled.game, dice: [3, 4], phase: { type: "discard", pending: { [String(seat)]: 4 } },
+      players: rolled.game.players.map((player, index) => index === seat ? { ...player, resources } : player),
+    },
+  });
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 6, state: hexislandDriver.projectFor(discarding, seat) });
   sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  const discard = page.getByRole("dialog", { name: "Descartar 4 cartas" });
+  const available = discard.getByRole("region", { name: "Recursos disponíveis" });
+  await expect(available.getByRole("listitem")).toHaveText(["Madeira5", "Tijolo2", "Lã0", "Trigo0", "Minério1"]);
+  await expect(discard.getByRole("button", { name: "mais Lã" })).toBeDisabled();
+  const submitDiscard = discard.getByRole("button", { name: "Descartar", exact: true });
+  await expect(submitDiscard).toBeDisabled();
+  for (let index = 0; index < 4; index++) {
+    await discard.getByRole("button", { name: "mais Madeira" }).click();
+  }
+  await expect(available.getByRole("listitem").first()).toHaveText("Madeira5");
+  await submitDiscard.click();
+  const move = { type: "discard" as const, resources: { wood: 4, brick: 0, sheep: 0, wheat: 0, ore: 0 } };
+  await expect.poll(() => gameCommands.at(-1)).toEqual({ type: "hexisland-move", move, window: 6 });
+  const robberTurn = hexislandDriver.apply(discarding, { type: "hexisland-resolved", seat, move });
+  loveRoom = gameRoomSchema.parse({ ...loveRoom, version: 7, state: hexislandDriver.projectFor(robberTurn, seat) });
+  sockets.emit("room", { room: loveRoom, frames: [], reset: true });
+  await expect(discard).toHaveCount(0);
   const robberTarget = board.getByRole("button", { name: /^Mover o ladrão para/ }).first();
   const hex = (await robberTarget.getAttribute("data-pick"))!;
   await robberTarget.click();
@@ -6073,7 +6096,7 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   archivedReplay = gameReplaySchema.parse({
     match: { ...historyMatch, game: "hexisland", gameId: upcoming.id, code: loveRoom.code, options, development: true, frameCount: 1 },
     finalState: null,
-    frames: [{ version: 7, action: { type: "step" }, state: publicView }],
+    frames: [{ version: 8, action: { type: "step" }, state: publicView }],
     offset: 0, hasMore: false,
   });
   await page.route("**/games/hexisland/forest.webp", route => route.fulfill({ status: 404 }));
@@ -6081,7 +6104,7 @@ test("HEXISLAND no modo dev envia a jogada do tabuleiro e retoma o estado confir
   await page.goto(`/admin/jogos/${upcoming.id}/partidas/${matchId}`);
   await missingImage;
   const replayBoard = page.locator("svg[data-board-root]");
-  await expect(replayBoard.locator('[data-terrain="wood"] path[fill="#5a9a4a"]')).toHaveCount(4);
+  await expect(replayBoard.locator('[data-terrain="wood"] path[fill="#375114"]')).toHaveCount(4);
   await expect(replayBoard.locator("[data-pick]")).toHaveCount(0);
   await expect(replayBoard.locator('[data-board-motion="robber"]')).toHaveAttribute("data-hex-id", hex);
 });

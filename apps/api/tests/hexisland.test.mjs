@@ -77,6 +77,28 @@ test("HEXISLAND starts through the common executor and archives only public fram
   assert.equal(Object.keys(state.game.roads).length, 6);
 });
 
+test("HEXISLAND records public production by player and insufficient bank stock", () => {
+  const initial = fixture();
+  initial.game.phase = { type: "roll" };
+  const command = { type: "hexisland-resolved", seat: initial.game.turn, move: { type: "rollDice" } };
+  const empty = driver.apply(initial, command);
+  assert.equal(driver.project(empty).log.at(-1), "Produção — ninguém recebeu recursos.");
+
+  const sheep = Object.values(initial.game.board.vertices).filter(vertex => vertex.hexes.includes("-2,1"));
+  const brick = Object.values(initial.game.board.vertices).filter(vertex => vertex.hexes.includes("-1,-1"));
+  initial.game.buildings[sheep[0].id] = { owner: "0", kind: "city" };
+  initial.game.buildings[sheep[1].id] = { owner: "0", kind: "settlement" };
+  initial.game.buildings[sheep[2].id] = { owner: "1", kind: "settlement" };
+  initial.game.buildings[brick[0].id] = { owner: "1", kind: "settlement" };
+  initial.game.buildings[brick[1].id] = { owner: "2", kind: "settlement" };
+  initial.game.bank.brick = 1;
+  initial.game.players[2].resources.brick = 18;
+
+  const produced = driver.project(driver.apply(initial, command));
+  assert.equal(produced.log.at(-1), "Produção — Ana recebeu 3 de lã · Beto recebeu 1 de lã · estoque insuficiente no banco para tijolo.");
+  assert.ok(produced.players.every(player => player.resources === null));
+});
+
 test("HEXISLAND validates concurrent reactions against their discard or trade window", async () => {
   const initial = fixture();
   initial.game.phase = { type: "discard", pending: { 1: 4, 2: 4 } };

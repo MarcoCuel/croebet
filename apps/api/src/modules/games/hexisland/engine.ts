@@ -231,7 +231,7 @@ function produce(s: GameState, total: number, ev: GameEvent[]) {
     playerById(s, g.player)!.resources[g.resource] += g.amount;
     s.bank[g.resource] -= g.amount;
   }
-  if (gains.length || blocked.length) ev.push({ type: "resourcesProduced", gains, blocked });
+  ev.push({ type: "resourcesProduced", gains, blocked });
 }
 
 function discard(s: GameState, me: PlayerState, res: Resources, ev: GameEvent[]): string | null {

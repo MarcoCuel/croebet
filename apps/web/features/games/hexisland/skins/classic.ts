@@ -1,3 +1,4 @@
+import { RESOURCE_LABELS } from "@croebet/shared/hexisland";
 import type { Skin } from "./types";
 
 /* ───── ícones de recurso (0..24) ───── */
@@ -34,11 +35,11 @@ export const classicSkin: Skin = {
     desert: { label: "Deserto", base: "#F8B555", shade: "#dcc283", image: "/games/hexisland/desert.webp" },
   },
   resources: {
-    wood: { label: "Madeira", color: "#375114", icon: icon.wood },
-    brick: { label: "Tijolo", color: "#DB581E", icon: icon.brick },
-    sheep: { label: "Lã", color: "#97A11C", icon: icon.sheep },
-    wheat: { label: "Trigo", color: "#E9A71D", icon: icon.wheat },
-    ore: { label: "Minério", color: "#878384", icon: icon.ore },
+    wood: { label: RESOURCE_LABELS.wood, color: "#375114", icon: icon.wood },
+    brick: { label: RESOURCE_LABELS.brick, color: "#DB581E", icon: icon.brick },
+    sheep: { label: RESOURCE_LABELS.sheep, color: "#97A11C", icon: icon.sheep },
+    wheat: { label: RESOURCE_LABELS.wheat, color: "#E9A71D", icon: icon.wheat },
+    ore: { label: RESOURCE_LABELS.ore, color: "#878384", icon: icon.ore },
   },
   devCards: {
     knight: { label: "Cavaleiro", hint: "Move o ladrão e rouba uma carta. 3 jogados dão o Maior Exército." },

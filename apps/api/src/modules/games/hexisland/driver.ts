@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import type { GameEngineAction, GameView } from "@croebet/shared";
-import { ActionSchema, createRng, hexislandOptionsSchema, hexislandViewSchema, slotSchema, type Action } from "@croebet/shared/hexisland";
+import { ActionSchema, createRng, emptyResources, hexislandOptionsSchema, hexislandViewSchema, RESOURCE_LABELS, RESOURCES, slotSchema, type Action, type Resources } from "@croebet/shared/hexisland";
 import type { MatchDriver } from "../../matches/driver.ts";
 import { botTradeResponse, chooseBotAction } from "./bot.ts";
 import { autoAction, pendingActors } from "./autopilot.ts";
@@ -62,7 +62,25 @@ function describe(event: GameEvent, players: HexislandMatch["game"]["players"]):
   const name = (id: string) => players[Number(id)]?.name ?? "Jogador";
   switch (event.type) {
     case "diceRolled": return `${name(event.player)} rolou ${event.dice[0]} + ${event.dice[1]}.`;
-    case "resourcesProduced": return event.gains.length ? "O tabuleiro produziu recursos." : "Nenhum recurso foi produzido.";
+    case "resourcesProduced": {
+      const gainsByPlayer = new Map<string, Resources>();
+      for (const { player, resource, amount } of event.gains) {
+        const gains = gainsByPlayer.get(player) ?? emptyResources();
+        gains[resource] += amount;
+        gainsByPlayer.set(player, gains);
+      }
+      const parts = Array.from(gainsByPlayer, ([player, gains]) => {
+        const resources = RESOURCES.filter(resource => gains[resource] > 0)
+          .map(resource => `${gains[resource]} de ${RESOURCE_LABELS[resource].toLowerCase()}`);
+        return `${name(player)} recebeu ${resources.join(", ")}`;
+      });
+      if (!parts.length) parts.push("ninguém recebeu recursos");
+      if (event.blocked.length) {
+        const labels = event.blocked.map(resource => RESOURCE_LABELS[resource].toLowerCase());
+        parts.push(`estoque insuficiente no banco para ${labels.join(" e ")}`);
+      }
+      return `Produção — ${parts.join(" · ")}.`;
+    }
     case "discardRequired": return "Começou o descarte obrigatório.";
     case "discarded": return `${name(event.player)} fez o descarte obrigatório.`;
     case "robberMoved": return `${name(event.player)} moveu o ladrão.`;
