@@ -9,7 +9,7 @@ Este resumo descreve a implementação, não certifica a execução das validaç
 | Conta | Cadastro/login/logout, sessões PostgreSQL, nome, troca de username, exclusão com senha, perfil público, avatar e onboarding de nome/foto |
 | Economia | Carteira/extrato, bônus de cadastro, resgate diário, cupons e ajustes administrativos transacionais |
 | Administração | Visão geral, usuários/permissões/suspensão, cupons, páginas, menus, catálogo de jogos e catálogo de apostas via API |
-| Jogos | Flip 7, Coup, Love Letter, Stop e Cacheta gratuitos ou com Croins; Dixit, Solo, Skull e Codenames gratuitos em Beta; motores na API/PostgreSQL, executor e lobbies compartilhados, espectadores em mesas normais, sincronização Socket.IO, expiração de lobbies e bots após abandono/expulsão conforme as capacidades do jogo |
+| Jogos | Flip 7, Coup, Love Letter, Stop e Cacheta gratuitos ou com Croins; Dixit, Solo, Skull, Sextou e Codenames gratuitos em Beta; motores na API/PostgreSQL, executor e lobbies compartilhados, espectadores em mesas normais, sincronização Socket.IO, expiração de lobbies e bots após abandono/expulsão conforme as capacidades do jogo |
 | Chat | Conversa geral autenticada, histórico persistido, sincronização pela conexão compartilhada e moderação administrativa |
 | Apostas | Apenas catálogo administrativo persistido; sem palpites, apuração ou pagamentos no backend; acesso público desabilitado |
 | Rankings e conquistas | Rankings públicos de vitórias, saldo, derrotas e Flip 7 completados no lobby do jogo; conquistas privadas com níveis persistidos e catálogo administrável |
@@ -271,7 +271,7 @@ Admin pode remover mensagens ou silenciar por 10 minutos, uma hora ou 24 horas e
 
 ## Base compartilhada dos jogos
 
-Os jogos são módulos revisados no repositório. O registro público em `packages/shared/src/game-registry.ts` declara configurações, limites e capacidades; `modules/games/registry.ts` liga cada identificador ao seu driver na API. Flip 7, Love Letter, Solo, [Cacheta](cacheta.md), Codenames e os jogos sociais usam o mesmo executor, autorização, recibos, locks, persistência e transporte. O catálogo administrativo não instala código: um cadastro sem módulo registrado continua em desenvolvimento.
+Os jogos são módulos revisados no repositório. O registro público em `packages/shared/src/game-registry.ts` declara configurações, limites e capacidades; `modules/games/registry.ts` liga cada identificador ao seu driver na API. Flip 7, Love Letter, Solo, [Cacheta](cacheta.md), [Sextou](sextou.md), Codenames e os jogos sociais usam o mesmo executor, autorização, recibos, locks, persistência e transporte. O catálogo administrativo não instala código: um cadastro sem módulo registrado continua em desenvolvimento.
 
 | Responsabilidade | Contrato e limites |
 | --- | --- |

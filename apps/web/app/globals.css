@@ -75,6 +75,9 @@
   --animate-codenames-finish: codenames-finish 340ms both;
   --animate-adedonha-pop: adedonha-pop 340ms ease-out both;
   --animate-adedonha-enter: adedonha-enter 220ms ease-out both;
+  --animate-sextou-shout: sextou-shout 1.9s ease-out both;
+  --animate-sextou-lift: sextou-lift 2.4s ease-in-out infinite;
+  --animate-sextou-swing: sextou-swing 3.2s ease-in-out infinite;
   --animate-codenames-assassin: codenames-reveal 420ms both, codenames-alarm 520ms 310ms ease-out;
 
   @keyframes adedonha-pop {
@@ -84,6 +87,23 @@
 
   @keyframes adedonha-enter {
     from { opacity: 0; translate: 0 0.25rem; }
+  }
+
+  @keyframes sextou-shout {
+    from { opacity: 0; scale: 0.4; }
+    12% { opacity: 1; scale: 1.06; }
+    18%, 85% { opacity: 1; scale: 1; }
+    to { opacity: 0; scale: 1; }
+  }
+
+  @keyframes sextou-lift {
+    0%, 100% { transform: translateY(-5%); }
+    50% { transform: translateY(6%); }
+  }
+
+  @keyframes sextou-swing {
+    0%, 100% { transform: rotate(-9deg); }
+    50% { transform: rotate(9deg); }
   }
 
   @keyframes codenames-arrive {

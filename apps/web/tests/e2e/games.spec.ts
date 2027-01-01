@@ -1,7 +1,7 @@
 import { lobbyCapacity, setLobbyCapacity } from "./lobby-controls";
 import { hexislandDriver } from "../../../api/src/modules/games/hexisland/driver";
 import { parseMatch as parseHexislandMatch } from "../../../api/src/modules/games/hexisland/state";
-import { adedonhaViewSchema, codenamesOptionsSchema, soloViewSchema, type AdedonhaView } from "@croebet/shared";
+import { adedonhaViewSchema, codenamesOptionsSchema, sextouViewSchema, soloViewSchema, type AdedonhaView, type SextouView } from "@croebet/shared";
 import { changeBoardMember, createBoard, playBoard, projectBoard, type State as WordState } from "../../../api/src/modules/games/codenames/engine";
 import { applyLove, createLove, projectLove } from "../../../api/src/modules/games/love-letter/engine";
 import { gameDriver, gameDriverForVersion } from "../../../api/src/modules/games/registry";
@@ -167,8 +167,8 @@ function respond(path: string, method: string, body: Record<string, unknown> = {
   if (upcoming?.moduleId === "codenames" && path === "/api/v1/matches/lobbies") return { status: 200, data: {
     items: [], joined: [], owned: null, active: null, continuousRooms: wordRoom ? [{ room: wordRoom, boardStatus: wordBoard?.status ?? null }] : [],
   } };
-  if((upcoming?.moduleId==="coup" || upcoming?.moduleId==="adedonha" || loveRoom?.game==="cacheta") && path==="/api/v1/matches")return {status:200,data:{items:[]}};
-  if((upcoming?.moduleId==="coup" || loveRoom?.game==="adedonha" || loveRoom?.game==="cacheta" || loveRoom?.casual) && path==="/api/v1/matches/lobbies"){
+  if((upcoming?.moduleId==="coup" || upcoming?.moduleId==="adedonha" || loveRoom?.game==="cacheta" || loveRoom?.game==="sextou") && path==="/api/v1/matches")return {status:200,data:{items:[]}};
+  if((upcoming?.moduleId==="coup" || loveRoom?.game==="adedonha" || loveRoom?.game==="cacheta" || loveRoom?.game==="sextou" || loveRoom?.casual) && path==="/api/v1/matches/lobbies"){
     const lobby=loveRoom?.status==="lobby" && !loveRoom.development ? loveRoom : null;
     return {status:200,data:{items:lobby?[lobby]:[],joined:lobby?[lobby]:[],owned:lobby,active:null}};
   }
@@ -2407,6 +2407,37 @@ test("Cacheta abre sala oficial com entrada em Croins e ranking de vitórias",as
   expect(creation).toMatchObject({game:"cacheta",entryAmount:5,bots:0,onlyBots:false});
   expect(creation).not.toHaveProperty("development");
   await expect(page.getByText("Beta",{exact:true})).toHaveCount(0);
+});
+
+for (const width of [390, 1280]) test(`Sextou marca, confirma e paga uma mesa em ${width} px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  const driver = gameDriver("sextou"), options = gameDefinitions.sextou.defaults;
+  upcoming = { ...game, id: "93089d02-0b34-4b78-9d3e-f2679c190b5f", moduleId: "sextou", slug: "sextou", name: "Sextou" };
+  const state = driver.create({ setup: Array.from({ length: 10 }, (_, index) => ({ name: `Pessoa ${index}`, kind: index ? "normal" : "human" })), options }, "Ana");
+  const view = sextouViewSchema.parse(driver.projectFor(state, 0));
+  const hand = [7, 12, 55, 60, 67, 69, 71, 88, 93, 104], rows = [[10], [20, 21], [30], [40, 41, 42, 43, 44]];
+  const room = (state: SextouView, version: number) => gameRoomSchema.parse({ id: matchId, code: "ABCDEF654321", game: "sextou", rulesVersion: 1, version, capacity: 10,
+    options, hostId: id, participants: [{ userId: id, username: "Admin", displayName: "Ana", avatarUrl: null, seat: 0 }],
+    development: false, beta: true, bots: 0, onlyBots: false, status: "playing", state });
+  loveRoom = room({ ...view, hand, rows }, 2);
+  await page.goto("/jogos/sextou?partida=ABCDEF654321");
+  const table = page.getByTestId("sextou-table"), cards = table.getByRole("list", { name: "Sua mão" });
+  await expect(cards.getByRole("button")).toHaveCount(10);
+  await expect(table.getByRole("list", { name: "Mesas" }).getByRole("listitem")).toHaveCount(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await cards.getByRole("button", { name: "Carta 55, 7 contas" }).click();
+  await expect(cards.getByRole("button", { name: "Carta 55, 7 contas" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^Jogar 55/ }).click();
+  await expect.poll(() => gameCommands).toContainEqual({ type: "sextou-choose", seat: 0, round: 1, turn: 1, card: 55, confirm: true });
+  await table.getByRole("button", { name: "Esconder mão" }).click();
+  await expect(cards.getByRole("button")).toHaveCount(0);
+  await expect(cards.getByRole("img", { name: "Carta escondida" })).toHaveCount(10);
+
+  loveRoom = room({ ...view, phase: "pay", hand: hand.slice(1), rows, active: 0,
+    plays: [{ seat: 0, card: 7, row: null, paid: 0, low: true }, { seat: 1, card: 50, row: null, paid: 0, low: false }] }, 3);
+  await page.reload();
+  await table.getByRole("button", { name: "Pagar a mesa 2, 4 contas" }).click();
+  await expect.poll(() => gameCommands).toContainEqual({ type: "sextou-pay", seat: 0, round: 1, turn: 1, row: 1 });
 });
 
 function prepareSolo(){

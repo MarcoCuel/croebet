@@ -596,6 +596,13 @@
       "when": 1798570900508,
       "tag": "0084_cacheta",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1798838217000,
+      "tag": "0085_sextou",
+      "breakpoints": true
     }
   ]
 }

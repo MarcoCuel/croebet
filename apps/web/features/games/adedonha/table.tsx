@@ -21,6 +21,7 @@ import { GamePlayerRow, GamePlayersPanel } from "../game-players-panel";
 import { GameTableLayout } from "../game-table-layout";
 import { playerProfile } from "../player-name";
 import { readShortcut, useGameActionBar } from "../use-game-action-bar";
+import { useRemaining } from "../use-remaining";
 import { WordCard } from "./word-card";
 
 const format = new Intl.NumberFormat("pt-BR");
@@ -71,22 +72,6 @@ function useRankingMotion(matchId: string, enabled: boolean, order: string) {
   });
 
   return panel;
-}
-
-/** The server owns the deadline; the browser only animates the time that is left. */
-function useRemaining({ deadline, serverNow }: AdedonhaView["timer"], live: boolean) {
-  const [sample, setSample] = useState({ serverNow, elapsed: 0 });
-  useEffect(() => {
-    if (!live || deadline === null || deadline <= serverNow) return;
-    const start = performance.now();
-    const tick = window.setInterval(() => {
-      const elapsed = performance.now() - start;
-      setSample({ serverNow, elapsed });
-      if (serverNow + elapsed >= deadline) window.clearInterval(tick);
-    }, 200);
-    return () => window.clearInterval(tick);
-  }, [live, deadline, serverNow]);
-  return deadline === null ? 0 : Math.max(0, deadline - serverNow - (sample.serverNow === serverNow ? sample.elapsed : 0));
 }
 
 /** One command travels at a time. The latest answers wait here instead of being dropped. */

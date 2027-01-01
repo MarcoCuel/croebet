@@ -108,7 +108,7 @@ export function GameSession({game,initialRoom=null,rankings,development=false}:{
  async function play(action:GameAction, seat?:number){
   if(room?.status!=="playing")return;
   // Card indices and target choices refer to the snapshot that rendered the controls.
-  const expectedVersion=room.casual || room.game==="cacheta" || room.game==="coup" || room.game==="solo" || room.game==="spyfall" || room.game==="hexisland" || room.game==="love-letter"?room.version:playback.confirmed.current!.version;
+  const expectedVersion=room.casual || room.game==="cacheta" || room.game==="sextou" || room.game==="coup" || room.game==="solo" || room.game==="spyfall" || room.game==="hexisland" || room.game==="love-letter"?room.version:playback.confirmed.current!.version;
   const commandSeat=seat ?? room.projectedSeat ?? undefined;
   if (room.game==="solo" && expectedVersion!==playback.confirmed.current?.version) return;
   await run(async()=>{

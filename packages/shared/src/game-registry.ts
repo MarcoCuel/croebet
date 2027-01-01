@@ -8,6 +8,7 @@ import { cachetaOptionsSchema, cachetaActionSchema, cachetaViewSchema, cachetaDe
 import { soloOptionsSchema, soloActionSchema, soloViewSchema } from "./solo.js";
 import { loveOptionsSchema, loveActionSchema, loveViewSchema } from "./love-letter.js";
 import { adedonhaActionSchema, adedonhaCategoryLimits, adedonhaCategorySchema, adedonhaAnswerSeconds, adedonhaKey, adedonhaMinPlayers, adedonhaOptionsSchema, adedonhaRatingSeconds, adedonhaRounds, adedonhaViewSchema } from "./adedonha.js";
+import { sextouActionSchema, sextouEndLabel, sextouEnds, sextouOptionsSchema, sextouPlayerLimit, sextouSeconds, sextouViewSchema } from "./sextou.js";
 import { spyfallMaxPlayers, spyfallTableActionSchema, spyfallTableOptionsSchema, spyfallTableViewSchema } from "./spyfall.js";
 
 import { codenamesActionSchema, codenamesOptionsSchema, codenamesViewSchema, type CodenamesAction } from "./codenames.js";
@@ -112,6 +113,16 @@ export const gameDefinitions = {
     minPlayers:2,maxPlayers:()=>10,
     settings:[{key:"mode",label:"Duração",type:"select",choices:[{value:"single",label:"Uma rodada"},{value:"rounds3",label:"3 rodadas"},{value:"rounds4",label:"4 rodadas"},{value:"points100",label:"100 pontos"},{value:"points250",label:"250 pontos"},{value:"points500",label:"500 pontos"}]}],
   },
+  sextou: {
+    options: sextouOptionsSchema, action: sextouActionSchema, view: sextouViewSchema,
+    defaults: sextouOptionsSchema.parse({ mode: "sextou" }), developmentOnly: false, beta: true, betaLobbyBots: true, croins: false, replay: true, kickDuringPlay: false,
+    media: { card: true, turn: true }, minPlayers: 2, maxPlayers: sextouPlayerLimit,
+    settings: [
+      { key: "end", label: "Fim da partida", type: "select", affectsSeats: false, choices: sextouEnds.map(value => ({ value, label: sextouEndLabel(value) })) },
+      { key: "seconds", label: "Tempo por carta", type: "select", affectsSeats: false, choices: sextouSeconds.map(value => ({ value, label: `${value} s`, shortLabel: `${value} s por carta` })) },
+      { key: "short", label: "Baralho curto", description: "Para 2 a 4 pessoas. Usa só as cartas que serão distribuídas.", type: "switch" },
+    ],
+  },
   spyfall: {
     developmentOnly: true, croins: false, replay: true, kickDuringPlay: false, minPlayers: 3,
     bots: false,
@@ -197,12 +208,12 @@ export const gameDefinitions = {
 } satisfies Record<string,GameDefinition>;
 export const gameIdSchema=z.enum(Object.keys(gameDefinitions) as [keyof typeof gameDefinitions,...(keyof typeof gameDefinitions)[]]);
 export type GameId=z.infer<typeof gameIdSchema>;
-export const gameOptionsSchema=z.union([cachetaOptionsSchema,adedonhaOptionsSchema,skullOptionsSchema,flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,socialOptionsSchema,coupOptionsSchema,codenamesOptionsSchema,spyfallTableOptionsSchema,hexislandOptionsSchema]);
-export const gameActionSchema=z.union([cachetaActionSchema,adedonhaActionSchema,flip7ActionSchema,loveActionSchema,soloActionSchema,socialActionSchema,codenamesActionSchema,spyfallTableActionSchema,hexislandActionSchema]);
+export const gameOptionsSchema=z.union([sextouOptionsSchema,cachetaOptionsSchema,adedonhaOptionsSchema,skullOptionsSchema,flip7OptionsSchema,loveOptionsSchema,soloOptionsSchema,socialOptionsSchema,coupOptionsSchema,codenamesOptionsSchema,spyfallTableOptionsSchema,hexislandOptionsSchema]);
+export const gameActionSchema=z.union([sextouActionSchema,cachetaActionSchema,adedonhaActionSchema,flip7ActionSchema,loveActionSchema,soloActionSchema,socialActionSchema,codenamesActionSchema,spyfallTableActionSchema,hexislandActionSchema]);
 export type GameOptions=z.infer<typeof gameOptionsSchema>;
 export type GameAction=z.infer<typeof gameActionSchema>;
-export type GameEngineAction=GameAction|{type:"cacheta-advance"}|{type:"step"|"draw"|"stay"|"next"|"spyfall-timeout"|"adedonha-timeout"|"adedonha-bot-step"}|{ type: "word-resolved"; seat: number; action: CodenamesAction; at: number }|{ type: "word-timeout"; at: number }|{ type: "hexisland-resolved"; seat: number; move: Action };
-export const gameViewSchema=z.union([cachetaViewSchema,adedonhaViewSchema,flip7ViewSchema,loveViewSchema,soloViewSchema,socialViewSchema,codenamesViewSchema,spyfallTableViewSchema,hexislandViewSchema]);
+export type GameEngineAction=GameAction|{type:"cacheta-advance"}|{type:"step"|"draw"|"stay"|"next"|"spyfall-timeout"|"sextou-timeout"|"sextou-bot-step"|"adedonha-timeout"|"adedonha-bot-step"}|{ type: "word-resolved"; seat: number; action: CodenamesAction; at: number }|{ type: "word-timeout"; at: number }|{ type: "hexisland-resolved"; seat: number; move: Action };
+export const gameViewSchema=z.union([sextouViewSchema,cachetaViewSchema,adedonhaViewSchema,flip7ViewSchema,loveViewSchema,soloViewSchema,socialViewSchema,codenamesViewSchema,spyfallTableViewSchema,hexislandViewSchema]);
 export const gameEventActionSchema=z.union([flip7EventActionSchema,loveActionSchema,soloActionSchema]);
 export type GameView=z.infer<typeof gameViewSchema>;
 export function getGameDefinition(slug:string):GameDefinition|null {

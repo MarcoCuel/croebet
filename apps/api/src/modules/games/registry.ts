@@ -2,6 +2,7 @@ import {gameDefinitions, type GameId, type GameView, type GameEngineAction} from
 import type { MatchDriver } from "../matches/driver.ts";
 import { matchDriver as flip7 } from "./flip7/driver.ts";
 import { cachetaDriver } from "./cacheta/driver.ts";
+import { sextouDriver } from "./sextou/driver.ts";
 import { soloDriver } from "./solo/driver.ts";
 import { loveDriver } from "./love-letter/driver.ts";
 import { hexislandDriver } from "./hexisland/driver.ts";
@@ -22,6 +23,7 @@ const drivers: Record<GameId,MatchDriver<GameView,GameEngineAction>> = {
   skull:socialDriver(skull),
   codenames: codenamesDriver,
   cacheta:cachetaDriver,
+  sextou:sextouDriver,
   solo:soloDriver,
   "love-letter":loveDriver,
   hexisland: hexislandDriver,
